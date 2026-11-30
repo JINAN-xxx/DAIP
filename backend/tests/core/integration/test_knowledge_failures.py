@@ -137,6 +137,23 @@ async def test_failed_import_preserves_pointer_and_partial_carries_vectors(
     assert len(provider.requests) == 2
 
 
+async def assert_public_preparation_metering(app: FastAPI, intent_id: UUID, key_id: UUID) -> None:
+    from zhiheng.modules.billing.orm import Invocation
+
+    async with app.state.container.database.sessions() as session:
+        stored = await session.get(RetrievalIntent, intent_id)
+        assert stored is not None and stored.hits
+        billed = await session.execute(
+            select(Invocation.operation, Invocation.source).where(Invocation.key_id == key_id)
+        )
+        assert set(billed.all()) == {
+            ('chat', 'agent_invocation'),
+            ('embedding', 'knowledge_retrieval'),
+            ('rerank', 'knowledge_retrieval'),
+        }
+        assert await session.scalar(select(KeyMinuteBucket.requests).where(KeyMinuteBucket.key_id == key_id)) == 1
+
+
 @pytest.mark.parametrize('stream', [False, True], ids=['json', 'sse'])
 async def test_public_preparation_key_scope_polling_replay_and_cancel(
     admin: httpx.AsyncClient,
@@ -146,12 +163,9 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     monkeypatch: pytest.MonkeyPatch,
     stream: bool,
 ) -> None:
-    from sqlalchemy import select
-
     from tests.core.integration.test_agents import issue_agent_key
     from tests.core.integration.test_knowledge import finish_preparation
     from tests.core.legacy_work import published
-    from zhiheng.modules.billing.orm import Invocation
 
     base = await ready_base(admin, app, provider)
     for model in (model_id, base['embed_model_id']):
@@ -184,8 +198,11 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     response = await admin.post(endpoint, headers={**headers, 'Prefer': 'respond-async'}, json=body)
     assert response.status_code == 202, response.text
     intent = response.json()
+    fields = {'kind', 'id', 'status', 'phase', 'polling_url', 'run', 'error'}
+    assert set(intent) == fields | {'conversation_id'}
     assert intent['polling_url'] == f'/v1/agents/{agent["id"]}/preparations/{intent["id"]}'
     assert response.headers['Location'] == intent['polling_url']
+    assert response.headers['Cache-Control'] == 'no-store'
     assert key['model_ids'] == []
     retry = await admin.post(endpoint, headers={**headers, 'Prefer': 'respond-async'}, json=body)
     assert retry.status_code == 202 and retry.json()['id'] == intent['id']
@@ -202,26 +219,18 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     assert changed.status_code == 409 and changed.json()['error']['code'] == 'idempotency_conflict'
     assert (await admin.get(f'/api/knowledge/preparations/{intent["id"]}')).status_code == 404
     intent = await finish_preparation(admin, app, intent, headers)
-    async with app.state.container.database.sessions() as session:
-        billed = await session.execute(
-            select(Invocation.operation, Invocation.source).where(Invocation.key_id == UUID(key['id']))
-        )
-        assert set(billed.all()) == {
-            ('chat', 'agent_invocation'),
-            ('embedding', 'knowledge_retrieval'),
-            ('rerank', 'knowledge_retrieval'),
-        }
-        assert (
-            await session.scalar(select(KeyMinuteBucket.requests).where(KeyMinuteBucket.key_id == UUID(key['id']))) == 1
-        )
+    assert set(intent) == fields
+    assert set(intent['run']) == {'id', 'status', 'text', 'error'}
+    assert intent['run']['status'] == 'completed' and intent['run']['text'] == '你好'
+    await assert_public_preparation_metering(app, UUID(intent['id']), UUID(key['id']))
     count = len(provider.requests)
     await admin.patch(f'/api/models/{base["embed_model_id"]}', json={'enabled': False})
     replay = await admin.post(endpoint, headers=headers, json=body)
     assert replay.status_code == 200, replay.text
     assert len(provider.requests) == count
     cancelled = await legacy_work_request(admin, 'POST', intent['polling_url'] + '/cancel', headers=headers, json={})
-    assert cancelled.status_code == 200 and cancelled.json()['run']['id'] == intent['run']['id']
-    assert cancelled.json()['status'] == 'admitted'
+    assert cancelled.status_code == 200 and cancelled.json() == intent
+    assert cancelled.headers['Cache-Control'] == 'no-store'
 
 
 async def test_public_agent_knowledge_concurrency_preserves_retry_hint(

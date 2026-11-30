@@ -924,11 +924,7 @@ class KnowledgePreparation:
         else:
             await self.authorize_public_run(session, identity, agent_id, row.main_run_id)
         run = await self.runs.projection(session, row.main_run_id) if row.main_run_id else None
-        result = self.store.info(row, run)
-        result.diagnostics = {}
-        if row.hits:
-            result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
-        return result
+        return self.store.info(row, run, include_details=False)
 
     async def authorize_public_run(
         self, session: AsyncSession, identity: DeveloperIdentity, agent_id: UUID, run_id: UUID
@@ -963,17 +959,23 @@ class KnowledgePreparation:
         ):
             raise AppError('preparation_not_found', 'Preparation is unavailable', 404)
         await self.public_info(session, identity, agent_id, intent_id)
-        return await self._cancel_authorized(session, intent_id, 'Knowledge preparation cancelled')
+        return await self._cancel_authorized(
+            session, intent_id, 'Knowledge preparation cancelled', include_details=False
+        )
 
-    async def _cancel_authorized(self, session: AsyncSession, intent_id: UUID, message: str) -> PreparationInfo:
+    async def _cancel_authorized(
+        self, session: AsyncSession, intent_id: UUID, message: str, *, include_details: bool = True
+    ) -> PreparationInfo:
         row = await self.store.get(session, intent_id)
         if row.main_run_id:
-            return await self.cancel_main(session, intent_id)
+            return await self.cancel_main(session, intent_id, include_details=include_details)
         await self.store.fail(session, row, 'cancelled', 'knowledge_cancelled', message)
         row = await self.store.get(session, intent_id)
-        return self.store.info(row)
+        return self.store.info(row, include_details=include_details)
 
-    async def cancel_main(self, session: AsyncSession, intent_id: UUID) -> PreparationInfo:
+    async def cancel_main(
+        self, session: AsyncSession, intent_id: UUID, *, include_details: bool = True
+    ) -> PreparationInfo:
         row = await self.store.get(session, intent_id)
         assert row.main_run_id is not None
         snapshot, release = await self.runs.resource_cancel(
@@ -982,8 +984,9 @@ class KnowledgePreparation:
         if release:
             await self.usage.settle(session, row.main_run_id, rejected_before_execution=True)
         await RunLifecycle(ChatService()).project(session, snapshot)
-        result = self.store.info(row, snapshot)
-        result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
+        result = self.store.info(row, snapshot, include_details=include_details)
+        if result.hits:
+            result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
         return result
 
     async def cancel_children_if_terminal(self, intent_id: UUID) -> None:

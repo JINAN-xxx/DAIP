@@ -127,7 +127,7 @@ export FILE_PATH='./notes.txt'
           <h2>流式调用</h2>
           <p class="api-doc-description">
             对话请求 stream=true 返回 text/event-stream。data 帧包含 choices[].delta，正常完成发送
-            data: [DONE]；流内错误仍使用推理错误形状。客户端断开沿用原取消策略。
+            data: [DONE]。流内错误仍使用推理错误形状。
           </p>
           <p class="api-doc-description">
             智能体调用须提供 Idempotency-Key 或
@@ -137,8 +137,13 @@ export FILE_PATH='./notes.txt'
           </p>
           <p class="api-doc-description">
             发送 Prefer: respond-async 可在需要知识准备时收到 202。使用同一 Key 按 polling_url
-            轮询，run.status 为 completed 时从 run.text 读取回答。需要标准 JSON 或 SSE
+            轮询。run.status 为 completed 时从 run.text 读取完整回答。需要标准 JSON 或 SSE
             时，移除该请求头并重发原请求。
+          </p>
+          <p class="api-doc-description">
+            知识准备期间断线时，已接纳的准备可继续。等待主运行结果或接收 SSE
+            时断线，会请求取消在途主运行。查询同一回合时沿用原密钥、请求体和
+            UUID。确认失败或取消后，使用新 UUID 发起新回合。
           </p>
         </section>
         <WorkspaceState v-if="loading" kind="loading" />

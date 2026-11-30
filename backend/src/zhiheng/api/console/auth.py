@@ -26,6 +26,7 @@ class LoginRequest(BaseModel):
 class UserResponse(BaseModel):
     id: UUID
     username: str
+    display_name: str
     is_admin: bool
     permissions: list[str] = Field(default_factory=list)
 
@@ -34,6 +35,7 @@ class UserResponse(BaseModel):
         return cls(
             id=principal.id,
             username=principal.username,
+            display_name=principal.display_name,
             is_admin=principal.is_admin,
             permissions=sorted(principal.permissions),
         )

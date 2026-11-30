@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
   Avatar as AAvatar,
   Dropdown as ADropdown,
@@ -15,6 +16,10 @@ withDefaults(
   { variant: 'topbar', collapsed: false }
 )
 const emit = defineEmits<{ logout: [] }>()
+const displayName = computed(
+  () => identity.value?.display_name.trim() || identity.value?.username || ''
+)
+const avatarLetter = computed(() => [...displayName.value][0]?.toUpperCase())
 </script>
 <template>
   <div class="platform-account-menu" :class="[variant, { collapsed }]" aria-label="账户与通知">
@@ -28,16 +33,19 @@ const emit = defineEmits<{ logout: [] }>()
         aria-label="用户菜单"
         :disabled="leaving"
       >
-        <AAvatar :size="30">{{ identity?.username.slice(0, 1).toUpperCase() }}</AAvatar>
+        <AAvatar :size="30">{{ avatarLetter }}</AAvatar>
         <span v-if="!collapsed" class="platform-account-menu__identity"
-          ><strong>{{ identity?.username }}</strong
+          ><strong :title="displayName">{{ displayName }}</strong
           ><small>{{ identity?.is_admin ? '超级管理员' : '用户' }}</small></span
         >
         <DownOutlined v-if="!collapsed" class="platform-account-menu__chevron" />
       </button>
       <template #overlay
         ><AMenu
-          ><AMenuItem disabled>{{ identity?.username }}</AMenuItem
+          ><AMenuItem disabled>
+            <span class="platform-account-menu__name" :title="displayName">{{
+              displayName
+            }}</span> </AMenuItem
           ><AMenuItem key="profile"><RouterLink to="/profile">个人资料</RouterLink></AMenuItem
           ><AMenuItem v-if="canAccessAdmin(identity)" key="admin"
             ><RouterLink to="/admin">后台管理</RouterLink></AMenuItem
@@ -105,11 +113,19 @@ const emit = defineEmits<{ logout: [] }>()
   min-width: 0;
   gap: 2px;
 }
-.platform-account-menu__identity strong {
+.platform-account-menu__identity strong,
+.platform-account-menu__name {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.platform-account-menu__identity strong {
   font-size: 14px;
   font-weight: 500;
+}
+.platform-account-menu__name {
+  display: block;
+  max-width: min(240px, 65vw);
 }
 .platform-account-menu__identity small {
   color: var(--color-text-tertiary);

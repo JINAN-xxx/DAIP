@@ -123,18 +123,10 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="message-actions"
+    :class="{ 'message-actions--user': role === 'user' }"
     role="toolbar"
     :aria-label="role === 'user' ? '提问操作' : '回复操作'"
   >
-    <time
-      v-if="sentTime"
-      class="message-sent-time"
-      :class="{ 'message-sent-time--trailing': role === 'assistant' }"
-      :datetime="sentAt"
-      :title="sentTime.full"
-    >
-      {{ sentTime.short }}
-    </time>
     <ATooltip v-if="content" :title="copied ? '已复制' : '复制'">
       <button
         type="button"
@@ -212,6 +204,9 @@ onBeforeUnmount(() => {
         </button>
       </ATooltip>
     </template>
+    <time v-if="sentTime" class="message-sent-time" :datetime="sentAt" :title="sentTime.full">
+      {{ sentTime.short }}
+    </time>
     <span class="sr-only" aria-live="polite">{{
       copied ? '已复制' : speechState === 'playing' ? '正在朗读' : ''
     }}</span>
@@ -225,14 +220,14 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin-top: 12px;
 }
+.message-actions--user {
+  justify-content: flex-end;
+}
 .message-sent-time {
   color: var(--color-text-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.message-sent-time--trailing {
-  order: 1;
 }
 .message-actions button {
   display: inline-flex;

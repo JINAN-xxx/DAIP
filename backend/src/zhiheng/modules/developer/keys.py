@@ -209,7 +209,8 @@ class KeyService:
             raise AppError('invalid_api_key', 'Invalid API key', 401)
         app_query = select(DeveloperApplication).where(DeveloperApplication.id == key.application_id)
         if lock:
-            app_query = app_query.with_for_update().execution_options(populate_existing=True)
+            # FOR NO KEY UPDATE fences application changes and permits settlement FK checks.
+            app_query = app_query.with_for_update(key_share=True).execution_options(populate_existing=True)
         app = await session.scalar(app_query.execution_options(populate_existing=True))
         if (
             app is None
@@ -239,7 +240,7 @@ class KeyService:
         key = await session.scalar(query.execution_options(populate_existing=True))
         app_query = select(DeveloperApplication).where(DeveloperApplication.id == identity.application_id)
         if lock:
-            app_query = app_query.with_for_update().execution_options(populate_existing=True)
+            app_query = app_query.with_for_update(key_share=True).execution_options(populate_existing=True)
         app = await session.scalar(app_query.execution_options(populate_existing=True))
         if (
             key is None

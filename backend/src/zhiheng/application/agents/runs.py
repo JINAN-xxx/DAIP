@@ -27,7 +27,7 @@ from zhiheng.modules.identity.public import IdentityService
 from zhiheng.modules.knowledge.public import PreparationInfo, PreparedKnowledge, RetrievalState
 from zhiheng.modules.knowledge.public import fingerprint as dependency_fingerprint
 from zhiheng.modules.models.public import ModelMessage, ModelOptions, ModelRequest
-from zhiheng.modules.skills.public import require_available, require_frozen_available, resolve_selection
+from zhiheng.modules.skills.public import require_frozen_available, resolve_selection
 from zhiheng.runtime.contracts import TERMINAL_STATUSES, RunSnapshot
 from zhiheng.runtime.runs import RunStore
 from zhiheng.shared.errors import AppError
@@ -249,12 +249,7 @@ class AgentRunService:
             require_capability(actor, 'skills', 'use')
         binding = await self._management.validate(session, owner(agent), config, publish=identity is not None)
         await self._agents.get(session, owner(agent), agent.id, lock=True, expected_version=agent.version)
-        if identity is not None:
-            await require_available(session, agent.owner_id, config.skill_slugs)
-            assert agent.enabled
-            selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
-        else:
-            selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
+        selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
         await require_frozen_available(session, agent.owner_id, selection)
         binding = binding.model_copy(
             update={'max_output_tokens': config.max_tokens, 'options': ModelOptions(temperature=config.temperature)}
@@ -413,17 +408,6 @@ class AgentRunService:
                 if identity:
                     return await prep.public_info(session, identity, agent_id, intent.id)
                 return prep.store.info(intent)
-            if conversation:
-                await self._api_turn(session, conversation)
-            binding = await self._management.validate(session, owner(agent), config, publish=identity is not None)
-            selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
-            dependencies = {
-                'agent_version': agent.version,
-                'config': config.model_dump(mode='json'),
-                'skills_hash': dependency_fingerprint([asdict(item) for item in selection.revisions]),
-                'main_request': ModelRequest(binding=binding, messages=()).model_dump(mode='json'),
-                **({'api_conversation_id': str(conversation.info.id), 'api_user': api_user} if conversation else {}),
-            }
             if not config.knowledge_base_ids:
                 return await self._admit(
                     session,
@@ -435,6 +419,17 @@ class AgentRunService:
                     identity=identity,
                     conversation=conversation,
                 )
+            if conversation:
+                await self._api_turn(session, conversation)
+            binding = await self._management.validate(session, owner(agent), config, publish=identity is not None)
+            selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
+            dependencies = {
+                'agent_version': agent.version,
+                'config': config.model_dump(mode='json'),
+                'skills_hash': dependency_fingerprint([asdict(item) for item in selection.revisions]),
+                'main_request': ModelRequest(binding=binding, messages=()).model_dump(mode='json'),
+                **({'api_conversation_id': str(conversation.info.id), 'api_user': api_user} if conversation else {}),
+            }
             if identity is not None:
                 await self._keys.reserve_agent_request(session, identity, agent_id)
                 dependencies['inference_rpm_reserved'] = True

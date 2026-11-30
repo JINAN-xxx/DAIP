@@ -7,10 +7,11 @@ import { CHAT_FILE_ACCEPT } from '../../../shared/attachmentQueue.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
 import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
+import MessageActions from '../../../shared/components/MessageActions.vue'
 import { computed, ref } from 'vue'
 import { formatFileSize } from '../../files/public.ts'
 import AssistantMessageFiles from '../components/AssistantMessageFiles.vue'
-import { preparationFinished } from '../../knowledge/public.ts'
+import { formatKnowledgeCitations, preparationFinished } from '../../knowledge/public.ts'
 import { identity } from '../../identity/public.ts'
 import { isTerminal, runStatusLabel } from '../../../shared/stream.ts'
 import AssistantWelcome from '../components/AssistantWelcome.vue'
@@ -178,6 +179,7 @@ function composerKeydown(event: KeyboardEvent): void {
               :files="turn.attachments"
             />
             <p class="user-message">{{ turn.content }}</p>
+            <MessageActions :content="turn.content" role="user" :sent-at="turn.createdAt" />
           </div>
         </article>
         <article class="message-row assistant assistant-chat__reply">
@@ -195,6 +197,10 @@ function composerKeydown(event: KeyboardEvent): void {
               >{{ runStatusLabel[turn.run.status]
               }}<template v-if="turn.run.error"> · {{ turn.run.error.message }}</template></small
             >
+            <MessageActions
+              :content="formatKnowledgeCitations(turn.run.text, turn.sources)"
+              :sent-at="turn.run.created_at"
+            />
           </div>
         </article>
       </template>
@@ -208,6 +214,11 @@ function composerKeydown(event: KeyboardEvent): void {
               disabled
             />
             <p class="user-message">{{ outgoing.content }}</p>
+            <MessageActions
+              :content="outgoing.content"
+              role="user"
+              :sent-at="outgoing.sentAt || preparation?.created_at || outgoingRun?.created_at || ''"
+            />
           </div>
         </article>
         <article class="message-row assistant assistant-chat__reply assistant-chat__pending">
@@ -240,6 +251,11 @@ function composerKeydown(event: KeyboardEvent): void {
               @click="send(true)"
               >确认原提交</AButton
             >
+            <MessageActions
+              v-if="outgoingRun"
+              :content="formatKnowledgeCitations(outgoingRun.text, preparation?.hits ?? [])"
+              :sent-at="outgoingRun.created_at"
+            />
           </div>
         </article>
       </template>

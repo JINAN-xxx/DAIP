@@ -152,9 +152,10 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
             '默认等待知识准备最多 30 秒，准备完成后在同一次请求中返回 JSON 或流式 SSE。'
             '普通请求等待超时返回 HTTP 504，可使用原 UUID 重试。携带 Prefer: respond-async 时'
             '可返回 202，按 polling_url 轮询。'
-            '轮询返回 run.status=completed 时可从 run.text 读取回答。需要标准 JSON 或 SSE 时，'
-            '使用原请求体和 UUID 重发，且移除 Prefer: respond-async。'
-            '轮询与续调沿用同一访问密钥；新问题生成新 UUID。知识准备失败时检查 error，避免换键重复调用。'
+            '公开回执包含进度、错误和主运行，run.status=completed 时可从 run.text 读取回答。'
+            '需要标准 JSON 或 SSE 时，使用原请求体和 UUID 重发，且移除 Prefer: respond-async。'
+            '知识准备期间断线，已接纳的准备可继续。等待主运行结果或发送 SSE 时断线会请求取消在途主运行。'
+            '沿用原请求体、UUID 和访问密钥可查询同一回合。确认失败或取消后，新回合使用新 UUID。'
         )
     responses.pop('422', None)
     for status in statuses:

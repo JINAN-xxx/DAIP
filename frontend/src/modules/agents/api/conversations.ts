@@ -46,6 +46,7 @@ export interface AssistantTurn {
   sequence: number
   agentName: string
   content: string
+  createdAt: string
   attachments: AssistantAttachment[]
   run: RunSnapshot
   sources: KnowledgeHit[]
@@ -82,14 +83,16 @@ function parseDetail(value: unknown) {
           },
     turns: list((v): AssistantTurn => {
       const row = object(v)
+      const run = parseRunSnapshot(row.run)
       return {
         id: string(row.id),
         requestId: row.request_id == null ? null : string(row.request_id),
         sequence: number(row.sequence),
         agentName: string(row.agent_name),
         content: string(row.content),
+        createdAt: row.created_at == null ? run.created_at : string(row.created_at),
         attachments: parseAssistantAttachments(row.attachments),
-        run: parseRunSnapshot(row.run),
+        run,
         sources: list(parseKnowledgeHit)(row.sources)
       }
     })(d.turns),

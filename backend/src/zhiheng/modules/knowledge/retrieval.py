@@ -569,7 +569,7 @@ class RetrievalStore:
             await session.execute(delete(GenerationPin).where(GenerationPin.intent_id == row.id))
 
     @staticmethod
-    def info(row: RetrievalRecord, run: RunSnapshot | None = None) -> PreparationInfo:
+    def info(row: RetrievalRecord, run: RunSnapshot | None = None, *, include_details: bool = True) -> PreparationInfo:
         retry_after = row.error.get('retry_after') if row.error else None
         return PreparationInfo(
             id=row.id,
@@ -578,7 +578,11 @@ class RetrievalStore:
             status=row.status,
             phase=row.phase,
             run=run,
-            hits=[Hit.model_validate(hit) for hit in row.hits] if row.status in {'completed', 'admitted'} else [],
+            hits=(
+                [Hit.model_validate(hit) for hit in row.hits]
+                if include_details and row.status in {'completed', 'admitted'}
+                else []
+            ),
             error=RunError.model_validate(row.error) if row.error else None,
             retry_after=(
                 max(1, retry_after - math.floor((utcnow() - row.updated_at).total_seconds()))
@@ -588,5 +592,5 @@ class RetrievalStore:
             created_at=row.created_at,
             updated_at=row.updated_at,
             polling_url=f'/v1/agents/{row.resource_id}/preparations/{row.id}' if row.key_id else None,
-            diagnostics=row.dependencies.get('retrieval_diagnostics', {}),
+            diagnostics=row.dependencies.get('retrieval_diagnostics', {}) if include_details else {},
         )

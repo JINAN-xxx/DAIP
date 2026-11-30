@@ -154,6 +154,7 @@ watch(
               : message.content
           "
           :role="message.role"
+          :sent-at="message.createdAt"
         />
       </div>
     </article>
@@ -177,9 +178,6 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.message-row.user :deep(.message-actions) {
-  justify-content: flex-end;
 }
 .work-message__inputs {
   display: flex;

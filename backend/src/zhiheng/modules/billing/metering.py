@@ -302,8 +302,7 @@ class MeteringService:
             )
             if allow_unknown and not search_confirmed:
                 raise AppError('usage_required', '核对需要完整的实际用量或确认未执行', 422)
-            await session.flush()
-            return self._versioned_outcome(invocation)
+            return await self._flush_outcome(session, invocation)
         assert input_tokens is not None and output_tokens is not None
         if snapshot is not None:
             invocation.billable_cost = (
@@ -331,12 +330,12 @@ class MeteringService:
         account.used_tokens += invocation.charged_tokens
         invocation.input_tokens, invocation.output_tokens = input_tokens, output_tokens
         invocation.status = 'known'
-        await session.flush()
-        return self._versioned_outcome(invocation)
+        return await self._flush_outcome(session, invocation)
 
-    def _versioned_outcome(self, row: Invocation) -> UsageOutcome:
-        row.version += 1
-        return self._outcome(row)
+    async def _flush_outcome(self, session: AsyncSession, invocation: Invocation) -> UsageOutcome:
+        invocation.version += 1
+        await session.flush()
+        return self._outcome(invocation)
 
     @staticmethod
     async def _failure_waived(session: AsyncSession, run_id: UUID) -> bool:

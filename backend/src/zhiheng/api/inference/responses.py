@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from zhiheng.runtime.contracts import RunError, RunStatus
+
 
 class TokenUsage(BaseModel):
     prompt_tokens: int | None = Field(description='已确认的输入 Token 数；供应商未提供时为 null')
@@ -35,6 +37,27 @@ class CompletionResponse(BaseModel):
 
 class AgentCompletionResponse(CompletionResponse):
     conversation_id: UUID = Field(description='续聊时提交的会话标识')
+
+
+class AgentPreparationRun(BaseModel):
+    id: UUID
+    status: RunStatus
+    text: str = Field(description='回答正文')
+    error: RunError | None
+
+
+class AgentPreparationStatus(BaseModel):
+    kind: Literal['knowledge_preparation']
+    id: UUID
+    status: str
+    phase: str
+    polling_url: str | None
+    run: AgentPreparationRun | None
+    error: RunError | None
+
+
+class AgentPreparationResponse(AgentPreparationStatus):
+    conversation_id: UUID
 
 
 class EmbeddingItem(BaseModel):

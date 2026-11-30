@@ -29,6 +29,7 @@ export interface AssistantOutgoingTurn {
   requestId: string
   conversationId: string | null
   content: string
+  sentAt: string
   attachments: AssistantAttachment[]
   stage: 'submitting' | 'preparing' | 'replying' | 'uncertain' | 'failed' | 'cancelled'
   runId: string | null
@@ -102,9 +103,12 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
     stage: AssistantOutgoingTurn['stage'],
     attachments: AssistantAttachment[] = []
   ): void {
+    const previous = outgoing.value
+    const sentAt = previous?.requestId === requestId ? previous.sentAt : ''
     outgoing.value = {
       requestId,
       content,
+      sentAt: sentAt || (stage === 'submitting' ? new Date().toISOString() : ''),
       attachments,
       conversationId,
       stage,

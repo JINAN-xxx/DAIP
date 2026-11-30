@@ -9,7 +9,7 @@ from fastapi.security import HTTPBearer
 from zhiheng.api.common.auth import bearer
 from zhiheng.api.common.contracts import EmptyRequest
 from zhiheng.api.common.dependencies import ContainerDependency
-from zhiheng.api.inference.responses import AgentCompletionResponse
+from zhiheng.api.inference.responses import AgentCompletionResponse, AgentPreparationResponse, AgentPreparationStatus
 from zhiheng.api.inference.streaming import chat_response
 from zhiheng.modules.agents.public import AgentPublicRequest, AssistantApiHistory, AssistantConversationInfo
 from zhiheng.modules.developer.public import DeveloperIdentity
@@ -36,15 +36,12 @@ async def wait_for_preparation(
     return current
 
 
-class AgentPreparationResponse(PreparationInfo):
-    conversation_id: UUID
-
-
 def preparation_receipt(prepared: PreparationInfo, conversation_id: UUID) -> JSONResponse:
-    headers = {'Retry-After': '1', 'Preference-Applied': 'respond-async'}
+    headers = {'Retry-After': '1', 'Preference-Applied': 'respond-async', 'Cache-Control': 'no-store'}
     if prepared.polling_url:
         headers['Location'] = prepared.polling_url
-    content = AgentPreparationResponse(**prepared.model_dump(), conversation_id=conversation_id)
+    status = AgentPreparationStatus.model_validate(prepared, from_attributes=True)
+    content = AgentPreparationResponse(**status.model_dump(), conversation_id=conversation_id)
     return JSONResponse(content.model_dump(mode='json'), status_code=202, headers=headers)
 
 
@@ -218,13 +215,22 @@ async def delete_api_conversation(
 
 @router.get('/{agent_id}/preparations/{intent_id}', openapi_extra={'x-required-scopes': ['agents:invoke']})
 async def preparation(
-    agent_id: UUID, intent_id: UUID, request: Request, container: ContainerDependency
-) -> PreparationInfo:
-    return await container.agent_preparations.get(bearer(request), agent_id, intent_id)
+    agent_id: UUID, intent_id: UUID, request: Request, response: Response, container: ContainerDependency
+) -> AgentPreparationStatus:
+    result = await container.agent_preparations.get(bearer(request), agent_id, intent_id)
+    response.headers['Cache-Control'] = 'no-store'
+    return AgentPreparationStatus.model_validate(result, from_attributes=True)
 
 
 @router.post('/{agent_id}/preparations/{intent_id}/cancel', openapi_extra={'x-required-scopes': ['agents:invoke']})
 async def cancel_preparation(
-    agent_id: UUID, intent_id: UUID, request: Request, body: EmptyRequest, container: ContainerDependency
-) -> PreparationInfo:
-    return await container.agent_preparations.cancel(bearer(request), agent_id, intent_id)
+    agent_id: UUID,
+    intent_id: UUID,
+    request: Request,
+    response: Response,
+    body: EmptyRequest,
+    container: ContainerDependency,
+) -> AgentPreparationStatus:
+    result = await container.agent_preparations.cancel(bearer(request), agent_id, intent_id)
+    response.headers['Cache-Control'] = 'no-store'
+    return AgentPreparationStatus.model_validate(result, from_attributes=True)

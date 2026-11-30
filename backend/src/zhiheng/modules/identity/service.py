@@ -276,7 +276,7 @@ class IdentityService:
                     IdentityDepartment.id == user.department_id, IdentityDepartment.is_active
                 )
             )
-        return Principal(user.id, user.username, user.is_admin, granted, department)
+        return Principal(user.id, user.username, user.is_admin, granted, department, display_name=user.display_name)
 
     async def active_departments(self, session: AsyncSession) -> list[tuple[UUID, str]]:
         rows = await session.execute(

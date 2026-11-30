@@ -156,7 +156,11 @@ async def test_profile_patch_uses_cas_and_preserves_other_users_and_login_contra
     assert stale.status_code == 409
     assert (await api.client.get('/api/auth/profile')).json()['display_name'] == '本人名称'
     me = (await api.client.get('/api/auth/me')).json()
-    assert set(me) == {'id', 'username', 'is_admin', 'permissions'}
+    assert set(me) == {'id', 'username', 'display_name', 'is_admin', 'permissions'}
+    assert me['display_name'] == '本人名称' and me['username'] == 'member'
+    logged_in = await api.client.post('/api/auth/login', json={'username': 'member', 'password': PASSWORD})
+    assert logged_in.status_code == 200, logged_in.text
+    assert logged_in.json()['user'] == me
     await login(api.client, 'admin')
     assert (await api.client.get('/api/auth/profile')).json()['display_name'] == ''
     assert 'private@example.test' not in str(api.audit.calls)

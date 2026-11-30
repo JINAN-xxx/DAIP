@@ -235,6 +235,7 @@ services:
 
   worker:
     <<: *core-backend
+    scale: ${CORE_WORKER_REPLICAS:-4}
     environment:
       <<: *core-environment
       ZHIHENG_WORKER_GENERATION_SLOTS: ${CORE_WORKER_GENERATION_SLOTS:-15}

@@ -255,6 +255,53 @@ async def test_key_preparation_rejects_a_foreign_owner_before_admission(admin: h
         assert error.value.status_code == 403
 
 
+async def test_application_admission_lock_allows_settlement_and_fences_writes(
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str
+) -> None:
+    from sqlalchemy import select, text
+    from sqlalchemy.exc import DBAPIError
+
+    from tests.core.integration.test_developer import admitted
+    from zhiheng.modules.billing.orm import Invocation
+    from zhiheng.modules.developer.orm import DeveloperApplication
+
+    owned = await application(admin)
+    app_id = UUID(owned['id'])
+    first = await issue(admin, owned['id'], scopes=['models:invoke'], model_ids=[model_id])
+    second = await issue(admin, owned['id'], scopes=['models:invoke'], model_ids=[model_id])
+    container = app.state.container
+    run, _ = await admitted(container, first['api_key'], model_id)
+
+    async with container.database.sessions.begin() as admission:
+        caller = await container.keys.authenticate(admission, second['api_key'], lock=True)
+        await container.keys.authorize_identity(admission, caller, [UUID(model_id)], scope='models:invoke', lock=True)
+        await container.applications.require_active_owned(admission, caller.owner_id, app_id)
+
+        async with container.database.sessions.begin() as settlement:
+            await settlement.execute(text("SET LOCAL lock_timeout = '1s'"))
+            await settlement.scalar(
+                select(DeveloperApplication.id)
+                .where(DeveloperApplication.id == app_id)
+                .with_for_update(read=True, key_share=True, nowait=True)
+            )
+            outcome = await container.usage.settle(settlement, run.id, input_tokens=8, output_tokens=2)
+            assert outcome.status == 'known'
+
+        async with container.database.sessions() as editor:
+            with pytest.raises(DBAPIError) as error:
+                await editor.scalar(
+                    select(DeveloperApplication.id)
+                    .where(DeveloperApplication.id == app_id)
+                    .with_for_update(nowait=True)
+                )
+            assert error.value.orig.sqlstate == '55P03'
+
+    async with container.database.sessions() as observer:
+        invocation = await observer.scalar(select(Invocation).where(Invocation.run_id == run.id))
+        assert invocation is not None
+        assert (invocation.status, invocation.version, invocation.charged_tokens) == ('known', 2, 10)
+
+
 async def test_locked_identity_refreshes_cached_application_after_disable(
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:

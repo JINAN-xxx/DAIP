@@ -131,11 +131,29 @@ def test_knowledge_agent_example_preserves_request_uuid_and_documents_continuati
         'headers'
     ].keys()
     assert '504' in operation['responses']
+    assert '确认失败或取消后，新回合使用新 UUID' in operation['description']
     example = operation['x-codeSamples'][0]['source']
     assert 'REQUEST_ID=${REQUEST_ID:-' in example
     assert 'Idempotency-Key: $REQUEST_ID' in example
     assert 'uuid.uuid4()' in example
     assert '--no-buffer' in example
+
+
+def test_public_agent_preparations_have_a_narrow_response_schema(platform_app: FastAPI) -> None:
+    document = platform_app.openapi()
+    paths = document['paths']
+    schemas = document['components']['schemas']
+    prefix = '/v1/agents/{agent_id}'
+    preparation = prefix + '/preparations/{intent_id}'
+    response = paths[prefix + '/chat/completions']['post']['responses']['202']
+    assert response['content']['application/json']['schema']['$ref'].endswith('/AgentPreparationResponse')
+    for operation in (paths[preparation]['get'], paths[preparation + '/cancel']['post']):
+        model = operation['responses']['200']['content']['application/json']['schema']['$ref']
+        assert model.endswith('/AgentPreparationStatus')
+    fields = {'kind', 'id', 'status', 'phase', 'polling_url', 'run', 'error'}
+    assert set(schemas['AgentPreparationResponse']['properties']) == fields | {'conversation_id'}
+    assert set(schemas['AgentPreparationStatus']['properties']) == fields
+    assert set(schemas['AgentPreparationRun']['properties']) == {'id', 'status', 'text', 'error'}
 
 
 def test_agent_history_examples_use_portable_query_encoding(platform_app: FastAPI) -> None:
