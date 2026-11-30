@@ -30,6 +30,7 @@ const drawerWidth = computed(() =>
     :width="drawerWidth"
     @close="emit('close')"
   >
+    <template v-if="$slots.extra" #extra><slot name="extra" /></template>
     <slot />
     <template v-if="$slots.footer" #footer
       ><div class="antd-resource-drawer__footer"><slot name="footer" /></div

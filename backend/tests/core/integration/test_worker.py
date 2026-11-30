@@ -217,8 +217,9 @@ async def test_premature_eof_does_not_create_complete_message_or_pollute_context
     assert result['error']['code'] == 'provider_unavailable'
     assert result['usage']['status'] == 'unknown'
     messages = (await admin.get(f'/api/chat/conversations/{conversation_id}/messages')).json()
-    assert [message['role'] for message in messages] == ['user']
-    assert result['text'] == 'half answer'
+    assert [message['role'] for message in messages] == ['user', 'assistant']
+    assert messages[1]['incomplete_reason'] == 'failed'
+    assert messages[1]['content'] == result['text'] == 'half answer'
     assert (await admin.get('/api/usage')).json()['reserved_tokens'] > 0
     valid_model = await named_model(admin, provider, 'local-text')
     await enable_free_billing(admin)
@@ -232,7 +233,10 @@ async def test_premature_eof_does_not_create_complete_message_or_pollute_context
     )
     assert followup.status_code == 202
     await execute_run(app.state.container, UUID(followup.json()['id']))
-    assert provider.requests[-1]['messages'] == [{'role': 'user', 'content': 'follow up'}]
+    assert provider.requests[-1]['messages'] == [
+        {'role': 'user', 'content': messages[0]['content']},
+        {'role': 'user', 'content': 'follow up'},
+    ]
 
 
 async def test_shutdown_does_not_leave_a_late_terminal_writer(

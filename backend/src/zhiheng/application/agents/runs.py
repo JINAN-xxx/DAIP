@@ -1,7 +1,7 @@
 import hashlib
 import json
 from dataclasses import asdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid5
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +14,9 @@ from zhiheng.modules.agents.public import (
     AgentInfo,
     AgentPublicRequest,
     AgentService,
+    AssistantApiHistory,
+    AssistantApiTurn,
+    AssistantConversationInfo,
     AssistantConversations,
     AssistantConversationValue,
     PreviewRequest,
@@ -34,6 +37,9 @@ from zhiheng.shared.principal import Principal
 if TYPE_CHECKING:
     from zhiheng.application.agents.execution import AssistantAgentService
     from zhiheng.application.knowledge.preparation import KnowledgePreparation
+
+
+API_TURN_PAGE_SIZE = 50
 
 
 class AgentRunService:
@@ -141,6 +147,79 @@ class AgentRunService:
             raise
         return prepared, identity, body.conversation_id or self.public_conversation_id(identity, request_id)
 
+    async def _history_principal(
+        self,
+        session: AsyncSession,
+        identity: DeveloperIdentity,
+        agent_id: UUID,
+        scope: Literal['agents:history_read', 'agents:history_delete'],
+        *,
+        lock: bool = False,
+    ) -> Principal:
+        await self._keys.authorize_identity(session, identity, (), scope=scope, lock=lock)
+        await self._keys.authorize_agent(session, identity, agent_id, lock=lock)
+        principal = Principal(identity.owner_id, '', False)
+        agent = await self._agents.get(session, principal, agent_id, lock=lock)
+        if agent.application_id != identity.application_id:
+            raise AppError('agent_not_found', 'Agent is unavailable', 404)
+        return principal
+
+    async def list_public_conversations(
+        self, identity: DeveloperIdentity, agent_id: UUID, user: str, before: UUID | None
+    ) -> list[AssistantConversationInfo]:
+        assert self.knowledge is not None
+        async with self.knowledge.database.sessions() as session:
+            principal = await self._history_principal(session, identity, agent_id, 'agents:history_read')
+            return await self.conversations.list_conversations(
+                session, principal, agent_id, before=before, api_owner=(identity.application_id, user)
+            )
+
+    async def public_conversation_history(
+        self, identity: DeveloperIdentity, agent_id: UUID, conversation_id: UUID, user: str, before: int | None
+    ) -> AssistantApiHistory:
+        assert self.knowledge is not None
+        async with self.knowledge.database.sessions() as session:
+            principal = await self._history_principal(session, identity, agent_id, 'agents:history_read')
+            conversation = await self.conversations.require(
+                session, principal, agent_id, conversation_id, api_owner=(identity.application_id, user)
+            )
+            turns = await self.conversations.turns(
+                session, conversation_id, before=before, limit=API_TURN_PAGE_SIZE + 1
+            )
+            items = []
+            for turn in turns[-API_TURN_PAGE_SIZE:]:
+                run = await self._runs.resource_snapshot(session, turn.run_id, 'agent_invocation', agent_id)
+                items.append(
+                    AssistantApiTurn(
+                        sequence=turn.sequence,
+                        user_message=turn.content,
+                        assistant_message=run.text,
+                        status=run.status,
+                        created_at=turn.created_at,
+                    )
+                )
+            return AssistantApiHistory(
+                conversation=conversation.info,
+                turns=items,
+                next_before=items[0].sequence if len(turns) > API_TURN_PAGE_SIZE else None,
+            )
+
+    async def delete_public_conversation(
+        self, identity: DeveloperIdentity, agent_id: UUID, conversation_id: UUID, user: str, expected_version: int
+    ) -> None:
+        assert self.knowledge is not None
+        async with self.knowledge.database.sessions.begin() as session:
+            await lock_billing_admission(session)
+            principal = await self._history_principal(session, identity, agent_id, 'agents:history_delete', lock=True)
+            api_owner = (identity.application_id, user)
+            value = await self.conversations.require(
+                session, principal, agent_id, conversation_id, lock=True, api_owner=api_owner
+            )
+            await self._api_turn(session, value)
+            await self.conversations.change(
+                session, principal, conversation_id, expected_version, remove=True, api_owner=api_owner
+            )
+
     async def _admit(
         self,
         session: AsyncSession,
@@ -153,6 +232,7 @@ class AgentRunService:
         identity: DeveloperIdentity | None = None,
         prepared: PreparedKnowledge | None = None,
         conversation: AssistantConversationValue | None = None,
+        count_request: bool = True,
     ) -> RunSnapshot:
         await lock_billing_admission(session)
         config = (
@@ -237,6 +317,7 @@ class AgentRunService:
             fingerprint=fingerprint,
             request=request,
             input_token_estimate=metadata.reservation_input_tokens if conversation else None,
+            count_request=count_request,
         )
         if conversation:
             await self.conversations.add_turn(
@@ -354,6 +435,9 @@ class AgentRunService:
                     identity=identity,
                     conversation=conversation,
                 )
+            if identity is not None:
+                await self._keys.reserve_agent_request(session, identity, agent_id)
+                dependencies['inference_rpm_reserved'] = True
             request: dict[str, object] = {
                 'query': body.messages[-1].content,
                 'top_k': config.knowledge_top_k,
@@ -423,6 +507,7 @@ class AgentRunService:
             identity=identity,
             prepared=prepared,
             conversation=conversation,
+            count_request=state.dependencies.get('inference_rpm_reserved') is not True,
         )
 
     async def check_knowledge_dependencies(self, session: AsyncSession, state: RetrievalState) -> None:

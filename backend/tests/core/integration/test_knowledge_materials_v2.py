@@ -524,19 +524,12 @@ async def test_resource_shared_reader_uses_kb_grant_for_copy_and_revocation_is_i
     try:
         base = await share(admin, base, member)
         owner_app = await application(member)
+        grant = await member.put(
+            f'/api/developer/applications/{owner_app["id"]}/resources/knowledge_base/{base["id"]}',
+            json={'actions': ['read'], 'expected_version': owner_app['version']},
+        )
+        assert grant.status_code == 200, grant.text
         key = await issue(member, owner_app['id'], scopes=['knowledge:read'])
-        container = app.state.container
-        async with container.database.sessions.begin() as session:
-            caller = await container.resource_access.bearer(session, key['api_key'], scope='knowledge:read')
-            await container.resource_access.bind(
-                session,
-                caller.principal,
-                UUID(owner_app['id']),
-                'knowledge_base',
-                UUID(base['id']),
-                ['read'],
-                expected_version=1,
-            )
         headers = {'Authorization': 'Bearer ' + key['api_key']}
         path = f'/api/v1/knowledge-bases/{base["id"]}/documents/{document["id"]}'
         preview = await member.get(path + '/preview', headers=headers)
@@ -1053,28 +1046,16 @@ async def test_legacy_import_keeps_originals_but_requires_migration_for_library_
         )
         assert rate.status_code == 201, rate.text
         owner_app = await application(admin)
-        key = await issue(
-            admin,
-            owner_app['id'],
-            scopes=['knowledge:write', 'knowledge:read', 'files:read'],
-        )
-        for binding_index, (kind, identifier, actions) in enumerate(
-            (
-                ('knowledge_base', target['id'], ['read', 'write']),
-                ('file', file_id, ['read']),
-            )
+        for version, (kind, identifier, actions) in enumerate(
+            (('knowledge_base', target['id'], ['read', 'write']), ('file', file_id, ['read'])),
+            start=owner_app['version'],
         ):
-            async with container.database.sessions.begin() as session:
-                caller = await container.resource_access.bearer(session, key['api_key'], scope='knowledge:write')
-                await container.resource_access.bind(
-                    session,
-                    caller.principal,
-                    UUID(owner_app['id']),
-                    kind,
-                    UUID(identifier),
-                    actions,
-                    expected_version=1 + binding_index,
-                )
+            grant = await admin.put(
+                f'/api/developer/applications/{owner_app["id"]}/resources/{kind}/{identifier}',
+                json={'actions': actions, 'expected_version': version},
+            )
+            assert grant.status_code == 200, grant.text
+        key = await issue(admin, owner_app['id'], scopes=['knowledge:write', 'knowledge:read', 'files:read'])
         endpoint = f'/api/v1/knowledge-bases/{target["id"]}/documents'
         headers = {'Authorization': 'Bearer ' + key['api_key'], 'Idempotency-Key': str(uuid4())}
         body = {'file_ids': [file_id]}

@@ -242,14 +242,15 @@ async def test_legacy_poisoned_checkpoint_recovers_report_without_replaying_conf
     run = await turn(admin, task, '阅读完整报告')
     await consume(app, seconds=60)
     failed = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{run["id"]}')).json()
-    assert failed['status'] == 'failed' and responder.poisoned_requests == 1, failed
+    poisoned_before_resume = responder.poisoned_requests
+    assert failed['status'] == 'failed' and poisoned_before_resume == 2, failed
     before = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
     assert any(step['name'] == 'read_document' for step in before['steps'])
     monkeypatch.setattr(adapter, '_summary_middleware', factory)
     resumed = await continue_task(admin, task['id'])
     await consume(app, seconds=60)
     final = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{resumed["id"]}')).json()
-    assert final['status'] == 'completed' and responder.poisoned_requests == 1, final
+    assert final['status'] == 'completed' and responder.poisoned_requests == poisoned_before_resume, final
     assert responder.final_contexts and all(marker in final['text'] for marker in MARKERS)
     detail = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
     reads = Counter(

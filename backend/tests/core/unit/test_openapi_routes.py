@@ -124,11 +124,44 @@ def test_knowledge_agent_example_preserves_request_uuid_and_documents_continuati
     parameter = next(p for p in operation['parameters'] if p['name'] == 'Idempotency-Key')
     assert parameter['in'] == 'header' and parameter['required'] is False
     assert 'client_request_id' in parameter['description']
-    assert 'polling_url' in operation['description'] and 'admitted' in operation['description']
+    assert 'polling_url' in operation['description'] and 'run.status=completed' in operation['description']
+    assert '移除 Prefer: respond-async' in operation['description']
+    assert any(p['name'] == 'Prefer' and p['in'] == 'header' for p in operation['parameters'])
+    assert {'Location', 'Retry-After', 'Preference-Applied', 'X-Request-ID'} <= operation['responses']['202'][
+        'headers'
+    ].keys()
+    assert '504' in operation['responses']
     example = operation['x-codeSamples'][0]['source']
     assert 'REQUEST_ID=${REQUEST_ID:-' in example
     assert 'Idempotency-Key: $REQUEST_ID' in example
     assert 'uuid.uuid4()' in example
+    assert '--no-buffer' in example
+
+
+def test_agent_history_examples_use_portable_query_encoding(platform_app: FastAPI) -> None:
+    paths = platform_app.openapi()['paths']
+    prefix = '/v1/agents/{agent_id}/conversations'
+    for operation in (paths[prefix]['get'], *paths[prefix + '/{conversation_id}'].values()):
+        sample = operation['x-codeSamples'][0]['source']
+        assert '--get' in sample and '--url-query' not in sample
+        assert '--data-urlencode "user=$END_USER"' in sample
+        assert 'X-Request-ID' in operation['responses']['401']['headers']
+    deletion = paths[prefix + '/{conversation_id}']['delete']['x-codeSamples'][0]['source']
+    assert '-X DELETE' in deletion and '--data-urlencode "expected_version=$EXPECTED_VERSION"' in deletion
+
+
+def test_mcp_schema_preserves_json_rpc_and_gateway_errors(platform_app: FastAPI) -> None:
+    operation = platform_app.openapi()['paths']['/v1/mcp']['post']
+    version = next(p for p in operation['parameters'] if p['name'] == 'MCP-Protocol-Version')
+    assert version['in'] == 'header' and version['schema']['enum'] == ['2025-06-18', '2025-03-26']
+    responses = operation['responses']
+    result, rpc_error = responses['200']['content']['application/json']['schema']['oneOf']
+    assert 'result' in result['required'] and 'error' in rpc_error['required']
+    for status in ('400', '403'):
+        types = responses[status]['content']['application/json']['schema']['oneOf']
+        assert rpc_error in types
+        assert {'$ref': '#/components/schemas/InferenceErrorEnvelope'} in types
+    assert 'content' not in responses['202']
 
 
 def test_delete_knowledge_library_explicitly_documents_reference_confirmation(platform_app: FastAPI) -> None:

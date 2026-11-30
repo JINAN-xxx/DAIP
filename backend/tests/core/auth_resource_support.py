@@ -104,7 +104,6 @@ async def resource_world(
     async with app.state.container.database.sessions() as session:
         defaults = await session.get(KnowledgeDefaults, 1)
         assert defaults is not None and defaults.default_rerank_model_id is not None
-        ranker = str(defaults.default_rerank_model_id)
     key = await issue(admin, owner_app['id'], scopes=RESOURCE_SCOPES)
     source = await post(admin, key)
     assert source.status_code == 201, source.text
@@ -226,7 +225,7 @@ async def without_grants(app: FastAPI, application_id: str) -> AsyncIterator[Non
                 row.actions = actions
 
 
-async def other_key(client: httpx.AsyncClient, model_ids: list[str]) -> dict[str, Any]:
+async def other_key(client: httpx.AsyncClient) -> dict[str, Any]:
     owner_app = await application(client)
     return await issue(client, owner_app['id'], scopes=RESOURCE_SCOPES)
 

@@ -242,6 +242,7 @@ async def test_storage_governance_read_write_preserve_private_file_acl(admin: ht
         )
         assert own_file.status_code == 201, own_file.text
         own_id = own_file.json()['id']
+        assert (await member.post(f'/api/files/{own_id}/parse', json={})).status_code == 403
         removed = await member.request('DELETE', f'/api/files/{own_id}', json={'expected_version': 1})
         assert removed.status_code == 200, removed.text
         restored = await member.post(
@@ -480,3 +481,20 @@ async def test_services_enforce_ai_permissions_without_http_routes(admin: httpx.
         with pytest.raises(AppError) as deleted_skill:
             await container.skills.get(session, owner.id, installed.id)
         assert deleted_skill.value.status_code == 404
+
+
+async def test_storage_file_parsing_permission_is_independent_and_checks_owner(
+    admin: httpx.AsyncClient, app: FastAPI
+) -> None:
+    async with account(admin, app, *grants('ai:storage', 'parse', 'maintain')) as (operator, _, _):
+        uploaded = await operator.post(
+            '/api/files?filename=own.txt',
+            content=b'synthetic source',
+            headers={'content-type': 'application/octet-stream'},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        parsed = await operator.post(f'/api/files/{uploaded.json()["id"]}/parse', json={})
+        assert parsed.status_code == 200 and parsed.json()['text'] == 'synthetic source'
+        async with account(admin, app, *grants('ai:storage', 'parse')) as (other, _, _):
+            rejected = await other.post(f'/api/files/{uploaded.json()["id"]}/parse', json={})
+            assert rejected.status_code == 404, rejected.text

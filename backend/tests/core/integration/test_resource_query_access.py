@@ -13,41 +13,25 @@ from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job, source
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.integration.test_resource_key_scopes import application, issue
-from tests.core.knowledge_support import knowledge_models
 from tests.core.provider import ProviderServer
 from zhiheng.application.knowledge.preparation import PreparationStart
-from zhiheng.bootstrap.container import Container
 from zhiheng.modules.billing.orm import Invocation
 from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
 from zhiheng.worker.execution import execute_run
 
 
-async def assert_unassigned_embedding(
-    admin: httpx.AsyncClient, c: Container, application_id: str, base_id: str
-) -> None:
-    empty = await issue(admin, application_id, scopes=['knowledge:query'])
-    async with c.database.sessions.begin() as session:
-        missing = await c.resource_access.bearer(session, empty['api_key'], scope='knowledge:query')
-        with pytest.raises(AppError) as rejected:
-            await c.knowledge_preparation.start(
-                session,
-                principal=missing.principal,
-                identity=missing.identity,
-                body=PreparationStart(
-                    owner_id=missing.principal.id,
-                    resource_type='knowledge_query',
-                    resource_id=UUID(base_id),
-                    request_id=uuid4(),
-                    namespace_id=UUID(application_id),
-                    value='missing-model',
-                    request={'query': 'Which port?'},
-                    base_ids=[UUID(base_id)],
-                    dependencies={},
-                ),
-            )
-        assert rejected.value.status_code == 404
-        assert list(await session.scalars(select(Invocation).where(Invocation.key_id == UUID(empty['id'])))) == []
+async def issue_query_key(admin: httpx.AsyncClient, owner_app: dict, base_id: str) -> dict:
+    application_path = f'/api/developer/applications/{owner_app["id"]}'
+    unassigned = await admin.post(
+        application_path + '/keys', json={'name': 'Unassigned', 'scopes': ['knowledge:query']}
+    )
+    assert unassigned.status_code == 422, unassigned.text
+    bound = await admin.put(
+        application_path + f'/resources/knowledge_base/{base_id}',
+        json={'actions': ['query'], 'expected_version': owner_app['version']},
+    )
+    assert bound.status_code == 200, bound.text
+    return await issue(admin, owner_app['id'], scopes=['knowledge:query'])
 
 
 @pytest.mark.usefixtures('real_vectors')
@@ -74,22 +58,10 @@ async def test_query_only_key_runs_original_metered_embedding_with_real_vectors(
     assert rate.status_code == 201, rate.text
     await enable_free_billing(admin)
     owner_app = await application(admin)
-    key = await issue(
-        admin, owner_app['id'], scopes=['knowledge:query']
-    )
+    key = await issue_query_key(admin, owner_app, base['id'])
     external = uuid4()
     async with c.database.sessions.begin() as session:
         caller = await c.resource_access.bearer(session, key['api_key'], scope='knowledge:query')
-        await c.resource_access.bind(
-            session,
-            caller.principal,
-            UUID(owner_app['id']),
-            'knowledge_base',
-            UUID(base['id']),
-            ['query'],
-            expected_version=1,
-        )
-    await assert_unassigned_embedding(admin, c, owner_app['id'], base['id'])
     async with c.database.sessions.begin() as session:
         # Preflight holds Key/App but leaves KB available until Model/Connection have been locked.
         await c.resource_access.require(session, caller, 'knowledge_base', UUID(base['id']), 'query', lock=False)

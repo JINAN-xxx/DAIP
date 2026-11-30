@@ -64,15 +64,18 @@ async def test_key_policy_uses_public_usage_facts_for_concurrency_and_money(
     limits: dict[str, object],
 ) -> None:
     # A policy session can read only its own minute bucket. Meter SQL belongs to billing.
-    session = SimpleNamespace(scalar=AsyncMock(return_value=None))
     facts = SimpleNamespace(key_usage=AsyncMock(return_value=SimpleNamespace(active=active, spent=Decimal(spent))))
     key = DeveloperKey(id=uuid4(), currency='USD', **limits)
+    session = SimpleNamespace(
+        scalars=AsyncMock(return_value=[key.id]),
+        execute=AsyncMock(return_value=SimpleNamespace(one=lambda: (0, 0))),
+    )
     rate = SimpleNamespace(
         billing_mode='token', input_price=Decimal(0), output_price=Decimal(0), cache_price=Decimal(0), currency='USD'
     )
     with pytest.raises(AppError) as rejected:
         await check_limits(session, key, 1, rate, facts=facts)
     assert rejected.value.code == 'rate_limit_exceeded'
-    assert facts.key_usage.await_args.args == (session, key.id)
+    assert facts.key_usage.await_args.args == (session, (key.id,))
     assert facts.key_usage.await_args.kwargs['currency'] == 'USD'
-    assert session.scalar.await_count == 1
+    assert session.execute.await_count == 1

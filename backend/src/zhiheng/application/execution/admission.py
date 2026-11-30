@@ -51,6 +51,7 @@ class RunAdmission:
         input_token_estimate: int | None = None,
         input_token_limit: int | None = None,
         search_unit_estimate: int | None = None,
+        count_request: bool = True,
     ) -> RunSnapshot:
         if run_policy(resource_type).lane == 'workspace':
             raise AppError('execution_resource_unsupported', '工作空间父任务须由工作空间执行器接纳', 409)
@@ -110,5 +111,7 @@ class RunAdmission:
                 key_id=identity.key_id,
                 rate=rate,
                 operation=request.binding.model_type,
+                count_request=count_request
+                and resource_type not in {'agent_summary', 'knowledge_embedding', 'knowledge_rerank'},
             )
         return run

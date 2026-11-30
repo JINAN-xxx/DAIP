@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from zhiheng.modules.billing.contracts import InvocationIdentity, KeyUsageFacts
 from zhiheng.modules.billing.orm import Invocation
@@ -25,13 +25,26 @@ class UsageFactsService:
         *,
         month: str,
         currency: str,
+        admitting_run_id: UUID | None = None,
     ) -> KeyUsageFacts:
-        active = await session.scalar(
-            select(func.count())
+        # A summary shares the slot of its public assistant request. Count that
+        # slot until both runs drain, including when the parent stops first.
+        slot = case((Run.resource_type == 'agent_summary', Run.resource_id), else_=Run.id)
+        active_query = (
+            select(func.count(slot.distinct()))
             .select_from(Invocation)
             .join(Run, Run.id == Invocation.run_id)
             .where(Invocation.key_id.in_(key_ids), Run.status.in_(('pending', 'running', 'cancel_requested')))
         )
+        if admitting_run_id is not None:
+            parent = (
+                select(Run.resource_id)
+                .where(Run.id == admitting_run_id, Run.resource_type == 'agent_summary')
+                .correlate(None)
+                .scalar_subquery()
+            )
+            active_query = active_query.where(slot.is_distinct_from(parent))
+        active = await session.scalar(active_query)
         # Unknown usage keeps the original money reservation; confirmed costs replace it.
         spent = await session.scalar(
             select(func.coalesce(func.sum(func.coalesce(Invocation.billable_cost, Invocation.reserved_cost)), 0)).where(

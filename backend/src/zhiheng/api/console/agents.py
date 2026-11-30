@@ -112,7 +112,11 @@ async def plaza_unpublish(
     async with session.begin():
         await container.agents.unpublish_plaza(session, principal, agent_id, body.expected_version)
         await container.operations.record(
-            session, principal=principal, action='agent.plaza.withdraw', resource_type='agent', resource_id=str(agent_id)
+            session,
+            principal=principal,
+            action='agent.plaza.withdraw',
+            resource_type='agent',
+            resource_id=str(agent_id),
         )
     return Response(status_code=204)
 

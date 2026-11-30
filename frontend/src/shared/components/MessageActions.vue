@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Tooltip as ATooltip } from 'ant-design-vue'
 import { feedback as notice } from '../feedback.ts'
 import {
@@ -19,6 +19,7 @@ const props = withDefaults(
   defineProps<{
     content: string
     role?: 'user' | 'assistant'
+    sentAt?: string
     regenerate?: boolean
     feedbackEnabled?: boolean
     share?: boolean
@@ -30,6 +31,7 @@ const props = withDefaults(
   }>(),
   {
     role: 'assistant',
+    sentAt: '',
     feedbackValue: null,
     regenerateReason: '',
     feedbackReason: '',
@@ -41,6 +43,26 @@ const emit = defineEmits<{
   feedback: [value: 'up' | 'down' | null]
   share: []
 }>()
+const sentTime = computed(() => {
+  if (!props.sentAt) return null
+  const date = new Date(props.sentAt)
+  if (Number.isNaN(date.getTime())) return null
+  const time = date.toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  })
+  const weekday = date.toLocaleDateString('zh-CN', { weekday: 'long' })
+  const fullDate = date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
+  return {
+    short: `${weekday} ${time}`,
+    full: `${fullDate} ${time}`
+  }
+})
 const copied = ref(false)
 const speechState = ref<SpeechState>('idle')
 const speechOwner = Symbol('message-speech')
@@ -104,6 +126,15 @@ onBeforeUnmount(() => {
     role="toolbar"
     :aria-label="role === 'user' ? '提问操作' : '回复操作'"
   >
+    <time
+      v-if="sentTime"
+      class="message-sent-time"
+      :class="{ 'message-sent-time--trailing': role === 'assistant' }"
+      :datetime="sentAt"
+      :title="sentTime.full"
+    >
+      {{ sentTime.short }}
+    </time>
     <ATooltip v-if="content" :title="copied ? '已复制' : '复制'">
       <button
         type="button"
@@ -193,6 +224,15 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
+}
+.message-sent-time {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.message-sent-time--trailing {
+  order: 1;
 }
 .message-actions button {
   display: inline-flex;

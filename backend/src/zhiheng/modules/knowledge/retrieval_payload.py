@@ -80,6 +80,7 @@ class _AssistantRequestDependencies(_Dependencies):
 
 
 class _AssistantPublicDependencies(_AssistantRequestDependencies):
+    inference_rpm_reserved: bool = False
     api_conversation_id: UUID | None = None
     api_user: str | None = None
 

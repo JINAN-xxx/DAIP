@@ -533,7 +533,7 @@ const recordedTrials = (fixture: Fixture) =>
 
 void test('FE-007 trial HTTP 408 replays the original model prompt documents and UUID', async (t) => {
   const { message } = await import('ant-design-vue')
-  t.mock.method(message, 'info', () => undefined)
+  t.mock.method(message, 'open', () => undefined)
   const fixture = new Fixture()
   let posts = 0
   fixture.override = (url, init) => {

@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  Button as AButton,
-  InputSearch as AInputSearch,
-  Pagination as APagination
-} from 'ant-design-vue'
+import { Button as AButton, Pagination as APagination } from 'ant-design-vue'
 import { MessageOutlined } from '@ant-design/icons-vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import ResourceCard from '../../../shared/components/ResourceCard.vue'
@@ -15,7 +11,6 @@ import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import { canUseCapability, identity } from '../../identity/public.ts'
 import { listPlazaAssistants } from '../api/index.ts'
 import type { PlazaAssistant } from '../api/index.ts'
-import AgentIdentityIcon from './AgentIdentityIcon.vue'
 
 const router = useRouter()
 const emit = defineEmits<{
@@ -24,7 +19,6 @@ const emit = defineEmits<{
 }>()
 const moderationActions = [{ command: 'unpublish', label: '紧急下架', danger: true }]
 const scope = new RequestScope()
-const keyword = ref('')
 const search = ref('')
 const page = ref(1)
 const pageSize = 12
@@ -57,14 +51,10 @@ function refresh(): void {
   void load()
 }
 
-function applySearch(): void {
-  if (page.value === 1) {
-    search.value = keyword.value.trim()
-    void load()
-  } else {
-    search.value = keyword.value.trim()
-    page.value = 1
-  }
+function applySearch(keyword: string): void {
+  search.value = keyword.trim()
+  if (page.value === 1) void load()
+  else page.value = 1
 }
 
 function openChat(agentId: string): void {
@@ -78,21 +68,11 @@ watch(page, load)
 watch(loading, (value) => emit('loading', value), { immediate: true })
 onMounted(refresh)
 onBeforeUnmount(() => scope.dispose())
-defineExpose({ refresh })
+defineExpose({ refresh, applySearch })
 </script>
 
 <template>
   <section aria-label="助手广场" :aria-busy="loading">
-    <div class="plaza-controls">
-      <a-input-search
-        v-model:value="keyword"
-        allow-clear
-        :maxlength="100"
-        placeholder="搜索广场助手"
-        aria-label="搜索广场助手"
-        @search="applySearch"
-      />
-    </div>
     <WorkspaceState v-if="loading && !rows.length" kind="loading" />
     <WorkspaceState v-else-if="error" kind="error" :message="error" @retry="load" />
     <WorkspaceState
@@ -102,7 +82,6 @@ defineExpose({ refresh })
     />
     <ResourceCardGrid v-else>
       <ResourceCard v-for="assistant in rows" :key="assistant.agentId" :title="assistant.name">
-        <template #icon><AgentIdentityIcon /></template>
         <p v-if="assistant.description" class="plaza-description">{{ assistant.description }}</p>
         <template #actions>
           <a-button
@@ -133,26 +112,6 @@ defineExpose({ refresh })
 </template>
 
 <style scoped>
-.plaza-controls {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 20px;
-}
-.plaza-controls :deep(.ant-input-search) {
-  width: 240px;
-  max-width: 100%;
-}
-.plaza-controls :deep(.ant-input-affix-wrapper) {
-  border-radius: 9px 0 0 9px;
-}
-.plaza-controls :deep(.ant-input-search-button) {
-  border-radius: 0 9px 9px 0;
-}
-@media (max-width: 640px) {
-  .plaza-controls :deep(.ant-input-search) {
-    width: 100%;
-  }
-}
 .plaza-description {
   margin: 0;
   color: var(--workspace-text-secondary);

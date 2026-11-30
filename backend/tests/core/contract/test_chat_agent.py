@@ -113,7 +113,7 @@ async def test_next_turn_appends_only_new_user_and_refreshes_platform_prefix(pro
         provider,
         checkpointer=saver,
         base_checkpoint_id=first.completed_checkpoint_id,
-        message_ids=('new-system', 'question', 'answer', 'second-question'),
+        message_ids=('new-system', 'second-question'),
         incremental=True,
     )
     _ = [
@@ -121,8 +121,6 @@ async def test_next_turn_appends_only_new_user_and_refreshes_platform_prefix(pro
         async for delta in second.stream(
             (
                 ModelMessage('system', '新规则'),
-                ModelMessage('user', '第一问'),
-                ModelMessage('assistant', '你好'),
                 ModelMessage('user', '第二问'),
             )
         )
@@ -364,7 +362,7 @@ async def test_context_budget_includes_retained_checkpoint_history(provider: Pro
         provider,
         checkpointer=saver,
         base_checkpoint_id=first.completed_checkpoint_id,
-        message_ids=('system', 'question', 'answer', 'second-question'),
+        message_ids=('system', 'second-question'),
         incremental=True,
         input_budget=40,
         on_model_start=on_start,
@@ -375,8 +373,6 @@ async def test_context_budget_includes_retained_checkpoint_history(provider: Pro
             async for delta in second.stream(
                 (
                     ModelMessage('system', '规则'),
-                    ModelMessage('user', '问题'),
-                    ModelMessage('assistant', '你好'),
                     ModelMessage('user', '追问'),
                 )
             )

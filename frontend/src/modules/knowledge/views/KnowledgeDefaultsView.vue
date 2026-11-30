@@ -118,6 +118,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="knowledge-service-page">
     <WorkspaceToolbar
+      page
       title="知识库默认配置"
       subtitle="向量与切片参数用于新建；默认重排用于所有继承默认的知识库"
     >
@@ -211,7 +212,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 16px;
   max-width: 960px;
-  padding: 24px;
+  padding: 0 28px 28px;
 }
 .knowledge-service-body :deep(.ant-select) {
   width: 100%;
@@ -228,5 +229,10 @@ onBeforeUnmount(() => {
 }
 .knowledge-default-chunks :deep(.ant-input-number) {
   width: 100%;
+}
+@media (max-width: 640px) {
+  .knowledge-service-body {
+    padding: 0 16px 16px;
+  }
 }
 </style>

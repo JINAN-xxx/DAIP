@@ -4,7 +4,7 @@ import contextlib
 import json
 import re
 import unittest
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import expect
 from developer_regressions import DeveloperBoundary
@@ -223,22 +223,36 @@ class AgentsUIRegressions(DeveloperBoundary):
                 await self.page.set_viewport_size({'width': width, 'height': 850})
                 await self.open_agents()
                 await expect(self.page.get_by_role('heading', name=self.agent['name'])).to_be_visible()
-                toolbar = self.page.get_by_role('button', name='刷新智能助手')
-                personal = self.page.get_by_role('textbox', name='搜索智能助手')
-                original = await toolbar.bounding_box()
+                toolbar = self.page.locator('.agent-toolbar')
+                refresh = toolbar.get_by_role('button', name='刷新智能助手')
+                tab_search = self.page.locator('.agent-tabs .ant-tabs-extra-content')
+                personal = tab_search.get_by_role('textbox', name='搜索智能助手')
+                original = await refresh.bounding_box()
                 personal_position = await personal.bounding_box()
+                tab_position = await self.page.get_by_role('tab', name='我的助手').bounding_box()
+                if width > 767:
+                    self.assertGreater(personal_position['x'], tab_position['x'] + tab_position['width'])
+                    self.assertLess(personal_position['y'], tab_position['y'] + tab_position['height'])
+                else:
+                    self.assertGreater(personal_position['y'], tab_position['y'] + tab_position['height'])
+                    self.assertLessEqual(personal_position['x'] + personal_position['width'], width)
                 await self.page.get_by_role('tab', name='助手广场').click()
                 await expect(self.page.get_by_role('button', name='使用广场助手示例')).to_be_visible()
-                plaza_position = await toolbar.bounding_box()
+                plaza_position = await refresh.bounding_box()
                 for axis in ('x', 'y'):
                     self.assertAlmostEqual(original[axis], plaza_position[axis], delta=1)
-                plaza_search = self.page.get_by_role('textbox', name='搜索广场助手')
+                plaza_search = tab_search.get_by_role('textbox', name='搜索广场助手')
                 panel = self.page.get_by_role('tabpanel', name='助手广场')
-                await expect(panel.get_by_role('textbox', name='搜索广场助手')).to_be_visible()
+                await expect(panel.locator('.resource-card__icon')).to_have_count(0)
+                await expect(plaza_search).to_be_visible()
                 plaza_search_position = await plaza_search.bounding_box()
                 for axis in ('x', 'y'):
                     self.assertAlmostEqual(personal_position[axis], plaza_search_position[axis], delta=1)
-                await plaza_search.fill('总结')
+                async with self.page.expect_response(
+                    lambda response: urlparse(response.url).path == '/api/agents/plaza'
+                    and parse_qs(urlparse(response.url).query).get('search') == ['总结']
+                ):
+                    await plaza_search.fill('总结')
                 requests = paths.count('/api/agents/plaza')
                 await self.page.get_by_role('tab', name='我的助手').click()
                 await expect(personal).to_be_visible()
@@ -280,6 +294,7 @@ class AgentsUIRegressions(DeveloperBoundary):
         await self.open_agents()
         card = self.page.locator('.agent-card.resource-card')
         await expect(card).to_contain_text('2 个技能')
+        await expect(card.locator('.resource-card__icon')).to_have_count(0)
         await expect(card).to_contain_text('1 个知识库')
         await expect(card.locator('.resource-card__status')).to_have_text('未启用')
         self.assertNotRegex(await card.inner_text(), r'\bv\d+\b')
@@ -309,7 +324,7 @@ class AgentsUIRegressions(DeveloperBoundary):
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await self.open_agents()
         card = self.page.locator('.agent-card.resource-card')
-        await expect(self.page).to_have_url(self.origin + '/agents')
+        await expect(self.page).to_have_url(self.origin + '/agents?tab=mine')
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
         title = card.get_by_role('button', name='编辑' + self.agent['name'], exact=True)
         await title.focus()
@@ -500,6 +515,14 @@ class AgentsUIRegressions(DeveloperBoundary):
         await self.choose_agent_action('调试')
         drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
         await expect(drawer.get_by_text('你好，我是助手', exact=True)).to_be_visible()
+        layout = await drawer.locator('.preview-heading').evaluate("""header => {
+            const clear = header.querySelector('[aria-label="清空对话"]').getBoundingClientRect()
+            const close = header.querySelector('[aria-label="关闭调试"]').getBoundingClientRect()
+            return {gap: close.left - clear.right, offset: clear.top - close.top}
+        }""")
+        self.assertGreaterEqual(layout['gap'], 0)
+        self.assertLessEqual(layout['gap'], 8)
+        self.assertAlmostEqual(layout['offset'], 0, delta=1)
         await drawer.get_by_role('textbox', name='调试消息', exact=True).fill('请回答')
         await drawer.get_by_role('button', name='发送', exact=True).click()
         await expect(drawer.locator('.reasoning-section')).to_contain_text('先核实资料')

@@ -122,9 +122,6 @@ function keydown(event: KeyboardEvent) {
     gap: 5px;
   }
 }
-.knowledge-section-nav button.is-active {
-  font-weight: 600;
-}
 .knowledge-section-nav button.is-active::after {
   background: var(--main-color);
 }

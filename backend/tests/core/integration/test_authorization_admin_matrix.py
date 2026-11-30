@@ -15,7 +15,7 @@ import pytest
 from fastapi import FastAPI
 
 from tests.core.integration.test_billing_http import mutation, point_rate
-from tests.core.integration.test_resource_key_scopes import application, file_reader, issue
+from tests.core.integration.test_resource_key_scopes import application, file_reader
 from tests.core.permission_support import account, grant_member, grants
 
 PASSWORD = 'platform-test-password'
@@ -80,7 +80,7 @@ CRUD = ('list', 'detail', 'create', 'patch', 'delete')
 async def test_system_crud_minimum_roles_existing_targets(
     admin: httpx.AsyncClient, app: FastAPI, area: str, operation: str
 ) -> None:
-    permission_area = area
+    permission_area = 'notice_settings' if area == 'configs' else area
     collection = '/api/admin/' + area
     target = None
     if operation != 'create':
@@ -357,19 +357,17 @@ async def test_developer_keys_require_application_owner_and_matching_parent(
     async with member(app, admin) as owner, account(admin, app, *PERSONAL_PERMISSIONS) as (other, _, _):
         clients = (owner, other, admin)
         apps = [await application(client) for client in clients]
-        keys = [
-            await file_reader(client, row['id']) for client, row in zip(clients, apps, strict=True)
-        ]
-        payload = (
-            {'name': 'Client', 'scopes': ['files:read']}
-            if operation == 'create'
-            else {'grace_period_seconds': 0}
-            if operation == 'rotate'
-            else {}
-        )
+        keys = [await file_reader(client, row['id']) for client, row in zip(clients, apps, strict=True)]
         verb = 'GET' if operation in ('list', 'detail') else 'POST'
         for index, client in enumerate(clients):
             own_app, own_key = apps[index], keys[index]
+            payload = (
+                {'name': 'Client', 'scopes': ['files:read'], 'resource_grants': own_key['resource_grants']}
+                if operation == 'create'
+                else {'grace_period_seconds': 0}
+                if operation == 'rotate'
+                else {}
+            )
             for foreign_index, foreign in enumerate(apps):
                 if foreign_index == index:
                     continue

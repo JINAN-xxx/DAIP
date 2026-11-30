@@ -174,7 +174,7 @@ const taskActions = (task: WorkSummary): MenuAction[] => {
       actions.push({ command: 'rename', label: '重命名', icon: EditOutlined })
     actions.push({
       command: 'archive',
-      label: task.status === 'archived' ? '取消归档' : '归档',
+      label: task.status === 'archived' ? '取消归档并重新打开' : '归档',
       icon: InboxOutlined
     })
   }

@@ -83,7 +83,7 @@ function sharing(base: KnowledgeBase): string {
 </script>
 <template>
   <section class="knowledge-overview">
-    <WorkspaceToolbar class="knowledge-toolbar" title="知识库" subtitle="添加资料、检索和使用知识">
+    <WorkspaceToolbar page title="知识库">
       <template #actions>
         <RefreshButton label="刷新知识库" :loading="loading" @click="emit('refresh')" />
         <a-button aria-label="加入知识库" @click="openJoin"
@@ -97,7 +97,7 @@ function sharing(base: KnowledgeBase): string {
           ><PlusOutlined aria-hidden="true" />新建知识库</a-button
         >
         <a-dropdown v-if="defaultsAccess" :trigger="['click']" placement="bottomRight">
-          <a-button type="text" class="knowledge-more" aria-label="知识库更多操作"
+          <a-button type="text" aria-label="知识库更多操作"
             ><MoreOutlined aria-hidden="true"
           /></a-button>
           <template #overlay>
@@ -136,6 +136,7 @@ function sharing(base: KnowledgeBase): string {
           ><template #prefix><SearchOutlined /></template
         ></a-input>
       </div>
+      <slot name="notices" />
       <WorkspaceState v-if="loading && !databases.length" kind="loading" />
       <WorkspaceState
         v-else-if="error && !databases.length"
@@ -317,55 +318,19 @@ function sharing(base: KnowledgeBase): string {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 1368px;
   height: 100%;
   min-height: 0;
   min-width: 0;
-  margin: 0 auto;
-  padding: 0 24px;
-  box-sizing: border-box;
   background: var(--bg-container);
-}
-.knowledge-overview .knowledge-toolbar {
-  min-height: 64px;
-  padding: 6px 0;
-  gap: 16px;
-}
-.knowledge-toolbar :deep(.workspace-toolbar__title) {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 36px;
-}
-.knowledge-toolbar :deep(.workspace-toolbar__subtitle) {
-  margin-top: 4px;
-  font-size: 13px;
-}
-.knowledge-toolbar :deep(.workspace-toolbar__actions) {
-  gap: 10px;
-}
-.knowledge-toolbar :deep(.workspace-toolbar__actions .ant-btn:not(.workspace-refresh-button)) {
-  height: 38px;
-  border-radius: 7px;
-  font-size: 13px;
-  box-shadow: none;
-}
-.knowledge-toolbar :deep(.workspace-refresh-button),
-.knowledge-toolbar .knowledge-more {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-text-secondary);
+  font-family: var(--workspace-font-family);
 }
 .knowledge-overview__content {
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  padding: 24px 0 24px;
+  scrollbar-gutter: stable;
+  padding: 0 28px 28px;
   container: knowledge-directory / inline-size;
 }
 .knowledge-controls {
@@ -388,7 +353,7 @@ function sharing(base: KnowledgeBase): string {
   gap: 7px;
   min-height: 48px;
   margin-bottom: -1px;
-  padding: 0 2px 14px;
+  padding: 10px 2px 14px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -401,12 +366,12 @@ function sharing(base: KnowledgeBase): string {
 .knowledge-scopes button.active {
   color: var(--main-color);
   border-bottom-color: var(--main-color);
-  font-weight: 600;
 }
 .knowledge-scopes button:hover {
   color: var(--main-color);
 }
 .knowledge-scope-count {
+  min-width: 2ch;
   color: var(--color-text-tertiary);
   font-size: 12px;
   font-weight: 500;
@@ -560,37 +525,12 @@ function sharing(base: KnowledgeBase): string {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 760px) {
-  .knowledge-overview {
-    padding: 0 16px;
-  }
-  .knowledge-overview .knowledge-toolbar {
-    min-height: 0;
-    padding: 8px 0;
-  }
-  .knowledge-toolbar :deep(.workspace-toolbar__leading),
-  .knowledge-toolbar :deep(.workspace-toolbar__actions) {
-    width: 100%;
-  }
-  .knowledge-toolbar :deep(.workspace-toolbar__actions) {
-    justify-content: flex-start;
-    gap: 8px;
-  }
-  .knowledge-toolbar :deep(.workspace-toolbar__actions .ant-btn:not(.workspace-refresh-button)) {
-    height: 36px;
-    padding: 0 10px;
-    font-size: 12px;
-  }
-  .knowledge-toolbar :deep(.workspace-refresh-button),
-  .knowledge-toolbar .knowledge-more {
-    width: 32px;
-    min-width: 32px;
-    flex-basis: 32px;
-    padding: 0;
-  }
+@media (max-width: 640px) {
   .knowledge-overview__content {
-    padding-top: 18px;
+    padding: 0 16px 16px;
   }
+}
+@media (max-width: 760px) {
   .knowledge-controls {
     align-items: stretch;
     flex-direction: column;

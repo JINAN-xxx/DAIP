@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Row, String, select, text
+from sqlalchemy import ColumnElement, Row, String, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -85,7 +85,13 @@ class RunStore:
     async def existing_request(
         self, session: AsyncSession, owner_id: UUID, request_id: UUID, fingerprint: str
     ) -> RunSnapshot | None:
-        run = await session.scalar(select(Run).where(Run.owner_id == owner_id, Run.client_request_id == request_id))
+        run = (
+            await session.execute(
+                select(*SNAPSHOT_COLUMNS, Run.fingerprint).where(
+                    Run.owner_id == owner_id, Run.client_request_id == request_id
+                )
+            )
+        ).one_or_none()
         if run is None:
             return None
         if run.fingerprint != fingerprint:
@@ -324,13 +330,14 @@ class RunStore:
     async def control(
         self, session: AsyncSession, run_id: UUID, attempt_id: UUID, lease_seconds: int
     ) -> Literal['active', 'cancel', 'lost']:
-        row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
-        if not self._owns(row, attempt_id):
+        row = await self._lock_attempt(session, run_id)
+        if not self._owns(row, attempt_id) or row is None:
             return 'lost'
-        assert row is not None
         if row.status == 'cancel_requested':
             return 'cancel'
-        row.lease_until = utcnow() + timedelta(seconds=lease_seconds)
+        await session.execute(
+            update(Run).where(Run.id == run_id).values(lease_until=utcnow() + timedelta(seconds=lease_seconds))
+        )
         return 'active'
 
     async def start_provider(self, session: AsyncSession, run_id: UUID, attempt_id: UUID) -> bool:
@@ -348,22 +355,28 @@ class RunStore:
         *,
         allow_cancel: bool = True,
     ) -> None:
-        row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
+        row = await self._lock_attempt(session, run_id)
         if not self._owns(row, attempt_id) or (not allow_cancel and row is not None and row.status != 'running'):
             raise AppError('execution_lost', '执行权已失效', 409)
 
     async def project(
         self, session: AsyncSession, run_id: UUID, attempt_id: UUID, content: str, reasoning: str = ''
     ) -> bool:
-        row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
+        row = await self._lock_attempt(session, run_id)
         if not self._owns(row, attempt_id) or row is None:
             return False
         if row.resource_type == 'chat' and row.status == 'cancel_requested':
             return True
-        row.text = storage_text(content)
-        row.reasoning = storage_text(reasoning)
-        row.projection_seq += 1
-        row.revision += 1
+        await session.execute(
+            update(Run)
+            .where(Run.id == run_id)
+            .values(
+                text=storage_text(content),
+                reasoning=storage_text(reasoning),
+                projection_seq=Run.projection_seq + 1,
+                revision=Run.revision + 1,
+            )
+        )
         return True
 
     async def finish(
@@ -436,7 +449,17 @@ class RunStore:
         return row.id, row.provider_started
 
     @staticmethod
-    def _owns(row: Run | None, attempt_id: UUID) -> bool:
+    async def _lock_attempt(session: AsyncSession, run_id: UUID) -> Row[Any] | None:
+        return (
+            await session.execute(
+                select(Run.attempt_id, Run.status, Run.lease_until, Run.resource_type)
+                .where(Run.id == run_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+
+    @staticmethod
+    def _owns(row: Run | Row[Any] | None, attempt_id: UUID) -> bool:
         return (
             row is not None
             and row.attempt_id == attempt_id

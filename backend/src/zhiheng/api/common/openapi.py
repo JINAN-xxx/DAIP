@@ -152,17 +152,24 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
             '默认等待知识准备最多 30 秒，准备完成后在同一次请求中返回 JSON 或流式 SSE。'
             '普通请求等待超时返回 HTTP 504，可使用原 UUID 重试。携带 Prefer: respond-async 时'
             '可返回 202，按 polling_url 轮询。'
-            'admitted 后以相同请求体、相同 UUID 重发本接口，获取最终响应。'
+            '轮询返回 run.status=completed 时可从 run.text 读取回答。需要标准 JSON 或 SSE 时，'
+            '使用原请求体和 UUID 重发，且移除 Prefer: respond-async。'
             '轮询与续调沿用同一访问密钥；新问题生成新 UUID。知识准备失败时检查 error，避免换键重复调用。'
         )
     responses.pop('422', None)
     for status in statuses:
         if status == HTTPStatus.UNPROCESSABLE_ENTITY and '/agents/' not in path:
             continue
-        responses[str(status)] = {
-            'description': HTTPStatus(status).phrase,
-            'content': {'application/json': {'schema': {'$ref': '#/components/schemas/InferenceErrorEnvelope'}}},
-        }
+        responses.setdefault(
+            str(status),
+            {
+                'description': HTTPStatus(status).phrase,
+                'content': {'application/json': {'schema': {'$ref': '#/components/schemas/InferenceErrorEnvelope'}}},
+            },
+        )
+    for response in responses.values():
+        response.setdefault('headers', {})['X-Request-ID'] = header('服务端请求 ID，用于请求诊断。')
+    responses['429']['headers']['Retry-After'] = header('已知重试窗口时返回建议等待的秒数。')
 
 
 def _describe_console(operation: dict[str, Any]) -> None:

@@ -58,6 +58,7 @@ class UsageService:
         estimated_input_tokens: int | None = None,
         max_output_tokens: int = 0,
         estimated_search_units: int = 0,
+        count_request: bool = True,
     ) -> None:
         enabled = await self.points_enabled(session)
         if enabled and estimated_input_tokens is None:
@@ -77,6 +78,7 @@ class UsageService:
                 rate=rate if enabled else None,
                 operation=operation,
                 points_enforced=enabled,
+                count_request=count_request,
             )
             if enabled:
                 await self._credits.reserve(

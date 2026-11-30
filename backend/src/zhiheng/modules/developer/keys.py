@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from zhiheng.modules.developer.contracts import IssuedKey, KeyCreate, KeyInfo
+from zhiheng.modules.developer.limits import reserve_request
 from zhiheng.modules.developer.orm import DeveloperApplication, DeveloperKey, ResourceGrant
 from zhiheng.modules.developer.scopes import (
     ResourceAction,
@@ -280,6 +281,12 @@ class KeyService:
     def _require_models(key: DeveloperKey, model_ids: Sequence[UUID]) -> None:
         if not {str(model_id) for model_id in model_ids}.issubset(key.model_ids):
             raise AppError('model_not_found', 'Model is unavailable', 404)
+
+    async def reserve_agent_request(self, session: AsyncSession, identity: DeveloperIdentity, agent_id: UUID) -> None:
+        key = await self._scoped_key(session, identity, 'agents:invoke', lock=True)
+        if str(agent_id) not in key.agent_ids:
+            raise AppError('agent_not_found', 'Agent is unavailable', 404)
+        await reserve_request(session, key)
 
     async def authorize_agent(
         self,

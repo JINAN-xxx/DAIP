@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zhiheng.modules.developer.keys import DeveloperIdentity
-from zhiheng.modules.developer.orm import PublicRequestLog
+from zhiheng.modules.developer.orm import DeveloperKey, PublicRequestLog
 
 
 async def record_public_request(
@@ -18,6 +18,11 @@ async def record_public_request(
     status: int,
     error_code: str | None,
 ) -> None:
+    # Admission locks Key then App. Acquire the log's foreign-key locks
+    # in that order as well, before PostgreSQL checks them during insertion.
+    await session.execute(
+        select(DeveloperKey.id).where(DeveloperKey.id == identity.key_id).with_for_update(read=True, key_share=True)
+    )
     session.add(
         PublicRequestLog(
             id=request_id,

@@ -19,26 +19,34 @@
   >
     <header class="preview-heading">
       <h2>
-        <MessageOutlined />{{ embedded ? '配置调试' : `${agent?.name || '智能助手'} · 调试` }}
+        <MessageOutlined />
+        <span class="preview-title">{{
+          embedded ? '配置调试' : `${agent?.name || '智能助手'} · 调试`
+        }}</span>
       </h2>
-      <a-tooltip title="清空对话"
-        ><a-button
+      <div class="preview-actions">
+        <a-tooltip title="清空对话">
+          <a-button
+            type="text"
+            aria-label="清空对话"
+            :disabled="
+              (!messages.length && !error) || (sending && !currentRun && !currentPreparation)
+            "
+            @click="clearConversation"
+          >
+            <template #icon><ClearOutlined /></template>
+          </a-button>
+        </a-tooltip>
+        <a-button
+          v-if="!embedded"
           type="text"
-          aria-label="清空对话"
-          :disabled="
-            (!messages.length && !error) || (sending && !currentRun && !currentPreparation)
-          "
-          @click="clearConversation"
-          ><template #icon><ClearOutlined /></template></a-button
-      ></a-tooltip>
-      <a-button
-        v-if="!embedded"
-        type="text"
-        aria-label="关闭调试"
-        :disabled="sending && !currentRun && !currentPreparation"
-        @click="close"
-        ><CloseOutlined
-      /></a-button>
+          aria-label="关闭调试"
+          :disabled="sending && !currentRun && !currentPreparation"
+          @click="close"
+        >
+          <template #icon><CloseOutlined /></template>
+        </a-button>
+      </div>
     </header>
     <div class="preview-version">
       <RobotOutlined /><span>{{ agent ? '已保存草稿' : '保存后可开始调试' }}</span
@@ -495,25 +503,34 @@ onBeforeUnmount(() => {
 .preview-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--gray-100);
 }
-.preview-heading > .ant-tooltip-disabled-compatible-wrapper,
-.preview-heading > .ant-btn {
-  flex: 0 0 auto;
+.preview-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
 }
 .preview-heading h2 {
-  margin-right: auto;
   display: flex;
+  min-width: 0;
   gap: 9px;
   align-items: center;
   margin: 0;
   font-size: 16px;
   font-weight: 500;
 }
-.preview-heading h2 > span {
+.preview-heading h2 > .anticon {
+  flex: none;
   color: var(--main-700);
+}
+.preview-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .preview-version {
   display: flex;

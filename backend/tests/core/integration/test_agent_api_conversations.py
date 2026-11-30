@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -17,6 +18,7 @@ from zhiheng.bootstrap.settings import Settings
 from zhiheng.modules.agents.orm import AgentRunAudit, AssistantConversation, AssistantSummary
 from zhiheng.modules.billing.orm import Invocation
 from zhiheng.runtime.orm import Run
+from zhiheng.shared.time import utcnow
 
 
 @pytest.fixture
@@ -75,23 +77,88 @@ async def test_api_conversation_reuses_history_and_keeps_owners_isolated(
     assert len(provider.requests) == 2
 
 
+async def test_api_history_scopes_and_deletion_are_bound_to_the_application_and_user(
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str
+) -> None:
+    application, _ = await provision(admin, model_id)
+    agent = await assistant(admin, model_id, application_id=application)
+    invocation_key = await issue_agent_key(admin, agent)
+    read_key = await issue_agent_key(admin, agent, scopes=['agents:invoke', 'agents:history_read'])
+    delete_key = await issue_agent_key(admin, agent, scopes=['agents:invoke', 'agents:history_delete'])
+
+    def auth(key: dict) -> dict[str, str]:
+        return {'Authorization': 'Bearer ' + key['api_key']}
+
+    base = f'/v1/agents/{agent["id"]}'
+    text = '历史内容'
+    body = {'user': 'customer-one', 'message': text, 'client_request_id': str(uuid4())}
+    path = base + '/chat/completions'
+    reply = await drive(
+        app.state.container, asyncio.create_task(admin.post(path, headers=auth(invocation_key), json=body))
+    )
+    assert reply.status_code == 200, reply.text
+    cid = reply.json()['conversation_id']
+    listing = base + '/conversations'
+    detail = f'{listing}/{cid}'
+    user = {'user': body['user']}
+    assert (await admin.get(listing, headers=auth(invocation_key), params=user)).status_code == 403
+    assert (await admin.get(detail, headers=auth(delete_key), params=user)).status_code == 403
+    other_application, _ = await provision(admin, model_id)
+    other_agent = await assistant(admin, model_id, application_id=other_application)
+    other_key = await issue_agent_key(admin, other_agent, scopes=['agents:invoke', 'agents:history_read'])
+    assert (await admin.get(detail, headers=auth(other_key), params=user)).status_code == 404
+    listed = await admin.get(listing, headers=auth(read_key), params=user)
+    assert listed.status_code == 200 and [row['id'] for row in listed.json()] == [cid], listed.text
+    found = await admin.get(detail, headers=auth(read_key), params=user)
+    assert found.status_code == 200, found.text
+    (turn,) = found.json()['turns']
+    assert turn['user_message'] == text and turn['assistant_message'] == '你好'
+    assert 'run' not in turn and 'sources' not in turn
+    other = {'user': 'customer-two'}
+    assert (await admin.get(listing, headers=auth(read_key), params=other)).json() == []
+    assert (await admin.get(listing, headers=auth(read_key), params={**other, 'before': cid})).status_code == 404
+    assert (await admin.get(detail, headers=auth(read_key), params=other)).status_code == 404
+    version = found.json()['conversation']['version']
+    assert (
+        await admin.delete(detail, headers=auth(read_key), params={**user, 'expected_version': version})
+    ).status_code == 403
+    assert (
+        await admin.delete(detail, headers=auth(delete_key), params={**other, 'expected_version': version})
+    ).status_code == 404
+    assert (
+        await admin.delete(detail, headers=auth(delete_key), params={**user, 'expected_version': version + 1})
+    ).status_code == 409
+    deleted = await admin.delete(detail, headers=auth(delete_key), params={**user, 'expected_version': version})
+    assert deleted.status_code == 204, deleted.text
+    assert (await admin.get(listing, headers=auth(read_key), params=user)).json() == []
+    assert (await admin.get(detail, headers=auth(read_key), params=user)).status_code == 404
+    replay = await admin.post(path, headers=auth(invocation_key), json=body)
+    assert replay.status_code == 404, replay.text
+
+
+@pytest.mark.parametrize('rpm_limit', [None, 1], ids=['concurrency', 'rpm'])
 async def test_api_conversation_uses_same_summary_and_charges_its_original_key(
     admin: httpx.AsyncClient,
     app: FastAPI,
     model_id: str,
     provider: ProviderServer,
+    monkeypatch: pytest.MonkeyPatch,
+    rpm_limit: int | None,
 ) -> None:
     from sqlalchemy import select
 
     application, _ = await provision(admin, model_id)
     agent = await assistant(admin, model_id, application_id=application)
-    key = await issue_agent_key(admin, agent)
+    clock = utcnow()
+    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: clock)
+    key = await issue_agent_key(admin, agent, concurrency_limit=1, rpm_limit=rpm_limit)
     headers = {'Authorization': 'Bearer ' + key['api_key']}
     path = f'/v1/agents/{agent["id"]}/chat/completions'
     first = {'user': 'customer-one', 'message': 'A' * 600, 'client_request_id': str(uuid4())}
     first_reply = await drive(app.state.container, asyncio.create_task(admin.post(path, headers=headers, json=first)))
     assert first_reply.status_code == 200, first_reply.text
     cid = UUID(first_reply.json()['conversation_id'])
+    clock += timedelta(minutes=1)
     second = {**first, 'message': 'B' * 600, 'conversation_id': str(cid), 'client_request_id': str(uuid4())}
     async with asyncio.TaskGroup() as group:
         response = group.create_task(admin.post(path, headers=headers, json=second))
@@ -105,6 +172,11 @@ async def test_api_conversation_uses_same_summary_and_charges_its_original_key(
         assert not response.done()
         concurrent = await admin.post(path, headers=headers, json={**second, 'client_request_id': str(uuid4())})
         assert concurrent.status_code == 409, concurrent.text
+        independent = {'user': 'customer-two', 'message': 'Independent', 'client_request_id': str(uuid4())}
+        limited = await admin.post(path, headers=headers, json=independent)
+        assert limited.status_code == 429 and limited.json()['error']['code'] == 'rate_limit_exceeded', limited.text
+        retry_after = 1 if rpm_limit is None else 60 - int(clock.timestamp()) % 60
+        assert limited.headers['Retry-After'] == str(retry_after)
         await execute(app, str(run))
         second_reply = await asyncio.wait_for(response, 10)
     assert second_reply.status_code == 200, second_reply.text
@@ -118,3 +190,8 @@ async def test_api_conversation_uses_same_summary_and_charges_its_original_key(
         usage = await session.scalar(select(Invocation).where(Invocation.run_id == link.run_id))
         assert usage is not None and usage.key_id == UUID(key['id'])
     assert len(provider.requests) == 3
+    clock += timedelta(minutes=1)
+    admitted = await drive(
+        app.state.container, asyncio.create_task(admin.post(path, headers=headers, json=independent))
+    )
+    assert admitted.status_code == 200, admitted.text

@@ -101,7 +101,7 @@ class ChatIdentityRegressions(DeveloperBoundary):
                 await expect(self.page.get_by_role('button', name='添加图片或附件', exact=True)).to_have_count(0)
                 await expect(self.page.get_by_role('button', name='重新生成', exact=True)).to_have_count(0)
                 await expect(self.page.get_by_role('button', name='复制回复', exact=True)).to_be_visible()
-                await expect(self.page.get_by_role('button', name='赞同', exact=True)).to_be_visible()
+                await expect(self.page.get_by_role('button', name='赞同', exact=True)).to_have_count(0)
                 await expect(self.page.get_by_role('button', name='分享', exact=True)).to_have_count(0)
                 dialog = await self.open_history()
                 await expect(dialog.locator('.recent-session').get_by_role('button', name='更多操作', exact=True)).to_have_count(0)

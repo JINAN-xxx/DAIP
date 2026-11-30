@@ -1,5 +1,6 @@
 """Exercise MCP publication, discovery, delegation and audit against a real local upstream."""
 
+import asyncio
 from collections.abc import Iterator
 from uuid import uuid4
 
@@ -136,7 +137,20 @@ async def test_mcp_gateway_scopes_results_and_revocation(  # noqa: PLR0915 - exe
     )
     assert changed.status_code == 200, changed.text
     assert [tool['name'] for tool in (await rpc('tools/list'))['result']['tools']] == ['company_policy']
-    assert (await rpc('tools/call', {'name': 'other_policy', 'arguments': QUERY}))['error']['code'] == -32602
+    unavailable = await admin.post(
+        '/v1/mcp',
+        headers=headers,
+        json={
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'tools/call',
+            'params': {'name': 'other_policy', 'arguments': QUERY},
+        },
+    )
+    assert unavailable.status_code == 200 and unavailable.json()['error']['code'] == -32602
+    diagnostics = (await admin.get(console + '/request-logs')).json()['items']
+    recorded = next(item for item in diagnostics if item['id'] == unavailable.headers['x-request-id'])
+    assert (recorded['route'], recorded['status'], recorded['error_code']) == ('/v1/mcp', 200, 'mcp_tool_unavailable')
     assert mcp_endpoint.calls == []
     assert (await rpc('tools/call', {'name': 'company_policy', 'arguments': QUERY}))['error']['code'] == -32000
     mcp_endpoint.result = {
@@ -168,3 +182,71 @@ async def test_mcp_gateway_scopes_results_and_revocation(  # noqa: PLR0915 - exe
     ]
     assert other_endpoint.calls == [{'name': 'policy_lookup', 'arguments': QUERY}]
     assert (await admin.post('/v1/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})).status_code == 401
+
+
+async def test_mcp_tool_concurrency_and_resource_rpm_return_retry_after(
+    admin: httpx.AsyncClient, app: FastAPI, mcp_endpoint: TestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, server_id = await register_endpoint(admin, app, mcp_endpoint)
+    server = (await admin.get('/api/mcp/servers')).json()[0]
+    application = (await admin.post('/api/developer/applications', json={'name': 'MCP 并发验证'})).json()
+    endpoint = f'/api/developer/applications/{application["id"]}'
+    published = await admin.post(
+        endpoint + '/mcp-publications',
+        json={
+            'server_id': server_id,
+            'expected_version': server['version'],
+            'tool_name': 'policy_lookup',
+            'name': 'policy',
+            'confirm_read_only': True,
+        },
+    )
+    assert published.status_code == 201, published.text
+    key_body = {
+        'name': 'MCP 限流',
+        'scopes': ['mcp:invoke'],
+        'mcp_tool_ids': [published.json()['id']],
+        'concurrency_limit': 1,
+    }
+    key = (await admin.post(endpoint + '/keys', json=key_body)).json()
+    auth = {'Authorization': 'Bearer ' + key['api_key']}
+    call = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'policy', 'arguments': QUERY}}
+    transport = app.state.container.mcp.transport
+    invoke = transport.invoke
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    mcp_endpoint.result = {'content': [{'type': 'text', 'text': '合成制度'}]}
+
+    async def hold(*args: object, **kwargs: object) -> object:
+        entered.set()
+        await asyncio.wait_for(release.wait(), timeout=10)
+        return await invoke(*args, **kwargs)
+
+    monkeypatch.setattr(transport, 'invoke', hold)
+    async with asyncio.TaskGroup() as group:
+        first = group.create_task(admin.post('/v1/mcp', headers=auth, json=call))
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            rotated = await admin.post(f'{endpoint}/keys/{key["id"]}/rotate', json={'grace_period_seconds': 300})
+            assert rotated.status_code == 201, rotated.text
+            replacement = {'Authorization': 'Bearer ' + rotated.json()['api_key']}
+            denied = await admin.post('/v1/mcp', headers=replacement, json=call)
+            assert denied.status_code == 429 and denied.json()['error']['code'] == 'mcp_concurrency_limit'
+            assert denied.headers['Retry-After'] == '1' and mcp_endpoint.calls == []
+        finally:
+            release.set()
+    assert first.result().status_code == 200 and 'result' in first.result().json()
+    assert 'result' in (await admin.post('/v1/mcp', headers=replacement, json=call)).json()
+    assert len(mcp_endpoint.calls) == 2
+
+    from zhiheng.shared.time import utcnow
+
+    clock = utcnow()
+    monkeypatch.setattr('zhiheng.modules.developer.resource_limits.utcnow', lambda: clock)
+    rpm_key = (await admin.post(endpoint + '/keys', json={**key_body, 'resource_rpm_limit': 1})).json()
+    rpm_auth = {'Authorization': 'Bearer ' + rpm_key['api_key']}
+    listing = {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}
+    assert (await admin.post('/v1/mcp', headers=rpm_auth, json=listing)).status_code == 200
+    exceeded = await admin.post('/v1/mcp', headers=rpm_auth, json=listing)
+    assert exceeded.status_code == 429 and exceeded.json()['error']['code'] == 'resource_rate_limit'
+    assert int(exceeded.headers['Retry-After']) == 60 - int(clock.timestamp()) % 60

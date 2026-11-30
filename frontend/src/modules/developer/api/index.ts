@@ -363,6 +363,11 @@ export function keySelectionError(
   if (catalog.definitions.some((item) => scopes.includes(item.scope) && !item.grantable))
     return '所选操作能力的签发权限已变化，请重新选择'
   if (scopes.includes('models:invoke') && !models.length) return '请选择可直接调用的模型'
+  if (
+    scopes.some((scope) => scope === 'agents:history_read' || scope === 'agents:history_delete') &&
+    !scopes.includes('agents:invoke')
+  )
+    return '管理智能体 API 会话需要同时选择智能体调用'
   if (scopes.includes('agents:invoke') && !agents.length) return '请选择可调用的智能体'
   if (scopes.includes('mcp:invoke') && !mcpToolIds.length) return '请选择可调用的 MCP 工具'
   if (

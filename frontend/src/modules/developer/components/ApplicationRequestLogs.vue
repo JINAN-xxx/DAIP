@@ -18,7 +18,7 @@ const total = ref(0),
 const columns = [
   { title: '请求时间', key: 'createdAt', width: 180 },
   { title: '接口', key: 'route', width: 280 },
-  { title: '状态码', dataIndex: 'status', key: 'status', width: 90 },
+  { title: 'HTTP 状态码', dataIndex: 'status', key: 'status', width: 115 },
   { title: '失败原因', dataIndex: 'errorCode', key: 'errorCode', width: 165 },
   { title: '请求编号', dataIndex: 'id', key: 'id', width: 290 }
 ]
@@ -69,7 +69,7 @@ onBeforeUnmount(() => scope.dispose())
       <WorkspaceState v-if="error" kind="error" :message="error" @retry="load()" />
       <WorkspaceState v-else-if="loading && !rows.length" kind="loading" />
       <WorkspaceState v-else-if="!rows.length" kind="empty" title="暂无请求诊断" />
-      <ResourceTable v-else :rows="rows" :columns="columns" row-key="id" :scroll-x="1005">
+      <ResourceTable v-else :rows="rows" :columns="columns" row-key="id" :scroll-x="1030">
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'createdAt'">{{
             new Date(record.createdAt).toLocaleString('zh-CN')

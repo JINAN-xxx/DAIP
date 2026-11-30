@@ -108,7 +108,7 @@ class GenerationSettingsRegressions(DeveloperBoundary):
         stored = await self.page.evaluate('JSON.stringify({...localStorage}) + JSON.stringify({...sessionStorage})')
         self.assertNotIn('只在内存的提示词', stored)
 
-    async def test_uncertain_retry_keeps_frozen_settings_and_edit_gets_a_new_key(self):
+    async def test_uncertain_retry_keeps_frozen_settings_and_blocks_new_send(self):
         await self.open_chat('参数会话')
         await self.save_settings()
         await self.page.get_by_role('textbox', name='消息内容').fill('参数提问')
@@ -121,13 +121,8 @@ class GenerationSettingsRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('接纳结果待确认', exact=True)).to_be_visible()
         self.assertEqual(len(self.run_calls), 2)
         self.assertEqual(self.run_calls[0], self.run_calls[1])
-        await self.page.get_by_role('button', name='发送消息', exact=True).click()
-        await expect(self.page.get_by_text('接纳结果待确认', exact=True)).to_be_visible()
-        self.assertEqual(len(self.run_calls), 3)
-        self.assertNotEqual(self.run_calls[0]['client_request_id'], self.run_calls[2]['client_request_id'])
-        self.assertEqual(self.run_calls[2]['system_prompt'], '修改后的提示词')
-        self.assertEqual(self.run_calls[2]['temperature'], 1.2)
-        self.assertEqual(self.run_calls[2]['max_output_tokens'], 256)
+        await expect(self.page.get_by_role('button', name='发送消息', exact=True)).to_be_disabled()
+        self.assertEqual(len(self.run_calls), 2)
 
     async def test_switching_and_new_conversation_restore_snapshots_without_browser_storage(self):
         await self.open_chat('参数会话')

@@ -748,6 +748,7 @@ async def test_historical_and_new_images_share_admitted_context_budget(
     container = app.state.container
     # This tests admission/retention limits; processing eight real images can exceed the shared 2s test deadline.
     monkeypatch.setattr(container.run_executor, '_timeout', 30)
+    monkeypatch.setattr(container.run_executor, '_idle_timeout', 90)
     tables = ('runtime_runs', 'chat_messages', 'file_references', 'developer_invocations', 'runtime_outbox')
     container.chat_context.input_tokens = 8192
     async with container.database.sessions() as session:

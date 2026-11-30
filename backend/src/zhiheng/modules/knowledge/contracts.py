@@ -320,3 +320,4 @@ class PreparationInfo(BaseModel):
     created_at: datetime
     updated_at: datetime
     polling_url: str | None = None
+    retry_after: int | None = Field(default=None, exclude=True)

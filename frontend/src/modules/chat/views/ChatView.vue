@@ -314,6 +314,7 @@ onBeforeUnmount(() => {
               :key="row.message.id"
               :content="messageText(row.message)"
               :role="row.message.role"
+              :sent-at="row.message.created_at"
               :regenerate="canUseChat && row.message.role === 'assistant'"
               :feedback-enabled="
                 canUseCapability('chat', 'feedback') &&
@@ -349,6 +350,7 @@ onBeforeUnmount(() => {
               />
             </div>
             <p class="user-message">{{ outgoing.message }}</p>
+            <MessageActions :content="outgoing.message" role="user" :sent-at="outgoing.sentAt" />
           </div>
         </article>
         <article v-if="activeRun && !activeRunRepresented" class="message-row assistant">
@@ -371,6 +373,7 @@ onBeforeUnmount(() => {
             <MessageActions
               v-if="activeRun.text || unansweredQuestion"
               :content="activeRun.text"
+              :sent-at="activeRun.created_at"
               :regenerate="canUseChat && Boolean(unansweredQuestion)"
               :regenerate-reason="unansweredQuestion ? regenerationReason(unansweredQuestion) : ''"
               @regenerate="

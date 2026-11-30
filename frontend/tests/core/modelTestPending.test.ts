@@ -75,9 +75,7 @@ class Fixture {
     }
   }
   async mount(t: TestContext) {
-    t.mock.method(message, 'success', () => undefined)
-    t.mock.method(message, 'error', () => undefined)
-    t.mock.method(message, 'info', () => undefined)
+    t.mock.method(message, 'open', () => undefined)
     const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
     const saved = new Map<string, string>()
     Object.defineProperty(globalThis, 'sessionStorage', {

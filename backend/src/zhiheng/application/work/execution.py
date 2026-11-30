@@ -453,6 +453,8 @@ class WorkAgentExecutor:
         execution: asyncio.Future[None] | None = (
             asyncio.ensure_future(self.context.model_executor(child.id)) if self.context.model_executor else None
         )
+        delay = 0.05
+        revision = child.revision
         try:
             while True:
                 async with self.context.database.sessions() as session:
@@ -462,7 +464,9 @@ class WorkAgentExecutor:
                     await self._project(claim, progress)
                 if result.status in TERMINAL_STATUSES:
                     break
-                await asyncio.sleep(0.05)
+                delay = min(0.2, delay * 2) if result.revision == revision else 0.05
+                revision = result.revision
+                await asyncio.sleep(delay)
             if execution is not None:
                 await execution
             return result

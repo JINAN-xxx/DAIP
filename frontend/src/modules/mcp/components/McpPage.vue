@@ -39,21 +39,27 @@ function changeTab(key: string | number) {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   overflow: hidden;
+  color: var(--color-text);
+  background: var(--bg-page);
+  font-family: var(--workspace-font-family);
 }
 .mcp-content {
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 28px 28px;
 }
 .mcp-content :deep(.ant-tabs-nav) {
   margin: 0 0 22px;
 }
-@media (max-width: 767px) {
+@media (max-width: 640px) {
   .mcp-content {
-    padding: 0 14px 16px;
+    padding: 0 16px 16px;
   }
 }
 </style>

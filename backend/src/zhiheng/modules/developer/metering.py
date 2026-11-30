@@ -51,6 +51,8 @@ class KeyMeteringPolicy:
         tokens: int,
         rate: RateInfo | None,
         *,
+        run_id: UUID,
+        count_request: bool = True,
         enforce_usage_limits: bool = True,
     ) -> KeyMeteringReservation:
         key = await session.scalar(
@@ -62,7 +64,14 @@ class KeyMeteringPolicy:
         if key is None:
             raise AppError('invalid_api_key', 'Invalid API key', 401)
         minute, month, cost = await reserve_limits(
-            session, key, tokens, rate, facts=self._facts, enforce_usage_limits=enforce_usage_limits
+            session,
+            key,
+            tokens,
+            rate,
+            facts=self._facts,
+            run_id=run_id,
+            count_request=count_request,
+            enforce_usage_limits=enforce_usage_limits,
         )
         return KeyMeteringReservation(
             key.id, key.application_id, key.monthly_points_limit, minute, month, cost, await quota_members(session, key)

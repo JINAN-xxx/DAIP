@@ -41,6 +41,7 @@ interface CommandOptions {
 
 interface OutgoingMessage {
   message: string
+  sentAt: string
   draft: string
   files: QueuedFile[]
   runId: string | null
@@ -186,6 +187,7 @@ export function useChatCommands(options: CommandOptions) {
     sending.value = true
     const submitted = outgoingMessages.get(targetKey) ?? {
       message: request.message,
+      sentAt: new Date().toISOString(),
       draft: draft.value,
       files: queuedFiles.value.filter(
         (file) => file.fileId && request.file_ids?.includes(file.fileId)

@@ -450,7 +450,9 @@ class Container:
     def _configure_resource_access(self) -> None:
         self.resource_grants = ResourceGrantService(self.applications)
         self.api_requests = APIRequestService(self.keys)
-        self.resource_limits = ResourceLimitService(self.keys, platform_rpm=self.settings.resource_rpm_limit)
+        self.resource_limits = ResourceLimitService(
+            self.keys, self.redis, self.settings.worker_queue, platform_rpm=self.settings.resource_rpm_limit
+        )
         self.resource_access = ResourceAccessService(
             self.identity, self.keys, self.resource_grants, self.api_requests, self.files, self.knowledge, self.skills
         )

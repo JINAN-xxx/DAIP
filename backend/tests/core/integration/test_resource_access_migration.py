@@ -21,7 +21,12 @@ async def test_0014_upgrade_preserves_legacy_key_financial_and_model_facts(
 ) -> None:
     owner_app = await application(admin)
     old = await issue(
-        admin, owner_app['id'], scopes=['models:invoke'], model_ids=[model_id], monthly_points_limit='12.345', monthly_budget='45.67'
+        admin,
+        owner_app['id'],
+        scopes=['models:invoke'],
+        model_ids=[model_id],
+        monthly_points_limit='12.345',
+        monthly_budget='45.67',
     )
     rate = await admin.post(
         f'/api/models/{model_id}/rate-cards',

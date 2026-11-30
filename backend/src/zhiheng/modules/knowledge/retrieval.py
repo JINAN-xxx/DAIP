@@ -408,9 +408,18 @@ class RetrievalStore:
     async def owned(self, session: AsyncSession, intent_id: UUID, token: UUID) -> None:
         await self._owned_row(session, intent_id, token)
 
-    async def fail(self, session: AsyncSession, record: RetrievalRecord, status: str, code: str, message: str) -> None:
+    async def fail(
+        self,
+        session: AsyncSession,
+        record: RetrievalRecord,
+        status: str,
+        code: str,
+        message: str,
+        *,
+        retry_after: int | None = None,
+    ) -> None:
         row = await self._row(session, record.id, lock=True)
-        await self._fail_row(session, row, status, code, message)
+        await self._fail_row(session, row, status, code, message, retry_after=retry_after)
 
     async def request_cancel(self, session: AsyncSession, intent_id: UUID) -> None:
         row = await self._row(session, intent_id, lock=True)
@@ -474,11 +483,21 @@ class RetrievalStore:
         row.updated_at = utcnow()
 
     async def _fail_row(
-        self, session: AsyncSession, row: RetrievalIntent, status: str, code: str, message: str
+        self,
+        session: AsyncSession,
+        row: RetrievalIntent,
+        status: str,
+        code: str,
+        message: str,
+        *,
+        retry_after: int | None = None,
     ) -> None:
         if row.status in PREPARATION_TERMINAL:
             return
-        row.status, row.phase, row.error = status, status, {'code': code, 'message': message}
+        error: dict[str, object] = {'code': code, 'message': message}
+        if retry_after is not None:
+            error['retry_after'] = retry_after
+        row.status, row.phase, row.error = status, status, error
         row.tick_token, row.lease_until, row.updated_at = None, None, utcnow()
         await session.execute(delete(GenerationPin).where(GenerationPin.intent_id == row.id))
 
@@ -551,6 +570,7 @@ class RetrievalStore:
 
     @staticmethod
     def info(row: RetrievalRecord, run: RunSnapshot | None = None) -> PreparationInfo:
+        retry_after = row.error.get('retry_after') if row.error else None
         return PreparationInfo(
             id=row.id,
             resource_type=row.resource_type,
@@ -560,6 +580,11 @@ class RetrievalStore:
             run=run,
             hits=[Hit.model_validate(hit) for hit in row.hits] if row.status in {'completed', 'admitted'} else [],
             error=RunError.model_validate(row.error) if row.error else None,
+            retry_after=(
+                max(1, retry_after - math.floor((utcnow() - row.updated_at).total_seconds()))
+                if type(retry_after) is int and retry_after > 0
+                else None
+            ),
             created_at=row.created_at,
             updated_at=row.updated_at,
             polling_url=f'/v1/agents/{row.resource_id}/preparations/{row.id}' if row.key_id else None,

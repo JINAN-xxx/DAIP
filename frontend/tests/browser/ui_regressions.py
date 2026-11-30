@@ -212,7 +212,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
 
     async def test_send_freezes_input_before_creating_conversation(self):
         release_create, _, _, sent, captured = await self.prepare_new_send()
-        await self.page.get_by_role('button', name='整理思路', exact=True).click()
+        await expect(self.page.get_by_role('button', name='发送消息', exact=True)).to_be_disabled()
         await self.open_history()
         async with self.page.expect_response(lambda response: urlparse(response.url).path == '/api/chat/conversations'):
             await self.page.get_by_role('dialog', name='历史记录', exact=True).get_by_role('button', name='刷新会话', exact=True).click()
@@ -341,7 +341,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await test_button.click()
         await expect(self.page.get_by_role('menuitem', name='测试模型', exact=True)).to_be_enabled()
         await self.page.keyboard.press('Escape')
-        await expect(self.page.locator('.workspace-toolbar__subtitle')).to_have_count(0)
+        await expect(self.page.locator('.workspace-toolbar__subtitle')).to_have_text('管理平台可用模型与调用配置')
         await expect(self.page.locator('.panel-toolbar')).to_be_visible()
         await self.page.goto(self.origin + '/ai/usage')
         await self.page.get_by_role('tab', name='Token 用量', exact=True).click()
@@ -471,15 +471,15 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await self.page.get_by_placeholder('密码', exact=True).fill('browser-test-password')
         return requests
 
-    async def test_login_button_posts_credentials_and_opens_chat(self):
+    async def test_login_button_posts_credentials_and_opens_workbench(self):
         requests = await self.prepare_login()
         await self.page.get_by_role('button', name='登录', exact=True).click()
         await expect(self.page).to_have_url(re.compile('/overview$'), timeout=3000)
         self.assertEqual(requests, [{'username': 'admin', 'password': 'browser-test-password'}])
         self.assertEqual(self.counts[('GET', '/api/auth/me')], 0)
-        await expect(self.page.get_by_role('heading', name='工作台', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('region', name='工作台', exact=True)).to_be_visible()
 
-    async def test_login_enter_posts_credentials_and_opens_chat(self):
+    async def test_login_enter_posts_credentials_and_opens_workbench(self):
         requests = await self.prepare_login()
         await self.page.get_by_placeholder('密码', exact=True).press('Enter')
         await expect(self.page).to_have_url(re.compile('/overview$'), timeout=3000)

@@ -12,8 +12,10 @@ from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.legacy_work import legacy_work_request
 from tests.core.permission_support import member_knowledge_permissions  # noqa: F401 - pytest fixture by name
 from tests.core.provider import ProviderServer
+from zhiheng.modules.developer.orm import KeyMinuteBucket
 from zhiheng.modules.knowledge.orm import KnowledgeBase, RetrievalIntent
 from zhiheng.runtime.orm import Run
+from zhiheng.shared.time import utcnow
 from zhiheng.worker.execution import execute_run
 
 
@@ -163,7 +165,9 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
         )
         assert response.status_code == 201, response.text
     agent = await published(admin, model_id, knowledge_base_ids=[base['id']])
-    key = await issue_agent_key(admin, agent)
+    clock = utcnow()
+    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: clock)
+    key = await issue_agent_key(admin, agent, rpm_limit=1, concurrency_limit=1)
     headers = {'Authorization': 'Bearer ' + key['api_key']}
     body = {
         'user': 'test-user',
@@ -186,6 +190,10 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     retry = await admin.post(endpoint, headers={**headers, 'Prefer': 'respond-async'}, json=body)
     assert retry.status_code == 202 and retry.json()['id'] == intent['id']
     assert retry.headers['Preference-Applied'] == 'respond-async'
+    limited = await admin.post(
+        endpoint, headers=headers, json={**body, 'user': 'another-user', 'client_request_id': str(uuid4())}
+    )
+    assert limited.status_code == 429 and limited.headers['Retry-After'].isdigit(), limited.text
     other = await issue_agent_key(admin, agent)
     assert (
         await admin.get(intent['polling_url'], headers={'Authorization': 'Bearer ' + other['api_key']})
@@ -203,6 +211,9 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
             ('embedding', 'knowledge_retrieval'),
             ('rerank', 'knowledge_retrieval'),
         }
+        assert (
+            await session.scalar(select(KeyMinuteBucket.requests).where(KeyMinuteBucket.key_id == UUID(key['id']))) == 1
+        )
     count = len(provider.requests)
     await admin.patch(f'/api/models/{base["embed_model_id"]}', json={'enabled': False})
     replay = await admin.post(endpoint, headers=headers, json=body)
@@ -211,6 +222,51 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     cancelled = await legacy_work_request(admin, 'POST', intent['polling_url'] + '/cancel', headers=headers, json={})
     assert cancelled.status_code == 200 and cancelled.json()['run']['id'] == intent['run']['id']
     assert cancelled.json()['status'] == 'admitted'
+
+
+async def test_public_agent_knowledge_concurrency_preserves_retry_hint(
+    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, model_id: str
+) -> None:
+    from tests.core.integration.test_agents import issue_agent_key
+    from tests.core.legacy_work import published
+
+    base = await ready_base(admin, app, provider)
+    agent = await published(admin, model_id, knowledge_base_ids=[base['id']])
+    key = await issue_agent_key(admin, agent, concurrency_limit=1)
+    auth = {'Authorization': 'Bearer ' + key['api_key']}
+    endpoint = f'/v1/agents/{agent["id"]}/chat/completions'
+    first = {'user': 'first', 'message': 'Which port?', 'client_request_id': str(uuid4())}
+    second = {**first, 'user': 'second', 'client_request_id': str(uuid4())}
+    preparation = app.state.container.knowledge_preparation
+
+    queued = await admin.post(endpoint, headers={**auth, 'Prefer': 'respond-async'}, json=first)
+    assert queued.status_code == 202, queued.text
+    first_intent = UUID(queued.json()['id'])
+    await preparation.tick(first_intent)
+    waiting = await admin.get(queued.json()['polling_url'], headers=auth)
+    assert waiting.json()['status'] == 'waiting_models', waiting.text
+
+    async with asyncio.TaskGroup() as group:
+        pending = group.create_task(admin.post(endpoint, headers=auth, json=second))
+        async with asyncio.timeout(10):
+            while True:
+                async with app.state.container.database.sessions() as session:
+                    intent_id = await session.scalar(
+                        select(RetrievalIntent.id).where(
+                            RetrievalIntent.key_id == UUID(key['id']), RetrievalIntent.id != first_intent
+                        )
+                    )
+                if intent_id is not None:
+                    break
+                await asyncio.sleep(0.02)
+        await preparation.tick(intent_id)
+        limited = await asyncio.wait_for(pending, 10)
+
+    assert limited.status_code == 429 and limited.json()['error']['code'] == 'rate_limit_exceeded', limited.text
+    assert limited.headers['Retry-After'] == '1'
+    state = await admin.get(f'/v1/agents/{agent["id"]}/preparations/{intent_id}', headers=auth)
+    assert state.status_code == 200 and state.json()['status'] == 'failed', state.text
+    assert 'retry_after' not in state.json() and 'retry_after' not in state.json()['error']
 
 
 @pytest.mark.parametrize('stream', [False, True], ids=['json', 'sse'])

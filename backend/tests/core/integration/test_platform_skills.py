@@ -29,8 +29,12 @@ async def test_upgrade_moves_only_admin_presets_into_a_private_library(settings:
     try:
         async with sessions.begin() as session:
             identity = IdentityService()
-            root = await identity.create_user(session, username='admin', password='platform-test-password', is_admin=True)
-            other = await identity.create_user(session, username='other', password='platform-test-password', is_admin=True)
+            root = await identity.create_user(
+                session, username='admin', password='platform-test-password', is_admin=True
+            )
+            other = await identity.create_user(
+                session, username='other', password='platform-test-password', is_admin=True
+            )
             for owner in (root, other):
                 await skills.initialize_admin_library(session, owner.id)
             await session.execute(update(Skill).where(Skill.owner_id.is_not(None)).values(source='builtin'))
@@ -163,9 +167,7 @@ async def test_role_delegates_skill_publication_only_for_owned_skills(admin: htt
         assert (await admin.request('DELETE', path, json=withdrawal)).status_code == 204
         remaining = (await admin.get('/api/skills', params={'source': 'platform'})).json()['items']
         assert [item['id'] for item in remaining] == [other['id']]
-        logs = (
-            await admin.get('/api/admin/logs', params={'kind': 'operation', 'search': '平台技能'})
-        ).json()['items']
+        logs = (await admin.get('/api/admin/logs', params={'kind': 'operation', 'search': '平台技能'})).json()['items']
         owned = [row for row in logs if row['resource_id'] == skill['id']]
         assert sum(row['action'] == 'skill.platform.publish' for row in owned) == 3
         assert sum(row['action'] == 'skill.platform.withdraw' for row in owned) == 2

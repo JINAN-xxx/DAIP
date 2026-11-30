@@ -13,6 +13,18 @@ from zhiheng.runtime.orm import Run
 from zhiheng.worker.execution import execute_run
 
 
+async def complete_plaza_retrieval(app: FastAPI, preparation_id: UUID) -> None:
+    container = app.state.container
+    for _ in range(12):
+        await container.knowledge_preparation.tick(preparation_id)
+        async with container.database.sessions() as session:
+            queued = list(await session.scalars(select(Run).where(Run.status == 'pending')))
+        for run in queued:
+            await execute_run(container, run.id)
+        if any(run.resource_type == 'agent_chat' for run in queued):
+            return
+
+
 async def test_department_assistant_delegates_retrieval_without_lending_library_access(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer
 ) -> None:
@@ -50,38 +62,31 @@ async def test_department_assistant_delegates_retrieval_without_lending_library_
         )
         assert intent.status_code == 202, intent.text
         preparation = intent.json()['id']
-        container = app.state.container
-        for _ in range(12):
-            await container.knowledge_preparation.tick(UUID(preparation))
-            async with container.database.sessions() as session:
-                queued = list(await session.scalars(select(Run).where(Run.status == 'pending')))
-            for run in queued:
-                await execute_run(container, run.id)
-            if any(run.resource_type == 'agent_chat' for run in queued):
-                break
+        await complete_plaza_retrieval(app, UUID(preparation))
         assert vectors.searches
         result = await member.get(path)
         assert result.status_code == 200, result.text
         turn = result.json()['turns'][0]
         assert turn['run']['status'] == 'completed', turn
         assert turn['sources'] == []
-        async with container.database.sessions() as session:
+        async with app.state.container.database.sessions() as session:
             audit = await session.get(AgentRunAudit, UUID(turn['run']['id']))
             run = await session.get(Run, UUID(turn['run']['id']))
             assert audit and audit.knowledge and run and str(run.billing_owner_id) == user['id']
         changed = await admin.patch(
-            base, json={
-                'name': agent['name'], 'model_id': model_id, 'max_tokens': 32,
-                'expected_version': released.json()['version']
-            }
+            base,
+            json={
+                'name': agent['name'],
+                'model_id': model_id,
+                'max_tokens': 32,
+                'expected_version': released.json()['version'],
+            },
         )
         assert changed.status_code == 200, changed.text
         replacement = await admin.put(
             f'{base}/plaza', json={'expected_version': changed.json()['version'], 'department_id': department}
         )
         assert replacement.status_code == 200, replacement.text
-        revoked = await member.post(
-            f'{path}/runs', json={'client_request_id': str(uuid4()), 'message': '再讲一次'}
-        )
+        revoked = await member.post(f'{path}/runs', json={'client_request_id': str(uuid4()), 'message': '再讲一次'})
         assert revoked.status_code == 409, revoked.text
         assert revoked.json()['error']['code'] == 'assistant_history_source_unavailable'

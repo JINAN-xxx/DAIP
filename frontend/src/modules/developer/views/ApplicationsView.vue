@@ -422,7 +422,7 @@
             />
           </a-form-item>
           <div class="quota-grid">
-            <a-form-item label="推理每分钟请求数"
+            <a-form-item label="推理每分钟请求数" extra="智能体每个新回合计一次。"
               ><a-input-number
                 :value="keyForm.rpmLimit ?? ''"
                 :min="1"
@@ -436,7 +436,7 @@
                 style="width: 100%"
                 @change="(value) => setLimit('tpmLimit', value)"
             /></a-form-item>
-            <a-form-item label="并发数"
+            <a-form-item label="并发数" extra="推理与 MCP 工具分别应用此上限。"
               ><a-input-number
                 :value="keyForm.concurrencyLimit ?? ''"
                 :min="1"

@@ -1,8 +1,8 @@
 import asyncio
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPBearer
 
@@ -11,7 +11,8 @@ from zhiheng.api.common.contracts import EmptyRequest
 from zhiheng.api.common.dependencies import ContainerDependency
 from zhiheng.api.inference.responses import AgentCompletionResponse
 from zhiheng.api.inference.streaming import chat_response
-from zhiheng.modules.agents.public import AgentPublicRequest
+from zhiheng.modules.agents.public import AgentPublicRequest, AssistantApiHistory, AssistantConversationInfo
+from zhiheng.modules.developer.public import DeveloperIdentity
 from zhiheng.modules.knowledge.public import PREPARATION_TERMINAL, PreparationInfo
 from zhiheng.shared.errors import AppError
 
@@ -50,8 +51,30 @@ def preparation_receipt(prepared: PreparationInfo, conversation_id: UUID) -> JSO
 @router.post(
     '/{agent_id}/chat/completions',
     response_model=None,
-    responses={200: {'model': AgentCompletionResponse}, 202: {'model': AgentPreparationResponse}},
-    openapi_extra={'x-required-scopes': ['agents:invoke'], 'x-streaming': True},
+    responses={
+        200: {'model': AgentCompletionResponse},
+        202: {
+            'model': AgentPreparationResponse,
+            'description': '已接纳异步知识准备。',
+            'headers': {
+                'Location': {'description': '知识准备查询地址。', 'schema': {'type': 'string'}},
+                'Retry-After': {'description': '下次查询前等待的秒数。', 'schema': {'type': 'string'}},
+                'Preference-Applied': {'schema': {'type': 'string', 'const': 'respond-async'}},
+            },
+        },
+    },
+    openapi_extra={
+        'x-required-scopes': ['agents:invoke'],
+        'x-streaming': True,
+        'parameters': [
+            {
+                'name': 'Prefer',
+                'in': 'header',
+                'description': '发送 respond-async 可在需要知识准备时先取得 202 回执。',
+                'schema': {'type': 'string'},
+            }
+        ],
+    },
 )
 async def chat(
     agent_id: UUID,
@@ -91,11 +114,14 @@ async def chat(
         status = await wait_for_preparation(container, request, token, agent_id, prepared)
         if status.run is None:
             error = status.error
-            raise AppError(
-                error.code if error else 'knowledge_preparation_failed',
-                error.message if error else '知识库准备未完成',
-                409 if status.status == 'cancelled' else 504 if error and error.code == 'knowledge_timeout' else 502,
+            code = error.code if error else 'knowledge_preparation_failed'
+            error_status = (
+                409
+                if status.status == 'cancelled'
+                else {'knowledge_timeout': 504, 'rate_limit_exceeded': 429}.get(code, 502)
             )
+            details = {'retry_after': status.retry_after} if status.retry_after is not None else None
+            raise AppError(code, error.message if error else '知识库准备未完成', error_status, details=details)
         prepared = status.run
     async with container.database.sessions() as session:
         model_id = await container.knowledge_preparation.authorize_public_run(session, identity, agent_id, prepared.id)
@@ -110,6 +136,84 @@ async def chat(
         scope='agents:invoke',
         conversation_id=conversation_id,
     )
+
+
+AssistantApiUser = Annotated[str, Query(min_length=1, max_length=128)]
+
+
+async def history_identity(
+    request: Request,
+    container: ContainerDependency,
+    user: str,
+    scope: Literal['agents:history_read', 'agents:history_delete'],
+) -> DeveloperIdentity:
+    try:
+        AgentPublicRequest.nonblank(user)
+    except ValueError:
+        raise AppError('invalid_request', 'Invalid user identifier', 400) from None
+    token = bearer(request)
+    await container.database.require_schema()
+    async with container.database.sessions.begin() as session:
+        identity = await container.keys.authenticate(session, token, lock=True, scope=scope)
+        request.state.public_resource_identity = identity
+        await container.resource_limits.consume(session, identity)
+    return identity
+
+
+@router.get(
+    '/{agent_id}/conversations',
+    summary='列出指定用户的智能体 API 会话',
+    openapi_extra={'x-required-scopes': ['agents:invoke', 'agents:history_read']},
+)
+async def list_api_conversations(
+    agent_id: UUID,
+    request: Request,
+    response: Response,
+    container: ContainerDependency,
+    user: AssistantApiUser,
+    before: UUID | None = None,
+) -> list[AssistantConversationInfo]:
+    identity = await history_identity(request, container, user, 'agents:history_read')
+    response.headers['Cache-Control'] = 'no-store'
+    return await container.agent_runs.list_public_conversations(identity, agent_id, user, before)
+
+
+@router.get(
+    '/{agent_id}/conversations/{conversation_id}',
+    summary='读取智能体 API 会话历史',
+    openapi_extra={'x-required-scopes': ['agents:invoke', 'agents:history_read']},
+)
+async def api_conversation_history(
+    agent_id: UUID,
+    conversation_id: UUID,
+    request: Request,
+    response: Response,
+    container: ContainerDependency,
+    user: AssistantApiUser,
+    before: Annotated[int | None, Query(ge=1)] = None,
+) -> AssistantApiHistory:
+    identity = await history_identity(request, container, user, 'agents:history_read')
+    response.headers['Cache-Control'] = 'no-store'
+    return await container.agent_runs.public_conversation_history(identity, agent_id, conversation_id, user, before)
+
+
+@router.delete(
+    '/{agent_id}/conversations/{conversation_id}',
+    summary='删除智能体 API 会话',
+    status_code=204,
+    openapi_extra={'x-required-scopes': ['agents:invoke', 'agents:history_delete']},
+)
+async def delete_api_conversation(
+    agent_id: UUID,
+    conversation_id: UUID,
+    request: Request,
+    container: ContainerDependency,
+    user: AssistantApiUser,
+    expected_version: Annotated[int, Query(ge=1)],
+) -> Response:
+    identity = await history_identity(request, container, user, 'agents:history_delete')
+    await container.agent_runs.delete_public_conversation(identity, agent_id, conversation_id, user, expected_version)
+    return Response(status_code=204)
 
 
 @router.get('/{agent_id}/preparations/{intent_id}', openapi_extra={'x-required-scopes': ['agents:invoke']})

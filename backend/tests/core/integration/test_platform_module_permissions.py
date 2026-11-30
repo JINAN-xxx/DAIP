@@ -12,6 +12,7 @@ from tests.core.permission_support import grants
 from tests.core.provider import ProviderServer
 from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
 from zhiheng.modules.identity.orm import IdentityUser
+from zhiheng.modules.work.orm import WorkTask
 from zhiheng.shared.platform_permissions import PLATFORM_PERMISSION_CODES
 from zhiheng.worker.execution import execute_run
 
@@ -261,6 +262,34 @@ async def test_enabled_module_is_complete_but_keeps_personal_resource_boundaries
             )
         ).status_code == 403
         assert (await client.patch('/api/models/' + model_id, json={'enabled': False})).status_code == 403
+
+
+async def test_legacy_work_deletion_requires_current_permission_and_ownership(
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str
+) -> None:
+    await grant(app, *grants('platform:work', 'create'))
+    async with member(app) as client:
+        response = await client.post(
+            '/api/work/tasks',
+            json={'goal': '历史工作', 'model_id': model_id, 'client_request_id': str(uuid4())},
+        )
+        assert response.status_code == 201, response.text
+        task = response.json()
+        async with app.state.container.database.sessions.begin() as session:
+            row = await session.get(WorkTask, UUID(task['id']))
+            assert row is not None
+            row.mode = 'legacy'
+            row.configuration = {}
+        path = f'/api/work/tasks/{task["id"]}'
+        params = {'expected_version': task['version']}
+        headers = {'content-type': 'application/json'}
+        assert (await client.get(path)).json()['mode'] == 'legacy'
+        assert (await client.delete(path, params=params, headers=headers)).status_code == 403
+        assert (await admin.delete(path, params=params, headers=headers)).status_code == 404
+        await grant(app, *grants('platform:work', 'delete'))
+        deleted = await client.delete(path, params=params, headers=headers)
+        assert deleted.status_code == 204, deleted.text
+        assert (await client.get(path)).status_code == 404
 
 
 async def test_api_cannot_issue_scope_outside_enabled_modules_and_queued_key_is_rechecked(

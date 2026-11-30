@@ -11,6 +11,8 @@ from zhiheng.shared.principal import Principal
 Scope = Literal[
     'models:invoke',
     'agents:invoke',
+    'agents:history_read',
+    'agents:history_delete',
     'mcp:invoke',
     'files:read',
     'files:write',
@@ -33,6 +35,10 @@ class ScopeDefinition:
 SCOPE_DEFINITIONS = (
     ScopeDefinition('models:invoke', '模型调用', '调用允许列表中的模型', True),
     ScopeDefinition('agents:invoke', '智能体调用', '调用此密钥选定的智能体'),
+    ScopeDefinition(
+        'agents:history_read', '读取智能体 API 会话', '列出或读取所选智能体的 API 会话，需同时勾选智能体调用'
+    ),
+    ScopeDefinition('agents:history_delete', '删除智能体 API 会话', '删除所选智能体的 API 会话，需同时勾选智能体调用'),
     ScopeDefinition('mcp:invoke', 'MCP 工具调用', '调用此密钥选定的已发布工具'),
     ScopeDefinition('files:read', '读取文件', '读取已授权文件的元数据与内容'),
     ScopeDefinition('files:write', '管理文件', '上传、回收与恢复已授权文件'),
@@ -86,7 +92,10 @@ def require_key_capabilities(principal: Principal, scopes: Sequence[str] = (), *
             )
             principal.require_any_permission(*(f'platform:{namespace}:{item}' for item in operations))
         else:
-            require_capability(principal, namespace, 'use' if action == 'invoke' else action)
+            capability = {'invoke': 'use', 'history_read': 'read', 'history_delete': 'conversation_delete'}.get(
+                action, action
+            )
+            require_capability(principal, namespace, capability)
 
 
 def scope_catalog(principal: Principal) -> dict[str, object]:

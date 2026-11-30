@@ -40,6 +40,38 @@ async def lock_quota(session: AsyncSession, key: DeveloperKey) -> None:
     )
 
 
+async def minute_bucket(session: AsyncSession, key_id: UUID, minute: int) -> KeyMinuteBucket:
+    bucket = await session.scalar(
+        select(KeyMinuteBucket).where(KeyMinuteBucket.key_id == key_id, KeyMinuteBucket.minute == minute)
+    )
+    if bucket is None:
+        bucket = KeyMinuteBucket(key_id=key_id, minute=minute, requests=0, tokens=0)
+        session.add(bucket)
+    return bucket
+
+
+def inference_rate_limited(now: int) -> AppError:
+    return AppError('rate_limit_exceeded', 'API key quota exceeded', 429, details={'retry_after': 60 - now % 60})
+
+
+async def reserve_request(session: AsyncSession, key: DeveloperKey) -> None:
+    await lock_quota(session, key)
+    timestamp = utcnow()
+    now = int(timestamp.timestamp())
+    minute = now // 60
+    members = await quota_members(session, key)
+    requests = await session.scalar(
+        select(func.coalesce(func.sum(KeyMinuteBucket.requests), 0)).where(
+            KeyMinuteBucket.key_id.in_(members), KeyMinuteBucket.minute == minute
+        )
+    )
+    if key.rpm_limit is not None and (requests or 0) >= key.rpm_limit:
+        raise inference_rate_limited(now)
+    bucket = await minute_bucket(session, key.id, minute)
+    bucket.requests += 1
+    key.last_used_at = timestamp
+
+
 async def reserve_limits(
     session: AsyncSession,
     key: DeveloperKey,
@@ -47,19 +79,23 @@ async def reserve_limits(
     rate: RateInfo | None,
     *,
     facts: UsageFactsPort,
+    run_id: UUID,
+    count_request: bool = True,
     enforce_usage_limits: bool = True,
 ) -> tuple[int, str, Decimal | None]:
     await lock_quota(session, key)
     minute, month, cost = await check_limits(
-        session, key, tokens, rate, facts=facts, enforce_usage_limits=enforce_usage_limits
+        session,
+        key,
+        tokens,
+        rate,
+        facts=facts,
+        admitting_run_id=run_id,
+        count_request=count_request,
+        enforce_usage_limits=enforce_usage_limits,
     )
-    bucket = await session.scalar(
-        select(KeyMinuteBucket).where(KeyMinuteBucket.key_id == key.id, KeyMinuteBucket.minute == minute)
-    )
-    if bucket is None:
-        bucket = KeyMinuteBucket(key_id=key.id, minute=minute, requests=0, tokens=0)
-        session.add(bucket)
-    bucket.requests += 1
+    bucket = await minute_bucket(session, key.id, minute)
+    bucket.requests += int(count_request)
     bucket.tokens += tokens
     key.last_used_at = utcnow()
     return minute, month, cost
@@ -72,6 +108,8 @@ async def check_limits(
     rate: RateInfo | None,
     *,
     facts: UsageFactsPort,
+    admitting_run_id: UUID | None = None,
+    count_request: bool = True,
     enforce_usage_limits: bool = True,
 ) -> tuple[int, str, Decimal | None]:
     """The same native quota rules without consuming an invocation or creating a bucket."""
@@ -90,16 +128,19 @@ async def check_limits(
             ).where(KeyMinuteBucket.key_id.in_(members), KeyMinuteBucket.minute == minute)
         )
     ).one()
-    usage = await facts.key_usage(session, members, month=month, currency=key.currency)
+    usage = await facts.key_usage(
+        session, members, month=month, currency=key.currency, admitting_run_id=admitting_run_id
+    )
+    if (count_request and key.rpm_limit is not None and requests >= key.rpm_limit) or (
+        key.tpm_limit is not None and used_tokens + tokens > key.tpm_limit
+    ):
+        raise inference_rate_limited(int(now.timestamp()))
+    if key.concurrency_limit is not None and usage.active >= key.concurrency_limit:
+        raise AppError('rate_limit_exceeded', 'API key quota exceeded', 429, details={'retry_after': 1})
     if (
-        (key.rpm_limit is not None and requests >= key.rpm_limit)
-        or (key.tpm_limit is not None and used_tokens + tokens > key.tpm_limit)
-        or (key.concurrency_limit is not None and usage.active >= key.concurrency_limit)
-        or (
-            enforce_usage_limits
-            and key.monthly_budget is not None
-            and (key.monthly_budget == 0 or usage.spent + (cost or Decimal(0)) > key.monthly_budget)
-        )
+        enforce_usage_limits
+        and key.monthly_budget is not None
+        and (key.monthly_budget == 0 or usage.spent + (cost or Decimal(0)) > key.monthly_budget)
     ):
         raise AppError('rate_limit_exceeded', 'API key quota exceeded', 429)
     return minute, month, cost

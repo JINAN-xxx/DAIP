@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -73,7 +74,10 @@ async def api() -> AsyncIterator[ProfileApi]:
         )
     audit = Audit()
     container = SimpleNamespace(
-        identity=identity, operations=audit, settings=SimpleNamespace(cookie_secure=False, session_ttl_seconds=86400)
+        identity=identity,
+        operations=audit,
+        login_limits=SimpleNamespace(consume=AsyncMock()),
+        settings=SimpleNamespace(cookie_secure=False, session_ttl_seconds=86400, trusted_login_proxy_ips=()),
     )
     app = FastAPI()
     install_error_handlers(app)

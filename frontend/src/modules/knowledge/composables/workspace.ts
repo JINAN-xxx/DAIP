@@ -57,6 +57,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     listError = ref(''),
     detailError = ref(''),
     observationError = ref(''),
+    documentSearchError = ref(''),
     actionError = ref('')
   const capabilities = ref<Awaited<ReturnType<typeof api.getCapabilities>> | null>(null)
   const graphEnabled = computed(
@@ -109,7 +110,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     selected,
     jobs,
     observationError,
-    syncDetail: (observer) => loadDetail(true, observer),
+    syncDetail: (observer) => loadDetail('background', observer),
     syncOverview: (observer) => loadList(true, observer),
     permissionDenied,
     onDenied: denyProtectedDetail,
@@ -217,7 +218,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     return error instanceof ApiError && [401, 403, 404].includes(error.status)
   }
   async function loadDetail(
-    silent = false,
+    mode: 'interactive' | 'background' | 'search' = 'interactive',
     observer?: ContextTicket,
     checkedBase?: KnowledgeBase
   ): Promise<boolean> {
@@ -229,7 +230,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     nextDocumentCursor.value = null
     const signal = observer ? AbortSignal.any([ticket.signal, observer.signal]) : ticket.signal
     const isCurrent = () => ticket.isCurrent() && (!observer || observer.isCurrent())
-    if (!silent) {
+    if (mode === 'interactive') {
       detailLoading.value = true
       detailError.value = ''
     }
@@ -284,12 +285,14 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       folders.value = dirs
       jobs.value = taskRows
       syncFolderDocuments()
+      if (view.value !== 'graph') documentSearchError.value = ''
       detailError.value = ''
       return true
     } catch (error) {
       if (isCurrent() && !isAborted(error)) {
         if (permissionDenied(error)) denyProtectedDetail(error)
-        else if (silent) observationError.value = errorMessage(error)
+        else if (mode === 'search') documentSearchError.value = errorMessage(error)
+        else if (mode === 'background') observationError.value = errorMessage(error)
         else detailError.value = errorMessage(error)
       }
       return false
@@ -301,14 +304,19 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     const search = value.trim()
     if (search === documentSearch.value) return
     documentSearch.value = search
+    documentSearchError.value = ''
     if (view.value === 'graph') return
     detailScope.replace()
     loadingMoreDocuments.value = false
     nextDocumentCursor.value = null
     clearTimeout(documentSearchTimer)
-    documentSearchTimer = setTimeout(() => {
-      if (selected.value?.id === baseId.value && view.value !== 'graph') void loadDetail(true)
-    }, 250)
+    documentSearchTimer = setTimeout(retryDocumentSearch, 250)
+  }
+  function retryDocumentSearch(): void {
+    if (selected.value?.id === baseId.value && view.value !== 'graph') {
+      documentSearchError.value = ''
+      void loadDetail('search')
+    }
   }
   async function loadMoreDocuments(): Promise<void> {
     const id = baseId.value
@@ -338,7 +346,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
   async function refresh(): Promise<void> {
     accessScope.replace()
     const observer = jobObservation.stop()
-    await Promise.all([loadList(false, observer), loadDetail(false, observer)])
+    await Promise.all([loadList(false, observer), loadDetail('interactive', observer)])
     if (observer.isCurrent()) void jobObservation.observe()
   }
   async function acceptJob(job: KnowledgeJob): Promise<void> {
@@ -354,6 +362,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
   function syncFolderDocuments(): boolean {
     if (!synchronizeFolderLocation()) return false
     documentSearch.value = ''
+    documentSearchError.value = ''
     clearTimeout(documentSearchTimer)
     return true
   }
@@ -663,6 +672,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       folderId.value = null
       detailError.value = ''
       observationError.value = ''
+      documentSearchError.value = ''
       actionError.value = ''
       editor.open = false
       deletion.open = false
@@ -699,7 +709,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
         )
           query.resetQuery()
         if (refreshDetails || changed || fresh.document_policy === 'legacy') {
-          if (!(await loadDetail(true, ticket, fresh))) {
+          if (!(await loadDetail('background', ticket, fresh))) {
             if (!ticket.isCurrent()) return
             throw new Error('知识库状态暂未同步')
           }
@@ -777,6 +787,8 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     loadingMoreDocuments,
     loadMoreDocuments,
     searchDocuments,
+    retryDocumentSearch,
+    documentSearchError,
     jobs,
     folderId,
     selectFolder,

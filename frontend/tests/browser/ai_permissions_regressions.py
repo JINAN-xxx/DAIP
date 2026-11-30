@@ -178,6 +178,7 @@ class AIPermissionsRegressions(DeveloperBoundary):
         self.assertFalse(any(path == '/api/models/connections' for _, path, _ in self.requests))
 
     async def test_skill_writer_upload_route_opens_personal_skill_controls(self):
+        await self.page.route('**/api/skills/skill-1/references', lambda route: route.fulfill(json={'references': []}))
         self.permissions = granted_permissions('platform:skills:create', 'platform:skills:update', 'platform:skills:delete', 'platform:skills:toggle')
         await self.page.goto(self.origin + '/skills?action=upload')
         await expect(self.page.get_by_text('示例技能', exact=True)).to_be_visible()
@@ -198,6 +199,7 @@ class AIPermissionsRegressions(DeveloperBoundary):
         self.assertTrue(any(method == 'PATCH' and path.endswith('/status') for method, path, _ in self.requests))
 
     async def test_skill_writer_has_upload_and_status_controls_without_admin_identity(self):
+        await self.page.route('**/api/skills/skill-1/references', lambda route: route.fulfill(json={'references': []}))
         self.permissions = granted_permissions('platform:skills:create', 'platform:skills:update', 'platform:skills:delete', 'platform:skills:toggle')
         await self.page.goto(self.origin + '/skills?tab=mine')
         await expect(self.page.get_by_role('button', name='上传技能', exact=True)).to_be_visible()

@@ -113,7 +113,7 @@ class AgentCatalogRegressions(AgentsUIRegressions):
         async def positions():
             return await self.page.evaluate('''() => {
                 const selectors = ['.agent-status-filters', '.agent-total',
-                    '.agent-controls .ant-input-search', '.agent-grid'];
+                    '.agent-tab-search', '.agent-grid'];
                 return selectors.map(selector => {
                     const rect = document.querySelector(selector).getBoundingClientRect();
                     return {x: rect.x, y: rect.y, width: rect.width};

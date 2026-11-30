@@ -8,11 +8,11 @@
 
 私人使用无需绑定开发者应用。通过外部 API 调用时，助手须绑定密钥所属的启用应用。打开助手的「API → 创建密钥」可快捷签发仅允许调用此助手的密钥。若还需调用其他助手、直接调用模型或使用资源 API，请在「开发接入 → 访问密钥」中组合授权。
 
-对象授权密钥须含 `agents:invoke` 和当前助手的 `agent_id`。助手内部使用模型和检索依赖所产生的用量计入调用密钥及其所属账户。升级至对象授权后，外部客户端须使用重新签发的开发者访问密钥。参见[访问密钥管理](developer-keys.md)。
+对象授权密钥须含 `agents:invoke` 和当前助手的 `agent_id`。助手内部使用模型和检索依赖所产生的用量计入调用密钥及其所属账户。自动摘要与当前回合共享一个密钥并发名额，各自记录用量。升级至对象授权后，外部客户端须使用重新签发的开发者访问密钥。参见[访问密钥管理](developer-keys.md)。
 
 使用 `POST /v1/agents/{agent_id}/chat/completions` 发起外部调用。请求包含 `user`、本轮 `message` 和 `client_request_id`。也可用 `Idempotency-Key` 请求头传入 UUID。首轮省略 `conversation_id`，续聊带上服务端返回的 ID，并沿用相同的 `user`。调用方的服务端负责验证终端用户，并传入稳定的用户标识。新回合使用新的 UUID，同一回合重试沿用原请求体和原密钥。
 
-正常请求在同一次连接上返回完整 JSON 或流式 SSE，两者均包含 `conversation_id`。知识准备等待超过 30 秒返回 HTTP 504。显式发送 `Prefer: respond-async` 时可以取得含 `conversation_id` 和 `polling_url` 的 HTTP 202 回执。查询状态时沿用原密钥，`run.status` 为 `completed` 时可从 `run.text` 取回答。
+普通请求在同一次连接上返回完整 JSON 或流式 SSE，两者均包含 `conversation_id`。知识准备等待超过 30 秒返回 HTTP 504，可沿用原请求体和 UUID 重试。需要异步观察知识准备时，发送 `Prefer: respond-async`，按 202 回执的 `polling_url` 使用原密钥轮询。`run.status` 为 `completed` 时可从 `run.text` 取得回答。若要取标准 JSON 或 SSE 响应，移除 `Prefer: respond-async` 并重发原请求。
 
 已受理的 Run 保存实际输入、模型绑定、技能修订、来源和费用事实。更新配置不能改写正在执行的请求。知识准备期间依赖变化会要求重新发送。停用后不接纳新正式调用，排队调用在执行前复核启用状态与权限。
 
@@ -25,6 +25,18 @@
 知识检索使用已有持久准备链，检索原文只作为本轮参考资料，不累积进用户问题。历史回答与摘要涉及的知识来源也会复核权限；资料被撤权或移出配置后，请新建会话。技能提供冻结指令，上传脚本不会自动执行。
 
 刷新、断线、关闭页面后只恢复观察原 Run，不重新调用模型。相同请求标识返回原结果，内容变化返回冲突；同一会话不同时受理两个主回复。
+
+## API 会话管理
+
+| 方法 | 路径 | Key 能力 |
+| --- | --- | --- |
+| GET | /v1/agents/{agent_id}/conversations | `agents:invoke` 和 `agents:history_read` |
+| GET | /v1/agents/{agent_id}/conversations/{conversation_id} | `agents:invoke` 和 `agents:history_read` |
+| DELETE | /v1/agents/{agent_id}/conversations/{conversation_id} | `agents:invoke` 和 `agents:history_delete` |
+
+三个接口都要求查询参数 `user`，取值与对话请求相同。复制 curl 示例时，将 `END_USER` 设为该值。删除示例还需要详情返回的 `EXPECTED_VERSION`。列表最多返回 50 个会话，使用最后一项的 ID 作为下一页的 `before`。详情最多返回 50 个回合，按时间正序返回问答和状态，使用 `next_before` 继续读取更早回合。删除使用详情中的 `version` 作为查询参数 `expected_version`。存在进行中的知识准备或回答时返回 409。删除后查询和续聊返回 404，后台仍按现有策略保留账务和审计记录。
+
+签发时在「开发接入 → 访问密钥」显式选择所需的会话能力和智能体。历史能力只覆盖当前应用中该密钥获准访问的智能体及请求指定的 `user`。接入方服务端应校验终端用户身份，并为同一用户传入稳定标识。
 
 ## 网页接口
 

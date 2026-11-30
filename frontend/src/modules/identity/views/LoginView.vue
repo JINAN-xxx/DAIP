@@ -23,7 +23,11 @@ const busy = ref(false)
 const savePassword = ref(false)
 const recoveryOpen = ref(false)
 const error = ref('')
-const navigationError = ref(typeof route.query.reason === 'string' ? route.query.reason : '')
+const navigationError = ref(
+  route.query.passwordChanged !== '1' && typeof route.query.reason === 'string'
+    ? route.query.reason
+    : ''
+)
 const scope = new RequestScope()
 onMounted(() => {
   const query = { ...route.query }

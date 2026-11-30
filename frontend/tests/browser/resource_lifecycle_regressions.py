@@ -43,12 +43,14 @@ class LifecycleSkills(SkillsUIRegressions):
             else:
                 await route.fulfill(json=self.skill)
 
+        self.references = []
         await self.page.route('**/api/skills/skill-1', blocked)
         await self.open_skills()
         detail = await self.open_skill_detail()
-        confirmation = await self.open_skill_delete(detail)
+        await self.open_skill_delete(detail)
         await accept(self.page)
-        references = detail.get_by_role('region', name='使用中的资源', exact=True)
+        rejection = self.page.get_by_role('dialog', name='无法删除「示例技能」', exact=True)
+        references = rejection.get_by_role('region', name='使用中的资源', exact=True)
         await expect(references).to_be_visible()
         await expect(references.get_by_role('link', name='研究助手', exact=True)).to_have_attribute(
             'href', '/agents/agent-1'
@@ -272,7 +274,7 @@ class LifecycleAgents(AgentsUIRegressions):
 
         await self.page.route('**/api/agents/agent-1', block_delete)
         await self.open_agents()
-        await self.choose_agent_action('配置')
+        await self.open_agent_editor()
         await self.page.get_by_role('button', name='删除智能助手', exact=True).click()
         await accept(self.page)
         references = self.page.get_by_role('region', name='使用中的资源', exact=True)
@@ -310,7 +312,7 @@ class LifecycleAgents(AgentsUIRegressions):
             ),
         )
         await self.open_agents()
-        await self.choose_agent_action('配置')
+        await self.open_agent_editor()
         await self.page.get_by_role('button', name='删除智能助手', exact=True).click()
         await accept(self.page)
         await expect(
@@ -322,7 +324,7 @@ class LifecycleAgents(AgentsUIRegressions):
     async def test_published_agent_deletes_directly(self):
         self.agent.update({'status': 'enabled', **self.config.copy()})
         await self.open_agents()
-        await self.choose_agent_action('配置')
+        await self.open_agent_editor()
         editor = self.page.locator('.agent-editor--page')
         await expect(editor.get_by_role('button', name='删除智能助手', exact=True)).to_be_enabled()
         await editor.get_by_role('button', name='删除智能助手', exact=True).click()

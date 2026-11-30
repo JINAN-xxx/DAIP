@@ -148,11 +148,13 @@ const emit = defineEmits(['open-sidebar'])
 // Resource directories share one page heading; compact conversation toolbars
 // keep their existing dimensions.
 .workspace-toolbar.workspace-toolbar--page {
+  align-items: flex-start;
   padding: 26px 28px 20px;
 
   .workspace-toolbar__title {
     font-size: 24px;
     font-weight: 600;
+    line-height: 36px;
   }
 
   .workspace-toolbar__subtitle {

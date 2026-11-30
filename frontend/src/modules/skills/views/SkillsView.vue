@@ -260,6 +260,7 @@ const {
   min-height: 0;
   flex: 1;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 28px 28px;
 }
 .skill-tabs :deep(.ant-tabs-nav) {

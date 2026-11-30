@@ -90,7 +90,11 @@ async function signOut(): Promise<void> {
                     'credentials',
                     'usage',
                     'developer',
+                    'knowledge',
+                    'knowledge-settings',
                     'skills',
+                    'mcp-catalog',
+                    'mcp-servers',
                     'agents',
                     'agent-create',
                     'agent-editor'

@@ -16,6 +16,8 @@ from zhiheng.modules.agents.contracts import (
     VersionRequest,
 )
 from zhiheng.modules.agents.conversations import (
+    AssistantApiHistory,
+    AssistantApiTurn,
     AssistantConversationInfo,
     AssistantConversations,
     AssistantConversationValue,
@@ -35,6 +37,8 @@ __all__ = [
     'AgentService',
     'AgentSummary',
     'AgentUpdate',
+    'AssistantApiHistory',
+    'AssistantApiTurn',
     'AssistantConversationInfo',
     'AssistantConversationValue',
     'AssistantConversations',

@@ -17,7 +17,6 @@ async def test_resource_catalog_and_console_only_summary(admin: httpx.AsyncClien
     assert catalog['caps']['resource_rpm_max'] == 120
     assert {item['scope'] for item in catalog['definitions'] if item['requires_models']} == {
         'models:invoke',
-        'agents:invoke',
     }
     endpoint = '/api/developer/applications/' + owner_app['id'] + '/resource-access'
     summary = await admin.get(endpoint)

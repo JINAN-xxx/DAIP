@@ -82,7 +82,7 @@ class MeteringService:
             )
         return MeterReservation(bool(invocation.points_enforced), invocation.key_id, key_limit)
 
-    async def reserve(
+    async def reserve(  # noqa: PLR0913 - usage and request quota are independently admitted
         self,
         session: AsyncSession,
         *,
@@ -95,11 +95,20 @@ class MeteringService:
         rate: RateInfo | None = None,
         operation: str = 'chat',
         points_enforced: bool = False,
+        count_request: bool = True,
     ) -> MeterReservation:
         reserved_tokens = tokens if points_enforced else 0
         rate = rate if points_enforced else None
         key = (
-            await self._keys.reserve(session, key_id, tokens, rate, enforce_usage_limits=points_enforced)
+            await self._keys.reserve(
+                session,
+                key_id,
+                tokens,
+                rate,
+                run_id=run_id,
+                count_request=count_request,
+                enforce_usage_limits=points_enforced,
+            )
             if key_id is not None
             else None
         )

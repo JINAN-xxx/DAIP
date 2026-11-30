@@ -29,6 +29,16 @@ EXAMPLE_BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ('mcp', 'streamable_http'): {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list', 'params': {}},
 }
 
+ASSISTANT_HISTORY_QUERY_ARGS = {
+    'list_api_conversations': ('  --get', '  --data-urlencode "user=$END_USER"'),
+    'api_conversation_history': ('  --get', '  --data-urlencode "user=$END_USER"'),
+    'delete_api_conversation': (
+        '  --get',
+        '  --data-urlencode "user=$END_USER"',
+        '  --data-urlencode "expected_version=$EXPECTED_VERSION"',
+    ),
+}
+
 TITLES = {
     ('files', 'upload'): '上传单个文件',
     ('files', 'page'): '文件列表',
@@ -110,13 +120,15 @@ def add_examples(document: dict[str, Any], routes: list[RouteContext]) -> None:
                 if parameter['in'] == 'path':
                     name = parameter['name']
                     path = path.replace('{' + name + '}', '${' + name.upper() + '}')
+            streaming = ' --no-buffer' if body and body.get('stream') is True else ''
             lines = [
-                f'curl --fail-with-body -X {method} "{{{{ORIGIN}}}}{path}"',
+                f'curl --fail-with-body{streaming} -X {method} "{{{{ORIGIN}}}}{path}"',
                 '  -H "Authorization: Bearer $API_KEY"',
             ]
             parameters = operation.get('parameters', [])
             if key == ('agents', 'chat'):
                 lines.append('  -H "Idempotency-Key: $REQUEST_ID"')
+            lines.extend(ASSISTANT_HISTORY_QUERY_ARGS.get(key[1], ()))
             if any(p['name'] == 'If-Match' for p in parameters):
                 lines.append('  -H "If-Match: $ETAG"')
             if key in {('files', 'content'), ('skills', 'content'), ('knowledge', 'download')}:

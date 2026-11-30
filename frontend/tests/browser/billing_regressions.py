@@ -250,6 +250,7 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
         await self.page.get_by_role('button', name='创建密钥', exact=True).click()
         dialog = self.page.get_by_role('dialog', name='创建访问密钥', exact=True)
         await dialog.get_by_label('密钥名称', exact=True).fill('积分月限密钥')
+        await dialog.get_by_role('checkbox', name=re.compile('模型调用')).check()
         await dialog.locator('.ant-select-selector').click()
         await self.page.locator('.ant-select-item-option-content').filter(has_text='日常助手').click()
         await dialog.get_by_label('月积分上限', exact=True).fill('0.000000000000000001')

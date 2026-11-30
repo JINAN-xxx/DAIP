@@ -86,11 +86,11 @@ async def test_plaza_preserves_published_version_and_caller_boundaries(
         assert (
             await member.post(runs, json={'client_request_id': str(uuid4()), 'message': 'Again'})
         ).status_code == 404
-        logs = (
-            await admin.get('/api/admin/logs', params={'kind': 'operation', 'search': '广场助手'})
-        ).json()['items']
+        logs = (await admin.get('/api/admin/logs', params={'kind': 'operation', 'search': '广场助手'})).json()['items']
         assert [row['action'] for row in logs if row['resource_id'] == agent['id']] == [
-            'agent.plaza.withdraw', 'agent.plaza.publish', 'agent.plaza.publish',
+            'agent.plaza.withdraw',
+            'agent.plaza.publish',
+            'agent.plaza.publish',
         ]
 
 
@@ -120,15 +120,21 @@ async def test_delegated_plaza_permission_owns_publication_and_admin_can_only_ta
         agent = await assistant(member, model_id, name='Delegated assistant')
         base = f'/api/agents/{agent["id"]}'
         detail = f'/api/agents/plaza/{agent["id"]}'
-        assert (await member.put(f'{admin_base}/plaza', json={'expected_version': admin_agent['version']})).status_code == 404
+        assert (
+            await member.put(f'{admin_base}/plaza', json={'expected_version': admin_agent['version']})
+        ).status_code == 404
         published = await member.put(f'{base}/plaza', json={'expected_version': agent['version']})
         assert published.status_code == 200, published.text
         old_version = published.json()['plaza_version']
         async with account(admin, app, *grants('platform:agents', 'plaza_publish')) as (other, _, _):
-            assert (await other.request('DELETE', f'{base}/plaza', json={'expected_version': old_version})).status_code == 404
+            assert (
+                await other.request('DELETE', f'{base}/plaza', json={'expected_version': old_version})
+            ).status_code == 404
             assert (await other.put(f'{base}/plaza', json={'expected_version': old_version})).status_code == 404
         assert (await admin.get(base)).status_code == 404
-        assert (await admin.put(f'{base}/plaza', json={'expected_version': published.json()['version']})).status_code == 404
+        assert (
+            await admin.put(f'{base}/plaza', json={'expected_version': published.json()['version']})
+        ).status_code == 404
 
         new = await member.put(f'{base}/plaza', json={'expected_version': published.json()['version']})
         assert new.status_code == 200, new.text

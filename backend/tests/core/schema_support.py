@@ -70,8 +70,12 @@ def assert_original_rows(before: list[str], after: list[str], table: str) -> Non
             current = migrated[row['id']]
             assert current['deleted_at'] and current['status'] == 'revoked'
             expected = {
-                'status': 'revoked', 'digest': 'retired:' + row['id'], 'prefix': '',
-                'retire_at': None, 'model_ids': [], 'scopes': [],
+                'status': 'revoked',
+                'digest': 'retired:' + row['id'],
+                'prefix': '',
+                'retire_at': None,
+                'model_ids': [],
+                'scopes': [],
                 'deleted_at': row.get('deleted_at') or current['deleted_at'],
             }
             row.update({key: value for key, value in expected.items() if key in row})

@@ -277,7 +277,9 @@ class KnowledgePreparation:
             except AppError as error:
                 row = await self.store.get(session, intent_id, lock=True)
                 if row.tick_token == token:
-                    await self.store.fail(session, row, 'failed', error.code, error.message)
+                    await self.store.fail(
+                        session, row, 'failed', error.code, error.message, retry_after=error.retry_after
+                    )
                     if state.resource_type in self.terminal_callbacks:
                         await self.terminal_callbacks[state.resource_type](session, state)
 
@@ -467,7 +469,14 @@ class KnowledgePreparation:
             async with self.database.sessions.begin() as session:
                 row = await self.store.get(session, intent_id, lock=True)
                 if row.tick_token == token:
-                    await self.store.fail(session, row, 'failed', code, message)
+                    await self.store.fail(
+                        session,
+                        row,
+                        'failed',
+                        code,
+                        message,
+                        retry_after=error.retry_after if isinstance(error, AppError) else None,
+                    )
             await self.cancel_children_if_terminal(intent_id)
         finally:
             deadline.cancel()
@@ -906,6 +915,10 @@ class KnowledgePreparation:
             or row.resource_id != agent_id
         ):
             raise AppError('preparation_not_found', 'Preparation is unavailable', 404)
+        if conversation_id := row.dependencies.get('api_conversation_id'):
+            await AssistantConversations().authorize(
+                session, Principal(identity.owner_id, '', False), UUID(str(conversation_id)), api=True
+            )
         if row.main_run_id is None:
             await self.authorize(session, self.store.state(row))
         else:

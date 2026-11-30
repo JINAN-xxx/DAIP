@@ -313,6 +313,7 @@ class WorkUIRegressions(DeveloperBoundary):
         self.assertFalse(any('/runs/old-run' in path for path in requests))
 
     async def test_skill_entry_groups_searches_and_selects_without_a_resource_dialog(self):
+        self.available_skills[0]['source'] = 'platform'
         await self.page.goto(self.origin+'/work')
         await expect(self.page.get_by_role('button', name='资源与能力', exact=True)).to_have_count(0)
         await expect(self.page.locator('.model-select')).to_be_visible()
@@ -524,7 +525,7 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('任务已归档，资料和成果继续保留。', exact=True)).to_be_visible()
         history = await self.open_work_history()
         await menu.click()
-        await self.page.get_by_role('menuitem', name='取消归档', exact=True).click()
+        await self.page.get_by_role('menuitem', name='取消归档并重新打开', exact=True).click()
         await expect(history.get_by_text('暂无已归档工作', exact=True)).to_be_visible()
         await self.close_work_history()
         await expect(self.page.get_by_role('textbox', name='工作消息', exact=True)).to_be_enabled()

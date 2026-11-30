@@ -58,13 +58,16 @@ async def test_all_resources_close_when_any_closer_fails(failures: tuple[str, ..
 async def test_readiness_requires_finite_nonfuture_recent_heartbeat(
     monkeypatch: pytest.MonkeyPatch, heartbeat: str | None, status: int
 ) -> None:
-    monkeypatch.setattr('zhiheng.api.main.time', lambda: 1000.0)
+    monkeypatch.setattr('zhiheng.infrastructure.worker_heartbeat.time', lambda: 1000.0)
 
     async def ok() -> None:
         pass
 
     async def get(_key: str) -> str | None:
         return heartbeat
+
+    async def zrevrangebyscore(*_args: object, **_kwargs: object) -> list[object]:
+        return []
 
     settings = Settings(
         database_url='postgresql+asyncpg://test:test@localhost/test',
@@ -74,7 +77,7 @@ async def test_readiness_requires_finite_nonfuture_recent_heartbeat(
     app = create_app(settings)
     app.state.container = SimpleNamespace(
         database=SimpleNamespace(require_schema=ok),
-        redis=SimpleNamespace(ping=ok, get=get),
+        redis=SimpleNamespace(ping=ok, get=get, zrevrangebyscore=zrevrangebyscore),
         files=SimpleNamespace(storage=SimpleNamespace(check=ok)),
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://test') as client:

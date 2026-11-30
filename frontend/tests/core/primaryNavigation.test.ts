@@ -9,7 +9,7 @@ void test('navigation preserves product grouping, names and order from canonical
     groups.map((group) => [group.title, group.items.map((item) => item.label)]),
     [
       ['应用', ['对话体验', '智能助手', '工作空间']],
-      ['资源', ['模型目录', '凭据管理', '知识库', '技能']],
+      ['资源', ['模型目录', '凭据管理', '知识库', '技能', 'MCP']],
       ['开发与用量', ['开发接入', '用量与调用']]
     ]
   )

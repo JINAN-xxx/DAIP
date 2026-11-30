@@ -14,6 +14,7 @@ from zhiheng.modules.agents.execution import AssistantExecutionSpec
 from zhiheng.modules.agents.orm import Agent, AgentRunAudit, AssistantConversation, AssistantTurn
 from zhiheng.modules.files.public import AttachmentSummary
 from zhiheng.modules.skills.public import SkillSelection, resolve_selection
+from zhiheng.runtime.contracts import RunStatus
 from zhiheng.shared.errors import AppError
 from zhiheng.shared.principal import Principal
 from zhiheng.shared.time import utcnow
@@ -47,6 +48,20 @@ class AssistantTurnInfo(BaseModel):
     agent_name: str
     sources: list[dict[str, object]] = Field(default_factory=list)
     created_at: datetime
+
+
+class AssistantApiTurn(BaseModel):
+    sequence: int
+    user_message: str
+    assistant_message: str
+    status: RunStatus
+    created_at: datetime
+
+
+class AssistantApiHistory(BaseModel):
+    conversation: AssistantConversationInfo
+    turns: list[AssistantApiTurn]
+    next_before: int | None
 
 
 @dataclass(frozen=True)
@@ -241,24 +256,22 @@ class AssistantConversations:
         *,
         before: UUID | None = None,
         plaza: bool = False,
+        api_owner: tuple[UUID, str] | None = None,
     ) -> list[AssistantConversationInfo]:
-        query = select(AssistantConversation).where(
+        ownership = (
+            (AssistantConversation.api_application_id == api_owner[0], AssistantConversation.api_user == api_owner[1])
+            if api_owner
+            else (AssistantConversation.api_application_id.is_(None),)
+        )
+        owned = select(AssistantConversation).where(
             AssistantConversation.owner_id == principal.id,
             AssistantConversation.agent_id == agent_id,
             AssistantConversation.plaza == plaza,
-            AssistantConversation.api_application_id.is_(None),
-            AssistantConversation.deleted_at.is_(None),
+            *ownership,
         )
+        query = owned.where(AssistantConversation.deleted_at.is_(None))
         if before is not None:
-            cursor = await session.scalar(
-                select(AssistantConversation).where(
-                    AssistantConversation.id == before,
-                    AssistantConversation.owner_id == principal.id,
-                    AssistantConversation.agent_id == agent_id,
-                    AssistantConversation.plaza == plaza,
-                    AssistantConversation.api_application_id.is_(None),
-                )
-            )
+            cursor = await session.scalar(owned.where(AssistantConversation.id == before))
             if cursor is None:
                 raise AppError('assistant_conversation_not_found', '助手对话不存在', 404)
             query = query.where(
@@ -426,8 +439,11 @@ class AssistantConversations:
         *,
         title: str | None = None,
         remove: bool = False,
+        api_owner: tuple[UUID, str] | None = None,
     ) -> None:
-        row = await self.authorize(session, principal, conversation_id, lock=True)
+        row = await self.authorize(session, principal, conversation_id, lock=True, api=api_owner is not None)
+        if api_owner is not None and (row.api_application_id, row.api_user) != api_owner:
+            raise AppError('assistant_conversation_not_found', '助手对话不存在', 404)
         if row.version != expected_version:
             raise AppError('assistant_conversation_changed', '会话已更新，请刷新历史记录后重试', 409)
         if remove:

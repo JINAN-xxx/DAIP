@@ -102,13 +102,23 @@ class TokenClosureUI(BillingRegressions):
         self.assertEqual(self.token_writes,[])
 
 class WorkClosureUI(WorkUIRegressions):
-    async def test_archived_task_exposes_reopen_and_member_repair(self):
-        self.task['status']='archived'
+    async def test_legacy_task_can_be_deleted_without_exposing_edit_actions(self):
+        self.task.update(mode='legacy', configuration=None, model_id=None)
         await self.open_task()
-        await expect(self.page.get_by_role('button',name='重新打开',exact=True)).to_be_visible()
-        await expect(self.page.get_by_role('button',name='添加智能体',exact=True)).to_be_visible()
-        await self.page.get_by_role('button',name='重新打开',exact=True).click()
-        await expect(self.page.get_by_role('button',name='完成工作',exact=True)).to_be_visible()
+        history = await self.open_work_history()
+        await history.locator('.recent-work__item').get_by_role('button', name='更多操作', exact=True).click()
+        await expect(self.page.get_by_role('menuitem', name='重命名', exact=True)).to_have_count(0)
+        await expect(self.page.get_by_role('menuitem', name='归档', exact=True)).to_have_count(0)
+        await self.page.get_by_role('menuitem', name='删除工作', exact=True).click()
+        async with self.page.expect_response(
+            lambda response: response.request.method == 'DELETE' and response.status == 204
+        ) as deletion:
+            dialog = self.page.locator('.ant-modal-confirm')
+            await dialog.get_by_role('button', name=re.compile(r'^确\s*定$')).click()
+        response = await deletion.value
+        self.assertEqual(parse_qs(urlparse(response.url).query), {'expected_version': ['1']})
+        await expect(self.page).to_have_url(self.origin + '/work')
+        self.assertEqual(self.tasks, [])
 
 
 

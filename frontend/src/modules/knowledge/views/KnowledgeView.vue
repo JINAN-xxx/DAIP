@@ -56,6 +56,8 @@ const {
   loadingMoreDocuments,
   loadMoreDocuments,
   searchDocuments,
+  retryDocumentSearch,
+  documentSearchError,
   jobs,
   folderId,
   selectFolder,
@@ -155,6 +157,16 @@ async function settingsSaved(_base: KnowledgeBase, job: KnowledgeJob | null) {
   if (job) await acceptJob(job)
   else await refresh()
 }
+const hasDefaultRetrievalModels = computed(
+  () =>
+    capabilities.value?.default_embedding_configured &&
+    capabilities.value?.default_rerank_configured
+)
+const unavailableServiceMessage = computed(() =>
+  capabilities.value && !capabilities.value.milvus_available
+    ? '向量服务当前不可用，请检查服务配置或稍后重试。'
+    : ''
+)
 const editorTitle = computed(
   () =>
     ({
@@ -261,14 +273,7 @@ function queueUploadFile(file: File): boolean {
 </script>
 <template>
   <KnowledgeSettings ref="settings" @saved="settingsSaved" />
-  <main class="app-container ai-knowledge-center" :class="{ 'is-detail': !!baseId }">
-    <a-alert
-      v-if="capabilities && !capabilities.milvus_available"
-      type="warning"
-      message="向量服务当前不可用，请检查服务配置或稍后重试。"
-      show-icon
-    />
-    <a-alert v-if="actionError && !deletion.open" type="error" :message="actionError" show-icon />
+  <main class="app-container ai-knowledge-center">
     <KnowledgeOverview
       v-if="!baseId"
       :databases="bases"
@@ -281,9 +286,24 @@ function queueUploadFile(file: File): boolean {
       @acl="acl?.open($event)"
       @remove="askDelete('base', $event)"
       @open="navigate"
-    />
+    >
+      <template #notices>
+        <a-alert
+          v-if="unavailableServiceMessage"
+          type="warning"
+          :message="unavailableServiceMessage"
+          show-icon
+        />
+        <a-alert
+          v-if="actionError && !deletion.open"
+          type="error"
+          :message="actionError"
+          show-icon
+        />
+      </template>
+    </KnowledgeOverview>
     <section v-else-if="!selected" class="knowledge-route-state">
-      <WorkspaceToolbar title="知识库"
+      <WorkspaceToolbar page title="知识库"
         ><template #actions
           ><a-button @click="back"><ArrowLeftOutlined />返回知识库</a-button></template
         ></WorkspaceToolbar
@@ -319,6 +339,23 @@ function queueUploadFile(file: File): boolean {
           :graph-available="capabilities?.graph_available === true"
           @navigate="navigate(selected, $event)"
         />
+        <div
+          v-if="unavailableServiceMessage || (actionError && !deletion.open)"
+          class="knowledge-notices"
+        >
+          <a-alert
+            v-if="unavailableServiceMessage"
+            type="warning"
+            :message="unavailableServiceMessage"
+            show-icon
+          />
+          <a-alert
+            v-if="actionError && !deletion.open"
+            type="error"
+            :message="actionError"
+            show-icon
+          />
+        </div>
         <div class="knowledge-panels">
           <div
             v-show="view === 'documents'"
@@ -336,12 +373,14 @@ function queueUploadFile(file: File): boolean {
               :loading="detailLoading"
               :error="detailError"
               :observation-error="observationError"
+              :search-error="documentSearchError"
               :busy="busy"
               :has-more="!!nextDocumentCursor"
               :loading-more="loadingMoreDocuments"
               @back="back"
               @refresh="refresh"
               @search="searchDocuments"
+              @retry-search="retryDocumentSearch"
               @load-more="loadMoreDocuments"
               @navigate="navigate(selected, $event)"
               @select-folder="selectFolder"
@@ -465,9 +504,7 @@ function queueUploadFile(file: File): boolean {
       :ok-button-props="{
         disabled:
           (uncertain && editor.kind !== 'rechunk') ||
-          (editor.kind === 'create' &&
-            (!capabilities?.default_embedding_configured ||
-              !capabilities?.default_rerank_configured))
+          (editor.kind === 'create' && !hasDefaultRetrievalModels)
       }"
       :cancel-button-props="{ disabled: actionBusy || (uncertain && editor.kind === 'rechunk') }"
       @cancel="editor.open = false"
@@ -512,14 +549,10 @@ function queueUploadFile(file: File): boolean {
             aria-label="知识库描述"
         /></a-form-item>
         <a-alert
-          v-if="editor.kind === 'create'"
+          v-if="editor.kind === 'create' && !hasDefaultRetrievalModels"
           type="info"
           show-icon
-          :message="
-            capabilities?.default_embedding_configured && capabilities?.default_rerank_configured
-              ? '默认仅自己可用。资料自动处理，检索统一经过召回与重排。'
-              : '请联系管理员配置有效的默认向量模型和重排模型，配置完成后即可创建知识库。'
-          "
+          message="请联系管理员配置有效的默认向量模型和重排模型，配置完成后即可创建知识库。"
         />
         <ChunkFields
           v-if="editor.kind === 'rechunk'"
@@ -711,9 +744,6 @@ function queueUploadFile(file: File): boolean {
   height: 100%;
   flex-direction: column;
 }
-.ai-knowledge-center.is-detail {
-  padding: 0;
-}
 .knowledge-detail {
   display: flex;
   flex-direction: column;
@@ -721,10 +751,13 @@ function queueUploadFile(file: File): boolean {
   min-height: 0;
   height: 100%;
   width: 100%;
-  max-width: 1440px;
-  padding: 24px 32px 0;
-  margin: 0 auto;
+  padding: 24px 28px 0;
   box-sizing: border-box;
+}
+.knowledge-notices {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
 }
 .knowledge-panel {
   height: 100%;
@@ -736,9 +769,9 @@ function queueUploadFile(file: File): boolean {
   min-height: 0;
   min-width: 0;
 }
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .knowledge-detail {
-    padding: 18px 18px 0;
+    padding: 18px 16px 0;
   }
 }
 .section-alert {

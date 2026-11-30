@@ -137,8 +137,10 @@ onBeforeUnmount(() => {
     </span>
   </button>
   <ResourceDrawer title="通知公告" :open="open" :width="480" @close="close">
-    <RefreshButton label="刷新公告" :loading="loading" @click="load()" />
-    <a-alert v-if="error" type="error" :message="error" show-icon class="notice-error" />
+    <template #extra>
+      <RefreshButton label="刷新公告" :loading="loading" @click="load()" />
+    </template>
+    <a-alert v-if="error" type="error" :message="error" show-icon />
     <a-spin v-if="loading" class="notice-loading" />
     <a-empty v-else-if="!error && !notices.length" description="暂无公告" />
     <article v-for="notice in notices" :key="notice.id" class="platform-notice">
@@ -184,9 +186,6 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--main-color);
   outline-offset: 2px;
 }
-.notice-error {
-  margin-top: 16px;
-}
 .notice-loading {
   display: block;
   margin: 40px auto;
@@ -194,6 +193,9 @@ onBeforeUnmount(() => {
 .platform-notice {
   padding: 20px 0;
   border-bottom: 1px solid var(--gray-150);
+}
+.platform-notice:first-child {
+  padding-top: 0;
 }
 .platform-notice h2 {
   margin: 0 0 12px;

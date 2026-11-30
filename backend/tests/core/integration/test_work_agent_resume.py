@@ -48,8 +48,8 @@ async def test_resume_reseeds_the_exact_followup_when_no_trusted_checkpoint_capt
         if body.get('tools'):
             request = next(item['content'] for item in reversed(body['messages']) if item['role'] == 'user')
             attempts.append(request)
-            if len(attempts) == 2:
-                return workspace_provider.tool('invalid_tool', {}, 'invalid-once')
+            if 2 <= len(attempts) <= 3:
+                return workspace_provider.tool('invalid_tool', {}, f'invalid-{len(attempts)}')
             return {'role': 'assistant', 'content': '已处理：' + request}
         return {'role': 'assistant', 'content': '本轮处理完成。'}
 
@@ -78,6 +78,7 @@ async def test_resume_reseeds_the_exact_followup_when_no_trusted_checkpoint_capt
     assert final['status'] == 'completed', final
     assert attempts == [
         'ORIGINAL TASK',
+        'LATEST REVISION: use the updated title',
         'LATEST REVISION: use the updated title',
         'LATEST REVISION: use the updated title',
     ]

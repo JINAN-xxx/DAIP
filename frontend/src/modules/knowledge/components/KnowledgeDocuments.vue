@@ -33,6 +33,7 @@ const props = defineProps<{
   loading: boolean
   error: string
   observationError?: string
+  searchError?: string
   busy: boolean
   hasMore: boolean
   loadingMore: boolean
@@ -41,6 +42,7 @@ const emit = defineEmits<{
   back: []
   refresh: []
   search: [value: string]
+  'retry-search': []
   'load-more': []
   navigate: [view: string]
   'select-folder': [id: string | null]
@@ -179,6 +181,17 @@ watch(search, (value) => emit('search', value))
         show-icon
         class="document-alert"
       />
+      <a-alert
+        v-if="searchError"
+        type="warning"
+        :message="searchError"
+        show-icon
+        class="document-alert"
+      >
+        <template #action>
+          <a-button size="small" @click="emit('retry-search')">重试搜索</a-button>
+        </template>
+      </a-alert>
       <a-alert v-if="error" type="warning" :message="error" show-icon class="document-alert" />
       <slot name="jobs" />
       <ResourceTable

@@ -410,11 +410,11 @@ async def test_legacy_frozen_skill_model_parameters_and_internal_application_ind
         )
         assert audit.audit['skills'][0]['revision_id'] == original['revision_id']
     done = (await admin.get('/api/work/tasks/' + t['id'])).json()
-    await admin.patch('/api/skills/' + original['id'] + '/status', json={'status': 'disabled', 'expected_version': 2})
-    blocked = await legacy_work_request(
-        admin, 'POST', '/api/work/tasks/' + t['id'] + '/runs', json={**turn(done, a), 'client_request_id': str(uuid4())}
+    blocked = await admin.patch(
+        '/api/skills/' + original['id'] + '/status', json={'status': 'disabled', 'expected_version': 2}
     )
-    assert blocked.status_code == 422, blocked.text
+    assert blocked.status_code == 409 and blocked.json()['error']['code'] == 'skill_assistant_referenced', blocked.text
+    assert (await admin.get('/api/work/tasks/' + t['id'])).json() == done
     assert (
         await admin.delete('/api/models/' + model_id, headers={'Content-Type': 'application/json'})
     ).status_code == 409
@@ -751,12 +751,14 @@ async def test_legacy_frozen_and_latest_publication_skill_sets_have_independent_
     disabled = await admin.patch(
         '/api/skills/' + skills[-1]['id'] + '/status', json={'status': 'disabled', 'expected_version': 1}
     )
-    assert disabled.status_code == 200, disabled.text
+    assert disabled.status_code == 409 and disabled.json()['error']['code'] == 'skill_assistant_referenced', (
+        disabled.text
+    )
     current = (await admin.get(url)).json()
-    rejected = await legacy_work_request(
+    resumed = await legacy_work_request(
         admin, 'POST', url + '/runs', json={**turn(current, a), 'client_request_id': str(uuid4())}
     )
-    assert rejected.status_code == 422, rejected.text
+    assert resumed.status_code == 202, resumed.text
 
 
 @pytest.mark.asyncio

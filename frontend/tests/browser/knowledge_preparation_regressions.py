@@ -36,7 +36,7 @@ class AgentKnowledgePreparation(AgentsUIRegressions):
 
     async def test_preview_observes_and_cancels_knowledge_preparation(self):
         await self.open_agents()
-        await self.choose_agent_action('调试配置')
+        await self.choose_agent_action('调试')
         drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
         await drawer.get_by_role('textbox', name='调试消息', exact=True).fill('工作时间？')
         await drawer.get_by_role('button', name='发送', exact=True).click()
@@ -51,7 +51,7 @@ class AgentKnowledgePreparation(AgentsUIRegressions):
     async def test_editor_loads_knowledge_options_for_saved_agent_owner(self):
         self.agent['owner_id'] = 'resource-owner'
         await self.open_agents()
-        await self.choose_agent_action('配置')
+        await self.open_agent_editor()
         await expect(self.page.locator('.agent-editor--page').get_by_text('业务知识', exact=True)).to_be_visible()
         self.assertEqual(self.knowledge_queries, [{'agent_id': ['agent-1']}])
 

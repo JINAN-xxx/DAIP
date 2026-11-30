@@ -251,31 +251,44 @@ async def test_removed_source_never_sends_ranker_content(
         assert row.status == 'failed' and not row.hits
 
 
-async def test_api_key_must_explicitly_authorize_default_ranker(
+async def test_knowledge_query_key_uses_internal_ranker_without_granting_model_access(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
+    from tests.core.billing_support import enable_free_billing
     from tests.core.integration.test_resource_key_scopes import application, issue
-    from zhiheng.modules.knowledge.public import QueryRequest
-    from zhiheng.shared.errors import AppError
 
-    base, _, _, _ = await ready(admin, app, provider)
+    base, _, rerank, _ = await ready(admin, app, provider)
+    await enable_free_billing(admin)
     owner_app = await application(admin)
+    grant = await admin.put(
+        f'/api/developer/applications/{owner_app["id"]}/resources/knowledge_base/{base["id"]}',
+        json={'actions': ['query'], 'expected_version': owner_app['version']},
+    )
+    assert grant.status_code == 200, grant.text
     key = await issue(admin, owner_app['id'], scopes=['knowledge:query'])
-    c = app.state.container
-    async with c.database.sessions.begin() as session:
-        # Resolve the current developer identity using the same bearer authentication as API admission.
-        developer = await c.keys.authenticate(session, key['api_key'])
-        principal = await c.identity.principal_for_user(session, developer.owner_id)
-        with pytest.raises(AppError) as caught:
-            await c.knowledge_preparation.query(
-                session,
-                principal,
-                UUID(base['id']),
-                QueryRequest(query='项目', client_request_id=uuid4()),
-                identity=developer,
-            )
-        assert caught.value.status_code in {403, 404}
-    assert not [body for body in provider.requests if body['model'] == 'ranker']
+    assert key['model_ids'] == []
+    headers = {'Authorization': 'Bearer ' + key['api_key']}
+    assert (await admin.get('/v1/models', headers=headers)).status_code == 403
+    query = await admin.post(
+        f'/api/v1/knowledge-bases/{base["id"]}/query',
+        headers={**headers, 'Idempotency-Key': str(uuid4())},
+        json={'query': '项目编号'},
+    )
+    assert query.status_code == 202, query.text
+    operation = query.json()
+    container = app.state.container
+    for _ in range(8):
+        async with container.database.sessions() as session:
+            pending = list(await session.scalars(select(Run.id).where(Run.status == 'pending')))
+        for run_id in pending:
+            await execute_run(container, run_id)
+        await container.knowledge_preparation.tick(UUID(operation['native_id']))
+    assert len([body for body in provider.requests if body['model'] == 'ranker']) == 1
+    async with container.database.sessions() as session:
+        invocation = await session.scalar(
+            select(Invocation).where(Invocation.model_id == UUID(rerank), Invocation.key_id == UUID(key['id']))
+        )
+        assert invocation is not None
 
 
 async def test_changed_global_embedding_default_does_not_rebind_existing_index(

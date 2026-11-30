@@ -130,10 +130,15 @@ export FILE_PATH='./notes.txt'
             data: [DONE]；流内错误仍使用推理错误形状。客户端断开沿用原取消策略。
           </p>
           <p class="api-doc-description">
-            知识型智能体必须提供 Idempotency-Key 或 client_request_id（UUID）。示例会在 REQUEST_ID
-            未设置时生成 UUID；同一问题、重试及准备后的续调须保留该值，新问题则先生成新 UUID。 收到
-            202 后，使用同一 Key 按 polling_url 轮询；status 为 admitted 时，以原请求体和相同 UUID
-            再次调用智能体接口，获得 JSON 或 SSE 最终回答。
+            智能体调用须提供 Idempotency-Key 或
+            client_request_id（UUID）。同一回合重试沿用原请求体和 UUID。续聊时沿用 user 和
+            conversation_id，为新回合生成新 UUID。默认在同一连接返回回答，等待知识准备超过 30 秒返回
+            504。
+          </p>
+          <p class="api-doc-description">
+            发送 Prefer: respond-async 可在需要知识准备时收到 202。使用同一 Key 按 polling_url
+            轮询，run.status 为 completed 时从 run.text 读取回答。需要标准 JSON 或 SSE
+            时，移除该请求头并重发原请求。
           </p>
         </section>
         <WorkspaceState v-if="loading" kind="loading" />

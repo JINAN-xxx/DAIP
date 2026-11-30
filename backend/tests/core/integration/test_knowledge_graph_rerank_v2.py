@@ -15,26 +15,30 @@ from tests.core.integration.test_knowledge_retrieval_v2 import ready
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
 from zhiheng.modules.knowledge.graph.contracts import GraphBuildRequest, GraphConfigPatch, GraphQueryRequest
-from zhiheng.modules.knowledge.graph.orm import GraphGeneration, GraphStep
+from zhiheng.modules.knowledge.graph.orm import GraphGeneration, GraphJob, GraphStep
 from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
+from zhiheng.worker.main import build_worker
 
 
 async def pump(container: Any, job_id: UUID) -> None:
-    task = asyncio.create_task(container.graph_jobs.execute(job_id))
+    worker = build_worker(container, burst=False, max_jobs=1)
+    task = asyncio.create_task(worker.async_run())
     try:
-        async with asyncio.timeout(50):
-            while not task.done():
+        async with asyncio.timeout(150):
+            while True:
                 async with container.database.sessions() as session:
-                    pending = list(await session.scalars(select(Run.id).where(Run.status == 'pending')))
-                for run_id in pending:
-                    await execute_run(container, run_id)
-                await asyncio.sleep(0.03)
-            await task
+                    job = await session.get(GraphJob, job_id)
+                    assert job is not None
+                    if job.status in {'completed', 'failed', 'cancelled', 'interrupted'}:
+                        return
+                if task.done():
+                    await task
+                    raise AssertionError('Graph worker exited before the job reached a terminal state')
+                await asyncio.sleep(0.25)
     finally:
-        if not task.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await worker.close()
 
 
 async def test_real_lightrag_query_calls_governed_ranker_and_keeps_sources(
@@ -45,6 +49,8 @@ async def test_real_lightrag_query_calls_governed_ranker_and_keeps_sources(
         pytest.skip('Separate Milvus required')
     base, _, rerank, _ = await ready(admin, app, provider)
     container = app.state.container
+    container.run_executor._idle_timeout = 90
+    container.run_executor._first_response_timeout = 120
     connection = (
         await admin.post(
             '/api/models/connections',
