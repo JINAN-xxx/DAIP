@@ -60,6 +60,15 @@ class AgentPreparationResponse(AgentPreparationStatus):
     conversation_id: UUID
 
 
+class AgentRequestStatus(BaseModel):
+    client_request_id: UUID
+    conversation_id: UUID
+    status: str
+    phase: Literal['knowledge_preparation', 'generation']
+    run: AgentPreparationRun | None
+    error: RunError | None
+
+
 class EmbeddingItem(BaseModel):
     object: Literal['embedding']
     index: int = Field(description='对应输入文本的序号')

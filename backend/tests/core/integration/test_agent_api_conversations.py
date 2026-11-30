@@ -19,6 +19,7 @@ from zhiheng.modules.agents.orm import AgentRunAudit, AssistantConversation, Ass
 from zhiheng.modules.billing.orm import Invocation
 from zhiheng.runtime.orm import Run
 from zhiheng.shared.time import utcnow
+from zhiheng.worker.execution import execute_run
 
 
 @pytest.fixture
@@ -75,6 +76,91 @@ async def test_api_conversation_reuses_history_and_keeps_owners_isolated(
         ('user', 'SECOND QUESTION'),
     ]
     assert len(provider.requests) == 2
+
+    observed = await admin.post(
+        path,
+        headers=headers,
+        json={**second, 'stream_options': {'include_progress': True, 'include_usage': True}},
+    )
+    assert observed.status_code == 200, observed.text
+    assert 'event: progress\ndata: {"phase":"generation","status":"completed"}' in observed.text
+    pieces = [line[6:] for line in observed.text.splitlines() if line.startswith('data: ')]
+    assert pieces[-1] == '[DONE]'
+    usage = json.loads(pieces[-2])
+    assert usage['conversation_id'] == cid and usage['choices'] == []
+    assert usage['usage'] == {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}
+    assert len(provider.requests) == 2
+    status = await admin.get(
+        f'/v1/agents/{aid}/requests/{second["client_request_id"]}', headers=headers, params={'user': first['user']}
+    )
+    assert status.status_code == 200, status.text
+    assert status.json()['run']['text'] == '你好'
+
+
+@pytest.mark.parametrize('running', [False, True])
+async def test_api_round_stops_only_the_original_key_and_user(  # noqa: PLR0915 - exercise the whole request lifecycle
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer, running: bool
+) -> None:
+    if running:
+        changed = await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'reasoning-silent'})
+        assert changed.status_code == 200, changed.text
+    application, _ = await provision(admin, model_id)
+    agent = await assistant(admin, model_id, application_id=application)
+    key = await issue_agent_key(admin, agent)
+    other_key = await issue_agent_key(admin, agent)
+    headers = {'Authorization': 'Bearer ' + key['api_key']}
+    other_headers = {'Authorization': 'Bearer ' + other_key['api_key']}
+    base = f'/v1/agents/{agent["id"]}'
+    rid = str(uuid4())
+    body = {'user': 'customer-one', 'message': '取消这一轮', 'stream': running}
+    endpoint = base + '/chat/completions'
+    lookup = base + f'/requests/{rid}'
+    user = {'user': body['user']}
+    container = app.state.container
+    async with asyncio.TaskGroup() as group:
+        response = group.create_task(admin.post(endpoint, headers={**headers, 'Idempotency-Key': rid}, json=body))
+        async with asyncio.timeout(8):
+            while True:
+                state = await admin.get(lookup, headers=headers, params=user)
+                if state.status_code != 404:
+                    break
+                await asyncio.sleep(0.05)
+        assert state.status_code == 200, state.text
+        assert state.headers['Cache-Control'] == 'no-store'
+        details = state.json()
+        assert details['phase'] == 'generation' and details['status'] == 'pending'
+        assert details['client_request_id'] == rid and details['run']['text'] == ''
+        run_id = UUID(details['run']['id'])
+        if running:
+            worker = group.create_task(execute_run(container, run_id))
+            async with asyncio.timeout(3):
+                while not provider.requests:  # noqa: ASYNC110 - observe the HTTP provider fixture
+                    await asyncio.sleep(0.01)
+        for auth, viewer in ((other_headers, user), (headers, {'user': 'customer-two'})):
+            assert (await admin.get(lookup, headers=auth, params=viewer)).status_code == 404
+            assert (await admin.post(lookup + '/cancel', headers=auth, json=viewer)).status_code == 404
+        stop = await admin.post(lookup + '/cancel', headers=headers, json=user)
+        assert stop.status_code == 200, stop.text
+        assert stop.json()['status'] == ('cancel_requested' if running else 'cancelled')
+        assert stop.json()['run']['text'] == ''
+        if running:
+            await asyncio.wait_for(worker, 3)
+        result = await asyncio.wait_for(response, 5)
+        if running:
+            assert result.headers['content-type'].startswith('text/event-stream')
+            assert '"code":"agent_request_cancelled"' in result.text and '[DONE]' not in result.text
+        else:
+            assert result.status_code == 409 and result.json()['error']['code'] == 'agent_request_cancelled', (
+                result.text
+            )
+            assert not provider.requests
+    repeated = await admin.post(lookup + '/cancel', headers=headers, json=user)
+    assert repeated.status_code == 200 and repeated.json()['status'] == 'cancelled', repeated.text
+    assert repeated.json()['run']['id'] == str(run_id)
+    status = await admin.get(lookup, headers=headers, params=user)
+    assert status.json() == repeated.json()
+    if not running:
+        assert (await admin.get('/api/usage')).json()['reserved_tokens'] == 0
 
 
 async def test_api_history_scopes_and_deletion_are_bound_to_the_application_and_user(

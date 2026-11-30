@@ -315,17 +315,23 @@ class RetrievalStore:
             is not None
         )
 
-    async def existing(
-        self, session: AsyncSession, namespace_id: UUID, request_id: UUID, value: str
+    async def request_record(
+        self, session: AsyncSession, namespace_id: UUID, request_id: UUID
     ) -> RetrievalRecord | None:
         row = await session.scalar(
             select(RetrievalIntent).where(
                 RetrievalIntent.namespace_id == namespace_id, RetrievalIntent.client_request_id == request_id
             )
         )
+        return self.record(row) if row is not None else None
+
+    async def existing(
+        self, session: AsyncSession, namespace_id: UUID, request_id: UUID, value: str
+    ) -> RetrievalRecord | None:
+        row = await self.request_record(session, namespace_id, request_id)
         if row is not None and row.fingerprint != value:
             raise AppError('idempotency_conflict', '请求标识已用于其他内容', 409)
-        return self.record(row) if row is not None else None
+        return row
 
     async def create(self, session: AsyncSession, body: RetrievalAdmission) -> RetrievalRecord:
         namespace_id, request_id, actor_id, owner_id = body.namespace_id, body.request_id, body.actor_id, body.owner_id

@@ -26,10 +26,12 @@ EXAMPLE_BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ('rerank', 'rerank'): {'model': MODEL, 'query': '问题', 'documents': ['候选文本']},
     ('agents', 'chat'): {'user': 'customer-123', 'message': '你好', 'stream': True},
     ('agents', 'cancel_preparation'): {},
+    ('agents', 'cancel_api_request'): {'user': 'customer-123'},
     ('mcp', 'streamable_http'): {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list', 'params': {}},
 }
 
-ASSISTANT_HISTORY_QUERY_ARGS = {
+ASSISTANT_QUERY_ARGS = {
+    'api_request_status': ('  --get', '  --data-urlencode "user=$END_USER"'),
     'list_api_conversations': ('  --get', '  --data-urlencode "user=$END_USER"'),
     'api_conversation_history': ('  --get', '  --data-urlencode "user=$END_USER"'),
     'delete_api_conversation': (
@@ -119,7 +121,8 @@ def add_examples(document: dict[str, Any], routes: list[RouteContext]) -> None:
             for parameter in operation.get('parameters', []):
                 if parameter['in'] == 'path':
                     name = parameter['name']
-                    path = path.replace('{' + name + '}', '${' + name.upper() + '}')
+                    placeholder = 'REQUEST_ID' if name == 'client_request_id' and key[0] == 'agents' else name.upper()
+                    path = path.replace('{' + name + '}', '${' + placeholder + '}')
             streaming = ' --no-buffer' if body and body.get('stream') is True else ''
             lines = [
                 f'curl --fail-with-body{streaming} -X {method} "{{{{ORIGIN}}}}{path}"',
@@ -128,7 +131,7 @@ def add_examples(document: dict[str, Any], routes: list[RouteContext]) -> None:
             parameters = operation.get('parameters', [])
             if key == ('agents', 'chat'):
                 lines.append('  -H "Idempotency-Key: $REQUEST_ID"')
-            lines.extend(ASSISTANT_HISTORY_QUERY_ARGS.get(key[1], ()))
+            lines.extend(ASSISTANT_QUERY_ARGS.get(key[1], ()))
             if any(p['name'] == 'If-Match' for p in parameters):
                 lines.append('  -H "If-Match: $ETAG"')
             if key in {('files', 'content'), ('skills', 'content'), ('knowledge', 'download')}:

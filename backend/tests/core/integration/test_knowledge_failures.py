@@ -233,6 +233,49 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     assert cancelled.headers['Cache-Control'] == 'no-store'
 
 
+async def test_public_round_can_cancel_knowledge_preparation(
+    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, model_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.core.integration.test_agents import issue_agent_key
+    from tests.core.legacy_work import published
+
+    base = await ready_base(admin, app, provider)
+    agent = await published(admin, model_id, knowledge_base_ids=[base['id']])
+    key = await issue_agent_key(admin, agent)
+    headers = {'Authorization': 'Bearer ' + key['api_key']}
+    request_id = str(uuid4())
+    user = {'user': 'test-user'}
+    body = {
+        **user,
+        'message': 'Which port?',
+        'client_request_id': request_id,
+        'stream': True,
+        'stream_options': {'include_progress': True},
+    }
+    prefix = f'/v1/agents/{agent["id"]}'
+    accepted = await admin.post(prefix + '/chat/completions', headers={**headers, 'Prefer': 'respond-async'}, json=body)
+    assert accepted.status_code == 202, accepted.text
+    lookup = prefix + f'/requests/{request_id}'
+    pending = await admin.get(lookup, headers=headers, params=user)
+    assert pending.status_code == 200, pending.text
+    assert pending.json()['phase'] == 'knowledge_preparation' and pending.json()['status'] == 'queued'
+    assert pending.json()['run'] is None
+    with monkeypatch.context() as immediate:
+        immediate.setattr('zhiheng.api.inference.agents.PREPARATION_WAIT_SECONDS', 0)
+        expired = await admin.post(prefix + '/chat/completions', headers=headers, json=body)
+    assert expired.status_code == 200 and expired.text.startswith('event: progress\n'), expired.text
+    assert '"code":"knowledge_preparation_wait_timeout"' in expired.text
+    assert (await admin.get(lookup, headers=headers, params=user)).json() == pending.json()
+    assert (await admin.post(lookup + '/cancel', headers=headers, json={'user': 'other'})).status_code == 404
+    stopped = await admin.post(lookup + '/cancel', headers=headers, json=user)
+    assert stopped.status_code == 200 and stopped.json()['status'] == 'cancelled', stopped.text
+    assert stopped.json()['run'] is None
+    assert (await admin.get(lookup, headers=headers, params=user)).json() == stopped.json()
+    replay = await admin.post(prefix + '/chat/completions', headers=headers, json=body)
+    assert replay.status_code == 200 and '"code":"knowledge_cancelled"' in replay.text, replay.text
+    assert '[DONE]' not in replay.text
+
+
 async def test_public_agent_knowledge_concurrency_preserves_retry_hint(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, model_id: str
 ) -> None:
@@ -279,12 +322,14 @@ async def test_public_agent_knowledge_concurrency_preserves_retry_hint(
 
 
 @pytest.mark.parametrize('stream', [False, True], ids=['json', 'sse'])
-async def test_public_agent_returns_answer_in_first_request(
+@pytest.mark.parametrize('progress', [False, True])
+async def test_public_agent_returns_answer_in_first_request(  # noqa: PLR0915 - verify first response and idempotent replay
     admin: httpx.AsyncClient,
     app: FastAPI,
     provider: ProviderServer,
     model_id: str,
     stream: bool,
+    progress: bool,
 ) -> None:
     from tests.core.integration.test_agents import issue_agent_key
     from tests.core.integration.test_knowledge import finish_preparation
@@ -310,6 +355,7 @@ async def test_public_agent_returns_answer_in_first_request(
         'message': 'Which port?',
         'client_request_id': str(uuid4()),
         'stream': stream,
+        'stream_options': {'include_progress': progress},
     }
     async with asyncio.TaskGroup() as group:
         first = group.create_task(admin.post(endpoint, headers=headers, json=body))
@@ -344,11 +390,26 @@ async def test_public_agent_returns_answer_in_first_request(
             payloads = [line[6:] for line in reply.text.splitlines() if line.startswith('data: ')]
             assert payloads[-1] == '[DONE]'
             frames = [json.loads(payload) for payload in payloads[:-1]]
+            progress_frames = [frame for frame in frames if 'phase' in frame]
+            if progress:
+                if reply is response:
+                    assert reply.text.startswith('event: progress\n')
+                    assert progress_frames[0]['phase'] == 'knowledge_preparation'
+                    assert progress_frames[0]['status'] == 'queued'
+                else:
+                    assert all(frame['phase'] == 'generation' for frame in progress_frames)
+                assert progress_frames[-1] == {'phase': 'generation', 'status': 'completed'}
+            else:
+                assert not progress_frames
+            frames = [frame for frame in frames if 'choices' in frame]
             assert all(frame['id'] == completion_id for frame in frames)
             assert ''.join(frame['choices'][0]['delta'].get('content', '') for frame in frames) == '你好'
         else:
             assert reply.json()['id'] == completion_id
             assert reply.json()['choices'][0]['message']['content'] == '你好'
+    lookup = endpoint.removesuffix('/chat/completions') + '/requests/' + body['client_request_id']
+    usable = await admin.get(lookup, headers=headers, params={'user': body['user']})
+    assert usable.status_code == 200 and usable.json()['run'] == finished['run'], usable.text
     assert len(provider.requests) == calls
 
 

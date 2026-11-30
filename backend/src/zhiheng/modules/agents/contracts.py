@@ -173,12 +173,19 @@ class PreviewRequest(AgentInput):
     client_request_id: UUID
 
 
+class AgentStreamOptions(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    include_progress: bool = Field(default=False, strict=True, description='开启 progress 事件，报告知识准备与生成状态')
+    include_usage: bool = Field(default=False, strict=True, description='在成功结束前发送已确认的 Token 用量')
+
+
 class AgentPublicRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     user: str = Field(min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=MAX_HISTORY_BYTES)
     conversation_id: UUID | None = None
     stream: bool = Field(default=False, strict=True)
+    stream_options: AgentStreamOptions = Field(default_factory=AgentStreamOptions, description='仅用于流式响应')
     client_request_id: UUID | None = None
 
     @field_validator('user', 'message')

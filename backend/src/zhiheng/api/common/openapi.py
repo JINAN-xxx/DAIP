@@ -150,12 +150,15 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
             + '\n提交 user 和本轮 message，必须提供 Idempotency-Key 或 client_request_id（UUID）。'
             '首轮省略 conversation_id，续聊使用响应中的 conversation_id 及相同的 user。'
             '默认等待知识准备最多 30 秒，准备完成后在同一次请求中返回 JSON 或流式 SSE。'
-            '普通请求等待超时返回 HTTP 504，可使用原 UUID 重试。携带 Prefer: respond-async 时'
-            '可返回 202，按 polling_url 轮询。'
+            '默认等待超时返回 HTTP 504。stream_options.include_progress=true 时提前打开 SSE，'
+            '通过 progress 事件报告阶段，等待超时通过流内错误返回。'
+            'stream_options.include_usage=true 时在 [DONE] 前发送 choices 为空的用量帧，未知用量为 null。'
+            '携带 Prefer: respond-async 时优先返回 202，按 polling_url 轮询。'
             '公开回执包含进度、错误和主运行，run.status=completed 时可从 run.text 读取回答。'
             '需要标准 JSON 或 SSE 时，使用原请求体和 UUID 重发，且移除 Prefer: respond-async。'
             '知识准备期间断线，已接纳的准备可继续。等待主运行结果或发送 SSE 时断线会请求取消在途主运行。'
-            '沿用原请求体、UUID 和访问密钥可查询同一回合。确认失败或取消后，新回合使用新 UUID。'
+            '使用原密钥、user 和请求 UUID 查询或停止同一回合，路径见智能体回合接口。'
+            '确认失败或取消后，新回合使用新 UUID。'
         )
     responses.pop('422', None)
     for status in statuses:

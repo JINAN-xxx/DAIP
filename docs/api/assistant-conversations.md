@@ -14,9 +14,39 @@
 
 普通请求在同一次连接上返回完整 JSON 或流式 SSE，两者均包含 `conversation_id`。知识准备等待超过 30 秒返回 HTTP 504，可沿用原请求体和 UUID 重试。需要异步观察知识准备时，发送 `Prefer: respond-async`，按 202 回执的 `polling_url` 使用原密钥轮询。公开响应提供进度、错误和主运行。主运行包含 `id`、`status`、`text` 和 `error`，`run.status` 为 `completed` 时可从 `run.text` 取得完整回答。若要取标准 JSON 或 SSE 响应，移除 `Prefer: respond-async` 并重发原请求。
 
-等待知识准备期间断开连接，已接纳的准备任务可继续执行。平台在等待主运行结果或发送 SSE 时检测到断线，会请求取消在途主运行。沿用原请求体、UUID 和密钥可查询同一回合的结果。确认回合已经失败或取消后，使用新 UUID 发起新回合。
+等待知识准备期间断开连接，已接纳的准备任务可继续执行。平台在等待主运行结果或发送 SSE 时检测到断线，会请求取消在途主运行。使用原密钥、`user` 和请求 UUID 查询状态或主动停止。确认回合已经失败或取消后，使用新 UUID 发起新回合。
 
 已受理的 Run 保存实际输入、模型绑定、技能修订、来源和费用事实。更新配置不能改写正在执行的请求。知识准备期间依赖变化会要求重新发送。停用后不接纳新正式调用，排队调用在执行前复核启用状态与权限。
+
+## 回合查询与停止
+
+| 方法 | 路径 | Key 能力 |
+| --- | --- | --- |
+| GET | /v1/agents/{agent_id}/requests/{client_request_id} | `agents:invoke` |
+| POST | /v1/agents/{agent_id}/requests/{client_request_id}/cancel | `agents:invoke` |
+
+路径里的 UUID 取自调用时的 `client_request_id` 或 `Idempotency-Key`。两个接口都要求原密钥和相同的 `user`。查询将 `user` 放入 URL 查询参数，停止将 `user` 放入 JSON 请求体。
+
+查询返回 `conversation_id`、`phase`（`knowledge_preparation` 或 `generation`）、`status`、`run` 和 `error`。进入生成阶段后会返回 `run`，完成后可从 `run.text` 读取回答。准备阶段的 `run` 为 `null`。回合尚未受理、会话已删除或密钥与用户不匹配时返回 404。
+
+停止请求返回当前状态。生成阶段的 `cancel_requested` 表示正在停止，可继续查询直到 `cancelled`。如果回答先完成，停止会返回 `completed`，可用查询接口读取正文。重复停止沿用原回合的当前状态。
+
+## 流式进度与用量
+
+发送 `stream: true` 时可传入 `stream_options`。两个选项的默认值均为 `false`。
+
+```json
+{
+  "user": "customer-123",
+  "message": "这份资料的主要结论是什么？",
+  "client_request_id": "b8e41509-95b9-4504-a23d-df406fa8d639",
+  "stream": true,
+  "stream_options": {"include_progress": true, "include_usage": true}
+}
+```
+
+- `include_progress: true` 通过 SSE 的 `event: progress` 发送知识准备和生成状态。事件的 JSON 包含 `phase`、`status`，知识准备事件另含 `step`。需要知识准备时会提前开始 SSE，准备等待超时通过流内错误 `knowledge_preparation_wait_timeout` 发送。显式传入 `Prefer: respond-async` 时，知识准备仍优先返回 202。
+- `include_usage: true` 在成功结束的 `[DONE]` 之前发送 `choices: []` 的独立用量帧。`usage` 含 `prompt_tokens`、`completion_tokens` 和 `total_tokens`。用量取自本轮主回答，供应商未确认的字段为 `null`。客户端读取正文时可按 `choices` 是否为空区分。
 
 ## 会话与记忆
 

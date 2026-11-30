@@ -1,6 +1,6 @@
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid5
 
@@ -40,6 +40,12 @@ if TYPE_CHECKING:
 
 
 API_TURN_PAGE_SIZE = 50
+
+
+@dataclass(frozen=True)
+class PublicAgentRound:
+    conversation_id: UUID
+    result: RunSnapshot | PreparationInfo
 
 
 class AgentRunService:
@@ -146,6 +152,90 @@ class AgentRunService:
                 raise AppError('agent_not_found', 'Agent is unavailable', 404) from None
             raise
         return prepared, identity, body.conversation_id or self.public_conversation_id(identity, request_id)
+
+    async def public_round(
+        self, identity: DeveloperIdentity, agent_id: UUID, user: str, client_request_id: UUID, *, cancel: bool = False
+    ) -> PublicAgentRound:
+        assert self.knowledge is not None
+        prep = self.knowledge
+        principal = Principal(identity.owner_id, '', False)
+        request_id = uuid5(identity.key_id, str(client_request_id))
+        async with prep.database.sessions.begin() as session:
+            await self._keys.authorize_agent(session, identity, agent_id)
+            await self._agents.require_enabled_application(session, principal, agent_id, identity.application_id)
+            run = await self._runs.resource_request(
+                session,
+                owner_id=identity.owner_id,
+                request_id=request_id,
+                resource_type='agent_invocation',
+                resource_id=agent_id,
+            )
+            if run is not None:
+                return await self._public_main_round(session, identity, principal, agent_id, user, run, cancel=cancel)
+            if cancel:
+                # Finalization acquires the same key lock before admitting the main run.
+                await self._keys.authorize_agent(session, identity, agent_id, lock=True)
+                await self._agents.require_enabled_application(session, principal, agent_id, identity.application_id)
+            row = await prep.store.request_record(session, identity.key_id, request_id)
+            if (
+                row is None
+                or row.resource_type != 'agent_invocation'
+                or row.resource_id != agent_id
+                or row.key_id != identity.key_id
+                or row.application_id != identity.application_id
+                or row.dependencies.get('api_user') != user
+                or not row.dependencies.get('api_conversation_id')
+            ):
+                raise AppError('request_not_found', '智能体请求不存在', 404)
+            conversation_id = UUID(str(row.dependencies['api_conversation_id']))
+            await self.conversations.require(
+                session, principal, agent_id, conversation_id, api_owner=(identity.application_id, user)
+            )
+            if not cancel:
+                result = await prep.public_info(session, identity, agent_id, row.id)
+                if result.run is not None:
+                    await prep.require_run_bases(session, result.run.id, agent_id)
+                return PublicAgentRound(conversation_id, result)
+            if row.main_run_id is None:
+                result = await prep.cancel_public(session, identity, agent_id, row.id)
+        if row.main_run_id is not None:
+            # The main run appeared while taking the key lock. Release it before locking that run.
+            return await self.public_round(identity, agent_id, user, client_request_id, cancel=True)
+        await prep.cancel_children_if_terminal(row.id)
+        return PublicAgentRound(conversation_id, result)
+
+    async def _public_main_round(
+        self,
+        session: AsyncSession,
+        identity: DeveloperIdentity,
+        principal: Principal,
+        agent_id: UUID,
+        user: str,
+        run: RunSnapshot,
+        *,
+        cancel: bool,
+    ) -> PublicAgentRound:
+        assert self.knowledge is not None
+        await self._keys.authorize_run(
+            session, run.id, scope='agents:invoke', agent_id=agent_id, expected_identity=identity, lock=False
+        )
+        audit = await self.conversations.snapshot(session, run.id)
+        conversation_id = audit.execution.api_conversation_id
+        if conversation_id is None:
+            raise AppError('request_not_found', '智能体请求不存在', 404)
+        await self.conversations.require(
+            session, principal, agent_id, conversation_id, api_owner=(identity.application_id, user)
+        )
+        if cancel:
+            run, release = await self._runs.cancel(session, run.id, identity.owner_id)
+            await self._keys.authorize_run(
+                session, run.id, scope='agents:invoke', agent_id=agent_id, expected_identity=identity, lock=False
+            )
+            if release:
+                await self.knowledge.usage.settle(session, run.id, rejected_before_execution=True)
+        else:
+            await self.knowledge.require_run_bases(session, run.id, agent_id)
+        return PublicAgentRound(conversation_id, run)
 
     async def _history_principal(
         self,

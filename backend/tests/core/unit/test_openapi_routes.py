@@ -156,6 +156,26 @@ def test_public_agent_preparations_have_a_narrow_response_schema(platform_app: F
     assert set(schemas['AgentPreparationRun']['properties']) == {'id', 'status', 'text', 'error'}
 
 
+def test_agent_round_controls_and_stream_options_are_documented(platform_app: FastAPI) -> None:
+    document = platform_app.openapi()
+    prefix = '/v1/agents/{agent_id}/requests/{client_request_id}'
+    for path, method in ((prefix, 'get'), (prefix + '/cancel', 'post')):
+        operation = document['paths'][path][method]
+        assert operation['x-required-scopes'] == ['agents:invoke']
+        if method == 'get':
+            assert any(p['name'] == 'user' and p['required'] for p in operation['parameters'])
+        else:
+            assert operation['requestBody']['required']
+        assert operation['responses']['200']['content']['application/json']['schema']['$ref'].endswith(
+            '/AgentRequestStatus'
+        )
+        sample = operation['x-codeSamples'][0]['source']
+        assert '${REQUEST_ID}' in sample
+        assert ('--data-urlencode "user=$END_USER"' if method == 'get' else '"user": "customer-123"') in sample
+    schemas = document['components']['schemas']
+    assert set(schemas['AgentStreamOptions']['properties']) == {'include_progress', 'include_usage'}
+
+
 def test_agent_history_examples_use_portable_query_encoding(platform_app: FastAPI) -> None:
     paths = platform_app.openapi()['paths']
     prefix = '/v1/agents/{agent_id}/conversations'

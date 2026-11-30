@@ -15,6 +15,7 @@ from zhiheng.api.common.run_polling import RunPollInterval
 from zhiheng.api.inference.errors import error_payload
 from zhiheng.application.execution.timeouts import MODEL_TIMEOUT_CODES
 from zhiheng.bootstrap.container import Container
+from zhiheng.modules.agents.public import AgentStreamOptions
 from zhiheng.modules.developer.public import Scope as KeyScope
 from zhiheng.runtime.contracts import TERMINAL_STATUSES, RunSnapshot
 from zhiheng.shared.errors import AppError
@@ -91,6 +92,8 @@ async def wait_result(
 
 
 def terminal_error(snapshot: RunSnapshot) -> AppError:
+    if snapshot.resource_type == 'agent_invocation' and snapshot.status == 'cancelled':
+        return AppError('agent_request_cancelled', '智能体回合已取消', 409)
     if snapshot.error and snapshot.error.code in MODEL_TIMEOUT_CODES:
         return AppError(snapshot.error.code, snapshot.error.message, 504)
     if snapshot.error and snapshot.error.code == 'rate_limit_exceeded':
@@ -100,9 +103,10 @@ def terminal_error(snapshot: RunSnapshot) -> AppError:
     return AppError('provider_unavailable', 'Model request did not complete', 502)
 
 
-def frame(value: dict[str, object] | str) -> str:
+def frame(value: dict[str, object] | str, *, event: str | None = None) -> str:
     return (
-        'data: '
+        (f'event: {event}\n' if event else '')
+        + 'data: '
         + (json.dumps(value, ensure_ascii=False, separators=(',', ':')) if isinstance(value, dict) else value)
         + '\n\n'
     )
@@ -135,6 +139,7 @@ async def chat_frames(
     *,
     scope: KeyScope,
     conversation_id: UUID | None = None,
+    stream_options: AgentStreamOptions | None = None,
 ) -> AsyncIterator[str]:
     def chunk(delta: dict[str, object], finish: str | None = None) -> dict[str, object]:
         return {
@@ -149,8 +154,12 @@ async def chat_frames(
     yield frame(chunk({'role': 'assistant'}))
     sent = ''
     sent_reasoning = ''
+    last_status = None
     try:
         async for snapshot in snapshots(container, request, run.id, owner_id, token, scope=scope):
+            if stream_options and stream_options.include_progress and snapshot.status != last_status:
+                yield frame({'phase': 'generation', 'status': snapshot.status}, event='progress')
+                last_status = snapshot.status
             if snapshot.reasoning != sent_reasoning:
                 if not snapshot.reasoning.startswith(sent_reasoning):
                     raise AppError('provider_unavailable', 'Model request did not complete', 502)
@@ -163,6 +172,8 @@ async def chat_frames(
                 sent = snapshot.text
             if snapshot.status == 'completed':
                 yield frame(chunk({}, snapshot.finish_reason or 'stop'))
+                if stream_options and stream_options.include_usage:
+                    yield frame({**chunk({}), 'choices': [], 'usage': known_usage(snapshot)})
                 yield frame('[DONE]')
             elif snapshot.status in TERMINAL_STATUSES:
                 error = terminal_error(snapshot)
@@ -182,10 +193,21 @@ async def chat_response(
     stream: bool,
     scope: KeyScope,
     conversation_id: UUID | None = None,
+    stream_options: AgentStreamOptions | None = None,
 ) -> JSONResponse | StreamingResponse:
     if stream:
         return LifecycleStream(
-            chat_frames(container, request, run, owner_id, token, model, scope=scope, conversation_id=conversation_id),
+            chat_frames(
+                container,
+                request,
+                run,
+                owner_id,
+                token,
+                model,
+                scope=scope,
+                conversation_id=conversation_id,
+                stream_options=stream_options,
+            ),
             lambda: cancel(container, run.id, owner_id),
         )
     result = await wait_result(container, request, run, owner_id, token, scope=scope)

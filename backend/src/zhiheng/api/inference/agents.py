@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import AsyncIterator
+from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -9,11 +11,20 @@ from fastapi.security import HTTPBearer
 from zhiheng.api.common.auth import bearer
 from zhiheng.api.common.contracts import EmptyRequest
 from zhiheng.api.common.dependencies import ContainerDependency
-from zhiheng.api.inference.responses import AgentCompletionResponse, AgentPreparationResponse, AgentPreparationStatus
-from zhiheng.api.inference.streaming import chat_response
+from zhiheng.api.inference.errors import error_payload
+from zhiheng.api.inference.responses import (
+    AgentCompletionResponse,
+    AgentPreparationResponse,
+    AgentPreparationRun,
+    AgentPreparationStatus,
+    AgentRequestStatus,
+)
+from zhiheng.api.inference.schemas import AgentRequestCancel
+from zhiheng.api.inference.streaming import LifecycleStream, cancel, chat_frames, chat_response, frame
 from zhiheng.modules.agents.public import AgentPublicRequest, AssistantApiHistory, AssistantConversationInfo
 from zhiheng.modules.developer.public import DeveloperIdentity
 from zhiheng.modules.knowledge.public import PREPARATION_TERMINAL, PreparationInfo
+from zhiheng.runtime.contracts import RunSnapshot
 from zhiheng.shared.errors import AppError
 
 router = APIRouter(prefix='/v1/agents', tags=['public agents'], dependencies=[Depends(HTTPBearer(auto_error=False))])
@@ -21,19 +32,93 @@ PREPARATION_WAIT_SECONDS = 30
 PREPARATION_POLL_SECONDS = 0.5
 
 
-async def wait_for_preparation(
+async def preparation_updates(
     container: ContainerDependency, request: Request, token: str, agent_id: UUID, current: PreparationInfo
-) -> PreparationInfo:
-    try:
-        async with asyncio.timeout(PREPARATION_WAIT_SECONDS):
-            while current.run is None and current.status not in PREPARATION_TERMINAL:
+) -> AsyncIterator[PreparationInfo]:
+    deadline = monotonic() + PREPARATION_WAIT_SECONDS
+    last_state = None
+    while True:
+        state = (current.status, current.phase)
+        finished = current.run is not None or current.status in PREPARATION_TERMINAL
+        if finished or state != last_state:
+            yield current
+            last_state = state
+        if finished:
+            return
+        try:
+            async with asyncio.timeout(deadline - monotonic()):
                 if await request.is_disconnected():
                     raise asyncio.CancelledError
                 await asyncio.sleep(PREPARATION_POLL_SECONDS)
                 current = await container.agent_preparations.get(token, agent_id, current.id)
-    except TimeoutError:
-        raise AppError('knowledge_preparation_wait_timeout', '等待知识库准备超时，请使用原请求编号重试', 504) from None
-    return current
+        except TimeoutError:
+            raise AppError('knowledge_preparation_wait_timeout', '等待知识库准备超时，请查询原请求状态', 504) from None
+
+
+def prepared_run(status: PreparationInfo) -> RunSnapshot:
+    if status.run is not None:
+        return status.run
+    error = status.error
+    code = error.code if error else 'knowledge_preparation_failed'
+    error_status = (
+        409 if status.status == 'cancelled' else {'knowledge_timeout': 504, 'rate_limit_exceeded': 429}.get(code, 502)
+    )
+    details = {'retry_after': status.retry_after} if status.retry_after is not None else None
+    raise AppError(code, error.message if error else '知识库准备未完成', error_status, details=details)
+
+
+async def authorized_model(
+    container: ContainerDependency, identity: DeveloperIdentity, agent_id: UUID, run_id: UUID
+) -> UUID:
+    async with container.database.sessions() as session:
+        return await container.knowledge_preparation.authorize_public_run(session, identity, agent_id, run_id)
+
+
+def stream_preparation(
+    container: ContainerDependency,
+    request: Request,
+    token: str,
+    agent_id: UUID,
+    identity: DeveloperIdentity,
+    conversation_id: UUID,
+    prepared: PreparationInfo,
+    body: AgentPublicRequest,
+) -> StreamingResponse:
+    run_id = prepared.run.id if prepared.run is not None else None
+
+    async def content() -> AsyncIterator[str]:
+        nonlocal run_id
+        status = prepared
+        try:
+            async for status in preparation_updates(container, request, token, agent_id, prepared):
+                if status.run is not None:
+                    run_id = status.run.id
+                yield frame(
+                    {'phase': 'knowledge_preparation', 'step': status.phase, 'status': status.status},
+                    event='progress',
+                )
+            run = prepared_run(status)
+            model_id = await authorized_model(container, identity, agent_id, run.id)
+            async for chunk in chat_frames(
+                container,
+                request,
+                run,
+                identity.owner_id,
+                token,
+                model_id,
+                scope='agents:invoke',
+                conversation_id=conversation_id,
+                stream_options=body.stream_options,
+            ):
+                yield chunk
+        except AppError as error:
+            yield frame(error_payload(error.code, error.message, error.status_code))
+
+    async def cleanup() -> None:
+        if run_id is not None:
+            await cancel(container, run_id, identity.owner_id)
+
+    return LifecycleStream(content(), cleanup)
 
 
 def preparation_receipt(prepared: PreparationInfo, conversation_id: UUID) -> JSONResponse:
@@ -108,20 +193,13 @@ async def chat(
         )
         if respond_async:
             return preparation_receipt(prepared, conversation_id)
-        status = await wait_for_preparation(container, request, token, agent_id, prepared)
-        if status.run is None:
-            error = status.error
-            code = error.code if error else 'knowledge_preparation_failed'
-            error_status = (
-                409
-                if status.status == 'cancelled'
-                else {'knowledge_timeout': 504, 'rate_limit_exceeded': 429}.get(code, 502)
-            )
-            details = {'retry_after': status.retry_after} if status.retry_after is not None else None
-            raise AppError(code, error.message if error else '知识库准备未完成', error_status, details=details)
-        prepared = status.run
-    async with container.database.sessions() as session:
-        model_id = await container.knowledge_preparation.authorize_public_run(session, identity, agent_id, prepared.id)
+        if body.stream and body.stream_options.include_progress:
+            return stream_preparation(container, request, token, agent_id, identity, conversation_id, prepared, body)
+        status = prepared
+        async for update in preparation_updates(container, request, token, agent_id, prepared):
+            status = update
+        prepared = prepared_run(status)
+    model_id = await authorized_model(container, identity, agent_id, prepared.id)
     return await chat_response(
         container,
         request,
@@ -132,17 +210,18 @@ async def chat(
         stream=body.stream,
         scope='agents:invoke',
         conversation_id=conversation_id,
+        stream_options=body.stream_options,
     )
 
 
 AssistantApiUser = Annotated[str, Query(min_length=1, max_length=128)]
 
 
-async def history_identity(
+async def agent_resource_identity(
     request: Request,
     container: ContainerDependency,
     user: str,
-    scope: Literal['agents:history_read', 'agents:history_delete'],
+    scope: Literal['agents:invoke', 'agents:history_read', 'agents:history_delete'],
 ) -> DeveloperIdentity:
     try:
         AgentPublicRequest.nonblank(user)
@@ -158,6 +237,74 @@ async def history_identity(
 
 
 @router.get(
+    '/{agent_id}/requests/{client_request_id}',
+    summary='查询智能体回合',
+    description='使用发起回合的原密钥和相同的 user 查询。完成时可读取回答正文。',
+    openapi_extra={'x-required-scopes': ['agents:invoke']},
+)
+async def api_request_status(
+    agent_id: UUID,
+    client_request_id: UUID,
+    request: Request,
+    response: Response,
+    container: ContainerDependency,
+    user: AssistantApiUser,
+) -> AgentRequestStatus:
+    return await request_status(agent_id, client_request_id, request, response, container, user)
+
+
+@router.post(
+    '/{agent_id}/requests/{client_request_id}/cancel',
+    summary='停止智能体回合',
+    description='使用发起回合的原密钥和相同的 user 停止。cancel_requested 表示正在停止。',
+    openapi_extra={'x-required-scopes': ['agents:invoke']},
+)
+async def cancel_api_request(
+    agent_id: UUID,
+    client_request_id: UUID,
+    request: Request,
+    response: Response,
+    container: ContainerDependency,
+    body: AgentRequestCancel,
+) -> AgentRequestStatus:
+    return await request_status(agent_id, client_request_id, request, response, container, body.user, stopping=True)
+
+
+async def request_status(
+    agent_id: UUID,
+    client_request_id: UUID,
+    request: Request,
+    response: Response,
+    container: ContainerDependency,
+    user: str,
+    *,
+    stopping: bool = False,
+) -> AgentRequestStatus:
+    identity = await agent_resource_identity(request, container, user, 'agents:invoke')
+    current = await container.agent_runs.public_round(identity, agent_id, user, client_request_id, cancel=stopping)
+    state = current.result
+    run = state.run if isinstance(state, PreparationInfo) else state
+    response.headers['Cache-Control'] = 'no-store'
+    return AgentRequestStatus(
+        client_request_id=client_request_id,
+        conversation_id=current.conversation_id,
+        status=run.status if run else state.status,
+        phase='generation' if run else 'knowledge_preparation',
+        run=(
+            AgentPreparationRun(
+                id=run.id,
+                status=run.status,
+                text=run.text if run.status == 'completed' and not stopping else '',
+                error=run.error,
+            )
+            if run
+            else None
+        ),
+        error=run.error if run else state.error,
+    )
+
+
+@router.get(
     '/{agent_id}/conversations',
     summary='列出指定用户的智能体 API 会话',
     openapi_extra={'x-required-scopes': ['agents:invoke', 'agents:history_read']},
@@ -170,7 +317,7 @@ async def list_api_conversations(
     user: AssistantApiUser,
     before: UUID | None = None,
 ) -> list[AssistantConversationInfo]:
-    identity = await history_identity(request, container, user, 'agents:history_read')
+    identity = await agent_resource_identity(request, container, user, 'agents:history_read')
     response.headers['Cache-Control'] = 'no-store'
     return await container.agent_runs.list_public_conversations(identity, agent_id, user, before)
 
@@ -189,7 +336,7 @@ async def api_conversation_history(
     user: AssistantApiUser,
     before: Annotated[int | None, Query(ge=1)] = None,
 ) -> AssistantApiHistory:
-    identity = await history_identity(request, container, user, 'agents:history_read')
+    identity = await agent_resource_identity(request, container, user, 'agents:history_read')
     response.headers['Cache-Control'] = 'no-store'
     return await container.agent_runs.public_conversation_history(identity, agent_id, conversation_id, user, before)
 
@@ -208,7 +355,7 @@ async def delete_api_conversation(
     user: AssistantApiUser,
     expected_version: Annotated[int, Query(ge=1)],
 ) -> Response:
-    identity = await history_identity(request, container, user, 'agents:history_delete')
+    identity = await agent_resource_identity(request, container, user, 'agents:history_delete')
     await container.agent_runs.delete_public_conversation(identity, agent_id, conversation_id, user, expected_version)
     return Response(status_code=204)
 

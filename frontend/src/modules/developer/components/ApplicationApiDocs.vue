@@ -142,8 +142,14 @@ export FILE_PATH='./notes.txt'
           </p>
           <p class="api-doc-description">
             知识准备期间断线时，已接纳的准备可继续。等待主运行结果或接收 SSE
-            时断线，会请求取消在途主运行。查询同一回合时沿用原密钥、请求体和
-            UUID。确认失败或取消后，使用新 UUID 发起新回合。
+            时断线，会请求取消在途主运行。用原密钥、相同的 user 和请求 UUID 查询或停止回合。
+            「智能体调用」提供两个接口的 curl 示例。确认失败或取消后，使用新 UUID 发起新回合。
+          </p>
+          <p class="api-doc-description">
+            <code>stream_options.include_progress</code> 开启 <code>progress</code> 事件，
+            报告知识准备及生成状态。提前开始 SSE 后，准备等待超时会通过流内错误返回。
+            <code>stream_options.include_usage</code> 在 <code>[DONE]</code> 前发送已确认的 Token
+            用量， 该帧的 <code>choices</code> 为空，供应商未确认的用量字段为 <code>null</code>。
           </p>
         </section>
         <WorkspaceState v-if="loading" kind="loading" />

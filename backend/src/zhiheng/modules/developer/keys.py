@@ -373,6 +373,7 @@ class KeyService:
         scope: Scope,
         agent_id: UUID | None = None,
         expected_identity: DeveloperIdentity | None = None,
+        lock: bool = True,
     ) -> UUID:
         """Execution guard reads the original reservation identity, never a replaying Key."""
         invocation = await self._facts.invocation_identity(session, run_id)
@@ -384,9 +385,9 @@ class KeyService:
         if scope == 'agents:invoke':
             if agent_id is None:
                 raise AppError('agent_not_found', 'Agent is unavailable', 404)
-            await self.authorize_agent(session, identity, agent_id, lock=True)
+            await self.authorize_agent(session, identity, agent_id, lock=lock)
         else:
-            await self.authorize_identity(session, identity, [invocation.model_id], scope=scope, lock=True)
+            await self.authorize_identity(session, identity, [invocation.model_id], scope=scope, lock=lock)
         return invocation.model_id
 
     async def references_model(self, session: AsyncSession, model_id: UUID) -> bool:

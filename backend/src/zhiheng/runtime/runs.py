@@ -98,6 +98,21 @@ class RunStore:
             raise AppError('idempotency_conflict', '请求标识已用于其他内容', 409)
         return self._snapshot(run)
 
+    async def resource_request(
+        self, session: AsyncSession, *, owner_id: UUID, request_id: UUID, resource_type: str, resource_id: UUID
+    ) -> RunSnapshot | None:
+        row = (
+            await session.execute(
+                select(*SNAPSHOT_COLUMNS).where(
+                    Run.owner_id == owner_id,
+                    Run.client_request_id == request_id,
+                    Run.resource_type == resource_type,
+                    Run.resource_id == resource_id,
+                )
+            )
+        ).one_or_none()
+        return self._snapshot(row) if row is not None else None
+
     async def create(
         self,
         session: AsyncSession,
@@ -422,9 +437,9 @@ class RunStore:
         if release:
             row.status = 'cancelled'
             row.input_tokens, row.output_tokens, row.usage_status = 0, 0, 'known'
+            row.revision += 1
         elif row.status == 'running':
             row.status = 'cancel_requested'
-        if release or row.status == 'cancel_requested':
             row.revision += 1
         return self._snapshot(row), release
 
