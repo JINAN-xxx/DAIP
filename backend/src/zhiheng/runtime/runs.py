@@ -1,9 +1,9 @@
 import hashlib
 from datetime import timedelta
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import String, select, text
+from sqlalchemy import ColumnElement, Row, String, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -23,6 +23,26 @@ from zhiheng.shared.time import utcnow
 
 ACTIVE_STATUSES = ('running', 'cancel_requested')
 PARENT_USAGE_REPAIR_LIMIT = 100
+SNAPSHOT_COLUMNS = (
+    Run.id,
+    Run.resource_type,
+    Run.resource_id,
+    Run.status,
+    Run.attempt_id,
+    Run.attempt_no,
+    Run.revision,
+    Run.projection_seq,
+    Run.text,
+    Run.reasoning,
+    Run.result,
+    Run.finish_reason,
+    Run.created_at,
+    Run.error_code,
+    Run.error_message,
+    Run.input_tokens,
+    Run.output_tokens,
+    Run.usage_status,
+)
 
 
 class RunStore:
@@ -65,12 +85,33 @@ class RunStore:
     async def existing_request(
         self, session: AsyncSession, owner_id: UUID, request_id: UUID, fingerprint: str
     ) -> RunSnapshot | None:
-        run = await session.scalar(select(Run).where(Run.owner_id == owner_id, Run.client_request_id == request_id))
+        run = (
+            await session.execute(
+                select(*SNAPSHOT_COLUMNS, Run.fingerprint).where(
+                    Run.owner_id == owner_id, Run.client_request_id == request_id
+                )
+            )
+        ).one_or_none()
         if run is None:
             return None
         if run.fingerprint != fingerprint:
             raise AppError('idempotency_conflict', '请求标识已用于其他内容', 409)
         return self._snapshot(run)
+
+    async def resource_request(
+        self, session: AsyncSession, *, owner_id: UUID, request_id: UUID, resource_type: str, resource_id: UUID
+    ) -> RunSnapshot | None:
+        row = (
+            await session.execute(
+                select(*SNAPSHOT_COLUMNS).where(
+                    Run.owner_id == owner_id,
+                    Run.client_request_id == request_id,
+                    Run.resource_type == resource_type,
+                    Run.resource_id == resource_id,
+                )
+            )
+        ).one_or_none()
+        return self._snapshot(row) if row is not None else None
 
     async def create(
         self,
@@ -128,29 +169,26 @@ class RunStore:
         return RunFacts.model_validate(row) if row is not None else None
 
     async def snapshot(self, session: AsyncSession, run_id: UUID, owner_id: UUID) -> RunSnapshot:
-        row = await session.scalar(select(Run).where(Run.id == run_id, Run.owner_id == owner_id))
-        if row is None:
-            raise AppError('run_not_found', '运行不存在', 404)
-        return self._snapshot(row)
+        return await self._read_snapshot(session, Run.id == run_id, Run.owner_id == owner_id)
 
     async def resource_snapshot(
         self, session: AsyncSession, run_id: UUID, resource_type: str, resource_id: UUID
     ) -> RunSnapshot:
         """Trusted application binding after the owning domain authorizes its resource."""
-        row = await session.scalar(
-            select(Run).where(Run.id == run_id, Run.resource_type == resource_type, Run.resource_id == resource_id)
+        return await self._read_snapshot(
+            session, Run.id == run_id, Run.resource_type == resource_type, Run.resource_id == resource_id
         )
-        if row is None:
-            raise AppError('run_not_found', '运行不存在', 404)
-        return self._snapshot(row)
 
     async def resource_snapshot_one_of(
         self, session: AsyncSession, run_id: UUID, resource_types: tuple[str, ...], resource_id: UUID
     ) -> RunSnapshot:
         """在父业务已授权后读取指定类型集合中的子运行。"""
-        row = await session.scalar(
-            select(Run).where(Run.id == run_id, Run.resource_type.in_(resource_types), Run.resource_id == resource_id)
+        return await self._read_snapshot(
+            session, Run.id == run_id, Run.resource_type.in_(resource_types), Run.resource_id == resource_id
         )
+
+    async def _read_snapshot(self, session: AsyncSession, *criteria: ColumnElement[bool]) -> RunSnapshot:
+        row = (await session.execute(select(*SNAPSHOT_COLUMNS).where(*criteria))).one_or_none()
         if row is None:
             raise AppError('run_not_found', '运行不存在', 404)
         return self._snapshot(row)
@@ -191,8 +229,8 @@ class RunStore:
 
     async def child_snapshots(self, session: AsyncSession, parent_run_id: UUID) -> list[RunSnapshot]:
         """Trusted execution composition; the owning application authorizes its parent first."""
-        rows = await session.scalars(
-            select(Run)
+        rows = await session.execute(
+            select(*SNAPSHOT_COLUMNS)
             .where(Run.payload['parent_run_id'].astext == str(parent_run_id))
             .order_by(Run.created_at, Run.id)
         )
@@ -307,13 +345,14 @@ class RunStore:
     async def control(
         self, session: AsyncSession, run_id: UUID, attempt_id: UUID, lease_seconds: int
     ) -> Literal['active', 'cancel', 'lost']:
-        row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
-        if not self._owns(row, attempt_id):
+        row = await self._lock_attempt(session, run_id)
+        if not self._owns(row, attempt_id) or row is None:
             return 'lost'
-        assert row is not None
         if row.status == 'cancel_requested':
             return 'cancel'
-        row.lease_until = utcnow() + timedelta(seconds=lease_seconds)
+        await session.execute(
+            update(Run).where(Run.id == run_id).values(lease_until=utcnow() + timedelta(seconds=lease_seconds))
+        )
         return 'active'
 
     async def start_provider(self, session: AsyncSession, run_id: UUID, attempt_id: UUID) -> bool:
@@ -331,20 +370,28 @@ class RunStore:
         *,
         allow_cancel: bool = True,
     ) -> None:
-        row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
+        row = await self._lock_attempt(session, run_id)
         if not self._owns(row, attempt_id) or (not allow_cancel and row is not None and row.status != 'running'):
             raise AppError('execution_lost', '执行权已失效', 409)
 
     async def project(
         self, session: AsyncSession, run_id: UUID, attempt_id: UUID, content: str, reasoning: str = ''
     ) -> bool:
-        row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
+        row = await self._lock_attempt(session, run_id)
         if not self._owns(row, attempt_id) or row is None:
             return False
-        row.text = storage_text(content)
-        row.reasoning = storage_text(reasoning)
-        row.projection_seq += 1
-        row.revision += 1
+        if row.resource_type == 'chat' and row.status == 'cancel_requested':
+            return True
+        await session.execute(
+            update(Run)
+            .where(Run.id == run_id)
+            .values(
+                text=storage_text(content),
+                reasoning=storage_text(reasoning),
+                projection_seq=Run.projection_seq + 1,
+                revision=Run.revision + 1,
+            )
+        )
         return True
 
     async def finish(
@@ -364,11 +411,14 @@ class RunStore:
         row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
         if not self._owns(row, attempt_id) or row is None:
             raise AppError('execution_lost', '执行权已失效', 409)
+        frozen_chat = row.resource_type == 'chat' and row.status == 'cancel_requested'
         row.status = 'cancelled' if row.status == 'cancel_requested' else status
         if row.status == 'cancelled':
             error = None
-        row.text = storage_text(content)
-        row.reasoning = storage_text(reasoning)
+        # A stopped chat keeps only the text already published when the user stopped it.
+        if not frozen_chat:
+            row.text = storage_text(content)
+            row.reasoning = storage_text(reasoning)
         row.result = result
         row.finish_reason = finish_reason
         row.input_tokens, row.output_tokens, row.usage_status = usage.input_tokens, usage.output_tokens, usage.status
@@ -387,9 +437,9 @@ class RunStore:
         if release:
             row.status = 'cancelled'
             row.input_tokens, row.output_tokens, row.usage_status = 0, 0, 'known'
+            row.revision += 1
         elif row.status == 'running':
             row.status = 'cancel_requested'
-        if release or row.status == 'cancel_requested':
             row.revision += 1
         return self._snapshot(row), release
 
@@ -414,7 +464,17 @@ class RunStore:
         return row.id, row.provider_started
 
     @staticmethod
-    def _owns(row: Run | None, attempt_id: UUID) -> bool:
+    async def _lock_attempt(session: AsyncSession, run_id: UUID) -> Row[Any] | None:
+        return (
+            await session.execute(
+                select(Run.attempt_id, Run.status, Run.lease_until, Run.resource_type)
+                .where(Run.id == run_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+
+    @staticmethod
+    def _owns(row: Run | Row[Any] | None, attempt_id: UUID) -> bool:
         return (
             row is not None
             and row.attempt_id == attempt_id
@@ -424,7 +484,7 @@ class RunStore:
         )
 
     @staticmethod
-    def _snapshot(row: Run) -> RunSnapshot:
+    def _snapshot(row: Run | Row[Any]) -> RunSnapshot:
         return RunSnapshot(
             id=row.id,
             resource_type=cast(

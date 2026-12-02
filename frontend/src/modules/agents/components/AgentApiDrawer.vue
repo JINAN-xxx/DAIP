@@ -36,19 +36,18 @@
         </div>
         <pre class="api-code">{{ requestExample }}</pre>
         <p class="api-contract">
-          使用此应用的 Bearer 密钥，需授权模型
-          {{ requiredModelIds.join('、') || access.modelId }}。多轮对话通过 messages 传入，stream 为
-          true 时返回 SSE。
+          使用已授权此智能体的应用 Bearer 密钥。首轮提交 user、本轮 message 和
+          client_request_id，续聊带上返回的 conversation_id 并沿用同一个 user。stream 为 true 时返回
+          SSE。
         </p>
         <template v-if="knowledgeIds.length">
           <p class="api-contract">
-            知识检索需要同时授权向量和重排模型，并计入此密钥的配额与用量。每次请求提供稳定的
-            client_request_id；重试使用相同标识。
+            知识检索计入此密钥的配额与用量。重试时复用原 client_request_id。
           </p>
           <p class="api-contract">
-            有知识库时，首次调用可能返回 HTTP 202。请使用同一 Bearer 密钥轮询
-            polling_url；不要重复创建请求。状态为 admitted 时，可用同一 client_request_id 重发原
-            POST，获取原 JSON/SSE 结果。关闭连接只停止查看，明确取消使用返回状态地址的 /cancel。
+            有知识库时，默认等待准备最多 30 秒，完成后通过同一次请求返回 JSON 或 SSE。等待超时返回
+            HTTP 504，可用同一密钥和原请求编号重试。需要异步回执时发送 Prefer: respond-async。 收到
+            HTTP 202 后，用同一密钥查询 polling_url，run.status 为 completed 时读取 run.text。
           </p>
           <pre class="api-code">{{ preparationExample }}</pre>
         </template>
@@ -58,8 +57,23 @@
           <h3>应用访问密钥</h3>
           <RefreshButton label="刷新密钥" :loading="loading" @click="loadKeys" />
         </div>
+        <p>
+          快捷签发仅授权「{{ agent?.name }}」。<RouterLink
+            :to="{
+              path: '/developer',
+              query: { applicationId: access.applicationId, tab: 'keys' }
+            }"
+            >组合更多能力</RouterLink
+          >
+        </p>
         <a-alert v-if="error" class="api-alert" type="error" :message="error" show-icon />
-        <a-form class="api-key-form" :model="keyForm" layout="vertical" @finish="createKey">
+        <a-form
+          v-if="canUseCapability('developer', 'key_create')"
+          class="api-key-form"
+          :model="keyForm"
+          layout="vertical"
+          @finish="createKey"
+        >
           <a-form-item
             label="密钥名称"
             name="keyName"
@@ -77,12 +91,16 @@
               placeholder="可选的十进制积分数"
             />
           </a-form-item>
+          <p class="api-contract">
+            每分钟 {{ defaultInferenceKeyLimits.rpmLimit }} 次推理请求 · 并发
+            {{ defaultInferenceKeyLimits.concurrencyLimit }} · 长期有效
+          </p>
           <a-button
             type="primary"
             html-type="submit"
             aria-label="创建密钥"
             :loading="creating"
-            :disabled="!!issuedKey || !!revokingId || loading || !requirementsReady"
+            :disabled="!!issuedKey || !!revokingId || loading"
             ><template #icon><KeyOutlined /></template>创建密钥</a-button
           >
         </a-form>
@@ -106,18 +124,13 @@
             <div class="api-key-row__body">
               <strong>{{ item.keyName }}</strong
               ><code>{{ item.maskedKey }}</code
-              ><span
-                >{{ developerKeyStatusLabel(item.status)
-                }}<template v-if="hasModelGrant(item)">
-                  ·
-                  {{ knowledgeIds.length ? '已授权全部所需模型' : '已授权此模型' }}</template
-                ><template v-else-if="requirementsReady">
-                  · 模型授权不完整，请创建新密钥</template
-                ></span
-              >
+              ><span>{{ developerKeyStatusLabel(item.status) }} · {{ agentGrantLabel(item) }}</span>
             </div>
             <a-popconfirm
-              v-if="['active', 'retiring'].includes(item.status)"
+              v-if="
+                canUseCapability('developer', 'key_revoke') &&
+                ['active', 'retiring'].includes(item.status)
+              "
               title="撤销后，该密钥在整个应用中立即失效。继续？"
               ok-text="撤销"
               cancel-text="取消"
@@ -139,6 +152,8 @@
 
 <script setup lang="ts">
 import { copyText } from '../../../shared/clipboard.ts'
+import { RouterLink } from 'vue-router'
+import { canUseCapability } from '../../identity/public.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { monthlyPointsLimit } from '../../billing/public.ts'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -151,14 +166,15 @@ import {
   Input as AInput,
   Popconfirm as APopconfirm,
   Tag as ATag,
-  Tooltip as ATooltip,
-  message
+  Tooltip as ATooltip
 } from 'ant-design-vue'
+import { feedback as message } from '../../../shared/feedback.ts'
 import { CloseOutlined, CopyOutlined, DeleteOutlined, KeyOutlined } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import {
   createDeveloperKey,
+  defaultInferenceKeyLimits,
   listDeveloperKeys,
   revokeDeveloperKey,
   developerKeyStatusLabel
@@ -166,13 +182,10 @@ import {
 import type { DeveloperKey, IssuedKey } from '../../developer/public.ts'
 import type { Agent } from '../api/index.ts'
 import { getAgentAccess } from '../presentation.ts'
-import { getAgentApiAccess } from '../api/index.ts'
 const props = defineProps<{ modelValue: boolean; agent: Agent | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const access = computed(() => getAgentAccess(props.agent))
 const knowledgeIds = computed(() => props.agent?.knowledgeBaseIds ?? [])
-const requiredModelIds = ref<string[]>([]),
-  requirementsReady = ref(false)
 const endpoint = computed(() =>
   props.agent
     ? `${window.location.origin}/v1/agents/${encodeURIComponent(props.agent.agentId)}/chat/completions`
@@ -182,11 +195,11 @@ const requestExample = computed(
   () => `curl '${endpoint.value}' \
   -H 'Authorization: Bearer <DEVELOPER_API_KEY>' \
   -H 'Content-Type: application/json' \
-  -d '${JSON.stringify({ messages: [{ role: 'user', content: '你好' }], stream: false, ...(knowledgeIds.value.length ? { client_request_id: '<STABLE_REQUEST_UUID>' } : {}) }, null, 2)}'`
+  -d '${JSON.stringify({ user: 'customer-123', message: '你好', stream: false, client_request_id: '<STABLE_REQUEST_UUID>' }, null, 2)}'`
 )
 const preparationExample = computed(
   () =>
-    `HTTP 202\n{\n  "kind": "knowledge_preparation",\n  "id": "<PREPARATION_ID>",\n  "status": "waiting_models",\n  "polling_url": "/v1/agents/${props.agent?.agentId ?? '<AGENT_ID>'}/preparations/<PREPARATION_ID>"\n}\n\ncurl '<ORIGIN>/v1/agents/${props.agent?.agentId ?? '<AGENT_ID>'}/preparations/<PREPARATION_ID>' \\\n  -H 'Authorization: Bearer <DEVELOPER_API_KEY>'`
+    `HTTP 202\n{\n  "kind": "knowledge_preparation",\n  "id": "<PREPARATION_ID>",\n  "conversation_id": "<CONVERSATION_ID>",\n  "status": "waiting_models",\n  "polling_url": "/v1/agents/${props.agent?.agentId ?? '<AGENT_ID>'}/preparations/<PREPARATION_ID>"\n}\n\ncurl '<ORIGIN>/v1/agents/${props.agent?.agentId ?? '<AGENT_ID>'}/preparations/<PREPARATION_ID>' \\\n  -H 'Authorization: Bearer <DEVELOPER_API_KEY>'`
 )
 const keyForm = reactive({ keyName: '', monthlyPointsLimit: '' }),
   keys = ref<DeveloperKey[]>([]),
@@ -197,32 +210,19 @@ const keyForm = reactive({ keyName: '', monthlyPointsLimit: '' }),
   error = ref('')
 const readScope = new RequestScope(),
   mutationScope = new RequestScope()
-const hasModelGrant = (key: DeveloperKey): boolean =>
-  requirementsReady.value &&
-  requiredModelIds.value.every((id) => key.grants.some((grant) => grant.modelId === id))
+function agentGrantLabel(key: DeveloperKey): string {
+  if (!key.scopes.includes('agents:invoke')) return '缺少智能体调用能力'
+  return key.agentIds.includes(props.agent?.agentId ?? '') ? '已授权此智能体' : '未授权此智能体'
+}
 async function loadKeys(): Promise<void> {
   const binding = access.value
   if (!props.modelValue || !binding) return
   const context = readScope.replace()
   loading.value = true
-  requirementsReady.value = false
   error.value = ''
   try {
-    const [result, requirements] = await Promise.all([
-      listDeveloperKeys(binding.applicationId, context.signal),
-      getAgentApiAccess(props.agent!.agentId, context.signal)
-    ])
-    if (
-      requirements.applicationId !== binding.applicationId ||
-      requirements.revision !== props.agent?.version
-    )
-      throw new Error('助手配置已变化，请刷新智能体后重试')
-    const required = requirements.modelIds
-    if (context.isCurrent()) {
-      keys.value = result
-      requiredModelIds.value = [...new Set(required)]
-      requirementsReady.value = true
-    }
+    const result = await listDeveloperKeys(binding.applicationId, context.signal)
+    if (context.isCurrent()) keys.value = result
   } catch (reason) {
     if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
   } finally {
@@ -231,13 +231,15 @@ async function loadKeys(): Promise<void> {
 }
 async function createKey(): Promise<void> {
   const binding = access.value
+  const id = props.agent?.agentId
   if (
     !binding ||
+    !id ||
+    !canUseCapability('developer', 'key_create') ||
     creating.value ||
     revokingId.value ||
     issuedKey.value ||
     loading.value ||
-    !requirementsReady.value ||
     !keyForm.keyName.trim()
   )
     return
@@ -252,23 +254,19 @@ async function createKey(): Promise<void> {
   creating.value = true
   error.value = ''
   try {
-    const latest = await getAgentApiAccess(props.agent!.agentId, context.signal)
-    if (!context.isCurrent()) return
-    if (latest.applicationId !== binding.applicationId || latest.revision !== props.agent?.version)
-      throw new Error('助手配置已变化，请刷新智能体后重试')
-    if (JSON.stringify(latest.modelIds) !== JSON.stringify(requiredModelIds.value)) {
-      requiredModelIds.value = latest.modelIds
-      throw new Error('所需模型已变化，请核对上方授权要求后再次创建密钥')
-    }
     const result = await createDeveloperKey(
       binding.applicationId,
       {
         name: keyForm.keyName.trim(),
         monthly_points_limit: pointLimit,
-        model_ids: [...requiredModelIds.value],
-        rpm_limit: 60,
+        scopes: ['agents:invoke'],
+        agent_ids: [id],
+        model_ids: [],
+        resource_grants: [],
+        create_resource_kinds: [],
+        rpm_limit: defaultInferenceKeyLimits.rpmLimit,
         tpm_limit: null,
-        concurrency_limit: 2,
+        concurrency_limit: defaultInferenceKeyLimits.concurrencyLimit,
         expires_at: null
       },
       context.signal
@@ -319,8 +317,6 @@ function reset(): void {
   mutationScope.replace()
   issuedKey.value = null
   keys.value = []
-  requiredModelIds.value = []
-  requirementsReady.value = false
   keyForm.keyName = ''
   keyForm.monthlyPointsLimit = ''
   error.value = ''

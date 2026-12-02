@@ -15,8 +15,6 @@ import {
   CloseOutlined,
   LeftOutlined,
   RightOutlined,
-  FileTextOutlined,
-  PictureOutlined,
   AppstoreOutlined,
   SettingOutlined
 } from '@ant-design/icons-vue'
@@ -34,12 +32,15 @@ import ChatMessageFiles from '../components/ChatMessageFiles.vue'
 import MessageShareDialog from '../components/MessageShareDialog.vue'
 import { useChatMessagePresentation } from '../composables/messagePresentation.ts'
 import { CHAT_FILE_ACCEPT } from '../attachments.ts'
+import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 const {
   canUseChat,
   contextNotice,
   selectConversation,
   selected,
   queuedFiles,
+  outgoing,
   addFiles,
   removeFile,
   retryFile,
@@ -51,7 +52,6 @@ const {
   selectedSkills,
   skillPickerOpen,
   removeSkill,
-  handleSkillSelected,
   error,
   inputIssue,
   dismissInputIssue,
@@ -100,6 +100,7 @@ const {
   shareMessageId,
   isActive,
   messageText,
+  messageStatus,
   regenerateReply
 } = useChatMessagePresentation({
   messages,
@@ -114,6 +115,10 @@ async function newConversation(): Promise<void> {
 }
 const fileInput = ref<HTMLInputElement | null>(null)
 const composerSurface = ref<InstanceType<typeof ConversationComposer> | null>(null)
+const canAddFiles = computed(
+  () => canUseChat.value && !sending.value && !running.value && !loading.value && !readOnly.value
+)
+const canUseSkills = computed(() => canUseChat.value && canUseCapability('skills', 'use'))
 const fileQueue = ref<HTMLElement | null>(null)
 const queuedFileBytes = computed(() =>
   queuedFiles.value.reduce((total, file) => total + file.sizeBytes, 0)
@@ -146,9 +151,6 @@ function closeSkillsOutside(event: PointerEvent): void {
   if (event.target instanceof Node && !composerSurface.value?.contains(event.target))
     skillPickerOpen.value = false
 }
-function attachmentType(name: string): string {
-  return name.split('.').pop()?.toUpperCase() || '文件'
-}
 onMounted(() => document.addEventListener('pointerdown', closeSkillsOutside))
 function chooseFiles(event: Event): void {
   const input = event.target as HTMLInputElement
@@ -163,7 +165,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="platform-chat workspace-chat-page"
-    :class="{ 'is-empty': !messages.length && !activeRun && !selected }"
+    :class="{ 'is-empty': !messages.length && !activeRun && !selected && !outgoing }"
   >
     <ChatHistoryDialog v-model:open="historyOpen" />
     <ChatGenerationSettingsDialog
@@ -243,7 +245,7 @@ onBeforeUnmount(() => {
         </div>
         <ASpin v-if="loading" class="page-spinner" />
         <ChatEmptyState
-          v-else-if="!messages.length && !activeRun && !selected"
+          v-else-if="!messages.length && !activeRun && !selected && !outgoing"
           @prompt="draft = $event"
         />
         <article
@@ -254,10 +256,9 @@ onBeforeUnmount(() => {
           :class="row.message.role"
         >
           <div class="message-body">
-            <div v-if="isActive(row.message) && activeRun && showRunStatus" class="message-meta">
-              <span class="message-run-status" :class="`is-${activeRun.status}`">{{
-                replyStatus
-              }}</span>
+            <ChatMessageFiles v-if="row.message.role === 'user'" :files="row.message.attachments" />
+            <div v-if="messageStatus(row.message)" class="message-meta">
+              <span class="message-run-status">{{ messageStatus(row.message) }}</span>
             </div>
             <AiMessage
               v-if="row.message.role === 'assistant'"
@@ -271,7 +272,10 @@ onBeforeUnmount(() => {
             <p v-if="isActive(row.message) && activeRun?.error" class="run-error">
               {{ activeRun.error.message }}
             </p>
-            <ChatMessageFiles :files="row.message.attachments" />
+            <ChatMessageFiles
+              v-if="row.message.role === 'assistant'"
+              :files="row.message.attachments"
+            />
             <div v-if="row.message.skill_snapshots.length" class="message-skills">
               <span
                 v-for="skill in row.message.skill_snapshots"
@@ -310,9 +314,18 @@ onBeforeUnmount(() => {
               :key="row.message.id"
               :content="messageText(row.message)"
               :role="row.message.role"
+              :sent-at="row.message.created_at"
               :regenerate="canUseChat && row.message.role === 'assistant'"
-              :feedback-enabled="row.message.role === 'assistant'"
-              :share="canUseCapability('chat', 'share') && row.message.role === 'assistant'"
+              :feedback-enabled="
+                canUseCapability('chat', 'feedback') &&
+                row.message.role === 'assistant' &&
+                !row.message.incomplete_reason
+              "
+              :share="
+                canUseCapability('chat', 'share') &&
+                row.message.role === 'assistant' &&
+                !row.message.incomplete_reason
+              "
               :feedback-value="row.message.feedback"
               :feedback-busy="feedbackBusy.has(row.message.id)"
               :regenerate-reason="regenerationReason(row.message)"
@@ -322,6 +335,22 @@ onBeforeUnmount(() => {
               @feedback="feedback(row.message, $event)"
               @share="shareMessageId = row.message.id"
             />
+          </div>
+        </article>
+        <article v-if="outgoing" class="message-row user">
+          <div class="message-body">
+            <div v-if="outgoing.files.length" class="outgoing-files" aria-label="消息附件">
+              <AttachmentCard
+                v-for="file in outgoing.files"
+                :key="file.id"
+                :filename="file.fileName"
+                :size-label="formatFileSize(file.sizeBytes)"
+                :mime="file.kind === 'image' ? 'image/*' : ''"
+                :removable="false"
+              />
+            </div>
+            <p class="user-message">{{ outgoing.message }}</p>
+            <MessageActions :content="outgoing.message" role="user" :sent-at="outgoing.sentAt" />
           </div>
         </article>
         <article v-if="activeRun && !activeRunRepresented" class="message-row assistant">
@@ -344,6 +373,7 @@ onBeforeUnmount(() => {
             <MessageActions
               v-if="activeRun.text || unansweredQuestion"
               :content="activeRun.text"
+              :sent-at="activeRun.created_at"
               :regenerate="canUseChat && Boolean(unansweredQuestion)"
               :regenerate-reason="unansweredQuestion ? regenerationReason(unansweredQuestion) : ''"
               @regenerate="
@@ -359,6 +389,7 @@ onBeforeUnmount(() => {
         ref="composerSurface"
         v-model="draft"
         :disabled="!canUseChat || sending || readOnly"
+        :shortcuts="{ skills: canAddFiles && canUseSkills, attachments: canAddFiles }"
         :running="running"
         :sending="sending"
         :stopping="stopping"
@@ -376,6 +407,8 @@ onBeforeUnmount(() => {
           readOnly
         "
         @keydown="composerKeydown"
+        @select-skill="skillPickerOpen = true"
+        @add-attachment="fileInput?.click()"
         @send="send()"
         @stop="stop"
       >
@@ -434,12 +467,11 @@ onBeforeUnmount(() => {
         </template>
         <template #overlay>
           <SkillPicker
-            v-if="canUseChat && canUseCapability('skills', 'use')"
+            v-if="canUseSkills"
             ref="skillPicker"
             v-model="selectedSkills"
             v-model:open="skillPickerOpen"
-            :disabled="running || sending || loading || readOnly"
-            @selected="handleSkillSelected"
+            :disabled="!canAddFiles"
             @dismiss="focusDraft"
         /></template>
         <template #prefix>
@@ -455,46 +487,20 @@ onBeforeUnmount(() => {
               aria-label="待发送附件"
               tabindex="0"
             >
-              <div
+              <AttachmentCard
                 v-for="file in queuedFiles"
                 :key="file.id"
-                class="queued-file"
-                :class="{ 'has-error': file.status === 'failed' }"
-              >
-                <img
-                  v-if="file.previewUrl"
-                  :src="file.previewUrl"
-                  :alt="file.fileName"
-                  class="queued-file-preview"
-                />
-                <PictureOutlined v-else-if="file.kind === 'image'" class="queued-file-icon" />
-                <FileTextOutlined v-else class="queued-file-icon" />
-                <div class="queued-file-details">
-                  <span class="queued-file-name" :title="file.fileName">{{ file.fileName }}</span>
-                  <span class="queued-file-status" role="status">{{
-                    file.status === 'ready'
-                      ? `${attachmentType(file.fileName)} · ${formatFileSize(file.sizeBytes)}`
-                      : file.status === 'uploading'
-                        ? '上传中…'
-                        : '上传失败'
-                  }}</span>
-                  <span v-if="file.error" class="queued-file-error">{{ file.error }}</span>
-                </div>
-                <AButton
-                  v-if="file.status === 'failed'"
-                  size="small"
-                  :disabled="sending || running || readOnly"
-                  @click="retryFile(file.id)"
-                  >重新上传</AButton
-                >
-                <AButton
-                  type="text"
-                  :aria-label="`移除附件：${file.fileName}`"
-                  :disabled="sending || running"
-                  @click="removeFile(file.id)"
-                  ><CloseOutlined
-                /></AButton>
-              </div>
+                :filename="file.fileName"
+                :size-label="formatFileSize(file.sizeBytes)"
+                :mime="file.kind === 'image' ? 'image/*' : ''"
+                :preview-url="file.previewUrl"
+                :status="file.status"
+                :error="file.error"
+                :disabled="sending || running"
+                :retry-disabled="readOnly"
+                @retry="retryFile(file.id)"
+                @remove="removeFile(file.id)"
+              />
             </div>
             <button
               v-if="!fileQueueEdges.left"
@@ -536,24 +542,22 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template #tools>
-          <AButton
+          <AttachmentButton
             v-if="canUseChat"
-            type="text"
-            :disabled="sending || running || loading || readOnly"
+            :disabled="!canAddFiles"
             aria-label="添加图片或附件"
             title="每条消息附件合计最多50MB，单个文件最大20MiB"
             @click="fileInput?.click()"
-            ><PlusOutlined /><span class="composer-tool-label">添加附件</span></AButton
-          >
+          />
           <button
-            v-if="canUseChat && canUseCapability('skills', 'use')"
+            v-if="canUseSkills"
             type="button"
             class="composer-skill-trigger"
             :class="{ 'is-active': skillPickerOpen }"
-            :disabled="running || sending || loading || readOnly"
+            :disabled="!canAddFiles"
             aria-label="选择技能"
             :aria-expanded="skillPickerOpen"
-            title="选择技能，也可输入 @"
+            title="选择技能，也可输入 /"
             @click="skillPickerOpen = !skillPickerOpen"
           >
             <AppstoreOutlined aria-hidden="true" /><span class="composer-tool-label">技能</span>
@@ -588,6 +592,15 @@ onBeforeUnmount(() => {
 @include conversation.toolbar;
 @include conversation.history;
 @include conversation.messages;
+
+.outgoing-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 8px;
+}
 
 .reply-versions {
   display: flex;
@@ -873,54 +886,6 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--main-color);
   outline-offset: -2px;
 }
-.queued-file {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  width: min(100%, 240px);
-  padding: 10px 12px;
-  border: 1px solid var(--gray-150);
-  border-radius: 12px;
-  background: var(--gray-25);
-}
-.queued-file.has-error {
-  border-color: var(--ant-color-error, #ff4d4f);
-}
-.queued-file-preview {
-  width: 40px;
-  height: 40px;
-  object-fit: cover;
-  border-radius: 6px;
-  flex: 0 0 40px;
-}
-.queued-file-icon {
-  font-size: 18px;
-  color: var(--color-text-secondary);
-}
-.queued-file-details {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
-.queued-file-name {
-  font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.queued-file-status,
-.queued-file-error {
-  font-size: var(--workspace-font-size-caption);
-  overflow-wrap: anywhere;
-}
-.queued-file-status {
-  color: var(--color-text-secondary);
-}
-.queued-file-error,
 .file-guidance--error {
   color: var(--ant-color-error, #ff4d4f);
 }

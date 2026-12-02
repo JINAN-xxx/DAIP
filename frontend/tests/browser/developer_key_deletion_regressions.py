@@ -166,7 +166,8 @@ class DeveloperKeyDeletionRegressions(DeveloperBoundary):
         requested, release = asyncio.Event(), asyncio.Event()
         app2_reads = 0
         app2 = {**self.app, 'id': 'app-2', 'name': '另一个应用', 'code': 'another-app'}
-        second_key = {**self.key('active', 'app-2'), 'name': '另一个应用的密钥'}
+        second_key = {**self.key('active', 'app-2'), 'name': '另一个应用的密钥',
+                      'agent_ids': [], 'resource_grants': [], 'create_resource_kinds': []}
         async def application_two(route):
             nonlocal app2_reads
             if urlparse(route.request.url).path.endswith('/keys'):
@@ -180,7 +181,7 @@ class DeveloperKeyDeletionRegressions(DeveloperBoundary):
             await release.wait()
             with contextlib.suppress(Exception):
                 await route.fulfill(status=204)
-        await self.page.route(self.origin + '/api/developer/applications/app-2**', application_two)
+        await self.page.route(re.compile(re.escape(self.origin) + r'/api/developer/applications/app-2(?:/[^?]*)?(?:\?.*)?$'), application_two)
         await self.page.route(self.origin + '/api/developer/applications/app-1/keys/key-active', delayed)
         try:
             await self.open_keys()

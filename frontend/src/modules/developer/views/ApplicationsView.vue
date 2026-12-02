@@ -5,6 +5,7 @@
     <template v-else>
       <WorkspaceToolbar
         class="developer-toolbar"
+        page
         title="开发接入"
         :subtitle="showApplicationList ? '管理应用、访问密钥与接口调用权限' : ''"
       >
@@ -182,56 +183,76 @@
             <a-tabs class="detail-tabs" :active-key="activeTab" @change="changeTab">
               <a-tab-pane key="overview" tab="概览" />
               <a-tab-pane key="keys" tab="访问密钥" />
-              <a-tab-pane key="models" tab="模型授权" />
+              <a-tab-pane key="models" tab="模型直调授权" />
               <a-tab-pane key="resources" tab="资源授权" />
+              <a-tab-pane v-if="mcpAvailable" key="mcp" tab="MCP 工具" />
               <a-tab-pane key="usage" tab="调用记录" />
+              <a-tab-pane key="requests" tab="请求诊断" />
             </a-tabs>
 
-            <ApplicationOverviewPanel
-              v-if="activeTab === 'overview'"
-              :application="selectedApplication"
-              @navigate="changeTab"
-            />
-            <ApplicationKeysPanel
-              v-else-if="activeTab === 'keys'"
-              :keys="keys"
-              :scope-catalog="scopeCatalog"
-              :models="models"
-              :loading="keyLoading"
-              :error="keyError"
-              :can-list="canListKeys"
-              :can-create="canCreateKey && selectedApplication.status === 'active'"
-              :actions="keyActions"
-              @create="openKeyForm"
-              @retry="loadKeys"
-              @command="handleKeyAction"
-            />
-            <ApplicationModelsPanel
-              v-else-if="activeTab === 'models'"
-              :keys="keys"
-              :models="models"
-              :loading="keyLoading || modelLoading"
-              :error="keyError || modelError"
-              :can-view="canViewModelAuthorizations"
-              @retry="loadModelAuthorizations"
-            />
-            <ApplicationResourcesPanel
-              v-else-if="activeTab === 'resources'"
-              :application="selectedApplication"
-              @version-change="updateResourceApplication"
-            />
-            <ApplicationUsagePanel
-              v-else
-              :rows="usageRows"
-              :total="usageTotal"
-              :loading="usageLoading"
-              :error="usageError"
-              :can-query="canQueryUsage"
-              :page-num="usageQuery.pageNum"
-              :page-size="usageQuery.pageSize"
-              @retry="loadUsage"
-              @page-change="changeUsagePage"
-            />
+            <KeepAlive :key="detailEpoch">
+              <ApplicationOverviewPanel
+                v-if="activeTab === 'overview'"
+                :application="selectedApplication"
+                @navigate="changeTab"
+              />
+              <ApplicationKeysPanel
+                v-else-if="activeTab === 'keys'"
+                :keys="keys"
+                :scope-catalog="scopeCatalog"
+                :models="models"
+                :agents="agents"
+                :resources="resources"
+                :loading="keyLoading"
+                :error="keyError"
+                :can-list="canListKeys"
+                :can-create="
+                  canCreateKey &&
+                  selectedApplication.status === 'active' &&
+                  selectedApplication.platformEnabled !== false
+                "
+                :actions="keyActions"
+                @create="openKeyForm"
+                @retry="loadKeys"
+                @command="handleKeyAction"
+              />
+              <ApplicationModelsPanel
+                v-else-if="activeTab === 'models'"
+                :keys="keys"
+                :models="models"
+                :loading="keyLoading || modelLoading"
+                :error="keyError || modelError"
+                :can-view="canViewModelAuthorizations"
+                @retry="loadModelAuthorizations"
+              />
+              <ApplicationResourcesPanel
+                v-else-if="activeTab === 'resources'"
+                :application="selectedApplication"
+                @version-change="updateResourceApplication"
+              />
+              <ApplicationMcpPanel
+                v-else-if="activeTab === 'mcp' && mcpAvailable"
+                :key="selectedApplication.applicationId"
+                :application="selectedApplication"
+              />
+              <ApplicationRequestLogs
+                v-else-if="activeTab === 'requests'"
+                :application-id="selectedApplication.applicationId"
+                :can-query="canQueryUsage"
+              />
+              <ApplicationUsagePanel
+                v-else-if="activeTab === 'usage'"
+                :rows="usageRows"
+                :total="usageTotal"
+                :loading="usageLoading"
+                :error="usageError"
+                :can-query="canQueryUsage"
+                :page-num="usageQuery.pageNum"
+                :page-size="usageQuery.pageSize"
+                @retry="loadUsage"
+                @page-change="changeUsagePage"
+              />
+            </KeepAlive>
           </template>
         </section>
       </section>
@@ -280,19 +301,15 @@
         @cancel="closeKeyForm"
       >
         <a-alert
-          v-if="formError || catalogError || modelError"
-          :message="formError || catalogError || modelError"
+          v-if="formError || catalogError"
+          :message="formError || catalogError"
           type="error"
           show-icon
         /><a-form ref="keyFormRef" :model="keyForm" :rules="keyRules" layout="vertical">
           <a-form-item label="密钥名称" name="keyName"
-            ><a-input v-model:value="keyForm.keyName" :maxlength="100"
+            ><a-input v-model:value="keyForm.keyName" :maxlength="80"
           /></a-form-item>
-          <a-form-item
-            label="操作能力"
-            name="scopes"
-            extra="签发后能力固定。轮换复制原权限；变更能力需签发新密钥。"
-          >
+          <a-form-item label="操作能力" name="scopes" extra="可多选。轮换后继承本次签发的权限。">
             <a-spin :spinning="catalogLoading"
               ><a-checkbox-group
                 :value="keyForm.scopes"
@@ -314,19 +331,85 @@
             >
           </a-form-item>
           <a-form-item
-            label="模型允许列表"
+            v-if="keyForm.scopes.includes('models:invoke')"
+            label="直接调用的模型"
             name="modelIds"
-            extra="模型或智能体调用须选模型。资源元数据管理可留空；索引和检索仍需允许相应模型。"
+            required
             ><a-select
               :value="keyForm.modelIds"
               mode="multiple"
               show-search
               option-filter-prop="label"
               style="width: 100%"
-              placeholder="按所选能力选择已启用模型"
+              placeholder="选择模型"
+              :loading="modelLoading"
               :options="modelOptions"
-              @change="setModelIds"
-          /></a-form-item>
+              @change="setKeySelection('modelIds', $event)"
+            /><a-alert v-if="modelError" :message="modelError" type="error" />
+          </a-form-item>
+          <a-form-item
+            v-if="keyForm.scopes.includes('agents:invoke')"
+            label="可调用的智能体"
+            name="agentIds"
+            required
+          >
+            <a-select
+              :value="keyForm.agentIds"
+              aria-label="可调用的智能体"
+              mode="multiple"
+              show-search
+              option-filter-prop="label"
+              placeholder="选择当前应用的智能体"
+              :loading="targetsLoading"
+              :options="agentOptions"
+              @change="setKeySelection('agentIds', $event)"
+            />
+            <a-alert v-if="agentError" :message="agentError" type="error" />
+            <a-button v-if="agentError" type="link" @click="loadKeyTargets"
+              >重新加载智能体</a-button
+            >
+          </a-form-item>
+          <a-form-item
+            v-if="keyForm.scopes.includes('mcp:invoke')"
+            label="可调用的 MCP 工具"
+            required
+          >
+            <a-select
+              :value="keyForm.mcpToolIds"
+              aria-label="可调用的 MCP 工具"
+              mode="multiple"
+              option-filter-prop="label"
+              placeholder="选择此应用已发布的工具"
+              :loading="targetsLoading"
+              :options="mcpOptions"
+              @change="setKeySelection('mcpToolIds', $event)"
+            />
+            <a-alert v-if="mcpError" :message="mcpError" type="error" />
+          </a-form-item>
+          <a-form-item v-if="resourceScopesSelected" label="资源与动作" name="resourceActions">
+            <a-select
+              :value="keyForm.resourceActions"
+              aria-label="资源与动作"
+              mode="multiple"
+              show-search
+              option-filter-prop="label"
+              placeholder="选择应用已授权的资源与动作"
+              :loading="targetsLoading"
+              :options="resourceOptions"
+              @change="setKeySelection('resourceActions', $event)"
+            />
+            <a-checkbox-group
+              v-if="createOptions.length"
+              class="create-kind-choices"
+              :value="keyForm.createKinds"
+              :options="createOptions"
+              @change="setKeySelection('createKinds', $event)"
+            />
+            <a-alert v-if="resourceError" :message="resourceError" type="error" />
+            <a-button v-if="resourceError" type="link" @click="loadKeyTargets"
+              >重新加载资源</a-button
+            >
+          </a-form-item>
           <a-form-item label="资源每分钟请求数" name="resourceRpmLimit">
             <a-input-number
               v-if="scopeCatalog"
@@ -339,7 +422,7 @@
             />
           </a-form-item>
           <div class="quota-grid">
-            <a-form-item label="推理每分钟请求数"
+            <a-form-item label="推理每分钟请求数" extra="智能体每个新回合计一次。"
               ><a-input-number
                 :value="keyForm.rpmLimit ?? ''"
                 :min="1"
@@ -353,7 +436,7 @@
                 style="width: 100%"
                 @change="(value) => setLimit('tpmLimit', value)"
             /></a-form-item>
-            <a-form-item label="并发数"
+            <a-form-item label="并发数" extra="推理与 MCP 工具分别应用此上限。"
               ><a-input-number
                 :value="keyForm.concurrencyLimit ?? ''"
                 :min="1"
@@ -456,8 +539,10 @@ import ApplicationKeysPanel from '../components/ApplicationKeysPanel.vue'
 import ApplicationModelsPanel from '../components/ApplicationModelsPanel.vue'
 import ApplicationOverviewPanel from '../components/ApplicationOverviewPanel.vue'
 import ApplicationUsagePanel from '../components/ApplicationUsagePanel.vue'
+import ApplicationRequestLogs from '../components/ApplicationRequestLogs.vue'
 import ApplicationApiDocs from '../components/ApplicationApiDocs.vue'
 import ApplicationResourcesPanel from '../components/ApplicationResourcesPanel.vue'
+import ApplicationMcpPanel from '../components/ApplicationMcpPanel.vue'
 const {
   scopeCatalog,
   catalogLoading,
@@ -498,12 +583,26 @@ const {
   showApplicationList,
   showDocs,
   activeTab,
+  mcpAvailable,
+  detailEpoch,
   canListKeys,
   canCreateKey,
   canViewModelAuthorizations,
   canQueryUsage,
   keyActions,
   modelOptions,
+  agentOptions,
+  mcpOptions,
+  mcpError,
+  resourceOptions,
+  createOptions,
+  resourceScopesSelected,
+  agents,
+  resources,
+  agentError,
+  resourceError,
+  targetsLoading,
+  loadKeyTargets,
   applicationRules,
   keyRules,
   loadApplications,
@@ -531,7 +630,7 @@ const {
   copyIssuedKey,
   openDocs: openApiDocs,
   setKeyScopes,
-  setModelIds,
+  setKeySelection,
   setLimit,
   setExpiry,
   closeDocs: closeApiDocs
@@ -542,6 +641,9 @@ const {
 .scope-choices {
   display: grid;
   gap: 10px;
+}
+.create-kind-choices {
+  margin-top: 8px;
 }
 .scope-choices :deep(.ant-checkbox-wrapper) {
   margin-inline-start: 0;
@@ -561,17 +663,6 @@ const {
   color: var(--color-text);
   background: var(--bg-page);
   font-family: var(--workspace-font-family);
-}
-.developer-toolbar {
-  padding: 26px 28px 20px;
-}
-.developer-toolbar :deep(.workspace-toolbar__title) {
-  font-size: 24px;
-  font-weight: 600;
-}
-.developer-toolbar :deep(.workspace-toolbar__subtitle) {
-  margin-top: 6px;
-  font-size: 13px;
 }
 .developer-toolbar :deep(.ant-btn-primary) {
   border-radius: 10px;
@@ -850,9 +941,6 @@ const {
 }
 
 @media (max-width: 640px) {
-  .developer-toolbar {
-    padding: 20px 16px 16px;
-  }
   .developer-grid,
   .developer-grid.is-list {
     padding: 0 16px 16px;

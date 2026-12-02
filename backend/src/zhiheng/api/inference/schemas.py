@@ -47,6 +47,11 @@ class ChatBody(PublicBody):
         return value
 
 
+class AgentRequestCancel(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    user: str = Field(min_length=1, max_length=128, description='发起此回合时提交的终端用户标识')
+
+
 class EmbeddingBody(PublicBody):
     input: str | list[str]
     encoding_format: Literal['float'] = 'float'

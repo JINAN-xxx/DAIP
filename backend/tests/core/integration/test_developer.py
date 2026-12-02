@@ -3,6 +3,7 @@ from uuid import UUID
 import httpx
 import pytest
 
+from tests.core.integration.test_chat_runs import admit
 from tests.core.permission_support import account, grants
 
 
@@ -17,7 +18,13 @@ async def test_application_lifecycle_keys_and_owner_isolation(
     app_id = application['id']
     issued = await admin.post(
         f'/api/developer/applications/{app_id}/keys',
-        json={'name': 'SDK', 'model_ids': [model_id], 'rpm_limit': 2, 'monthly_budget': '0'},
+        json={
+            'name': 'SDK',
+            'scopes': ['models:invoke'],
+            'model_ids': [model_id],
+            'rpm_limit': 2,
+            'monthly_budget': '0',
+        },
     )
     assert issued.status_code == 201, issued.text
     key = issued.json()
@@ -81,7 +88,7 @@ async def test_rate_cards_freeze_public_reservations(admin: httpx.AsyncClient, m
     key = (
         await admin.post(
             f'/api/developer/applications/{application["id"]}/keys',
-            json={'name': 'SDK', 'model_ids': [model_id], 'rpm_limit': 1},
+            json={'name': 'SDK', 'scopes': ['models:invoke'], 'model_ids': [model_id], 'rpm_limit': 1},
         )
     ).json()
     headers = {'Authorization': f'Bearer {key["api_key"]}'}
@@ -138,7 +145,8 @@ async def provision(admin: httpx.AsyncClient, model_id: str, **limits: object) -
         await admin.post('/api/developer/applications', json={'code': uuid4().hex, 'name': 'SDK app'})
     ).json()
     response = await admin.post(
-        f'/api/developer/applications/{application["id"]}/keys', json={'name': 'SDK', 'model_ids': [model_id], **limits}
+        f'/api/developer/applications/{application["id"]}/keys',
+        json={'name': 'SDK', 'scopes': ['models:invoke'], 'model_ids': [model_id], **limits},
     )
     assert response.status_code == 201, response.text
     return application['id'], response.json()
@@ -283,7 +291,9 @@ async def test_model_key_reference_guard_and_frozen_connection(
 
 
 @pytest.mark.asyncio
-async def test_model_with_grants_cannot_be_deleted_without_invocations(admin: httpx.AsyncClient, model_id: str) -> None:
+async def test_only_admin_can_confirm_model_removal_with_existing_key_grants(
+    admin: httpx.AsyncClient, model_id: str, app: object
+) -> None:
     models = (await admin.get('/api/models')).json()
     copy = await admin.post(
         '/api/models',
@@ -294,11 +304,46 @@ async def test_model_with_grants_cannot_be_deleted_without_invocations(admin: ht
 
     application = (await admin.post('/api/developer/applications', json={'code': uuid4().hex, 'name': 'Grant'})).json()
     key = await admin.post(
-        f'/api/developer/applications/{application["id"]}/keys', json={'name': 'Grant', 'model_ids': [granted_id]}
+        f'/api/developer/applications/{application["id"]}/keys',
+        json={'name': 'Grant', 'scopes': ['models:invoke'], 'model_ids': [granted_id, model_id]},
     )
     assert key.status_code == 201
     deleted = await admin.delete(f'/api/models/{granted_id}', headers={'Content-Type': 'application/json'})
     assert deleted.status_code == 409
+    assert deleted.json()['error']['details']['retirable_key_count'] == 1
+    path = f'/api/models/{granted_id}?retire_key_access=true'
+    async with account(admin, app, *grants('platform:models', 'delete')) as (member, _, _):
+        assert (await member.delete(path)).status_code == 403
+
+    bearer = {'Authorization': 'Bearer ' + key.json()['api_key']}
+    before = (await admin.get('/v1/models', headers=bearer)).json()['data']
+    assert {model['id'] for model in before} == {granted_id, model_id}
+    assert (await admin.delete(path, headers={'Content-Type': 'application/json'})).status_code == 200
+    after = (await admin.get('/v1/models', headers=bearer)).json()['data']
+    assert [model['id'] for model in after] == [model_id]
+    assert (
+        await admin.post(
+            '/v1/chat/completions',
+            headers=bearer,
+            json={'model': granted_id, 'messages': [{'role': 'user', 'content': 'hi'}]},
+        )
+    ).status_code == 404
+    saved_key = await admin.get(f'/api/developer/applications/{application["id"]}/keys/{key.json()["id"]}')
+    assert saved_key.json()['status'] == 'active'
+    assert saved_key.json()['model_ids'] == [granted_id, model_id]
+
+
+@pytest.mark.asyncio
+async def test_model_removal_with_key_access_cannot_remove_a_model_in_use(
+    admin: httpx.AsyncClient, model_id: str
+) -> None:
+    await admit(admin, model_id)
+    blocked = await admin.delete(
+        f'/api/models/{model_id}?retire_key_access=true', headers={'Content-Type': 'application/json'}
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert any(ref['kind'] == 'run' for ref in blocked.json()['error']['details']['references'])
+    assert model_id in {model['id'] for model in (await admin.get('/api/models')).json()}
 
 
 @pytest.mark.asyncio
@@ -373,9 +418,13 @@ async def test_key_validation_and_database_secret_boundary(
         {'expires_at': '2099-01-01T00:00:00'},
         {'expires_at': (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()},
     ]:
-        result = await admin.post(endpoint, json={'name': 'SDK', 'model_ids': [model_id], **changes})
+        result = await admin.post(
+            endpoint, json={'name': 'SDK', 'scopes': ['models:invoke'], 'model_ids': [model_id], **changes}
+        )
         assert result.status_code == 422, result.text
-    key = (await admin.post(endpoint, json={'name': 'SDK', 'model_ids': [model_id]})).json()
+    key = (
+        await admin.post(endpoint, json={'name': 'SDK', 'scopes': ['models:invoke'], 'model_ids': [model_id]})
+    ).json()
     async with app.state.container.database.sessions() as session:
         row = await session.scalar(select(DeveloperKey).where(DeveloperKey.id == UUID(key['id'])))
         assert key['api_key'] not in repr(row)
@@ -425,7 +474,7 @@ async def test_concurrency_release_and_original_minute_settlement(
         assert len(rows) == 2
         assert rows[0].tokens == 10
         current = await session.scalar(select(Invocation).where(Invocation.run_id == third.id))
-        assert rows[1].tokens == current.reserved_tokens
+        assert rows[1].tokens == current.quota_reserved_tokens
         assert current.quota_month == future.strftime('%Y-%m')
         await container.runs.cancel(session, third.id, identity.owner_id)
         await container.usage.settle(session, third.id, rejected_before_execution=True)

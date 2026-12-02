@@ -43,8 +43,10 @@ class AdminShellRegressions(DeveloperBoundary):
         self.assertFalse(await self.page.evaluate('Boolean(window.unexpectedNoticeExecution)'))
         self.assertEqual(self.notice_reads, 2)
         await expect(self.page.locator('.platform-notices-dot')).to_have_count(0)
-        await self.page.get_by_role('button', name='刷新公告', exact=True).click()
-        await expect(self.page.get_by_role('button', name='刷新公告', exact=True)).to_be_enabled()
+        header = self.page.locator('.ant-drawer-open .ant-drawer-header').filter(has_text='通知公告')
+        refresh = header.get_by_role('button', name='刷新公告', exact=True)
+        await refresh.click()
+        await expect(refresh).to_be_enabled()
         self.assertEqual(self.notice_reads, 3)
 
     async def test_new_publication_lights_up_without_click_and_read_survives_reload(self):

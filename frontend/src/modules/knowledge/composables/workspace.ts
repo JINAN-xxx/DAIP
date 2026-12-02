@@ -1,8 +1,6 @@
 import { canUseCapability, canUseModule } from '../../identity/public.ts'
 import { createRequestId } from '../../../shared/requestId.ts'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { message as notice } from 'ant-design-vue'
 import {
   isDefiniteRejection,
   ApiError,
@@ -27,32 +25,39 @@ import { validChunks } from '../presentation.ts'
 import { useKnowledgeQuery } from './useKnowledgeQuery.ts'
 import { useKnowledgeUpload } from './useKnowledgeUpload.ts'
 import { useKnowledgeGraph } from './useKnowledgeGraph.ts'
+import { jobFinished, useKnowledgeJobObservation } from './useKnowledgeJobObservation.ts'
+import { useKnowledgeLocation } from './useKnowledgeLocation.ts'
 
 type EditorKind = 'create' | 'base' | 'createFolder' | 'folder' | 'rechunk'
-const jobFinished = (job: KnowledgeJob) =>
-  ['completed', 'partial', 'failed', 'cancelled', 'interrupted'].includes(job.status)
 
 export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => void) {
-  const route = useRoute(),
-    router = useRouter()
-  const baseId = computed(() =>
-    typeof route.params.baseId === 'string' ? route.params.baseId : ''
-  )
-  const view = computed(() =>
-    route.params.view === 'graph' ? 'graph' : route.params.view === 'query' ? 'query' : 'documents'
-  )
   const bases = ref<KnowledgeBaseListItem[]>([]),
     selected = ref<KnowledgeBase | null>(null)
   const folders = ref<KnowledgeFolder[]>([]),
     documents = ref<KnowledgeDocument[]>([]),
     jobs = ref<KnowledgeJob[]>([])
-  const folderId = ref<string | null>(null),
-    models = ref<ChatModel[]>([])
+  const {
+    baseId,
+    view,
+    folderId,
+    folderQuery,
+    folderFromRoute,
+    synchronizeFolderLocation,
+    selectFolder,
+    navigate,
+    back
+  } = useKnowledgeLocation(selected, folders)
+  const models = ref<ChatModel[]>([])
+  const documentSearch = ref(''),
+    nextDocumentCursor = ref<string | null>(null),
+    loadingMoreDocuments = ref(false)
+  let documentSearchTimer: ReturnType<typeof setTimeout> | undefined
   const loading = ref(false),
     detailLoading = ref(false),
     listError = ref(''),
     detailError = ref(''),
     observationError = ref(''),
+    documentSearchError = ref(''),
     actionError = ref('')
   const capabilities = ref<Awaited<ReturnType<typeof api.getCapabilities>> | null>(null)
   const graphEnabled = computed(
@@ -96,31 +101,24 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
   const scope = new RequestScope(),
     detailScope = new RequestScope(),
     writeScope = new RequestScope(),
-    pollScope = new RequestScope(),
     optionsScope = new RequestScope(),
     previewScope = new RequestScope(),
     referencesScope = new RequestScope(),
     accessScope = new RequestScope()
-  const notifiedJobs = new Set<string>()
-  function notifyCompleted(job: KnowledgeJob): void {
-    if (job.base_id !== baseId.value || job.status !== 'completed' || notifiedJobs.has(job.id))
-      return
-    notifiedJobs.add(job.id)
-    onJobCompleted?.(job)
-  }
-  watch(
+  const jobObservation = useKnowledgeJobObservation({
+    baseId,
+    selected,
     jobs,
-    (next, previous) => {
-      for (const job of next) {
-        if (previous.some((item) => item.id === job.id && !jobFinished(item))) notifyCompleted(job)
-      }
-    },
-    { flush: 'sync' }
-  )
+    observationError,
+    syncDetail: (observer) => loadDetail('background', observer),
+    syncOverview: (observer) => loadList(true, observer),
+    permissionDenied,
+    onDenied: denyProtectedDetail,
+    onCompleted: onJobCompleted
+  })
   const busy = computed(
     () => actionBusy.value || uploading.value || !!selected.value?.active_job_id
   )
-  let disposed = false
   const editor = reactive({
     open: false,
     kind: 'create' as EditorKind,
@@ -184,12 +182,14 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     retainAndResetUpload()
     accessScope.replace()
     scope.replace()
-    pollScope.replace()
+    jobObservation.stop()
     detailScope.replace()
     previewScope.replace()
     writeScope.replace()
     selected.value = null
     documents.value = []
+    nextDocumentCursor.value = null
+    loadingMoreDocuments.value = false
     folders.value = []
     jobs.value = []
     const unavailable = error instanceof ApiError && error.code === 'knowledge_owner_unavailable'
@@ -214,41 +214,64 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     observationError.value = ''
     detailError.value = errorMessage(error)
   }
-  const permissionDenied = (error: unknown) =>
-    error instanceof ApiError && [401, 403, 404].includes(error.status)
+  function permissionDenied(error: unknown): boolean {
+    return error instanceof ApiError && [401, 403, 404].includes(error.status)
+  }
   async function loadDetail(
-    silent = false,
+    mode: 'interactive' | 'background' | 'search' = 'interactive',
     observer?: ContextTicket,
     checkedBase?: KnowledgeBase
   ): Promise<boolean> {
     const id = baseId.value
     if (!id) return false
+    clearTimeout(documentSearchTimer)
     const ticket = detailScope.replace()
+    loadingMoreDocuments.value = false
+    nextDocumentCursor.value = null
     const signal = observer ? AbortSignal.any([ticket.signal, observer.signal]) : ticket.signal
     const isCurrent = () => ticket.isCurrent() && (!observer || observer.isCurrent())
-    if (!silent) {
+    if (mode === 'interactive') {
       detailLoading.value = true
       detailError.value = ''
     }
     try {
       const base = checkedBase?.id === id ? checkedBase : await api.getBase(id, signal)
-      const [docs, dirs, taskRows] = await Promise.all([
-        api.listDocuments(id, signal),
+      const [dirs, taskRows] = await Promise.all([
         api.listFolders(id, signal),
         base.can_manage ? api.listJobs(id, signal) : Promise.resolve([])
       ])
       if (!isCurrent() || id !== baseId.value) return false
+      const directory = folderFromRoute(dirs)
+      const docs = await api.listDocuments(
+        id,
+        signal,
+        view.value === 'graph'
+          ? undefined
+          : {
+              folderId: directory,
+              search: directory === folderId.value ? documentSearch.value : ''
+            }
+      )
+      if (!isCurrent() || id !== baseId.value) return false
       const previous = selected.value
-      const readableDocuments = new Set(
+      const vectorResult = query.queryResult.value
+      const graphResult = query.graphQuery.result.value
+      const onPage = new Set(
         docs.items.filter((doc) => doc.status !== 'deleting').map((doc) => doc.id)
       )
+      const sources = new Set([
+        ...(vectorResult?.items
+          .filter((hit) => hit.knowledge_base_id === id)
+          .map((hit) => hit.document_id) ?? []),
+        ...(graphResult?.sources.map((source) => source.document_id) ?? [])
+      ])
+      const missing = [...sources].filter((documentId) => !onPage.has(documentId))
+      const visible = missing.length ? await api.visibleDocumentIds(id, missing, signal) : []
+      if (!isCurrent() || id !== baseId.value) return false
       const lostSource =
-        query.queryResult.value?.items.some(
-          (hit) => hit.knowledge_base_id === id && !readableDocuments.has(hit.document_id)
-        ) ||
-        query.graphQuery.result.value?.sources.some(
-          (source) => !readableDocuments.has(source.document_id)
-        )
+        visible.length < missing.length &&
+        vectorResult === query.queryResult.value &&
+        graphResult === query.graphQuery.result.value
       if (
         previous?.id === base.id &&
         (previous.acl_version !== base.acl_version ||
@@ -258,15 +281,18 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
         query.resetQuery()
       selected.value = base
       documents.value = docs.items
+      nextDocumentCursor.value = docs.nextCursor
       folders.value = dirs
       jobs.value = taskRows
-      synchronizeFolderLocation()
+      syncFolderDocuments()
+      if (view.value !== 'graph') documentSearchError.value = ''
       detailError.value = ''
       return true
     } catch (error) {
       if (isCurrent() && !isAborted(error)) {
         if (permissionDenied(error)) denyProtectedDetail(error)
-        else if (silent) observationError.value = errorMessage(error)
+        else if (mode === 'search') documentSearchError.value = errorMessage(error)
+        else if (mode === 'background') observationError.value = errorMessage(error)
         else detailError.value = errorMessage(error)
       }
       return false
@@ -274,89 +300,58 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       if (ticket.isCurrent()) detailLoading.value = false
     }
   }
-  async function pollJobs(): Promise<void> {
-    if (disposed) return
-    const ticket = pollScope.replace(),
-      id = baseId.value
-    if (!id || !selected.value?.can_manage) return
-    const pendingIds = () => {
-      const ids = jobs.value.filter((job) => !jobFinished(job)).map((job) => job.id)
-      const activeId = selected.value?.active_job_id
-      if (activeId && !jobs.value.some((job) => job.id === activeId)) ids.push(activeId)
-      return [...new Set(ids)]
+  function searchDocuments(value: string): void {
+    const search = value.trim()
+    if (search === documentSearch.value) return
+    documentSearch.value = search
+    documentSearchError.value = ''
+    if (view.value === 'graph') return
+    detailScope.replace()
+    loadingMoreDocuments.value = false
+    nextDocumentCursor.value = null
+    clearTimeout(documentSearchTimer)
+    documentSearchTimer = setTimeout(retryDocumentSearch, 250)
+  }
+  function retryDocumentSearch(): void {
+    if (selected.value?.id === baseId.value && view.value !== 'graph') {
+      documentSearchError.value = ''
+      void loadDetail('search')
     }
-    let failures = 0,
-      needsDetailSync = false,
-      needsOverviewSync = false
+  }
+  async function loadMoreDocuments(): Promise<void> {
+    const id = baseId.value
+    const cursor = nextDocumentCursor.value
+    if (!cursor || loadingMoreDocuments.value || selected.value?.id !== id) return
+    const ticket = detailScope.current()
+    loadingMoreDocuments.value = true
     try {
-      while (
-        ticket.isCurrent() &&
-        id === baseId.value &&
-        (needsDetailSync || needsOverviewSync || pendingIds().length)
-      ) {
-        await waitForBackgroundObservation(ticket.signal, Math.min(1500 * 2 ** failures, 30_000))
-        try {
-          if (!needsDetailSync && !needsOverviewSync) {
-            const updates = await Promise.all(
-              pendingIds().map((jobId) => api.getJob(jobId, ticket.signal))
-            )
-            if (!ticket.isCurrent() || id !== baseId.value) return
-            for (const job of updates) {
-              const current = jobs.value.find((item) => item.id === job.id)
-              if (
-                current &&
-                (current.version > job.version || (jobFinished(current) && !jobFinished(job)))
-              )
-                continue
-              if (!current) jobs.value = [job, ...jobs.value]
-              else if (JSON.stringify(current) !== JSON.stringify(job))
-                jobs.value = jobs.value.map((item) => (item.id === job.id ? job : item))
-              if (jobFinished(job)) needsDetailSync = needsOverviewSync = true
-            }
-          }
-          if (needsDetailSync) {
-            const synced = await loadDetail(true, ticket)
-            if (!ticket.isCurrent() || id !== baseId.value) return
-            if (!synced) {
-              failures = Math.min(failures + 1, 5)
-              continue
-            }
-            needsDetailSync = false
-          }
-          if (needsOverviewSync) {
-            const synced = await loadList(true, ticket)
-            if (!ticket.isCurrent() || id !== baseId.value) return
-            if (!synced) {
-              failures = Math.min(failures + 1, 5)
-              continue
-            }
-            needsOverviewSync = false
-          }
-          failures = 0
-          observationError.value = ''
-        } catch (error) {
-          if (!ticket.isCurrent() || isAborted(error)) return
-          if (permissionDenied(error)) {
-            denyProtectedDetail(error)
-            return
-          }
-          failures = Math.min(failures + 1, 5)
-          observationError.value = errorMessage(error)
-        }
-      }
+      const page = await api.listDocuments(id, ticket.signal, {
+        folderId: folderId.value,
+        search: documentSearch.value,
+        cursor
+      })
+      if (!ticket.isCurrent() || id !== baseId.value) return
+      const loaded = new Set(documents.value.map((doc) => doc.id))
+      documents.value = [...documents.value, ...page.items.filter((doc) => !loaded.has(doc.id))]
+      nextDocumentCursor.value = page.nextCursor
+      detailError.value = ''
     } catch (error) {
-      if (ticket.isCurrent() && !isAborted(error)) observationError.value = errorMessage(error)
+      if (!ticket.isCurrent() || isAborted(error)) return
+      if (permissionDenied(error)) denyProtectedDetail(error)
+      else detailError.value = errorMessage(error)
+    } finally {
+      if (ticket.isCurrent()) loadingMoreDocuments.value = false
     }
   }
   async function refresh(): Promise<void> {
     accessScope.replace()
-    const observer = pollScope.replace()
-    await Promise.all([loadList(false, observer), loadDetail(false, observer)])
-    if (observer.isCurrent()) void pollJobs()
+    const observer = jobObservation.stop()
+    await Promise.all([loadList(false, observer), loadDetail('interactive', observer)])
+    if (observer.isCurrent()) void jobObservation.observe()
   }
   async function acceptJob(job: KnowledgeJob): Promise<void> {
     if (job.base_id !== baseId.value || !selected.value) return
-    notifyCompleted(job)
+    jobObservation.notifyCompleted(job)
     jobs.value = [job, ...jobs.value.filter((item) => item.id !== job.id)]
     selected.value = {
       ...selected.value,
@@ -364,57 +359,20 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     }
     await refresh()
   }
-  const invalidFolderLocations = new Set<string>()
-  function synchronizeFolderLocation(): void {
-    if (selected.value?.id !== baseId.value) return
-    const value = route.query.folder
-    const valid =
-      typeof value === 'string' &&
-      value.length > 0 &&
-      value.length <= 64 &&
-      folders.value.some((folder) => folder.id === value && folder.base_id === baseId.value)
-    folderId.value = valid ? value : null
-    if (value === undefined) return
-    if (!valid) {
-      const key = `${baseId.value}:${JSON.stringify(value)}`
-      if (!invalidFolderLocations.has(key)) {
-        invalidFolderLocations.add(key)
-        void notice.warning({
-          key: 'knowledge-folder-location',
-          content: '目录已失效或不属于当前知识库，已返回根目录',
-          duration: 3
-        })
-      }
-      const query = { ...route.query }
-      delete query.folder
-      void router.replace({ path: route.path, query, hash: route.hash })
+  function syncFolderDocuments(): boolean {
+    if (!synchronizeFolderLocation()) return false
+    documentSearch.value = ''
+    documentSearchError.value = ''
+    clearTimeout(documentSearchTimer)
+    return true
+  }
+  watch(folderQuery, () => {
+    if (syncFolderDocuments() && view.value !== 'graph') {
+      documents.value = []
+      nextDocumentCursor.value = null
+      void loadDetail()
     }
-  }
-  async function selectFolder(id: string | null): Promise<void> {
-    if (selected.value?.id !== baseId.value) return
-    if (
-      id !== null &&
-      !folders.value.some((folder) => folder.id === id && folder.base_id === baseId.value)
-    )
-      return
-    const query = { ...route.query }
-    if (id) query.folder = id
-    else delete query.folder
-    folderId.value = id
-    await router.push({ path: route.path, query, hash: route.hash })
-  }
-  watch(() => route.query.folder, synchronizeFolderLocation)
-  async function navigate(base: KnowledgeBase, destination: string): Promise<void> {
-    const query: Record<string, string> = {}
-    if (base.id === baseId.value && folderId.value) query.folder = folderId.value
-    await router.push({
-      path: `/knowledge/${encodeURIComponent(base.id)}/${destination === 'graph' ? 'graph' : destination === 'query' ? 'query' : 'documents'}`,
-      query
-    })
-  }
-  async function back(): Promise<void> {
-    await router.push('/knowledge')
-  }
+  })
   function openEditor(
     kind: EditorKind,
     item?: KnowledgeBase | KnowledgeFolder | KnowledgeDocument
@@ -697,7 +655,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     async (id) => {
       accessScope.replace()
       detailScope.replace()
-      pollScope.replace()
+      jobObservation.reset()
       query.resetQuery()
       previewScope.replace()
       writeScope.replace()
@@ -707,11 +665,14 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       selected.value = null
       folders.value = []
       documents.value = []
+      nextDocumentCursor.value = null
+      documentSearch.value = ''
+      clearTimeout(documentSearchTimer)
       jobs.value = []
-      notifiedJobs.clear()
       folderId.value = null
       detailError.value = ''
       observationError.value = ''
+      documentSearchError.value = ''
       actionError.value = ''
       editor.open = false
       deletion.open = false
@@ -719,13 +680,13 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       if (id) {
         await loadDetail()
         if (id !== baseId.value || !selected.value) return
-        void pollJobs()
+        void jobObservation.observe()
         void query.restoreSelectedQuery(id)
       }
     },
     { immediate: true }
   )
-  async function revalidateAccess(): Promise<void> {
+  async function revalidateAccess(refreshDetails = false): Promise<void> {
     const id = baseId.value,
       ticket = accessScope.replace()
     if (!id || selected.value?.id !== id) return
@@ -747,12 +708,12 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
           fresh.active_revision !== current.active_revision
         )
           query.resetQuery()
-        if (changed || fresh.document_policy === 'legacy') {
-          if (!(await loadDetail(true, ticket, fresh))) {
+        if (refreshDetails || changed || fresh.document_policy === 'legacy') {
+          if (!(await loadDetail('background', ticket, fresh))) {
             if (!ticket.isCurrent()) return
             throw new Error('知识库状态暂未同步')
           }
-          if (ticket.isCurrent()) void pollJobs()
+          if (ticket.isCurrent()) void jobObservation.observe()
         } else selected.value = fresh
         if (ticket.isCurrent()) observationError.value = ''
         return
@@ -772,8 +733,8 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       }
     }
   }
-  watch(view, () => {
-    void revalidateAccess()
+  watch(view, (next, previous) => {
+    void revalidateAccess(next === 'graph' || previous === 'graph')
   })
   const initial = optionsScope.current()
   void Promise.allSettled([
@@ -798,7 +759,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', resumeAccess)
   void loadList()
   onBeforeUnmount(() => {
-    disposed = true
+    clearTimeout(documentSearchTimer)
     if (typeof window !== 'undefined') window.removeEventListener('focus', resumeAccess)
     if (typeof document !== 'undefined')
       document.removeEventListener('visibilitychange', resumeAccess)
@@ -806,7 +767,6 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       scope,
       detailScope,
       writeScope,
-      pollScope,
       optionsScope,
       previewScope,
       referencesScope,
@@ -823,6 +783,12 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     selected,
     folders,
     documents,
+    nextDocumentCursor,
+    loadingMoreDocuments,
+    loadMoreDocuments,
+    searchDocuments,
+    retryDocumentSearch,
+    documentSearchError,
     jobs,
     folderId,
     selectFolder,

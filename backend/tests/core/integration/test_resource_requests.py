@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
-from tests.core.integration.test_resource_key_scopes import application, issue
+from tests.core.integration.test_resource_key_scopes import application, file_reader, issue
 from tests.core.knowledge_support import share_library
 from tests.core.permission_support import account, grant_member, grants
 from tests.core.provider import ProviderServer
@@ -30,6 +30,14 @@ async def setup_access(
     async with c.database.sessions.begin() as session:
         caller = await c.resource_access.bearer(session, key['api_key'], scope='files:read')
     return c, owner_app, key, caller
+
+
+async def selected_caller(
+    client: httpx.AsyncClient, container: Container, application_id: str, scopes: list[str] | None = None
+) -> CallerContext:
+    key = await issue(client, application_id, scopes=scopes or ['files:read', 'files:write'])
+    async with container.database.sessions.begin() as session:
+        return await container.resource_access.bearer(session, key['api_key'], scope='files:read')
 
 
 async def test_permanent_identity_concurrency_conflict_expiry_and_cross_key(
@@ -52,7 +60,7 @@ async def test_permanent_identity_concurrency_conflict_expiry_and_cross_key(
         await c.api_requests.complete(
             session, request.id, result_kind='file', result_id=uuid4(), snapshot={'accepted': True}
         )
-    rotated = await issue(admin, owner_app['id'], scopes=['files:read'])
+    rotated = await file_reader(admin, owner_app['id'])
     async with c.database.sessions.begin() as session:
         current = await c.resource_access.bearer(session, rotated['api_key'], scope='files:read')
         replay = await c.api_requests.begin(
@@ -80,7 +88,7 @@ async def test_permanent_identity_concurrency_conflict_expiry_and_cross_key(
 
 async def test_resource_rpm_does_not_use_token_buckets(admin: httpx.AsyncClient, app: FastAPI) -> None:
     owner_app = await application(admin)
-    key = await issue(admin, owner_app['id'], scopes=['files:read'], resource_rpm_limit=1)
+    key = await file_reader(admin, owner_app['id'], resource_rpm_limit=1)
     c = app.state.container
     async with c.database.sessions.begin() as session:
         caller = await c.resource_access.bearer(session, key['api_key'], scope='files:read')
@@ -109,12 +117,13 @@ async def test_app_grants_cas_isolation_current_acl_and_owner_forgery(admin: htt
     c, owner_app, _key, caller = await setup_access(admin, app)
     file = await upload(admin)
     second = await application(admin)
-    second_key = await issue(admin, second['id'], scopes=['files:read'])
+    second_key = await file_reader(admin, second['id'])
     async with c.database.sessions.begin() as session:
         granted = await c.resource_access.bind(
             session, caller.principal, UUID(owner_app['id']), 'file', UUID(file['id']), ['read'], expected_version=1
         )
         assert granted.actions == ('read',)
+    caller = await selected_caller(admin, c, owner_app['id'])
     async with c.database.sessions.begin() as session:
         await c.resource_access.require(session, caller, 'file', UUID(file['id']), 'read')
         with pytest.raises(AppError) as error:
@@ -202,6 +211,7 @@ async def test_shared_file_read_delegation_never_expands_to_write_and_revocation
                     expected_version=2,
                 )
             assert error.value.status_code == 404
+        caller = await selected_caller(member, c, owner_app['id'])
         async with c.database.sessions.begin() as session:
             await c.resource_access.require(session, caller, 'file', UUID(file['id']), 'read')
         revoked = await admin.patch(
@@ -303,6 +313,8 @@ async def test_request_replay_authorizes_current_targets_before_expired_referenc
             ['read', 'write'],
             expected_version=1,
         )
+    caller = await selected_caller(admin, c, owner_app['id'])
+    async with c.database.sessions.begin() as session:
         original = await c.resource_access.begin_request(
             session,
             caller,
@@ -378,7 +390,9 @@ async def test_rejected_resource_scope_consumes_only_resource_rpm(admin: httpx.A
     from zhiheng.api.resources.dependencies import resource_caller
     from zhiheng.modules.developer.orm import KeyMinuteBucket, ResourceMinuteBucket
 
-    c, _owner_app, key, _caller = await setup_access(admin, app, ['files:read'])
+    owner_app = await application(admin)
+    key = await file_reader(admin, owner_app['id'])
+    c = app.state.container
     headers = [(b'authorization', f'Bearer {key["api_key"]}'.encode())]
     async with c.database.sessions() as session:
         with pytest.raises(AppError) as denied:
@@ -395,7 +409,7 @@ async def test_two_apps_same_owner_same_external_key_have_distinct_native_identi
 ) -> None:
     c, _first, _key, caller = await setup_access(admin, app)
     second = await application(admin)
-    key = await issue(admin, second['id'], scopes=['files:read'])
+    key = await file_reader(admin, second['id'])
     external = uuid4()
     async with c.database.sessions.begin() as session:
         left = await c.resource_access.begin_request(
@@ -463,9 +477,8 @@ async def test_autobind_never_claims_shared_knowledge_but_explicit_read_query_bi
     from tests.core.integration.test_knowledge import embedding_model
 
     model = await embedding_model(admin, provider)
-    c, owner_app, _key, caller = await setup_access(
-        admin, app, ['files:read', 'knowledge:read', 'knowledge:write', 'knowledge:query']
-    )
+    scopes = ['files:read', 'files:write', 'knowledge:read', 'knowledge:write', 'knowledge:query']
+    c, owner_app, _key, caller = await setup_access(admin, app, scopes)
     async with account(admin, app, *grants('platform:knowledge', 'create', 'share')) as (member, _, _):
         response = await member.post('/api/knowledge/bases', json={'name': 'Shared', 'embed_model_id': model})
         assert response.status_code == 201, response.text
@@ -481,6 +494,7 @@ async def test_autobind_never_claims_shared_knowledge_but_explicit_read_query_bi
             ['read', 'query'],
             expected_version=1,
         )
+    caller = await selected_caller(admin, c, owner_app['id'], scopes)
     async with c.database.sessions.begin() as session:
         with pytest.raises(AppError) as error:
             await c.resource_access.autobind(session, caller, 'knowledge_base', UUID(base['id']))
@@ -501,6 +515,8 @@ async def test_expired_snapshot_does_not_block_authorized_native_fact_reads(
         await c.resource_access.bind(
             session, caller.principal, UUID(owner_app['id']), 'file', UUID(file['id']), ['read'], expected_version=1
         )
+    caller = await selected_caller(admin, c, owner_app['id'])
+    async with c.database.sessions.begin() as session:
         original = await c.resource_access.begin_request(
             session, caller, 'files.inspect', external, {'file_id': file['id']}, scope='files:read', resources=targets
         )
@@ -540,6 +556,8 @@ async def test_idempotency_semantics_include_target_resource_identity(admin: htt
                 ['read'],
                 expected_version=version,
             )
+    caller = await selected_caller(admin, c, owner_app['id'])
+    async with c.database.sessions.begin() as session:
         await c.resource_access.begin_request(
             session,
             caller,
@@ -592,6 +610,7 @@ async def test_file_transfer_invalidates_old_binding_even_when_acl_remains_and_o
             await c.resource_access.bind(
                 session, caller.principal, UUID(owner_app['id']), 'file', UUID(file['id']), ['read'], expected_version=1
             )
+        caller = await selected_caller(member, c, owner_app['id'])
         current = (await admin.get(f'/api/files/{file["id"]}')).json()
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as third_client:
             logged_in = await third_client.post(

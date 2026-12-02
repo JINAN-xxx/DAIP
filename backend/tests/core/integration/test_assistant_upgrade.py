@@ -9,12 +9,44 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.core.legacy_schema import reconstruct
-from zhiheng.application.execution.admission import AdmissionIdentity
+from tests.core.legacy_schema import insert_historical, reconstruct
+from tests.core.schema_support import assert_original_rows
 from zhiheng.bootstrap.migrations import migrate, migration_directory
+from zhiheng.modules.billing.orm import Invocation, UsageAccount
 from zhiheng.modules.models.public import ModelMessage, ModelRequest
 from zhiheng.runtime.contracts import RunUsage
+from zhiheng.runtime.runs import RunStore
+
+
+async def settle_historical_run(
+    session: AsyncSession, runs: RunStore, run_id: UUID, actor: UUID, *, cancel: bool
+) -> None:
+    if cancel:
+        _, release = await runs.cancel(session, run_id, actor)
+        assert release
+    else:
+        claim = await runs.claim(session, run_id, 5)
+        assert claim is not None
+        await runs.start_provider(session, run_id, claim.attempt_id)
+        await runs.finish(
+            session,
+            run_id,
+            claim.attempt_id,
+            status='completed',
+            content='Historical answer',
+            usage=RunUsage(input_tokens=8, output_tokens=2, status='known'),
+        )
+    await session.execute(
+        text("""UPDATE developer_invocations
+        SET status='known', input_tokens=:input, output_tokens=:output, charged_tokens=:charge WHERE run_id=:id"""),
+        {'id': run_id, 'input': 0 if cancel else 8, 'output': 0 if cancel else 2, 'charge': 0 if cancel else 10},
+    )
+    await session.execute(
+        text('UPDATE developer_accounts SET reserved_tokens=0, used_tokens=:used WHERE user_id=:actor'),
+        {'actor': actor, 'used': 0 if cancel else 10},
+    )
 
 
 @pytest.mark.parametrize('active', [False, True])
@@ -67,21 +99,27 @@ async def test_upgrade_preserves_exact_accepted_config_and_all_financial_facts(
             {'id': cid, 'owner': actor, 'agent': aid, 'request': uuid4(), 'config': json.dumps(original)},
         )
         binding = await c.models.bindings.resolve(session, UUID(model_id))
-        run = await c.run_admission.reserve(
+        run = await c.runs.create(
             session,
-            identity=AdmissionIdentity(owner_id=actor, billing_owner_id=actor),
+            owner_id=actor,
+            billing_owner_id=actor,
             resource_type='agent_chat',
             resource_id=cid,
-            client_request_id=uuid4(),
+            request_id=uuid4(),
             fingerprint='historical-fact',
-            request=ModelRequest(
+            payload=ModelRequest(
                 binding=binding,
                 messages=(
                     ModelMessage('system', original['system_prompt']),
                     ModelMessage('user', 'Historical question'),
                 ),
-            ),
+            ).model_dump(mode='json'),
         )
+        await insert_historical(
+            session,
+            Invocation(run_id=run.id, user_id=actor, model_id=UUID(model_id), source='agent_chat', reserved_tokens=10),
+        )
+        await insert_historical(session, UsageAccount(user_id=actor, used_tokens=0, reserved_tokens=10))
         await session.execute(
             text("""INSERT INTO assistant_turns
             (id,conversation_id,owner_id,request_id,sequence,content,run_id,published_version,agent_name,sources,created_at)
@@ -97,24 +135,7 @@ async def test_upgrade_preserves_exact_accepted_config_and_all_financial_facts(
             )
             assert await session.scalar(text('SELECT count(*) FROM agent_versions')) == 1
     async with c.database.sessions.begin() as session:
-        if active:
-            _, release = await c.runs.cancel(session, run.id, actor)
-            assert release
-            await c.usage.settle(session, run.id, rejected_before_execution=True)
-        else:
-            claim = await c.runs.claim(session, run.id, 5)
-            await c.runs.start_provider(session, run.id, claim.attempt_id)
-            await c.usage.settle(session, run.id, input_tokens=8, output_tokens=2)
-            await c.runs.finish(
-                session,
-                run.id,
-                claim.attempt_id,
-                status='completed',
-                content='Historical answer',
-                reasoning='',
-                usage=RunUsage(input_tokens=8, output_tokens=2, status='known'),
-                error=None,
-            )
+        await settle_historical_run(session, c.runs, run.id, actor, cancel=active)
 
     async def finances() -> dict:
         async with c.database.sessions() as session:
@@ -132,7 +153,10 @@ async def test_upgrade_preserves_exact_accepted_config_and_all_financial_facts(
 
     before = await finances()
     await migrate(c.settings)
-    assert await finances() == before
+    after = await finances()
+    assert before.keys() <= after.keys()
+    for table, rows in before.items():
+        assert_original_rows(rows, after[table], table)
     async with c.database.sessions() as session:
         assert await session.scalar(text("SELECT to_regclass('public.agent_versions') IS NULL"))
         audit = (

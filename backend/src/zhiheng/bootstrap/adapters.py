@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from uuid import UUID
 
 from zhiheng.application.agents.execution import AssistantAgentFactory
@@ -38,6 +39,10 @@ def create_parser() -> ParsePort:
     return NativeParser()
 
 
+def create_attachment_parser() -> ParsePort:
+    return NativeParser(allow_partial_pdf=True)
+
+
 def create_workspace_kernel(settings: Settings) -> WorkspaceAgentKernel:
     return WorkspaceKernel(settings.database_url.get_secret_value())
 
@@ -68,8 +73,14 @@ def create_graph(settings: Settings) -> GraphPort:
     )
 
 
-def create_models(cipher: CredentialCipher, timeout_seconds: float) -> ModelService:
-    return ModelService(cipher, timeout_seconds, provider_factory=create_provider)
+def create_models(
+    cipher: CredentialCipher, timeout_seconds: float, *, connect_timeout_seconds: float = 10
+) -> ModelService:
+    return ModelService(
+        cipher,
+        timeout_seconds,
+        provider_factory=partial(create_provider, connect_timeout_seconds=connect_timeout_seconds),
+    )
 
 
 def create_document_parsing_support() -> tuple[MinerUClientFactory, DocumentSourceValidator, MinerUResultDecoder]:
@@ -136,6 +147,7 @@ def create_assistant_agent_factory(settings: Settings) -> AssistantAgentFactory:
                 keep_tokens=settings.keep_tokens,
                 summary_output_tokens=settings.summary_output_tokens,
                 input_budget=settings.input_budget,
+                reference_message_index=settings.reference_message_index,
                 summarizer=summarizer,
                 on_model_start=on_model_start,
             )

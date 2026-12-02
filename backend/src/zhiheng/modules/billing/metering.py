@@ -48,11 +48,11 @@ class MeteringService:
         key = await self._keys.preflight(
             session,
             key_id,
-            tokens if points_enforced else 0,
+            tokens,
             rate if points_enforced else None,
             enforce_usage_limits=points_enforced,
         )
-        return MeterReservation(points_enforced, key.key_id, key.key_limit)
+        return MeterReservation(points_enforced, key.key_id, key.key_limit, key.quota_members)
 
     async def require_reservation(
         self,
@@ -78,10 +78,11 @@ class MeteringService:
                 invocation.key_id,
                 invocation.application_id,
                 invocation.model_id,
+                invocation.source,
             )
         return MeterReservation(bool(invocation.points_enforced), invocation.key_id, key_limit)
 
-    async def reserve(
+    async def reserve(  # noqa: PLR0913 - usage and request quota are independently admitted
         self,
         session: AsyncSession,
         *,
@@ -94,11 +95,20 @@ class MeteringService:
         rate: RateInfo | None = None,
         operation: str = 'chat',
         points_enforced: bool = False,
+        count_request: bool = True,
     ) -> MeterReservation:
         reserved_tokens = tokens if points_enforced else 0
         rate = rate if points_enforced else None
         key = (
-            await self._keys.reserve(session, key_id, reserved_tokens, rate, enforce_usage_limits=points_enforced)
+            await self._keys.reserve(
+                session,
+                key_id,
+                tokens,
+                rate,
+                run_id=run_id,
+                count_request=count_request,
+                enforce_usage_limits=points_enforced,
+            )
             if key_id is not None
             else None
         )
@@ -126,6 +136,7 @@ class MeteringService:
                 model_id=model_id,
                 source=source,
                 reserved_tokens=reserved_tokens,
+                quota_reserved_tokens=tokens if key else None,
                 application_id=key.application_id if key else None,
                 key_id=key.key_id if key else None,
                 operation=operation,
@@ -144,7 +155,12 @@ class MeteringService:
             )
         )
         await session.flush()
-        return MeterReservation(points_enforced, key.key_id if key else None, key.key_limit if key else None)
+        return MeterReservation(
+            points_enforced,
+            key.key_id if key else None,
+            key.key_limit if key else None,
+            key.quota_members if key else (),
+        )
 
     async def settle(
         self,
@@ -286,8 +302,7 @@ class MeteringService:
             )
             if allow_unknown and not search_confirmed:
                 raise AppError('usage_required', '核对需要完整的实际用量或确认未执行', 422)
-            await session.flush()
-            return self._versioned_outcome(invocation)
+            return await self._flush_outcome(session, invocation)
         assert input_tokens is not None and output_tokens is not None
         if snapshot is not None:
             invocation.billable_cost = (
@@ -302,7 +317,9 @@ class MeteringService:
                 session,
                 key_id=invocation.key_id,
                 quota_minute=invocation.quota_minute,
-                reserved_tokens=invocation.reserved_tokens,
+                reserved_tokens=invocation.reserved_tokens
+                if invocation.quota_reserved_tokens is None
+                else invocation.quota_reserved_tokens,
                 tokens=input_tokens + output_tokens,
             )
         # The waiver already released this estimate; late real usage can still
@@ -313,12 +330,12 @@ class MeteringService:
         account.used_tokens += invocation.charged_tokens
         invocation.input_tokens, invocation.output_tokens = input_tokens, output_tokens
         invocation.status = 'known'
-        await session.flush()
-        return self._versioned_outcome(invocation)
+        return await self._flush_outcome(session, invocation)
 
-    def _versioned_outcome(self, row: Invocation) -> UsageOutcome:
-        row.version += 1
-        return self._outcome(row)
+    async def _flush_outcome(self, session: AsyncSession, invocation: Invocation) -> UsageOutcome:
+        invocation.version += 1
+        await session.flush()
+        return self._outcome(invocation)
 
     @staticmethod
     async def _failure_waived(session: AsyncSession, run_id: UUID) -> bool:

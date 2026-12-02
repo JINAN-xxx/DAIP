@@ -54,7 +54,7 @@ async def test_mode_is_frozen_during_admission_and_uses_separate_estimates(enabl
         estimated_input_tokens=1000,
         max_output_tokens=1000,
     )
-    assert meter.reserve.await_args.kwargs['tokens'] == (2000 if enabled else 0)
+    assert meter.reserve.await_args.kwargs['tokens'] == 2000
     assert meter.reserve.await_args.kwargs['points_enforced'] is enabled
     if enabled:
         credit_service.reserve.assert_awaited_once_with(
@@ -69,6 +69,7 @@ async def test_mode_is_frozen_during_admission_and_uses_separate_estimates(enabl
             estimated_search_units=0,
             key_id=meter.reserve.return_value.key_id,
             key_limit=Decimal('1.5'),
+            quota_members=(),
         )
     else:
         credit_service.reserve.assert_not_awaited()
@@ -148,7 +149,7 @@ async def test_disabled_billing_public_admission_records_usage_without_any_prepa
         estimated_input_tokens=10,
         max_output_tokens=10,
     )
-    assert meter.reserve.await_args.kwargs['tokens'] == 0
+    assert meter.reserve.await_args.kwargs['tokens'] == 20
     assert meter.reserve.await_args.kwargs['rate'] is None
     assert meter.reserve.await_args.kwargs['points_enforced'] is False
     credit_service.reserve.assert_not_awaited()

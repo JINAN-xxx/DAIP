@@ -11,6 +11,7 @@ import {
 export type FileStatus = 'active' | 'deleted' | 'purging' | 'purged'
 export type StorageStatus = 'normal' | 'missing' | 'quarantined' | 'invalid' | 'unknown'
 export interface ManagedFile {
+  purpose?: string
   fileId: string
   originalName: string
   displayName: string
@@ -126,6 +127,7 @@ export function parseFile(value: unknown): ManagedFile {
   )
     throw new Error('文件存储状态无效')
   return {
+    purpose: data.purpose === undefined ? 'general' : string(data.purpose),
     fileId: string(data.id),
     originalName: string(data.original_filename),
     displayName: string(data.display_name),
@@ -465,7 +467,7 @@ function parseIssue(value: unknown): ReconcileIssue {
     !['missing', 'orphan', 'size_or_hash', 'invalidkey'].includes(string(item.kind)) ||
     !['open', 'resolved', 'ignored', 'quarantined'].includes(string(item.status))
   )
-    throw new Error('对账异常状态无效')
+    throw new Error('存储检查异常记录格式无效')
   return {
     id: string(item.id),
     jobId: string(item.job_id),

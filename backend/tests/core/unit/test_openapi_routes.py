@@ -124,11 +124,82 @@ def test_knowledge_agent_example_preserves_request_uuid_and_documents_continuati
     parameter = next(p for p in operation['parameters'] if p['name'] == 'Idempotency-Key')
     assert parameter['in'] == 'header' and parameter['required'] is False
     assert 'client_request_id' in parameter['description']
-    assert 'polling_url' in operation['description'] and 'admitted' in operation['description']
+    assert 'polling_url' in operation['description'] and 'run.status=completed' in operation['description']
+    assert '移除 Prefer: respond-async' in operation['description']
+    assert any(p['name'] == 'Prefer' and p['in'] == 'header' for p in operation['parameters'])
+    assert {'Location', 'Retry-After', 'Preference-Applied', 'X-Request-ID'} <= operation['responses']['202'][
+        'headers'
+    ].keys()
+    assert '504' in operation['responses']
+    assert '确认失败或取消后，新回合使用新 UUID' in operation['description']
     example = operation['x-codeSamples'][0]['source']
     assert 'REQUEST_ID=${REQUEST_ID:-' in example
     assert 'Idempotency-Key: $REQUEST_ID' in example
     assert 'uuid.uuid4()' in example
+    assert '--no-buffer' in example
+
+
+def test_public_agent_preparations_have_a_narrow_response_schema(platform_app: FastAPI) -> None:
+    document = platform_app.openapi()
+    paths = document['paths']
+    schemas = document['components']['schemas']
+    prefix = '/v1/agents/{agent_id}'
+    preparation = prefix + '/preparations/{intent_id}'
+    response = paths[prefix + '/chat/completions']['post']['responses']['202']
+    assert response['content']['application/json']['schema']['$ref'].endswith('/AgentPreparationResponse')
+    for operation in (paths[preparation]['get'], paths[preparation + '/cancel']['post']):
+        model = operation['responses']['200']['content']['application/json']['schema']['$ref']
+        assert model.endswith('/AgentPreparationStatus')
+    fields = {'kind', 'id', 'status', 'phase', 'polling_url', 'run', 'error'}
+    assert set(schemas['AgentPreparationResponse']['properties']) == fields | {'conversation_id'}
+    assert set(schemas['AgentPreparationStatus']['properties']) == fields
+    assert set(schemas['AgentPreparationRun']['properties']) == {'id', 'status', 'text', 'error'}
+
+
+def test_agent_round_controls_and_stream_options_are_documented(platform_app: FastAPI) -> None:
+    document = platform_app.openapi()
+    prefix = '/v1/agents/{agent_id}/requests/{client_request_id}'
+    for path, method in ((prefix, 'get'), (prefix + '/cancel', 'post')):
+        operation = document['paths'][path][method]
+        assert operation['x-required-scopes'] == ['agents:invoke']
+        if method == 'get':
+            assert any(p['name'] == 'user' and p['required'] for p in operation['parameters'])
+        else:
+            assert operation['requestBody']['required']
+        assert operation['responses']['200']['content']['application/json']['schema']['$ref'].endswith(
+            '/AgentRequestStatus'
+        )
+        sample = operation['x-codeSamples'][0]['source']
+        assert '${REQUEST_ID}' in sample
+        assert ('--data-urlencode "user=$END_USER"' if method == 'get' else '"user": "customer-123"') in sample
+    schemas = document['components']['schemas']
+    assert set(schemas['AgentStreamOptions']['properties']) == {'include_progress', 'include_usage'}
+
+
+def test_agent_history_examples_use_portable_query_encoding(platform_app: FastAPI) -> None:
+    paths = platform_app.openapi()['paths']
+    prefix = '/v1/agents/{agent_id}/conversations'
+    for operation in (paths[prefix]['get'], *paths[prefix + '/{conversation_id}'].values()):
+        sample = operation['x-codeSamples'][0]['source']
+        assert '--get' in sample and '--url-query' not in sample
+        assert '--data-urlencode "user=$END_USER"' in sample
+        assert 'X-Request-ID' in operation['responses']['401']['headers']
+    deletion = paths[prefix + '/{conversation_id}']['delete']['x-codeSamples'][0]['source']
+    assert '-X DELETE' in deletion and '--data-urlencode "expected_version=$EXPECTED_VERSION"' in deletion
+
+
+def test_mcp_schema_preserves_json_rpc_and_gateway_errors(platform_app: FastAPI) -> None:
+    operation = platform_app.openapi()['paths']['/v1/mcp']['post']
+    version = next(p for p in operation['parameters'] if p['name'] == 'MCP-Protocol-Version')
+    assert version['in'] == 'header' and version['schema']['enum'] == ['2025-06-18', '2025-03-26']
+    responses = operation['responses']
+    result, rpc_error = responses['200']['content']['application/json']['schema']['oneOf']
+    assert 'result' in result['required'] and 'error' in rpc_error['required']
+    for status in ('400', '403'):
+        types = responses[status]['content']['application/json']['schema']['oneOf']
+        assert rpc_error in types
+        assert {'$ref': '#/components/schemas/InferenceErrorEnvelope'} in types
+    assert 'content' not in responses['202']
 
 
 def test_delete_knowledge_library_explicitly_documents_reference_confirmation(platform_app: FastAPI) -> None:

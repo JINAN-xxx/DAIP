@@ -15,13 +15,19 @@ logger = logging.getLogger(__name__)
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error_handler(_request: Request, error: AppError) -> JSONResponse:
+        _request.state.public_error_code = error.code
         if is_resource(_request.scope):
             return resource_error(_request, error.code, error.message, error.status_code, error.details)
+        headers = {}
+        if (retry_after := error.retry_after) is not None:
+            headers['Retry-After'] = str(retry_after)
         if _request.url.path.startswith('/v1/'):
+            if error.status_code == status.HTTP_401_UNAUTHORIZED:
+                headers['WWW-Authenticate'] = 'Bearer'
             return JSONResponse(
                 error_payload(error.code, error.message, error.status_code),
                 status_code=error.status_code,
-                headers={'WWW-Authenticate': 'Bearer'} if error.status_code == status.HTTP_401_UNAUTHORIZED else None,
+                headers=headers,
             )
         payload: dict[str, object] = {'code': error.code, 'message': error.message}
         if error.details is not None:
@@ -29,15 +35,14 @@ def install_error_handlers(app: FastAPI) -> None:
         return JSONResponse(
             {'error': payload},
             status_code=error.status_code,
-            headers={'Retry-After': str(error.details['retry_after'])}
-            if error.status_code == status.HTTP_429_TOO_MANY_REQUESTS
-            and error.details is not None
-            and 'retry_after' in error.details
-            else None,
+            headers=headers,
         )
 
     @app.exception_handler(HTTPException)
     async def http_error_handler(request: Request, error: HTTPException) -> JSONResponse:
+        request.state.public_error_code = (
+            'not_found' if error.status_code == status.HTTP_404_NOT_FOUND else 'invalid_request'
+        )
         if is_resource(request.scope):
             return resource_error(
                 request,
@@ -60,6 +65,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_handler(_request: Request, _error: RequestValidationError) -> JSONResponse:
+        _request.state.public_error_code = 'invalid_request'
         if is_resource(_request.scope):
             return resource_error(_request, 'invalid_request', '请求字段无效', 422)
         if _request.url.path.startswith('/v1/'):

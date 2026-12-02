@@ -31,7 +31,7 @@ async def test_read_only_key_facts_preserve_unknown_holds_and_original_month(
         original_cost, month = invoice.reserved_cost, invoice.quota_month
         original_tokens = invoice.reserved_tokens
         assert original_cost > 0
-        before = await container.usage_facts.key_usage(session, identity.key_id, month=month, currency='USD')
+        before = await container.usage_facts.key_usage(session, (identity.key_id,), month=month, currency='USD')
         assert before == KeyUsageFacts(active=1, spent=original_cost)
         assert await container.usage_facts.invocation_identity(session, run.id) == InvocationIdentity(
             identity.application_id,
@@ -48,14 +48,14 @@ async def test_read_only_key_facts_preserve_unknown_holds_and_original_month(
         await session.flush()
         assert await container.usage_facts.key_usage(
             session,
-            identity.key_id,
+            (identity.key_id,),
             month=month,
             currency='USD',
         ) == KeyUsageFacts(active=0, spent=original_cost)
         assert (
             await container.usage_facts.key_usage(
                 session,
-                identity.key_id,
+                (identity.key_id,),
                 month='1900-01',
                 currency='USD',
             )
@@ -63,7 +63,7 @@ async def test_read_only_key_facts_preserve_unknown_holds_and_original_month(
         assert (
             await container.usage_facts.key_usage(
                 session,
-                identity.key_id,
+                (identity.key_id,),
                 month=month,
                 currency='EUR',
             )
@@ -72,7 +72,7 @@ async def test_read_only_key_facts_preserve_unknown_holds_and_original_month(
         assert account.reserved_tokens == 0 and account.used_tokens == 5
         assert await container.usage_facts.key_usage(
             session,
-            identity.key_id,
+            (identity.key_id,),
             month=month,
             currency='USD',
         ) == KeyUsageFacts(active=0, spent=Decimal('0.08'))
@@ -152,7 +152,6 @@ async def test_paid_resource_knowledge_replay_keeps_original_key_and_both_ledger
         admin,
         owner_app['id'],
         scopes=SCOPES,
-        model_ids=[model],
         monthly_points_limit='0',
     )
     disabled = await admin.patch(f'/api/models/{model}', json={'enabled': False})

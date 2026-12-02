@@ -129,7 +129,7 @@ async def test_missing_or_invalid_usage_is_never_synthesized_as_zero(
     [
         ([frame({'tool_calls': [call(arguments='{broken')]}, 'tool_calls')], 'invalid_response'),
         ([frame({'tool_calls': [call(arguments='[]')]}, 'tool_calls')], 'invalid_response'),
-        ([frame({'tool_calls': [call(name='not_allowed')]}, 'tool_calls')], 'invalid_response'),
+        ([frame({'tool_calls': [call(name='not_allowed')]}, 'tool_calls')], 'tool_unavailable'),
         ([frame({'tool_calls': [call(identity='')]}, 'tool_calls')], 'invalid_response'),
         ([frame({'tool_calls': [call(), call(1)]}, 'tool_calls')], 'invalid_response'),
         ([frame({'tool_calls': [call(True)]}, 'tool_calls')], 'invalid_response'),
@@ -168,7 +168,10 @@ async def test_invalid_tool_protocol_never_produces_executable_calls(
     with pytest.raises(ProviderError) as caught:
         _ = [value async for value in provider().stream_agent((AgentModelMessage(role='user', content='test'),), TOOLS)]
     assert caught.value.reason == reason
-    assert caught.value.message == '模型调用失败，请稍后重试。'
+    if reason == 'tool_unavailable':
+        assert caught.value.message == '模型请求了当前不可用的工具，请继续任务重试。'
+    else:
+        assert caught.value.message == '模型调用失败，请稍后重试。'
 
 
 async def test_parallel_call_order_uses_wire_index(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -188,10 +191,13 @@ async def test_usage_is_preserved_before_a_protocol_failure(monkeypatch: pytest.
         [frame({'tool_calls': [call(name='not_allowed')]}, 'tool_calls', {'prompt_tokens': 9, 'completion_tokens': 3})],
     )
     stream = provider().stream_agent((AgentModelMessage(role='user', content='test'),), TOOLS)
+    activity = await anext(stream)
+    assert activity.activity and activity.result is None
     usage = await anext(stream)
     assert (usage.input_tokens, usage.output_tokens) == (9, 3)
-    with pytest.raises(ProviderError):
+    with pytest.raises(ProviderError) as rejected:
         await anext(stream)
+    assert rejected.value.reason == 'tool_unavailable'
 
 
 async def test_finished_response_with_observed_usage_does_not_wait_for_keepalive(

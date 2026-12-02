@@ -9,6 +9,7 @@ from zhiheng.api.common.dependencies import (
     PrincipalDependency,
     SessionDependency,
 )
+from zhiheng.infrastructure.login_limits import CLIENT_IP_HEADER, login_source
 from zhiheng.modules.identity.public import PasswordChange, ProfileInfo, ProfilePatch
 from zhiheng.shared.errors import AppError
 from zhiheng.shared.principal import Principal
@@ -25,6 +26,7 @@ class LoginRequest(BaseModel):
 class UserResponse(BaseModel):
     id: UUID
     username: str
+    display_name: str
     is_admin: bool
     permissions: list[str] = Field(default_factory=list)
 
@@ -33,6 +35,7 @@ class UserResponse(BaseModel):
         return cls(
             id=principal.id,
             username=principal.username,
+            display_name=principal.display_name,
             is_admin=principal.is_admin,
             permissions=sorted(principal.permissions),
         )
@@ -44,8 +47,14 @@ class LoginResponse(BaseModel):
 
 @router.post('/login')
 async def login(
-    body: LoginRequest, response: Response, container: ContainerDependency, session: SessionDependency
+    body: LoginRequest, response: Response, request: Request, container: ContainerDependency, session: SessionDependency
 ) -> LoginResponse:
+    source = login_source(
+        request.client.host if request.client else 'unknown',
+        request.headers.getlist(CLIENT_IP_HEADER),
+        container.settings.trusted_login_proxy_ips,
+    )
+    await container.login_limits.consume(body.username, source)
     try:
         async with session.begin():
             principal, token = await container.identity.login(

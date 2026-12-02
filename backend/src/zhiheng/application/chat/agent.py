@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID, uuid5
 
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from zhiheng.application.chat.context import ChatContextService, PreparedContext
 from zhiheng.application.execution.admission import AdmissionIdentity
+from zhiheng.application.execution.timeouts import remaining_seconds
 from zhiheng.modules.billing.public import lock_billing_admission
 from zhiheng.modules.chat.public import (
     ChatExecutionSpec,
@@ -44,7 +46,34 @@ SummaryWriter = Callable[[tuple[ModelMessage, ...]], Awaitable[str]]
 ModelStart = Callable[[], Awaitable[None]]
 CheckpointCleanup = Callable[[UUID], Awaitable[None]]
 CHECKPOINT_CLEANUP_BUDGET_SECONDS = 30
+SKILL_CAPABILITY = ModelMessage(
+    'system',
+    '对话体验只读取所选技能的 SKILL.md 文字说明。当前没有可调用工具，无法读取或运行技能包里的脚本及配套文件。'
+    '请用说明完成可以直接回答的部分，不要发起工具调用或编造执行结果。'
+    '仅当本次任务必须运行脚本时，简短告知用户可到工作空间继续。'
+    '如果按文字说明就能完成，请直接回答，无需提示脚本限制。',
+)
 logger = logging.getLogger(__name__)
+
+
+def _restore_skill_capability(
+    messages: tuple[ModelMessage, ...], metadata: ChatExecutionSpec
+) -> tuple[tuple[ModelMessage, ...], ChatExecutionSpec]:
+    if SKILL_CAPABILITY in messages:
+        return messages, metadata
+    # Older runs have the skill text but not the capability message. Keep the question's identity.
+    original_ids = metadata.message_ids
+    return (
+        (*messages[:-1], SKILL_CAPABILITY, messages[-1]),
+        metadata.model_copy(
+            update={
+                'message_ids': (*original_ids[:-1], 'prefix:skill-capability', original_ids[-1]),
+                'reservation_input_tokens': metadata.reservation_input_tokens
+                + len(SKILL_CAPABILITY.content.encode())
+                + 16,
+            }
+        ),
+    )
 
 
 class ChatAgentFactory(Protocol):
@@ -85,8 +114,11 @@ class ChatAgentService:
         current: ModelMessage,
         client_request_id: UUID,
         original_run_id: UUID | None = None,
+        uses_skills: bool = False,
     ) -> PreparedContext:
         memory = self.context.memory
+        if uses_skills:
+            required = (*required, SKILL_CAPABILITY)
         state = await memory.state(session, conversation_id, principal.id, lock=True)
         if state.pending_task_id is not None:
             raise AppError('chat_summary_busy', '会话正在整理历史，请完成后再发送', 409)
@@ -149,6 +181,8 @@ class ChatAgentService:
                 regeneration_metadata = old.agent_context.regenerated(
                     expected_head=state.agent_checkpoint_id, input_budget=budget
                 )
+                if uses_skills:
+                    messages, regeneration_metadata = _restore_skill_capability(messages, regeneration_metadata)
                 self._require_image_capacity(
                     old.agent_context.chat_context_model_image_bytes
                     if old.agent_context.chat_context_model_image_bytes is not None
@@ -168,6 +202,15 @@ class ChatAgentService:
             raise AppError('chat_context_unavailable', '旧版回复不再导入，请新建对话使用新版体验', 409)
         if turns and not incremental:
             raise AppError('chat_context_unavailable', '会话检查点与有效历史不一致，请新建对话', 409)
+        interrupted = await self.context.chat.previous_interrupted_question(
+            session, principal, conversation_id, turns[-1].question_id if turns else None
+        )
+        if interrupted:
+            previous_id, previous_text = interrupted
+            previous = ModelMessage('user', previous_text)
+            if budget is None or estimate_messages((*required, previous, current)) <= budget:
+                messages = (*required, previous, current)
+                ids.append(str(previous_id))
         self._require_image_capacity(
             (self._retained_image_bytes(previous_snapshot) if incremental else 0) + request_image_bytes
         )
@@ -227,7 +270,9 @@ class ChatAgentService:
             provider,
             claim.resource_id,
             snapshot.agent_context,
-            lambda messages: self.summarize(claim, request.binding, messages),
+            lambda messages: self.summarize(
+                claim, request.binding, messages, execution_deadline=request.execution_deadline
+            ),
             on_model_start,
         ) as agent:
             yield agent
@@ -237,6 +282,8 @@ class ChatAgentService:
         parent: ClaimedRun,
         binding: ModelBinding,
         messages: tuple[ModelMessage, ...],
+        *,
+        execution_deadline: datetime | None = None,
     ) -> str:
         context = self.context
         task_id = uuid5(parent.id, 'agent-summary-v1')
@@ -294,7 +341,9 @@ class ChatAgentService:
                         resource_id=task_id,
                         client_request_id=uuid5(task_id, 'model'),
                         fingerprint=source_fingerprint(turns),
-                        request=ModelRequest(binding=summary_binding, messages=messages),
+                        request=ModelRequest(
+                            binding=summary_binding, messages=messages, execution_deadline=execution_deadline
+                        ),
                     )
                     await context.memory.attach_run(session, state, prior, run.id)
                     child_id = run.id
@@ -314,7 +363,9 @@ class ChatAgentService:
                         return current
                     await asyncio.sleep(0.05)
 
-            result = await asyncio.wait_for(wait_result(), timeout=self.timeout_seconds)
+            result = await asyncio.wait_for(
+                wait_result(), timeout=remaining_seconds(execution_deadline, self.timeout_seconds)
+            )
             success = result.status == 'completed' and result.finish_reason == 'stop' and bool(result.text.strip())
             async with context.database.sessions.begin() as session:
                 await context.memory.complete_agent_summary(

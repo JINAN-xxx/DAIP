@@ -1,8 +1,8 @@
 <!-- Adapted from original system/file/index.vue, MIT licensed. -->
 <script setup lang="ts">
+import { feedback } from '../../../shared/feedback.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
-import { inject, computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
@@ -13,8 +13,6 @@ import {
   Tooltip as ATooltip
 } from 'ant-design-vue'
 import {
-  ArrowLeftOutlined,
-  BarChartOutlined,
   BellOutlined,
   DeleteFilled,
   DeleteOutlined,
@@ -26,7 +24,6 @@ import {
   RollbackOutlined,
   SwapOutlined
 } from '@ant-design/icons-vue'
-import { adminReadCacheKey } from '../../admin/public.ts'
 import WorkspacePage from '../../../shared/components/WorkspacePage.vue'
 import { hasAnyPermission, identity } from '../../identity/public.ts'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
@@ -40,7 +37,7 @@ import {
   listFiles
 } from '../api/index.ts'
 import type { FileStats, FileUser, ManagedFile } from '../api/index.ts'
-import { formatFileSize, isoDateTime, saveBlob } from '../presentation.ts'
+import { isoDateTime, saveBlob } from '../presentation.ts'
 import FileAclDrawer from '../components/FileAclDrawer.vue'
 import FileAuditDrawer from '../components/FileAuditDrawer.vue'
 import FileDetailDialog from '../components/FileDetailDialog.vue'
@@ -52,27 +49,16 @@ import FileSearchForm from '../components/FileSearchForm.vue'
 import FileStatistics from '../components/FileStatistics.vue'
 import FileTable from '../components/FileTable.vue'
 import FileTransferDialog from '../components/FileTransferDialog.vue'
-import { canManageFile } from '../access.ts'
+import { canManageFile, canFileAction, canSelectFile, canLookupFileUsers } from '../access.ts'
+import { confirmFileAction } from '../authorization.ts'
+import type { StorageReadCache } from '../storageReadCache.ts'
 const canReadStorage = computed(() => hasAnyPermission(identity.value, 'ai:storage:read'))
-interface StorageReadState {
-  query: ReturnType<typeof emptyQuery>
-  dates: [string, string] | null
-  showSearch: boolean
-  showStatistics: boolean
-  files: ManagedFile[]
-  stats: FileStats | null
-  users: FileUser[]
-  usersReady: boolean
-  total: number
-  hasData: boolean
-}
-const readCache = inject(adminReadCacheKey, null)
-const savedStorage = readCache?.getResource<StorageReadState>('storage-view')
+const { readCache = null } = defineProps<{ readCache?: StorageReadCache | null }>()
+const savedStorage = readCache?.read()
 const saved = savedStorage?.value
 const queryParams = ref(saved?.query ?? emptyQuery()),
   dateRange = ref<[string, string] | null>(saved?.dates ?? null),
-  showSearch = ref(saved?.showSearch ?? false),
-  showStatistics = ref(saved?.showStatistics ?? false)
+  showSearch = ref(saved?.showSearch ?? false)
 const files = ref<ManagedFile[]>(saved?.hasData ? saved.files : []),
   stats = ref<FileStats | null>(saved?.hasData ? saved.stats : null),
   users = ref<FileUser[]>(saved?.users ?? []),
@@ -80,9 +66,7 @@ const files = ref<ManagedFile[]>(saved?.hasData ? saved.files : []),
 const total = ref(saved?.hasData ? saved.total : 0),
   loading = ref(!saved?.hasData),
   error = ref(''),
-  busyIds = ref<string[]>([]),
-  notice = ref('')
-const router = useRouter()
+  busyIds = ref<string[]>([])
 const detail = ref<InstanceType<typeof FileDetailDialog> | null>(null),
   references = ref<InstanceType<typeof FileReferenceDrawer> | null>(null),
   acl = ref<InstanceType<typeof FileAclDrawer> | null>(null),
@@ -103,11 +87,14 @@ const activeSelected = computed(() =>
 const hasActiveSelection = computed(
   () => selected.value.length > 0 && activeSelected.value.length === selected.value.length
 )
+const canBatch = (action: 'delete' | 'maintain' | 'acl' | 'transfer') =>
+  selected.value.length > 0 &&
+  selected.value.every((file) => canFileAction(identity.value, file, action))
 const mutationBusy = computed(() => busyIds.value.length > 0)
 let loadedStorage = saved?.hasData ?? false,
   usersReady = saved?.usersReady ?? false,
   loadedAt = savedStorage?.capturedAt ?? 0
-let storageStamp = readCache?.stamp()
+let writeStorage = readCache?.captureWriter()
 const storageQuery = () =>
   JSON.stringify({
     ...queryParams.value,
@@ -116,15 +103,13 @@ const storageQuery = () =>
   })
 let loadedQuery = loadedStorage ? storageQuery() : ''
 function rememberStorage(): void {
-  if (!readCache || !storageStamp) return
+  if (!writeStorage) return
   const valid = loadedStorage && loadedQuery === storageQuery()
-  readCache.setResource(
-    'storage-view',
+  writeStorage(
     {
       query: queryParams.value,
       dates: dateRange.value,
       showSearch: showSearch.value,
-      showStatistics: showStatistics.value,
       files: valid ? files.value : [],
       stats: valid ? stats.value : null,
       users: users.value,
@@ -132,14 +117,13 @@ function rememberStorage(): void {
       total: valid ? total.value : 0,
       hasData: valid
     },
-    storageStamp,
     valid ? loadedAt : 0
   )
 }
 
 async function load(): Promise<void> {
   const context = scope.replace()
-  const stamp = readCache?.stamp(),
+  const write = readCache?.captureWriter(),
     queryKey = storageQuery()
   loading.value = true
   error.value = ''
@@ -160,7 +144,7 @@ async function load(): Promise<void> {
       loadedStorage = true
       loadedQuery = queryKey
       loadedAt = Date.now()
-      storageStamp = stamp
+      writeStorage = write
       rememberStorage()
       const ids = new Set(selected.value.map((file) => file.fileId))
       selected.value = page.rows.filter(
@@ -168,7 +152,7 @@ async function load(): Promise<void> {
           ids.has(file.fileId) &&
           !file.sourceFileId &&
           file.status !== 'purged' &&
-          canManageFile(identity.value, file)
+          canSelectFile(identity.value, file)
       )
     }
   } catch (reason) {
@@ -216,7 +200,7 @@ async function download(file: ManagedFile): Promise<void> {
     const blob = await downloadFile(file.fileId, context.signal)
     if (context.isCurrent()) saveBlob(blob, file.originalName)
   } catch (reason) {
-    if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
+    if (context.isCurrent() && !isAborted(reason)) feedback.error(errorMessage(reason))
   } finally {
     if (context.isCurrent()) busyIds.value = busyIds.value.filter((id) => id !== file.fileId)
   }
@@ -224,11 +208,12 @@ async function download(file: ManagedFile): Promise<void> {
 async function change(action: 'delete' | 'restore' | 'purge', row?: ManagedFile): Promise<void> {
   if (mutationBusy.value || loading.value) return
   const targets = (row ? [row] : selected.value).map((file) => ({ ...file }))
+  const permission = action === 'restore' ? 'maintain' : 'delete'
   if (
     !targets.length ||
     targets.some(
       (file) =>
-        !canManageFile(identity.value, file) ||
+        !canFileAction(identity.value, file, permission) ||
         file.sourceFileId ||
         (action === 'delete' && (file.status !== 'active' || file.referenceCount > 0)) ||
         (action === 'restore' && file.status !== 'deleted') ||
@@ -242,6 +227,7 @@ async function change(action: 'delete' | 'restore' | 'purge', row?: ManagedFile)
   busyIds.value = targets.map((file) => file.fileId)
   let changed = 0
   try {
+    if (!(await confirmFileAction(permission, targets)) || !context.isCurrent()) return
     if (
       !(await confirm(
         `是否${labels[action]}所选${targets.length}个文件？${action === 'purge' ? '清理后无法恢复。' : ''}`
@@ -249,6 +235,7 @@ async function change(action: 'delete' | 'restore' | 'purge', row?: ManagedFile)
       !context.isCurrent()
     )
       return
+    if (!(await confirmFileAction(permission, targets)) || !context.isCurrent()) return
     readCache?.invalidate()
     for (const file of targets) {
       await changeFileState(file, action, context.signal)
@@ -256,13 +243,13 @@ async function change(action: 'delete' | 'restore' | 'purge', row?: ManagedFile)
       changed += 1
       selected.value = selected.value.filter((selected) => selected.fileId !== file.fileId)
     }
-    notice.value = `已${labels[action]}${changed}个文件`
+    feedback.success(`已${labels[action]}${changed}个文件`)
     await load()
   } catch (reason) {
     if (context.isCurrent() && !isAborted(reason)) {
       const message = `已处理${changed}项；${errorMessage(reason)}。请刷新核对剩余文件状态。`
       await load()
-      error.value = message
+      if (context.isCurrent()) feedback.error({ content: message, duration: 8 })
     }
   } finally {
     if (context.isCurrent()) busyIds.value = []
@@ -270,6 +257,13 @@ async function change(action: 'delete' | 'restore' | 'purge', row?: ManagedFile)
 }
 onMounted(() => {
   if (!saved?.hasData || !readCache?.isFresh(savedStorage)) void load()
+  if (!canLookupFileUsers(identity.value)) {
+    users.value = identity.value
+      ? [{ id: identity.value.id, username: identity.value.username }]
+      : []
+    usersReady = false
+    return
+  }
   if (usersReady && readCache?.isFresh(savedStorage)) return
   const context = userScope.replace()
   void findFileUsers('', context.signal)
@@ -284,7 +278,7 @@ onMounted(() => {
         if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) {
           users.value = []
           usersReady = false
-          readCache?.removeResource('storage-view')
+          readCache?.clear()
         }
         error.value = errorMessage(reason)
       }
@@ -300,20 +294,10 @@ onBeforeUnmount(() => {
 <template>
   <WorkspacePage title="存储管理" subtitle="管理可访问文件与平台保留规则" class="files-page">
     <template #actions>
-      <a-button aria-label="返回知识库" @click="router.push('/knowledge')"
-        ><ArrowLeftOutlined />返回知识库</a-button
-      >
       <a-dropdown :trigger="['click']">
         <a-button aria-label="高级管理">高级管理<DownOutlined /></a-button>
         <template #overlay>
           <a-menu>
-            <a-menu-item
-              key="statistics"
-              aria-label="详细统计"
-              @click="showStatistics = !showStatistics"
-            >
-              <BarChartOutlined />详细统计
-            </a-menu-item>
             <a-menu-item
               v-if="canReadStorage"
               key="policy"
@@ -328,31 +312,21 @@ onBeforeUnmount(() => {
             <a-menu-item
               v-if="canReadStorage"
               key="reconcile"
-              aria-label="存储对账"
+              aria-label="存储检查"
               @click="reconcile?.open()"
             >
-              <PartitionOutlined />存储对账
+              <PartitionOutlined />存储检查
             </a-menu-item>
           </a-menu>
         </template>
       </a-dropdown>
     </template>
-    <a-alert v-if="error" :message="error" type="error" show-icon class="mb8" /><a-alert
-      v-if="notice"
-      :message="notice"
-      type="success"
-      closable
-      class="mb8"
-      @close="notice = ''"
-    />
-    <FileStatistics v-if="showStatistics && stats" :stats="stats" />
+    <a-alert v-if="error" :message="error" type="error" show-icon class="mb8" />
+    <FileStatistics v-if="stats || loading" :stats="stats" :loading="loading" />
     <section class="file-resources" aria-label="文件资源">
       <div class="file-resources__heading">
         <div class="file-resources__overview">
           <h2>{{ queryParams.status === 'deleted' ? '回收站' : '可访问文件' }}</h2>
-          <div v-if="stats" role="region" aria-label="当前查询概览" class="file-summary">
-            当前查询 {{ total }} 个文件 · {{ formatFileSize(stats.totalSize) }}
-          </div>
         </div>
         <div class="file-resources__tools">
           <a-tooltip title="展开更多筛选条件"
@@ -393,7 +367,7 @@ onBeforeUnmount(() => {
       <div v-if="selected.length" role="region" aria-label="批量文件操作" class="table-toolbar mb8">
         <span class="file-selection">已选 {{ selected.length }} 项</span>
         <a-button
-          v-if="selected.some((file) => file.status === 'deleted')"
+          v-if="canBatch('maintain') && selected.some((file) => file.status === 'deleted')"
           aria-label="恢复"
           :disabled="
             !selected.length ||
@@ -408,7 +382,10 @@ onBeforeUnmount(() => {
           ><RollbackOutlined />恢复</a-button
         >
         <a-button
-          v-if="selected.some((file) => ['deleted', 'purging'].includes(file.status))"
+          v-if="
+            canBatch('delete') &&
+            selected.some((file) => ['deleted', 'purging'].includes(file.status))
+          "
           aria-label="永久清理"
           danger
           :disabled="
@@ -427,7 +404,7 @@ onBeforeUnmount(() => {
           ><DeleteFilled />永久清理</a-button
         >
         <a-button
-          v-if="selected.some((file) => file.status === 'active')"
+          v-if="canBatch('delete') && selected.some((file) => file.status === 'active')"
           aria-label="移入回收站"
           danger
           :disabled="
@@ -439,19 +416,24 @@ onBeforeUnmount(() => {
           @click="change('delete')"
           ><DeleteOutlined />移入回收站</a-button
         >
-        <a-dropdown v-if="hasActiveSelection" :trigger="['click']">
+        <a-dropdown
+          v-if="hasActiveSelection && (canBatch('acl') || canBatch('transfer'))"
+          :trigger="['click']"
+        >
           <a-button aria-label="更多批量操作" :disabled="mutationBusy || loading"
             >更多<DownOutlined
           /></a-button>
           <template #overlay>
             <a-menu>
               <a-menu-item
+                v-if="canBatch('acl')"
                 key="acl"
                 :disabled="mutationBusy || loading"
                 @click="acl?.open(activeSelected)"
                 ><LockOutlined />授权</a-menu-item
               >
               <a-menu-item
+                v-if="canBatch('transfer')"
                 key="transfer"
                 :disabled="mutationBusy || loading"
                 @click="transfer?.open(activeSelected)"
@@ -471,8 +453,8 @@ onBeforeUnmount(() => {
         @view="detail?.open($event)"
         @download="download"
         @reference="canManageFile(identity, $event) && references?.open($event)"
-        @acl="canManageFile(identity, $event) && acl?.open([$event])"
-        @transfer="canManageFile(identity, $event) && transfer?.open([$event])"
+        @acl="canFileAction(identity, $event, 'acl') && acl?.open([$event])"
+        @transfer="canFileAction(identity, $event, 'transfer') && transfer?.open([$event])"
         @audit="canManageFile(identity, $event) && audit?.open($event)"
         @delete="change('delete', $event)"
         @restore="change('restore', $event)"
@@ -547,11 +529,6 @@ onBeforeUnmount(() => {
 }
 .file-resources__overview {
   min-width: 0;
-}
-.file-summary {
-  margin-top: 5px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
 }
 .file-view-tabs {
   display: flex;

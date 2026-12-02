@@ -52,6 +52,7 @@ from zhiheng.application.work.runs import WorkRunService
 from zhiheng.bootstrap.adapters import (
     create_assistant_agent_factory,
     create_assistant_checkpoint_cleanup,
+    create_attachment_parser,
     create_chat_agent_factory,
     create_chat_checkpoint_cleanup,
     create_document_parsing_support,
@@ -69,6 +70,7 @@ from zhiheng.bootstrap.sandbox import create_sandbox_factory
 from zhiheng.bootstrap.settings import Settings
 from zhiheng.infrastructure.credentials import CredentialCipher
 from zhiheng.infrastructure.database import Database
+from zhiheng.infrastructure.login_limits import LoginRateLimiter
 from zhiheng.modules.agents.public import AgentService, AssistantConversations
 from zhiheng.modules.billing.public import (
     BillingTraceQueries,
@@ -86,7 +88,7 @@ from zhiheng.modules.developer.public import (
     ResourceGrantService,
     ResourceLimitService,
 )
-from zhiheng.modules.files.public import FileJobs, FileService, ParsingSettingsService
+from zhiheng.modules.files.public import ATTACHMENT_PARSER_VERSION, FileJobs, FileService, ParsingSettingsService
 from zhiheng.modules.identity.public import IdentityAdminService, IdentityService
 from zhiheng.modules.knowledge.public import (
     GraphService,
@@ -95,6 +97,7 @@ from zhiheng.modules.knowledge.public import (
     KnowledgeService,
     KnowledgeSharing,
 )
+from zhiheng.modules.mcp.public import McpService
 from zhiheng.modules.models.public import SummaryPolicy
 from zhiheng.modules.operations.public import OperationsService
 from zhiheng.modules.skills.public import SkillService
@@ -109,14 +112,23 @@ class Container:
         self.settings = settings
         self.database = Database(settings.database_url.get_secret_value())
         self.redis = Redis.from_url(settings.redis_url.get_secret_value(), decode_responses=True)
+        self.login_limits = LoginRateLimiter(self.redis, settings.worker_queue)
         self.cipher = CredentialCipher(settings.credential_key.get_secret_value())
         self.identity, self.skills = IdentityService(settings.session_ttl_seconds), SkillService()
+        self.mcp = McpService(self.database, self.identity, self.cipher, settings.mcp_allowed_endpoints)
         self.admin_identity = IdentityAdminService(self.identity)
         self.operations = OperationsService()
         self.files = FileService(create_file_storage(settings), self.identity)
         self.file_objects = FileObjects(self.database, self.files)
         self.file_jobs = FileJobs(self.files, self.database.sessions)
         self.file_inputs = FileInputService(self.database, self.files, create_parser(), self.file_objects)
+        self.attachment_inputs = FileInputService(
+            self.database,
+            self.files,
+            create_attachment_parser(),
+            self.file_objects,
+            parser_version=ATTACHMENT_PARSER_VERSION,
+        )
         self.parsing_settings = ParsingSettingsService(self.cipher)
         parsing_client, parsing_validator, parsing_decoder = create_document_parsing_support()
         self.document_parsing = DocumentParsing(
@@ -129,7 +141,11 @@ class Container:
             parsing_validator,
             parsing_decoder,
         )
-        self.models = create_models(self.cipher, settings.provider_timeout_seconds)
+        self.models = create_models(
+            self.cipher,
+            settings.model_transport_seconds,
+            connect_timeout_seconds=settings.provider_connect_timeout_seconds,
+        )
         self.model_configuration = ModelConfigurationService(self.database, self.models, self.identity)
         self.agents, self.work = AgentService(), WorkService()
         self.work_agent_store = WorkAgentStore(self.work)
@@ -152,11 +168,20 @@ class Container:
         self.metering = MeteringService(self.key_metering)
         self.usage = UsageService(self.credits, self.metering)
         self.applications = ApplicationService()
-        self.keys = KeyService(self.applications, self.models, self.identity, self.usage_facts)
+        self.keys = KeyService(
+            self.applications,
+            self.models,
+            self.identity,
+            self.usage_facts,
+            self.agents.application_candidates,
+            self.mcp.publications.candidate_ids,
+        )
         self._configure_resource_access()
         self.developer_management = DeveloperManagementService(self.applications, self.keys, self.models)
         self.runs = RunStore()
-        self.run_admission = RunAdmission(self.models, self.usage, self.runs)
+        self.run_admission = RunAdmission(
+            self.models, self.usage, self.runs, total_timeout_seconds=settings.provider_total_timeout_seconds
+        )
         self.run_references = RunReferences(self.runs)
         self.work_runs = WorkRunService(
             self.work, self.agents, self.models, self.identity, self.usage, self.runs, admission=self.run_admission
@@ -208,7 +233,7 @@ class Container:
             create_chat_checkpoint_cleanup(settings),
             trigger_tokens=settings.chat_summary_trigger_tokens,
             keep_tokens=settings.chat_summary_keep_tokens,
-            timeout_seconds=settings.provider_timeout_seconds,
+            timeout_seconds=settings.provider_total_timeout_seconds + 10,
             summary_input_tokens=settings.chat_summary_input_tokens,
         )
         self.model_trials = ModelTrialService(self.models, self.runs, self.run_admission)
@@ -222,7 +247,7 @@ class Container:
                 self.files,
                 admission=self.run_admission,
                 database=self.database,
-                file_inputs=self.file_inputs,
+                file_inputs=self.attachment_inputs,
                 agent=self.chat_agent,
             ),
         )
@@ -249,9 +274,12 @@ class Container:
             self.vectors,
             settings.knowledge_rerank_batch_tokens,
             admission=self.run_admission,
+            query_timeout_seconds=settings.knowledge_query_timeout_seconds,
+            rerank_timeout_seconds=settings.knowledge_rerank_timeout_seconds,
+            embedding_timeout_seconds=settings.knowledge_embedding_timeout_seconds,
         )
         self._configure_resource_facades()
-        self.assistant_attachments = AssistantAttachments(self.file_inputs, self.files)
+        self.assistant_attachments = AssistantAttachments(self.attachment_inputs, self.files)
         self.assistant_agent = AssistantAgentService(
             self.database,
             self.agents,
@@ -271,8 +299,9 @@ class Container:
                 settings.chat_summary_output_tokens,
             ),
             input_tokens=settings.chat_context_input_tokens,
-            timeout_seconds=settings.provider_timeout_seconds + 10,
+            timeout_seconds=settings.provider_total_timeout_seconds + 10,
             attachments=self.assistant_attachments,
+            usage_facts=self.usage_facts,
         )
         self.agent_runs.execution = self.assistant_agent
         self.assistant_conversations = AssistantConversationService(
@@ -281,11 +310,11 @@ class Container:
             self.models,
             self.runs,
             self.run_admission,
-            self.usage,
             self.knowledge_preparation,
             self.identity,
             self.assistant_agent,
             self.agents,
+            self.file_commands,
         )
         self.knowledge_preparation.finalizers['agent_chat'] = self.assistant_conversations.finalize
         self.knowledge_preparation.dependency_guards['agent_chat'] = self.assistant_conversations.check_preparation
@@ -377,6 +406,9 @@ class Container:
             provider_factory=self.execution_authorization.prepare_provider,
             lease_seconds=settings.lease_seconds,
             timeout_seconds=settings.provider_timeout_seconds,
+            first_response_timeout_seconds=settings.model_first_response_seconds,
+            idle_timeout_seconds=settings.model_idle_seconds,
+            total_timeout_seconds=settings.provider_total_timeout_seconds,
             lifecycle=self.run_lifecycle,
             before_provider=self.execution_authorization.require,
             chat_agent=self.chat_agent,
@@ -418,7 +450,9 @@ class Container:
     def _configure_resource_access(self) -> None:
         self.resource_grants = ResourceGrantService(self.applications)
         self.api_requests = APIRequestService(self.keys)
-        self.resource_limits = ResourceLimitService(self.keys, platform_rpm=self.settings.resource_rpm_limit)
+        self.resource_limits = ResourceLimitService(
+            self.keys, self.redis, self.settings.worker_queue, platform_rpm=self.settings.resource_rpm_limit
+        )
         self.resource_access = ResourceAccessService(
             self.identity, self.keys, self.resource_grants, self.api_requests, self.files, self.knowledge, self.skills
         )

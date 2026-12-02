@@ -89,6 +89,7 @@ class KnowledgeUIRegressions(DeveloperBoundary):
         await self.page.goto(self.origin + '/knowledge')
         await self.page.get_by_role('button', name='新建知识库', exact=True).click()
         dialog = self.page.get_by_role('dialog', name='创建知识库', exact=True)
+        await expect(dialog.get_by_text('默认仅自己可用。', exact=False)).to_have_count(0)
         await expect(dialog.get_by_role('combobox')).to_have_count(0)
         await expect(dialog.get_by_role('spinbutton')).to_have_count(0)
         await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()

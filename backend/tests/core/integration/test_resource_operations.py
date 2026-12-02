@@ -13,7 +13,7 @@ from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.integration.test_resource_knowledge import SCOPES, finish, setup
-from tests.core.knowledge_support import knowledge_models, legacy_grant
+from tests.core.knowledge_support import legacy_grant
 from tests.core.legacy_work import member_client
 from tests.core.permission_support import grant_member, grants
 from tests.core.provider import ProviderServer
@@ -90,7 +90,6 @@ async def test_unbilled_native_model_steps_do_not_require_price_or_usage_budget(
             admin,
             owner_app['id'],
             scopes=SCOPES,
-            model_ids=[base['embed_model_id']],
             **({'currency': 'CNY'} if change == 'currency' else {'monthly_budget': '0'}),
         )
     file = await post(admin, key)
@@ -193,12 +192,6 @@ async def test_real_milvus_query_only_current_shared_source_acl_and_expired_snap
             )
         ).status_code == 200
         member_app = await application(member)
-        member_key = await issue(
-            member,
-            member_app['id'],
-            scopes=['knowledge:query'],
-            model_ids=await knowledge_models(admin, base['embed_model_id']),
-        )
         async with c.database.sessions.begin() as session:
             principal = await c.identity.principal_for_user(session, UUID(member_id))
             await c.resource_access.bind(
@@ -210,6 +203,7 @@ async def test_real_milvus_query_only_current_shared_source_acl_and_expired_snap
                 ['read', 'query'],
                 expected_version=1,
             )
+        member_key = await issue(member, member_app['id'], scopes=['knowledge:query'])
         external = uuid4()
         result = await member.post(endpoint + '/query', headers=auth(member_key, external), json={'query': 'four'})
         assert result.status_code == 202, result.text
@@ -378,6 +372,7 @@ async def test_original_source_acl_revoked_while_waiting_for_model_stops_provide
                 ['read'],
                 expected_version=owned.version,
             )
+        key = await issue(admin, owner_app['id'], scopes=SCOPES)
         accepted = await admin.post(
             '/api/v1/knowledge-bases/' + base['id'] + '/documents',
             headers=auth(key, uuid4()),
@@ -412,7 +407,7 @@ async def test_original_source_acl_revoked_while_waiting_for_model_stops_provide
         assert result['status'] == 'failed' and result['result']['document_results'] == [], str(result)
 
 
-async def test_cancel_own_shared_query_needs_write_scope_and_current_query_grant(
+async def test_shared_query_cannot_be_cancelled_without_write_access_to_its_library(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
     _owner_app, key, base = await setup(admin, provider, app)
@@ -427,7 +422,7 @@ async def test_cancel_own_shared_query_needs_write_scope_and_current_query_grant
     await grant_member(
         admin,
         (
-            grants('platform:knowledge', 'query', 'update')
+            grants('platform:knowledge', 'query', 'create', 'update')
             | grants('platform:developer', 'create', 'key_create', 'grant', 'invoke')
         ),
     )
@@ -442,12 +437,7 @@ async def test_cancel_own_shared_query_needs_write_scope_and_current_query_grant
         assert invitation.status_code == 201, invitation.text
         accepted = await member.post('/api/knowledge/invitations/accept', json={'token': invitation.json()['token']})
         assert accepted.status_code == 200, accepted.text
-        ranker = (await admin.get('/api/knowledge/settings')).json()['default_rerank_model_id']
         member_app = await application(member)
-        query_key = await issue(
-            member, member_app['id'], scopes=['knowledge:query'], model_ids=[base['embed_model_id'], ranker]
-        )
-        cancellation_key = await issue(member, member_app['id'], scopes=['knowledge:write'])
         async with c.database.sessions.begin() as session:
             principal = await c.identity.principal_for_user(session, UUID(member_id))
             await c.resource_access.bind(
@@ -459,17 +449,16 @@ async def test_cancel_own_shared_query_needs_write_scope_and_current_query_grant
                 ['query'],
                 expected_version=1,
             )
+        query_key = await issue(member, member_app['id'], scopes=['knowledge:query'])
+        cancellation_key = await issue(member, member_app['id'], scopes=['knowledge:query', 'knowledge:write'])
         queried = await member.post(endpoint + '/query', headers=auth(query_key, uuid4()), json={'query': 'query'})
         assert queried.status_code == 202, queried.text
         cancel_url = '/api/v1/operations/' + queried.json()['id'] + '/cancel'
         envelope(await member.post(cancel_url, headers=auth(query_key)), 403)
-        cancelled = await member.post(cancel_url, headers=auth(cancellation_key))
-        assert cancelled.status_code == 202 and cancelled.json()['status'] == 'cancel_requested', cancelled.text
-        assert cancelled.json()['result']['hits'] == []
-        await c.knowledge_preparation.tick(UUID(queried.json()['native_id']))
-        assert (await member.get('/api/v1/operations/' + queried.json()['id'], headers=auth(query_key))).json()[
-            'status'
-        ] == 'cancelled'
+        envelope(await member.post(cancel_url, headers=auth(cancellation_key)), 404)
+        projection = await member.get('/api/v1/operations/' + queried.json()['id'], headers=auth(query_key))
+        assert projection.status_code == 200 and projection.json()['status'] == 'queued'
+        assert projection.json()['cancel_allowed'] is False
     assert len(provider.requests) == 1
 
 
@@ -560,16 +549,14 @@ async def test_admin_query_implicit_foreign_source_checks_current_acl_and_filter
                 ['read'],
                 expected_version=owned.version,
             )
+        key = await issue(admin, owner_app['id'], scopes=SCOPES)
         endpoint = '/api/v1/knowledge-bases/' + base['id']
         admitted = await admin.post(
             endpoint + '/documents', headers=auth(key, uuid4()), json={'file_ids': [file['id']]}
         )
         assert admitted.status_code == 202, admitted.text
         assert (await finish(admin, app, key, admitted.json()))['status'] == 'succeeded'
-        ranker = (await admin.get('/api/knowledge/settings')).json()['default_rerank_model_id']
-        query_only = await issue(
-            admin, owner_app['id'], scopes=['knowledge:query'], model_ids=[base['embed_model_id'], ranker]
-        )
+        query_only = await issue(admin, owner_app['id'], scopes=['knowledge:query'])
         query = await admin.post(endpoint + '/query', headers=auth(query_only, uuid4()), json={'query': 'private'})
         assert query.status_code == 202, query.text
         completed = await finish(admin, app, query_only, query.json())

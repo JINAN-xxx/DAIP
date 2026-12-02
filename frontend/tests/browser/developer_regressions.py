@@ -67,7 +67,7 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
         if path == '/api/auth/me':
             body = {'id': 'user-1', 'username': 'admin', 'is_admin': True}
         elif path == '/api/developer/applications/scope-catalog':
-            values = [('models:invoke', '模型调用', True), ('agents:invoke', '智能体调用', True), ('files:read', '读取文件', False), ('files:write', '管理文件', False)]
+            values = [('models:invoke', '模型调用', True), ('agents:invoke', '智能体调用', False), ('files:read', '读取文件', False), ('files:write', '管理文件', False), ('knowledge:query', '知识检索', False), ('knowledge:write', '管理知识库', False)]
             body = json.loads(Path(os.environ['PLATFORM_SCOPE_FIXTURE']).read_text()) if os.environ.get('PLATFORM_SCOPE_FIXTURE') else {'scopes': [item[0] for item in values], 'definitions': [{'scope': scope, 'label': label, 'description': label, 'requires_models': required, 'grantable': True, 'reason': None} for scope, label, required in values], 'caps': {'resource_rpm_min': 1, 'resource_rpm_max': 120}}
         elif path == '/api/models/connection-options':
             body = [{'id': 'connection-1', 'name': '团队服务', 'enabled': True}]
@@ -96,6 +96,14 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
             elif method == 'DELETE':
                 self.app['deleted_at'] = '2026-10-23T01:00:00Z'
             body = self.app
+        elif path == '/api/developer/applications/app-1/agent-candidates':
+            body = {'items': [{'id': 'agent-1', 'name': '研究助手'}]}
+        elif path == '/api/developer/applications/app-1/resource-access':
+            body = {'application_version': 1, 'source_count': 1, 'source_bytes': 8,
+                    'source_file_limit': 20, 'source_byte_limit': 1024, 'can_bind_resources': True,
+                    'can_configure_quota': True, 'items': [{'kind':'file', 'resource_id':'file-1',
+                    'display_name':'示例文件', 'status':'active', 'owned':True, 'available':True,
+                    'allowed_actions':['read','write'], 'actions':['read']}]}
         elif path.endswith('/app-1/disable') or path.endswith('/app-1/enable'):
             self.app['status'] = 'disabled' if path.endswith('/disable') else 'active'
             self.app['version'] += 1
@@ -106,6 +114,8 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
                 self.posts.append(payload)
                 key = {'id': 'key-1', 'application_id': 'app-1', 'name': payload['name'], 'prefix': 'sk-zh_fixture…', 'status': 'active', 'model_ids': payload['model_ids'], 'scopes': payload.get('scopes', ['models:invoke', 'agents:invoke']), 'resource_rpm_limit': payload.get('resource_rpm_limit', 120), 'rpm_limit': payload.get('rpm_limit'), 'tpm_limit': payload.get('tpm_limit'), 'concurrency_limit': payload.get('concurrency_limit'), 'monthly_budget': None, 'currency': 'USD', 'created_at': '2026-10-23T00:00:00Z', 'expires_at': None, 'retire_at': None, 'last_used_at': None}
                 self.keys.append(key)
+                for field in ('agent_ids', 'resource_grants', 'create_resource_kinds'):
+                    if field in payload: key[field] = payload[field]
                 body = {**key, 'api_key': self.secret}
                 status = 201
             else:
@@ -126,6 +136,9 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
         for key in self.keys:
             key.setdefault('scopes', ['models:invoke', 'agents:invoke'])
             key.setdefault('resource_rpm_limit', 120)
+            key.setdefault('agent_ids', [])
+            key.setdefault('resource_grants', [])
+            key.setdefault('create_resource_kinds', [])
         await route.fulfill(status=status, content_type='application/json', body=json.dumps(body))
 
     async def open_details(self):
@@ -133,8 +146,94 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
         await expect(self.page.get_by_role('heading', name='开发接入', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('heading', name='内部工具', exact=True)).to_be_visible()
 
+    async def choose_key_target(self, dialog, field, label):
+        await dialog.locator(f'.ant-select[aria-label="{field}"] .ant-select-selector').click()
+        await self.page.locator('.ant-select-item-option-content').get_by_text(label, exact=True).click()
+        await dialog.get_by_label('密钥名称', exact=True).click()
+
 
 class DeveloperUIRegressions(DeveloperBoundary):
+    async def test_detail_tabs_reuse_loaded_data_and_refresh_on_request(self):
+        app_path = '/api/developer/applications/app-1'
+        reads = []
+        self.page.on('request', lambda request: reads.append(urlparse(request.url).path))
+        await self.page.route(
+            '**' + app_path + '/usage?*',
+            lambda route: route.fulfill(json={'items': [], 'total': 0}),
+        )
+        await self.page.route(
+            '**' + app_path + '/request-logs?*',
+            lambda route: route.fulfill(json={'items': [], 'total': 0}),
+        )
+        await self.open_details()
+        overview = self.page.get_by_role('tab', name='概览', exact=True)
+        tabs = [
+            ('访问密钥', '暂无访问密钥', '/keys'),
+            ('模型直调授权', '暂无模型直调授权', None),
+            ('资源授权', '示例文件', '/resource-access'),
+            ('调用记录', '暂无调用记录', '/usage'),
+            ('请求诊断', '暂无请求诊断', '/request-logs'),
+        ]
+        for label, text, suffix in tabs:
+            if suffix:
+                self.assertNotIn(app_path + suffix, reads)
+            tab = self.page.get_by_role('tab', name=label, exact=True)
+            await tab.click()
+            await expect(self.page.get_by_text(text, exact=True)).to_be_visible()
+            await overview.click()
+            await tab.click()
+            await expect(self.page.get_by_text(text, exact=True)).to_be_visible()
+            if suffix:
+                self.assertEqual(reads.count(app_path + suffix), 1)
+        self.assertEqual(reads.count(app_path), 1)
+        self.assertEqual(reads.count(app_path + '/keys'), 1)
+        self.assertEqual(reads.count('/api/models'), 1)
+        async with self.page.expect_response('**' + app_path + '/request-logs?*'):
+            await self.page.get_by_role('button', name='刷新请求记录', exact=True).click()
+        self.assertEqual(reads.count(app_path + '/request-logs'), 2)
+
+    async def test_return_to_overview_while_keys_are_loading(self):
+        self.hold_keys = True
+        await self.open_details()
+        keys = self.page.get_by_role('tab', name='访问密钥', exact=True)
+        await keys.click()
+        await asyncio.wait_for(self.keys_requested.wait(), 10)
+        await self.page.get_by_role('tab', name='概览', exact=True).click()
+        await expect(self.page.get_by_role('button', name='前往访问密钥')).to_be_visible()
+        await keys.click()
+        self.release_keys.set()
+        await expect(self.page.get_by_text('暂无访问密钥', exact=True)).to_be_visible()
+        self.assertEqual(self.key_pages, [1])
+
+    async def test_resource_tab_loads_the_new_applications_data(self):
+        app_path = '/api/developer/applications'
+        second_app = {**self.app, 'id': 'app-2', 'code': 'team-tools', 'name': '团队工具'}
+        await self.page.route(
+            '**' + app_path + '?*',
+            lambda route: route.fulfill(json={'items': [self.app, second_app], 'total': 2}),
+        )
+        await self.page.route(
+            '**' + app_path + '/app-2',
+            lambda route: route.fulfill(json=second_app),
+        )
+        await self.page.route(
+            '**' + app_path + '/app-2/resource-access',
+            lambda route: route.fulfill(json={
+                'application_version': 1, 'source_count': 0, 'source_bytes': 0,
+                'source_file_limit': 10, 'source_byte_limit': 1024,
+                'can_bind_resources': True, 'can_configure_quota': True, 'items': [],
+            }),
+        )
+        await self.open_details()
+        resources = self.page.get_by_role('tab', name='资源授权', exact=True)
+        await resources.click()
+        await expect(self.page.get_by_text('示例文件', exact=True)).to_be_visible()
+        await self.page.get_by_role('button', name=re.compile('应用列表')).click()
+        await self.page.get_by_role('button', name='管理应用“团队工具”', exact=True).click()
+        await resources.click()
+        await expect(self.page.get_by_text('尚未授权资源', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('示例文件', exact=True)).to_have_count(0)
+
     async def test_application_search_resets_pagination_and_clear_restores_list(self):
         items = [self.app] + [
             {**self.app, 'id': f'app-{index}', 'code': f'tool-{index}', 'name': f'工具 {index}'}
@@ -176,7 +275,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await self.page.get_by_role('tab', name='访问密钥', exact=True).click()
         await expect(self.page.locator('.key-row')).to_have_count(121)
         self.assertEqual(self.key_pages, [1, 2])
-        await self.page.get_by_role('tab', name='模型授权', exact=True).click()
+        await self.page.get_by_role('tab', name='模型直调授权', exact=True).click()
         await expect(self.page.get_by_text('last-page-model', exact=True)).to_be_visible()
 
     async def delayed_edit_navigation(self, destination):
@@ -280,7 +379,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
     async def test_unavailable_granted_model_remains_visible(self):
         self.keys = [{'id': 'key-1', 'application_id': 'app-1', 'name': '已授权客户端', 'prefix': 'sk-zh_fixture…', 'status': 'active', 'model_ids': ['unavailable-model'], 'rpm_limit': None, 'tpm_limit': None, 'concurrency_limit': None, 'monthly_budget': None, 'currency': 'USD', 'created_at': '2026-10-23T00:00:00Z', 'expires_at': None, 'retire_at': None, 'last_used_at': None}]
         await self.open_details()
-        await self.page.get_by_role('tab', name='模型授权', exact=True).click()
+        await self.page.get_by_role('tab', name='模型直调授权', exact=True).click()
         await expect(self.page.get_by_text('unavailable-model', exact=True)).to_be_visible()
         await expect(self.page.get_by_text('不可用', exact=True)).to_be_visible()
 
@@ -360,6 +459,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await self.page.get_by_role('button', name='创建密钥', exact=True).click()
         dialog = self.page.get_by_role('dialog')
         await dialog.get_by_label('密钥名称', exact=True).fill('客户端')
+        await dialog.get_by_role('checkbox', name=re.compile('模型调用')).check()
         await dialog.locator('.ant-select-selector').click()
         await self.page.locator('.ant-select-item-option-content').filter(has_text='日常助手').click()
         await dialog.get_by_role('button', name=re.compile(r'^创\s*建$')).click()
@@ -387,8 +487,15 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await self.page.goto(self.origin + '/developer?view=docs')
         await expect(self.page.get_by_role('heading', name='API 说明', exact=True)).to_be_visible()
         await expect(self.page.get_by_text(self.origin + '/api/v1', exact=True)).to_be_visible()
-        await self.page.get_by_text('推理 API', exact=True).click()
+        nav = self.page.get_by_role('navigation', name='API 文档目录', exact=True)
+        await nav.get_by_text('推理 API', exact=True).click()
         await expect(self.page.get_by_text(self.origin + '/v1', exact=True)).to_be_visible()
+        for title in ('查询允许的模型', '对话生成', '向量生成', '文本排序'):
+            await expect(nav.get_by_role('link', name=re.compile(title))).to_be_visible()
+        await nav.get_by_role('link', name=re.compile('对话生成')).click()
+        await expect(self.page.get_by_role('heading', name='对话生成', exact=True)).to_be_in_viewport()
+        swagger = self.page.locator('a[href="/docs/inference"]')
+        await expect(swagger).to_have_text('在线调试')
         await expect(self.page.get_by_text('upstream-private', exact=True)).to_have_count(0)
 
     async def test_api_docs_nested_navigation_preserves_operations_and_deep_links(self):

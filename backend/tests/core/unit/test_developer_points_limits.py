@@ -17,6 +17,12 @@ class LimitSession:
         self.bucket = KeyMinuteBucket(key_id=uuid4(), minute=1, requests=requests, tokens=tokens)
         self.active = active
 
+    async def scalars(self, _query: object) -> list[object]:
+        return [self.bucket.key_id]
+
+    async def execute(self, _query: object, _params: object = None) -> object:
+        return SimpleNamespace(one=lambda: (self.bucket.requests, self.bucket.tokens))
+
     async def scalar(self, query: object) -> object:
         assert isinstance(query, Select)
         selection = query.column_descriptions[0]
@@ -35,7 +41,9 @@ def key(**limits: object) -> DeveloperKey:
 
 async def test_key_without_money_rate_still_reserves_request_and_token_limits() -> None:
     session = LimitSession()
-    minute, month, cost = await reserve_limits(session, key(rpm_limit=2, tpm_limit=100), 25, None, facts=facts())
+    minute, month, cost = await reserve_limits(
+        session, key(rpm_limit=2, tpm_limit=100), 25, None, run_id=uuid4(), facts=facts()
+    )
     assert minute > 0 and len(month) == 7 and cost is None
     assert session.bucket.requests == 1 and session.bucket.tokens == 25
 
@@ -46,29 +54,32 @@ async def test_key_without_money_rate_still_reserves_request_and_token_limits() 
 )
 async def test_key_without_money_rate_cannot_bypass_existing_limits(limits: dict, previous: dict) -> None:
     with pytest.raises(AppError) as error:
-        await reserve_limits(LimitSession(**previous), key(**limits), 25, None, facts=facts(previous.get('active', 0)))
+        await reserve_limits(
+            LimitSession(**previous), key(**limits), 25, None, run_id=uuid4(), facts=facts(previous.get('active', 0))
+        )
     assert error.value.code == 'rate_limit_exceeded'
 
 
 async def test_money_budget_requires_a_money_rate() -> None:
     with pytest.raises(AppError) as error:
-        await reserve_limits(LimitSession(), key(monthly_budget=Decimal(1)), 25, None, facts=facts())
+        await reserve_limits(LimitSession(), key(monthly_budget=Decimal(1)), 25, None, run_id=uuid4(), facts=facts())
     assert error.value.code == 'money_rate_required'
 
 
-async def test_disabled_billing_ignores_token_and_money_budgets_without_reserving_tokens() -> None:
+async def test_disabled_billing_ignores_money_budget_but_records_token_quota() -> None:
     session = LimitSession(tokens=1000)
     _, _, cost = await reserve_limits(
         session,
-        key(rpm_limit=5, tpm_limit=1, monthly_budget=Decimal(0)),
+        key(rpm_limit=5, tpm_limit=2000000, monthly_budget=Decimal(0)),
         1000000,
         None,
+        run_id=uuid4(),
         facts=facts(),
         enforce_usage_limits=False,
     )
     assert cost is None
     assert session.bucket.requests == 1
-    assert session.bucket.tokens == 1000
+    assert session.bucket.tokens == 1001000
 
 
 @pytest.mark.parametrize(
@@ -81,6 +92,7 @@ async def test_disabled_billing_preserves_request_frequency_and_concurrency(limi
             key(tpm_limit=1, monthly_budget=Decimal(0), **limits),
             1000000,
             None,
+            run_id=uuid4(),
             facts=facts(previous.get('active', 0)),
             enforce_usage_limits=False,
         )

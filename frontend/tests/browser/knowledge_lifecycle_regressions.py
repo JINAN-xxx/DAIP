@@ -170,9 +170,8 @@ class KnowledgeQuality(Evidence, KnowledgeUIRegressions):
     async def test_unavailable_graph_stays_disabled_for_retained_graph_settings(self):
         self.base.update(enable_knowledge_graph=True, graph_status='pending', llm_model_id='graph-model')
         await self.page.goto(self.origin + '/knowledge/base-1/documents')
-        await self.page.get_by_role('button', name='更多操作', exact=True).click()
-        graph = self.page.get_by_role('menuitem', name='高级：知识图谱', exact=True)
-        await expect(graph).to_have_attribute('aria-disabled', 'true')
+        graph = self.page.get_by_role('tab', name='知识图谱', exact=True)
+        await expect(graph).to_be_disabled()
         self.assertTrue(self.page.url.endswith('/documents'))
 
     async def test_query_graph_choice_stays_disabled_when_capability_unavailable(self):
@@ -236,7 +235,7 @@ class KnowledgeQuality(Evidence, KnowledgeUIRegressions):
             async def reply(route, request, payload=payload):
                 await route.fulfill(json=payload)
 
-            await self.page.route(self.origin + "/api/knowledge/bases/base-2/" + suffix, reply)
+            await self.page.route(lambda url, suffix=suffix: urlparse(url).path == "/api/knowledge/bases/base-2/" + suffix, reply)
         try:
             await self.page.goto(self.origin + "/knowledge/base-1/documents")
             await self.page.get_by_role(
@@ -338,7 +337,7 @@ class AgentQuality(Evidence, AgentKnowledgePreparation):
         await self.page.route(self.origin + "/api/knowledge/preparations/prep-agent", observe)
         await self.page.route(self.origin + "/api/knowledge/preparations/prep-agent/cancel", cancel)
         await self.open_agents()
-        await self.choose_agent_action('调试草稿')
+        await self.choose_agent_action('调试')
         drawer = self.page.locator(".ant-drawer-open .ant-drawer-content")
         await drawer.get_by_role("textbox", name="调试消息", exact=True).fill(
             "工作时间？"

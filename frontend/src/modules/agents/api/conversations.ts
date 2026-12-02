@@ -21,6 +21,7 @@ export interface AssistantConversation {
   summaryUsed: boolean
 }
 export interface AssistantAttachment {
+  parse_warning?: string
   file_id: string
   original_filename: string
   mime: string
@@ -31,6 +32,7 @@ export function parseAssistantAttachments(value: unknown): AssistantAttachment[]
   return list((item): AssistantAttachment => {
     const row = object(item)
     return {
+      parse_warning: row.parse_warning === undefined ? '' : string(row.parse_warning),
       file_id: string(row.file_id),
       original_filename: string(row.original_filename),
       mime: string(row.mime),
@@ -44,6 +46,7 @@ export interface AssistantTurn {
   sequence: number
   agentName: string
   content: string
+  createdAt: string
   attachments: AssistantAttachment[]
   run: RunSnapshot
   sources: KnowledgeHit[]
@@ -80,14 +83,16 @@ function parseDetail(value: unknown) {
           },
     turns: list((v): AssistantTurn => {
       const row = object(v)
+      const run = parseRunSnapshot(row.run)
       return {
         id: string(row.id),
         requestId: row.request_id == null ? null : string(row.request_id),
         sequence: number(row.sequence),
         agentName: string(row.agent_name),
         content: string(row.content),
+        createdAt: row.created_at == null ? run.created_at : string(row.created_at),
         attachments: parseAssistantAttachments(row.attachments),
-        run: parseRunSnapshot(row.run),
+        run,
         sources: list(parseKnowledgeHit)(row.sources)
       }
     })(d.turns),
@@ -95,17 +100,27 @@ function parseDetail(value: unknown) {
   }
 }
 const base = (agentId: string) => `/agents/${encodeURIComponent(agentId)}/conversations`
-export const getAssistantConversations = (agentId: string, signal: AbortSignal, before?: string) =>
-  http.request(base(agentId) + (before ? `?before=${encodeURIComponent(before)}` : ''), {
+export const getAssistantConversations = (
+  agentId: string,
+  signal: AbortSignal,
+  before?: string,
+  plaza = false
+) => {
+  const query = new URLSearchParams()
+  if (before) query.set('before', before)
+  if (plaza) query.set('plaza', 'true')
+  return http.request(base(agentId) + (query.size ? `?${query}` : ''), {
     signal,
     decode: list(parseConversation)
   })
+}
 export const createAssistantConversation = (
   agentId: string,
   requestId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  plaza = false
 ) =>
-  http.request(base(agentId), {
+  http.request(base(agentId) + (plaza ? '?plaza=true' : ''), {
     method: 'POST',
     body: { client_request_id: requestId },
     signal,
@@ -121,6 +136,28 @@ export const getAssistantConversation = (
     signal,
     decode: parseDetail
   })
+export const getAssistantSubmissionReceipt = (
+  agentId: string,
+  requestId: string,
+  createId: string,
+  conversationId: string | null,
+  signal: AbortSignal,
+  plaza: boolean
+) => {
+  const query = new URLSearchParams({ create_id: createId })
+  if (conversationId) query.set('conversation_id', conversationId)
+  if (plaza) query.set('plaza', 'true')
+  return http.request(`${base(agentId)}/submissions/${encodeURIComponent(requestId)}?${query}`, {
+    signal,
+    decode: (value) => {
+      const row = object(value)
+      return {
+        conversationId: row.conversation_id === null ? null : string(row.conversation_id),
+        accepted: boolean(row.accepted)
+      }
+    }
+  })
+}
 export const sendAssistantMessage = (
   agentId: string,
   id: string,
@@ -164,13 +201,21 @@ export const deleteAssistantConversation = (
     decode: decodeVoid
   })
 
-export const uploadAssistantAttachment = (agentId: string, file: File, signal: AbortSignal) =>
-  http.request(`${base(agentId)}/attachments?filename=${encodeURIComponent(file.name)}`, {
-    method: 'POST',
-    body: file,
-    signal,
-    decode: parseManagedFile
-  })
+export const uploadAssistantAttachment = (
+  agentId: string,
+  file: File,
+  signal: AbortSignal,
+  plaza = false
+) =>
+  http.request(
+    `${base(agentId)}/attachments?filename=${encodeURIComponent(file.name)}${plaza ? '&plaza=true' : ''}`,
+    {
+      method: 'POST',
+      body: file,
+      signal,
+      decode: parseManagedFile
+    }
+  )
 export const downloadAssistantAttachment = async (
   agentId: string,
   conversationId: string,

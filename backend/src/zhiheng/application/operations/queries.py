@@ -13,7 +13,6 @@ from zhiheng.application.operations.contracts import OperationInfo, OperationSta
 from zhiheng.infrastructure.database import Database
 from zhiheng.modules.developer.public import APIRequestInfo, ResourceAction, ResourceKind, Scope
 from zhiheng.modules.knowledge.public import JOB_TERMINAL, PREPARATION_TERMINAL, KnowledgeService
-from zhiheng.modules.models.public import ModelRequest
 from zhiheng.runtime.contracts import TERMINAL_STATUSES
 from zhiheng.shared.errors import AppError
 
@@ -49,6 +48,8 @@ class OperationQueries:
             action = cast('ResourceAction', target['action'])
             if kind == 'knowledge_base':
                 action = 'query' if query else ('write' if cancel else 'read')
+                if query and cancel:
+                    await self.access.require(session, caller, kind, UUID(target['id']), 'write', lock=False)
             await self.access.require(
                 session,
                 caller,
@@ -59,18 +60,19 @@ class OperationQueries:
                 include_deleted=request.operation == 'knowledge.delete_base',
                 operation_scope=scope if cancel else None,
             )
-        if query and not cancel and request.result_id is not None:
-            row = await self.preparation.store.get(session, request.result_id)
-            state = self.preparation.store.state(row)
-            model_ids = {base.binding.model_id for base in self.preparation.store.bases(state)}
-            rerank = self.preparation.rerank_binding(state)
-            if rerank is not None:
-                model_ids.add(rerank.model_id)
-            if 'main_request' in state.dependencies:
-                model_ids.add(ModelRequest.model_validate(state.dependencies['main_request']).binding.model_id)
-            await self.access.keys.authorize_identity(
-                session, caller.identity, sorted(model_ids), scope=scope, lock=False
-            )
+
+    async def can_cancel(
+        self, session: AsyncSession, caller: CallerContext, request: APIRequestInfo, *, pending: bool
+    ) -> bool:
+        if not pending:
+            return False
+        try:
+            await self.authorize(session, caller, request, cancel=True)
+        except AppError as error:
+            if error.status_code not in {403, 404}:
+                raise
+            return False
+        return True
 
     async def project(self, session: AsyncSession, caller: CallerContext, request: APIRequestInfo) -> OperationInfo:
         assert request.result_id is not None
@@ -116,7 +118,12 @@ class OperationQueries:
                     'completed': job.completed_documents,
                     'failed': job.failed_documents,
                 },
-                cancel_allowed=job.status not in JOB_TERMINAL and job.status != 'cancel_requested',
+                cancel_allowed=await self.can_cancel(
+                    session,
+                    caller,
+                    request,
+                    pending=job.status not in JOB_TERMINAL and job.status != 'cancel_requested',
+                ),
                 result=job.model_dump(mode='json'),
                 error=job.error,
                 created_at=request.created_at,
@@ -158,7 +165,12 @@ class OperationQueries:
                 status=cast('OperationStatus', status),
                 phase=row.phase,
                 progress={},
-                cancel_allowed=row.status not in PREPARATION_TERMINAL and row.status != 'cancel_requested',
+                cancel_allowed=await self.can_cancel(
+                    session,
+                    caller,
+                    request,
+                    pending=row.status not in PREPARATION_TERMINAL and row.status != 'cancel_requested',
+                ),
                 result=result.model_dump(mode='json'),
                 error=result.error,
                 created_at=request.created_at,

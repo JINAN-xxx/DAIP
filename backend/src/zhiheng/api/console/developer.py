@@ -19,10 +19,13 @@ from zhiheng.modules.developer.public import (
     ResourceGrantRequest,
     ResourceKind,
     ResourceQuotaRequest,
+    list_public_requests,
 )
 from zhiheng.modules.developer.public import (
     scope_catalog as capabilities,
 )
+from zhiheng.modules.mcp.public import PublicationCreate, PublicationView
+from zhiheng.shared.platform_permissions import require_capability
 
 router = APIRouter(prefix='/api/developer/applications', tags=['developer'])
 Page = Annotated[int, Query(ge=1)]
@@ -117,6 +120,19 @@ async def keys(
     return await container.keys.list(session, principal, application_id, page, page_size)
 
 
+@router.get('/{application_id}/agent-candidates')
+async def agent_candidates(
+    application_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> dict[str, list[dict[str, object]]]:
+    await container.applications.require(session, principal, application_id)
+    require_capability(principal, 'agents', 'use')
+    rows = await container.agents.application_candidates(session, principal.id, application_id)
+    return {'items': [{'id': agent_id, 'name': name} for agent_id, name in rows]}
+
+
 @router.post('/{application_id}/keys', status_code=201)
 async def issue(
     application_id: UUID,
@@ -126,7 +142,47 @@ async def issue(
     session: SessionDependency,
 ) -> IssuedKey:
     async with session.begin():
-        return await container.keys.create(session, principal, application_id, body)
+        key = await container.keys.create(session, principal, application_id, body)
+        await container.developer_resources.validate_selection(session, principal, application_id, body.resource_grants)
+        return key
+
+
+@router.get('/{application_id}/mcp-publications')
+async def mcp_publications(
+    application_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
+) -> list[PublicationView]:
+    principal.require_any_permission('platform:mcp:use', 'platform:mcp:publish')
+    await container.applications.require(session, principal, application_id)
+    return await container.mcp.publications.for_application(session, application_id)
+
+
+@router.post('/{application_id}/mcp-publications', status_code=201)
+async def publish_mcp_tool(
+    application_id: UUID,
+    body: PublicationCreate,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> PublicationView:
+    require_capability(principal, 'mcp', 'publish')
+    async with session.begin():
+        await container.applications.require_active_owned(session, principal.id, application_id)
+        return await container.mcp.publications.publish(session, application_id, body)
+
+
+@router.delete('/{application_id}/mcp-publications/{publication_id}', status_code=204)
+async def withdraw_mcp_tool(
+    application_id: UUID,
+    publication_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> Response:
+    require_capability(principal, 'mcp', 'publish')
+    async with session.begin():
+        await container.applications.require(session, principal, application_id, lock=True)
+        await container.mcp.publications.withdraw(session, application_id, publication_id)
+    return Response(status_code=204)
 
 
 @router.get('/{application_id}/keys/{key_id}')
@@ -137,7 +193,7 @@ async def key(
     principal: PrincipalDependency,
     session: SessionDependency,
 ) -> KeyInfo:
-    return container.keys.info(await container.keys.require(session, principal, application_id, key_id))
+    return await container.keys.detail(session, principal, application_id, key_id)
 
 
 @router.post('/{application_id}/keys/{key_id}/rotate', status_code=201)
@@ -194,6 +250,19 @@ async def usage(
 ) -> dict[str, object]:
     await container.applications.require(session, principal, application_id)
     return await container.usage.application_usage(session, application_id, page, page_size, operation, status)
+
+
+@router.get('/{application_id}/request-logs')
+async def request_logs(
+    application_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> dict[str, object]:
+    await container.applications.require(session, principal, application_id)
+    return await list_public_requests(session, application_id, page, page_size)
 
 
 @router.get('/{application_id}/resource-access')

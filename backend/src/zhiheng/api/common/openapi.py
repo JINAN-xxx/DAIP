@@ -68,6 +68,8 @@ def _describe_preconditions(operation: dict[str, Any], responses: dict[str, Any]
                     'description': HTTPStatus(status).phrase,
                     'content': {'application/json': {'schema': {'$ref': '#/components/schemas/ResourceErrorEnvelope'}}},
                 }
+        elif param['name'] == 'Range':
+            param['description'] = '可选的单个字节范围。不传时下载完整文件；传入 bytes=0-1023 仅下载前 1024 字节。'
         elif param['name'] == 'Idempotency-Key':
             param['required'] = False
             param['description'] = (
@@ -135,25 +137,43 @@ def _describe_resource(operation: dict[str, Any]) -> None:
 
 def _describe_inference(operation: dict[str, Any], path: str) -> None:
     responses = operation['responses']
+    statuses = (400, 401, 403, 404, 409, 413, 422, 429, 500, 502, 503)
     if operation.get('x-streaming'):
         operation['description'] = (
             'stream=true 返回 SSE data 帧；正常结束为 data: [DONE]，流内失败为推理错误对象。客户端断开沿用原 Run 取消策略。'
         )
         responses['200'].setdefault('content', {})['text/event-stream'] = {'schema': {'type': 'string'}}
     if path.startswith('/v1/agents/') and path.endswith('/chat/completions'):
+        statuses += (504,)
         operation['description'] = (
-            operation.get('description', '') + '\n关联知识库时，必须提供 Idempotency-Key 或 client_request_id（UUID）。'
-            '202 是知识准备状态，按 polling_url 轮询；admitted 后以相同请求体、相同 UUID 重发本接口，获取最终响应。'
-            '轮询与续调沿用同一访问密钥；新问题生成新 UUID。知识准备失败时检查 error，避免换键重复调用。'
+            operation.get('description', '')
+            + '\n提交 user 和本轮 message，必须提供 Idempotency-Key 或 client_request_id（UUID）。'
+            '首轮省略 conversation_id，续聊使用响应中的 conversation_id 及相同的 user。'
+            '默认等待知识准备最多 30 秒，准备完成后在同一次请求中返回 JSON 或流式 SSE。'
+            '默认等待超时返回 HTTP 504。stream_options.include_progress=true 时提前打开 SSE，'
+            '通过 progress 事件报告阶段，等待超时通过流内错误返回。'
+            'stream_options.include_usage=true 时在 [DONE] 前发送 choices 为空的用量帧，未知用量为 null。'
+            '携带 Prefer: respond-async 时优先返回 202，按 polling_url 轮询。'
+            '公开回执包含进度、错误和主运行，run.status=completed 时可从 run.text 读取回答。'
+            '需要标准 JSON 或 SSE 时，使用原请求体和 UUID 重发，且移除 Prefer: respond-async。'
+            '知识准备期间断线，已接纳的准备可继续。等待主运行结果或发送 SSE 时断线会请求取消在途主运行。'
+            '使用原密钥、user 和请求 UUID 查询或停止同一回合，路径见智能体回合接口。'
+            '确认失败或取消后，新回合使用新 UUID。'
         )
     responses.pop('422', None)
-    for status in (400, 401, 403, 404, 409, 413, 422, 429, 500, 502, 503):
+    for status in statuses:
         if status == HTTPStatus.UNPROCESSABLE_ENTITY and '/agents/' not in path:
             continue
-        responses[str(status)] = {
-            'description': HTTPStatus(status).phrase,
-            'content': {'application/json': {'schema': {'$ref': '#/components/schemas/InferenceErrorEnvelope'}}},
-        }
+        responses.setdefault(
+            str(status),
+            {
+                'description': HTTPStatus(status).phrase,
+                'content': {'application/json': {'schema': {'$ref': '#/components/schemas/InferenceErrorEnvelope'}}},
+            },
+        )
+    for response in responses.values():
+        response.setdefault('headers', {})['X-Request-ID'] = header('服务端请求 ID，用于请求诊断。')
+    responses['429']['headers']['Retry-After'] = header('已知重试窗口时返回建议等待的秒数。')
 
 
 def _describe_console(operation: dict[str, Any]) -> None:

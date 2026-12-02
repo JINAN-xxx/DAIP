@@ -8,17 +8,16 @@ import {
   Form as AForm,
   FormItem as AFormItem,
   Input as AInput,
-  InputPassword as AInputPassword,
-  Tag as ATag,
-  message
+  InputPassword as AInputPassword
 } from 'ant-design-vue'
+import { feedback as message } from '../../../shared/feedback.ts'
 import WorkspacePage from '../../../shared/components/WorkspacePage.vue'
 import WorkspacePanel from '../../../shared/components/WorkspacePanel.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { changePassword, getProfile, updateProfile } from '../api/profile.ts'
 import type { Profile } from '../api/profile.ts'
-import { clearIdentity, identity } from '../public.ts'
+import { clearIdentity, identity, updateIdentityDisplayName } from '../public.ts'
 import { profileUpdate, validatePasswordDraft, validateProfileDraft } from '../profileForm.ts'
 import type { PasswordErrors, ProfileErrors } from '../profileForm.ts'
 
@@ -39,12 +38,6 @@ const profileName = computed(
   () => profile.value?.display_name.trim() || profile.value?.username || ''
 )
 const avatarLetter = computed(() => [...profileName.value][0]?.toUpperCase())
-const createdAt = computed(() => {
-  const value = profile.value?.created_at
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { hour12: false })
-})
 
 function clearPasswords(): void {
   passwords.current_password = ''
@@ -103,6 +96,7 @@ async function saveProfile(): Promise<void> {
     const value = await updateProfile(profileUpdate(draft, current.version), context.signal)
     if (!context.isCurrent() || identity.value !== user) return
     assertProfileOwner(value)
+    updateIdentityDisplayName(value.id, value.display_name)
     profile.value = value
     resetDraft()
     message.success('基本资料已保存')
@@ -215,18 +209,11 @@ onBeforeUnmount(() => {
             </div>
             <div>
               <dt>角色</dt>
-              <dd class="profile-roles">
-                <ATag v-for="role in profile.roles" :key="role">{{ role }}</ATag>
-                <span v-if="!profile.roles.length">未分配</span>
-              </dd>
+              <dd>{{ profile.roles.join('、') || '未分配' }}</dd>
             </div>
             <div>
               <dt>部门</dt>
               <dd>{{ profile.department_name || '未分配' }}</dd>
-            </div>
-            <div>
-              <dt>创建时间</dt>
-              <dd>{{ createdAt }}</dd>
             </div>
           </dl>
         </WorkspacePanel>
@@ -432,14 +419,6 @@ onBeforeUnmount(() => {
 .profile-facts dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.profile-roles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.profile-roles :deep(.ant-tag) {
-  margin: 0;
 }
 .profile-contact-grid {
   display: grid;

@@ -22,7 +22,7 @@ void test('module grants are explicit and an empty role gets no platform access'
 })
 void test('deep routes, new modules and administrator recovery use the same decisions', () => {
   assert.equal(moduleForPath('/agents/a/chat'), 'agents')
-  assert.equal(moduleForPath('/knowledge/settings'), 'knowledge')
+  assert.equal(moduleForPath('/knowledge/settings'), 'knowledge_settings')
   assert.equal(moduleForPath('/agent_extension/agent'), 'agents')
   for (const [path, module] of [
     ['/ai/chat', 'chat'],

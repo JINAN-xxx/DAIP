@@ -8,6 +8,7 @@ from sqlalchemy import text
 from tests.core.integration.test_developer import provision
 from tests.core.integration.test_skills import install
 from tests.core.legacy_schema import reconstruct
+from tests.core.schema_support import assert_original_rows
 from zhiheng.bootstrap.migrations import migrate, migration_directory
 from zhiheng.infrastructure.database import SCHEMA_REVISION
 from zhiheng.worker.execution import execute_run
@@ -82,25 +83,18 @@ async def test_0003_upgrade_keeps_existing_columns_and_backfills_billing(
             )
         ) & {'limit_tokens', 'quota_version'}
         for table in tables:
-            selector = ''
-            if table in {'skills', 'skill_revisions'}:
-                import json
-
-                identifiers = [json.loads(row)['id'] for row in snapshots[table]]
-                selector = ' WHERE id IN (' + ','.join("'" + value + "'" for value in identifiers) + ')'
-            # Preserve every surviving original value; 0039 intentionally retires lifetime quota columns.
-            assert (
-                await connection.execute(
-                    text(
-                        f'SELECT to_jsonb(t)::text FROM (SELECT {original_columns[table]} FROM {table}{selector}) t ORDER BY 1'
-                    )
-                )
-            ).scalars().all() == snapshots[table]
+            rows = (await connection.scalars(text(f'SELECT to_jsonb(t)::text FROM {table} t'))).all()
+            assert_original_rows(snapshots[table], rows, table)
         assert (
             await connection.scalar(text('SELECT count(*) FROM runtime_runs WHERE billing_owner_id != owner_id')) == 0
         )
         assert await connection.scalar(text("SELECT count(*) FROM runtime_runs WHERE reasoning != ''")) == 0
         assert await connection.scalar(text("SELECT count(*) FROM chat_messages WHERE reasoning != ''")) == 0
         assert (
-            await connection.scalar(text("SELECT count(*) FROM skills WHERE owner_id IS NULL OR source='upload'")) == 6
+            await connection.scalar(
+                text(
+                    "SELECT count(*) FROM skills WHERE source='upload' AND slug='before-agents' AND owner_id IS NOT NULL"
+                )
+            )
+            == 1
         )

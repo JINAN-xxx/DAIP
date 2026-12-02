@@ -524,19 +524,12 @@ async def test_resource_shared_reader_uses_kb_grant_for_copy_and_revocation_is_i
     try:
         base = await share(admin, base, member)
         owner_app = await application(member)
+        grant = await member.put(
+            f'/api/developer/applications/{owner_app["id"]}/resources/knowledge_base/{base["id"]}',
+            json={'actions': ['read'], 'expected_version': owner_app['version']},
+        )
+        assert grant.status_code == 200, grant.text
         key = await issue(member, owner_app['id'], scopes=['knowledge:read'])
-        container = app.state.container
-        async with container.database.sessions.begin() as session:
-            caller = await container.resource_access.bearer(session, key['api_key'], scope='knowledge:read')
-            await container.resource_access.bind(
-                session,
-                caller.principal,
-                UUID(owner_app['id']),
-                'knowledge_base',
-                UUID(base['id']),
-                ['read'],
-                expected_version=1,
-            )
         headers = {'Authorization': 'Bearer ' + key['api_key']}
         path = f'/api/v1/knowledge-bases/{base["id"]}/documents/{document["id"]}'
         preview = await member.get(path + '/preview', headers=headers)
@@ -627,6 +620,30 @@ async def test_repeated_multi_source_import_does_not_duplicate_materials_or_mode
     documents = (await admin.get(f'/api/knowledge/bases/{base["id"]}/documents')).json()['items']
     assert len(documents) == 2 and len({item['file_id'] for item in documents}) == 2
     assert len(provider.requests) == previous_calls
+    member = await reader(app)
+    try:
+        base = await share(admin, base, member)
+        endpoint = f'/api/knowledge/bases/{base["id"]}/documents'
+        first_page = await member.get(endpoint, params={'folder': 'root', 'limit': 1})
+        assert first_page.status_code == 200, first_page.text
+        cursor = first_page.headers['X-Next-Cursor']
+        assert cursor and len(first_page.json()['items']) == 1
+        second_page = await member.get(endpoint, params={'folder': 'root', 'limit': 1, 'cursor': cursor})
+        assert second_page.status_code == 200, second_page.text
+        assert len(second_page.json()['items']) == 1 and not second_page.headers['X-Next-Cursor']
+        assert first_page.json()['items'] + second_page.json()['items'] == documents
+        assert (
+            await member.get(endpoint, params={'folder': 'root', 'search': 'one', 'cursor': cursor})
+        ).status_code == 422
+        search = await member.get(endpoint, params={'folder': 'root', 'search': 'two'})
+        assert [item['file_name'] for item in search.json()['items']] == ['two.txt']
+        second_id = second_page.json()['items'][0]['id']
+        status = await member.get(endpoint + '/visibility', params={'document_id': [second_id, str(uuid4())]})
+        assert status.status_code == 200 and status.json() == [second_id]
+        assert (await remove_share(admin, base, member)).status_code == 204
+        assert (await member.get(endpoint + '/visibility', params={'document_id': second_id})).status_code == 404
+    finally:
+        await member.aclose()
 
 
 @pytest.mark.parametrize('revocation', ['library_acl', 'source_acl'])
@@ -1029,29 +1046,16 @@ async def test_legacy_import_keeps_originals_but_requires_migration_for_library_
         )
         assert rate.status_code == 201, rate.text
         owner_app = await application(admin)
-        key = await issue(
-            admin,
-            owner_app['id'],
-            scopes=['knowledge:write', 'knowledge:read', 'files:read'],
-            model_ids=[target['embed_model_id']],
-        )
-        for binding_index, (kind, identifier, actions) in enumerate(
-            (
-                ('knowledge_base', target['id'], ['read', 'write']),
-                ('file', file_id, ['read']),
-            )
+        for version, (kind, identifier, actions) in enumerate(
+            (('knowledge_base', target['id'], ['read', 'write']), ('file', file_id, ['read'])),
+            start=owner_app['version'],
         ):
-            async with container.database.sessions.begin() as session:
-                caller = await container.resource_access.bearer(session, key['api_key'], scope='knowledge:write')
-                await container.resource_access.bind(
-                    session,
-                    caller.principal,
-                    UUID(owner_app['id']),
-                    kind,
-                    UUID(identifier),
-                    actions,
-                    expected_version=1 + binding_index,
-                )
+            grant = await admin.put(
+                f'/api/developer/applications/{owner_app["id"]}/resources/{kind}/{identifier}',
+                json={'actions': actions, 'expected_version': version},
+            )
+            assert grant.status_code == 200, grant.text
+        key = await issue(admin, owner_app['id'], scopes=['knowledge:write', 'knowledge:read', 'files:read'])
         endpoint = f'/api/v1/knowledge-bases/{target["id"]}/documents'
         headers = {'Authorization': 'Bearer ' + key['api_key'], 'Idempotency-Key': str(uuid4())}
         body = {'file_ids': [file_id]}

@@ -39,6 +39,8 @@ class CompactSkills(DeveloperBoundary):
             await route.fulfill(json=skill)
         elif re.fullmatch(r'/api/skills/skill-\d+/content', path):
             await route.fulfill(json={'content': self.content})
+        elif re.fullmatch(r'/api/skills/skill-\d+/references', path):
+            await route.fulfill(json={'references': []})
         elif re.fullmatch(r'/api/skills/skill-\d+', path):
             skill = next(s for s in self.items if s['id'] == path.split('/')[3])
             if method == 'DELETE':
@@ -173,7 +175,7 @@ class CompactSkills(DeveloperBoundary):
         try:
             await self.page.goto(self.origin + '/models')
             await self.page.get_by_role('link', name='技能', exact=True).click()
-            await self.page.get_by_role('tab', name='我的', exact=True).click()
+            await self.page.get_by_role('tab', name='我的技能', exact=True).click()
             await expect(self.page.locator('.skill-item')).to_have_count(2)
             await self.row().get_by_role('switch').click()
             await asyncio.wait_for(requested.wait(), timeout=10)

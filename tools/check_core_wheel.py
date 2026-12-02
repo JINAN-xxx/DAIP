@@ -1,15 +1,22 @@
 """Verify runtime files, source inventory, migrations and licenses in a platform wheel."""
 
 import argparse
+import ast
 import zipfile
 from email.parser import BytesParser
 from pathlib import Path
+
+from alembic.script import ScriptDirectory
+
+DATABASE_MODULE = 'zhiheng/infrastructure/database.py'
+DEFAULT_SOURCE_ROOT = Path(__file__).resolve().parents[1] / 'backend' / 'src'
 
 REQUIRED_FILES = frozenset(
     {
         'zhiheng/cli/main.py',
         'zhiheng/__init__.py',
         'zhiheng/py.typed',
+        DATABASE_MODULE,
         'zhiheng/shared/references.py',
         'zhiheng/application/developer/management.py',
         'zhiheng/modules/billing/public.py',
@@ -180,7 +187,7 @@ def source_license_files(root: Path) -> dict[str, bytes]:
     return contents
 
 
-def verify_wheel_licenses(archive: zipfile.ZipFile, names: set[str]) -> None:
+def verify_wheel_licenses(archive: zipfile.ZipFile, names: set[str]) -> str:
     metadata_files = [name for name in names if name.endswith('.dist-info/METADATA')]
     if len(metadata_files) != 1:
         raise ValueError('Core wheel must contain one project METADATA file')
@@ -195,6 +202,7 @@ def verify_wheel_licenses(archive: zipfile.ZipFile, names: set[str]) -> None:
         member = prefix + filename
         if member not in names or archive.read(member) != content:
             raise ValueError(f'Core wheel license content is missing or differs from the project root: {filename}')
+    return metadata_name.removesuffix('.dist-info/METADATA')
 
 
 def verify_source_inventory(archive: zipfile.ZipFile, source_root: Path) -> None:
@@ -214,6 +222,57 @@ def verify_source_inventory(archive: zipfile.ZipFile, source_root: Path) -> None
         raise ValueError(f'Wheel Python source content differs: {sorted(changed)}')
 
 
+def schema_revision(source: bytes) -> str:
+    """Read the runtime's expected revision without importing runtime code."""
+    values = [
+        statement.value
+        for statement in ast.parse(source).body
+        if isinstance(statement, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == 'SCHEMA_REVISION' for target in statement.targets)
+    ]
+    if (
+        len(values) != 1
+        or not isinstance(values[0], ast.Constant)
+        or not isinstance(values[0].value, str)
+        or not values[0].value
+    ):
+        raise ValueError('Runtime SCHEMA_REVISION must be one nonempty string literal')
+    return values[0].value
+
+
+def verify_migration_inventory(archive: zipfile.ZipFile, source_root: Path, distribution: str) -> None:
+    directory = source_root.parent / 'migrations'
+    env_file = directory / 'env.py'
+    scripts = sorted((directory / 'versions').glob('*.py'))
+    if not env_file.is_file() or not scripts:
+        raise ValueError(f'Migration source files are unavailable: {directory}')
+    heads = ScriptDirectory(str(directory)).get_heads()
+    if len(heads) != 1:
+        raise ValueError(f'Expected one Alembic migration head, found {heads}')
+    source_revision = schema_revision((source_root / DATABASE_MODULE).read_bytes())
+    wheel_revision = schema_revision(archive.read(DATABASE_MODULE))
+    if source_revision != heads[0] or wheel_revision != heads[0]:
+        raise ValueError(
+            'Alembic and runtime schema revisions differ: '
+            f'head={heads[0]}, source={source_revision}, wheel={wheel_revision}'
+        )
+
+    prefix = f'{distribution}.data/data/share/zhiheng/migrations/'
+    expected = {prefix + path.relative_to(directory).as_posix(): path for path in [env_file, *scripts]}
+    members = [name for name in archive.namelist() if name.startswith(prefix) and not name.endswith('/')]
+    actual = set(members)
+    if len(actual) != len(members):
+        raise ValueError('Core wheel contains duplicate migration resources')
+    if actual != set(expected):
+        raise ValueError(
+            'Wheel migration inventory differs: '
+            f'unexpected={sorted(actual - set(expected))}, missing={sorted(set(expected) - actual)}'
+        )
+    changed = [name for name, path in expected.items() if archive.read(name) != path.read_bytes()]
+    if changed:
+        raise ValueError(f'Wheel migration content differs: {changed}')
+
+
 def verify_core_wheel(directory: Path, *, source_root: Path | None = None) -> Path:
     wheels = sorted(directory.glob('zhiheng_platform-*.whl'))
     if len(wheels) != 1:
@@ -221,64 +280,13 @@ def verify_core_wheel(directory: Path, *, source_root: Path | None = None) -> Pa
     wheel = wheels[0]
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
-    missing = REQUIRED_FILES - names
-    if missing:
-        raise ValueError(f'Core wheel is missing: {", ".join(sorted(missing))}')
-    with zipfile.ZipFile(wheel) as archive:
-        verify_wheel_licenses(archive, names)
+        missing = REQUIRED_FILES - names
+        if missing:
+            raise ValueError(f'Core wheel is missing: {", ".join(sorted(missing))}')
+        distribution = verify_wheel_licenses(archive, names)
+        verify_migration_inventory(archive, source_root or DEFAULT_SOURCE_ROOT, distribution)
         if source_root is not None:
             verify_source_inventory(archive, source_root)
-    migrations = (
-        'env.py',
-        'versions/0001_core.py',
-        'versions/0002_developer.py',
-        'versions/0003_skills.py',
-        'versions/0004_agents.py',
-        'versions/0005_work.py',
-        'versions/0006_files.py',
-        'versions/0007_knowledge.py',
-        'versions/0008_graph.py',
-        'versions/0009_message_actions.py',
-        'versions/0010_admin_console.py',
-        'versions/0011_builtin_admin_role.py',
-        'versions/0012_platform_credits.py',
-        'versions/0013_skill_revision_history.py',
-        'versions/0014_personal_skill_ownership.py',
-        'versions/0015_resource_api_access.py',
-        'versions/0016_file_purpose.py',
-        'versions/0017_chat_context_memory.py',
-        'versions/0018_file_job_cursor.py',
-        'versions/0019_developer_key_deletion.py',
-        'versions/0020_knowledge_library.py',
-        'versions/0021_knowledge_settings.py',
-        'versions/0022_knowledge_invitations.py',
-        'versions/0023_knowledge_link_only.py',
-        'versions/0024_knowledge_rerank_required.py',
-        'versions/0025_product_closure.py',
-        'versions/0026_model_output_range.py',
-        'versions/0027_default_work_skills.py',
-        'versions/0028_document_parsing.py',
-        'versions/0029_application_governance.py',
-        'versions/0030_assistant_conversations.py',
-        'versions/0031_assistant_turn_versions.py',
-        'versions/0032_skill_market.py',
-        'versions/0033_assistant_session_actions.py',
-        'versions/0034_permission_tree.py',
-        'versions/0035_chat_checkpoints.py',
-        'versions/0036_chat_runtime_cleanup.py',
-        'versions/0037_model_capacity_note.py',
-        'versions/0038_skill_receipt_payload.py',
-        'versions/0039_retired_runtime_fields.py',
-        'versions/0040_assistant_agents.py',
-        'versions/0041_work_agent.py',
-        'versions/0041_assistant_attachments.py',
-        'versions/0042_workspace_merge.py',
-        'versions/0043_workspace_execution.py',
-    )
-    if any(
-        not any(name.endswith('/share/zhiheng/migrations/' + migration) for name in names) for migration in migrations
-    ):
-        raise ValueError('Core wheel is missing required database migration resources')
     if any(
         name
         in {

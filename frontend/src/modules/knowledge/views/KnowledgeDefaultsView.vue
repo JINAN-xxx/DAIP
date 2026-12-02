@@ -8,18 +8,17 @@ import {
   FormItem as AFormItem,
   InputNumber as AInputNumber,
   Select as ASelect,
-  Spin as ASpin,
-  message
+  Spin as ASpin
 } from 'ant-design-vue'
+import { feedback as message } from '../../../shared/feedback.ts'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
 import DocumentParsingSettings from '../components/DocumentParsingSettings.vue'
 import WorkspacePanel from '../../../shared/components/WorkspacePanel.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
-import { identity } from '../../identity/public.ts'
+import { canUseCapability } from '../../identity/public.ts'
 import { getModels } from '../../models/public.ts'
 import type { ChatModel } from '../../models/public.ts'
-import { hasAnyPermission } from '../../identity/public.ts'
 import { getKnowledgeDefaults, updateKnowledgeDefaults } from '../api/index.ts'
 
 const router = useRouter()
@@ -29,7 +28,7 @@ const loading = ref(false),
   saving = ref(false),
   error = ref('')
 const models = ref<ChatModel[]>([])
-const writable = computed(() => hasAnyPermission(identity.value, 'system:configs:update'))
+const writable = computed(() => canUseCapability('knowledge_settings', 'update'))
 const form = reactive({
   default_embed_model_id: null as string | null,
   default_rerank_model_id: null as string | null,
@@ -119,11 +118,14 @@ onBeforeUnmount(() => {
 <template>
   <section class="knowledge-service-page">
     <WorkspaceToolbar
+      page
       title="知识库默认配置"
       subtitle="向量与切片参数用于新建；默认重排用于所有继承默认的知识库"
     >
       <template #actions>
-        <AButton @click="router.push('/knowledge')">返回知识库</AButton>
+        <AButton v-if="canUseCapability('knowledge', 'read')" @click="router.push('/knowledge')">
+          返回知识库
+        </AButton>
         <RefreshButton label="刷新知识服务" :loading="loading" :disabled="saving" @click="load" />
         <AButton v-if="writable" type="primary" :loading="saving" :disabled="loading" @click="save"
           >保存配置</AButton
@@ -210,7 +212,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 16px;
   max-width: 960px;
-  padding: 24px;
+  padding: 0 28px 28px;
 }
 .knowledge-service-body :deep(.ant-select) {
   width: 100%;
@@ -227,5 +229,10 @@ onBeforeUnmount(() => {
 }
 .knowledge-default-chunks :deep(.ant-input-number) {
   width: 100%;
+}
+@media (max-width: 640px) {
+  .knowledge-service-body {
+    padding: 0 16px 16px;
+  }
 }
 </style>

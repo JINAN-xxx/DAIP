@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zhiheng.application.execution.admission import AdmissionIdentity, RunAdmission
 from zhiheng.application.execution.lifecycle import RunLifecycle
 from zhiheng.infrastructure.database import Database
+from zhiheng.modules.agents.public import AssistantConversations
 from zhiheng.modules.billing.public import UsageService, lock_billing_admission
 from zhiheng.modules.chat.public import ChatService
-from zhiheng.modules.developer.public import ApplicationService, DeveloperIdentity, KeyService, Scope
+from zhiheng.modules.developer.public import ApplicationService, DeveloperIdentity, KeyService
 from zhiheng.modules.knowledge.public import (
     FINAL_HITS,
     MAX_FINAL_HITS,
@@ -63,7 +64,7 @@ class PreparationStart:
 
 
 class KnowledgePreparation:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - explicit service owners and independent retrieval budgets
         self,
         database: Database,
         knowledge: KnowledgeService,
@@ -76,10 +77,16 @@ class KnowledgePreparation:
         rerank_batch_tokens: int,
         *,
         admission: RunAdmission,
+        query_timeout_seconds: float = 60,
+        rerank_timeout_seconds: float = 20,
+        embedding_timeout_seconds: float = 30,
     ) -> None:
         self.database, self.knowledge, self.models, self.runs = database, knowledge, models, runs
         self.usage, self.keys, self.vectors, self.rerank_batch_tokens = usage, keys, vectors, rerank_batch_tokens
         self.applications, self.admission = applications, admission
+        self.query_timeout_seconds = query_timeout_seconds
+        self.rerank_timeout_seconds = rerank_timeout_seconds
+        self.embedding_timeout_seconds = embedding_timeout_seconds
         self.store, self.steps = RetrievalStore(knowledge), BuildStore(knowledge)
         self.finalizers: dict[
             str, Callable[[AsyncSession, RetrievalState, PreparedKnowledge], Awaitable[RunSnapshot]]
@@ -113,6 +120,33 @@ class KnowledgePreparation:
             return False
         return True
 
+    async def assert_plaza_sources(
+        self, session: AsyncSession, owner: Principal, base_ids: list[UUID], *, lock: bool = False
+    ) -> None:
+        for base_id in sorted(base_ids):
+            base = await self.knowledge.require(session, owner, base_id, manage=True, lock=lock)
+            if base.owner_id != owner.id or base.document_policy != 'library':
+                raise AppError('assistant_plaza_knowledge_owner', '只能授权本人拥有的已迁移知识库', 422)
+
+    async def assistant_sources(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        conversation_id: UUID,
+        version: int,
+        base_ids: list[UUID],
+        *,
+        lock: bool = False,
+    ) -> Principal:
+        require_capability(principal, 'agents', 'use')
+        owner_id = await AssistantConversations().plaza_knowledge_owner(
+            session, principal, conversation_id, version, base_ids, lock=lock
+        )
+        owner = (await self.knowledge.identity.principal_for_user(session, owner_id)).personal()
+        require_capability(owner, 'knowledge', 'query')
+        await self.assert_plaza_sources(session, owner, base_ids, lock=lock)
+        return owner
+
     async def start(
         self,
         session: AsyncSession,
@@ -122,16 +156,18 @@ class KnowledgePreparation:
         identity: DeveloperIdentity | None = None,
     ) -> PreparationInfo:
         await lock_billing_admission(session)
+        plaza_version = body.dependencies.get('plaza_version') if body.resource_type == 'agent_chat' else None
         if identity is None:
             require_execution_capabilities(
-                principal, body.resource_type, knowledge=True, skills=bool(body.request.get('skill_slugs'))
+                principal,
+                body.resource_type,
+                knowledge=plaza_version is None,
+                skills=bool(body.request.get('skill_slugs')),
             )
         if identity:
             if body.owner_id != identity.owner_id or principal.id != identity.owner_id:
                 raise AppError('invalid_api_origin', 'Key preparation must use its current owner', 403)
-            await self.keys.authorize_identity(
-                session, identity, [], scope=self.identity_scope(body.resource_type), lock=True
-            )
+            await self._authorize_key(session, identity, body.resource_type, body.resource_id, lock=True)
         owner_id, resource_type, resource_id = body.owner_id, body.resource_type, body.resource_id
         request_id, value, request = body.request_id, body.value, body.request
         base_ids, dependencies, namespace_id = body.base_ids, body.dependencies, body.namespace_id
@@ -144,7 +180,10 @@ class KnowledgePreparation:
         if existing:
             return self.store.info(existing)
         owner = await self.knowledge.identity.principal_for_user(session, owner_id)
-        require_capability(owner, 'knowledge', 'query')
+        if type(plaza_version) is int and identity is None and principal.id == owner_id:
+            owner = await self.assistant_sources(session, principal, resource_id, plaza_version, base_ids)
+        else:
+            require_capability(owner, 'knowledge', 'query')
         bases = await self.store.snapshot(session, owner, base_ids)
         bindings = await self.models.bindings.resolve_many(session, sorted({base.binding.model_id for base in bases}))
         for base in bases:
@@ -152,14 +191,6 @@ class KnowledgePreparation:
             if binding_fingerprint(current) != base.spec.fingerprint:
                 raise AppError('knowledge_reindex_required', 'Embedding绑定已变化，请显式重建索引', 409)
         rerank = await self.knowledge.retrieval_rerank_binding(session, base_ids)
-        if identity:
-            await self.keys.authorize_identity(
-                session,
-                identity,
-                [base.binding.model_id for base in bases] + [rerank.model_id],
-                scope=self.identity_scope(resource_type),
-                lock=True,
-            )
         row = await self.store.create(
             session,
             body=RetrievalAdmission(
@@ -175,9 +206,12 @@ class KnowledgePreparation:
                     **dependencies,
                     'bases': [base.model_dump(mode='json') for base in bases],
                     'rerank_binding': rerank.model_dump(mode='json'),
+                    'rerank_timeout_seconds': self.rerank_timeout_seconds,
+                    'embedding_timeout_seconds': self.embedding_timeout_seconds,
                 },
                 key_id=identity.key_id if identity else None,
                 application_id=identity.application_id if identity else None,
+                timeout_seconds=self.query_timeout_seconds,
             ),
         )
         return self.store.info(row)
@@ -243,7 +277,9 @@ class KnowledgePreparation:
             except AppError as error:
                 row = await self.store.get(session, intent_id, lock=True)
                 if row.tick_token == token:
-                    await self.store.fail(session, row, 'failed', error.code, error.message)
+                    await self.store.fail(
+                        session, row, 'failed', error.code, error.message, retry_after=error.retry_after
+                    )
                     if state.resource_type in self.terminal_callbacks:
                         await self.terminal_callbacks[state.resource_type](session, state)
 
@@ -304,34 +340,47 @@ class KnowledgePreparation:
             input_tokens=tokens,
         )
 
-    @staticmethod
-    def identity_scope(resource_type: str) -> Scope:
+    async def _authorize_key(
+        self,
+        session: AsyncSession,
+        identity: DeveloperIdentity,
+        resource_type: str,
+        resource_id: UUID,
+        *,
+        lock: bool,
+    ) -> None:
         if resource_type == 'agent_invocation':
-            return 'agents:invoke'
-        if resource_type == 'knowledge_query':
-            return 'knowledge:query'
-        raise AppError('invalid_api_origin', 'Unsupported Key preparation origin', 403)
+            await self.keys.authorize_agent(session, identity, resource_id, lock=lock)
+        elif resource_type == 'knowledge_query':
+            await self.keys.authorize_identity(session, identity, [], scope='knowledge:query', lock=lock)
+        else:
+            raise AppError('invalid_api_origin', 'Unsupported Key preparation origin', 403)
 
     async def authorize(self, session: AsyncSession, state: RetrievalState, *, lock: bool = False) -> Principal:
         principal = await self.knowledge.identity.principal_for_user(session, state.owner_id)
+        plaza_version = state.dependencies.get('plaza_version') if state.resource_type == 'agent_chat' else None
         if state.key_id is None:
             require_execution_capabilities(
-                principal, state.resource_type, knowledge=True, skills=bool(state.request.get('skill_slugs'))
+                principal,
+                state.resource_type,
+                knowledge=plaza_version is None,
+                skills=bool(state.request.get('skill_slugs')),
             )
         if state.key_id is not None:
             assert state.application_id is not None
             identity = DeveloperIdentity(state.application_id, state.key_id, state.owner_id)
-            required = [base.binding.model_id for base in self.store.bases(state)]
-            rerank = self.rerank_binding(state)
-            if rerank is not None:
-                required.append(rerank.model_id)
-            if 'main_request' in state.dependencies:
-                required.append(ModelRequest.model_validate(state.dependencies['main_request']).binding.model_id)
-            await self.keys.authorize_identity(
-                session, identity, required, scope=self.identity_scope(state.resource_type), lock=lock
-            )
+            await self._authorize_key(session, identity, state.resource_type, state.resource_id, lock=lock)
         if self.resource_guard is not None:
             await self.resource_guard(session, state)
+        if type(plaza_version) is int and state.key_id is None and state.actor_id == state.owner_id:
+            return await self.assistant_sources(
+                session,
+                principal,
+                state.resource_id,
+                plaza_version,
+                [base.base_id for base in self.store.bases(state)],
+                lock=lock,
+            )
         if state.key_id is not None and state.resource_type == 'knowledge_query':
             principal = principal.personal()
         if state.resource_type in {'agent_preview', 'agent_invocation'}:
@@ -412,7 +461,7 @@ class KnowledgePreparation:
                 (error.code, error.message)
                 if isinstance(error, AppError)
                 else (
-                    ('knowledge_timeout', '知识检索超过10秒')
+                    ('knowledge_timeout', '知识检索已达到本轮时限，请查看检索记录后重试')
                     if isinstance(error, TimeoutError)
                     else ('knowledge_unavailable', '知识检索未完成')
                 )
@@ -420,7 +469,14 @@ class KnowledgePreparation:
             async with self.database.sessions.begin() as session:
                 row = await self.store.get(session, intent_id, lock=True)
                 if row.tick_token == token:
-                    await self.store.fail(session, row, 'failed', code, message)
+                    await self.store.fail(
+                        session,
+                        row,
+                        'failed',
+                        code,
+                        message,
+                        retry_after=error.retry_after if isinstance(error, AppError) else None,
+                    )
             await self.cancel_children_if_terminal(intent_id)
         finally:
             deadline.cancel()
@@ -440,7 +496,9 @@ class KnowledgePreparation:
         async with self.database.sessions.begin() as session:
             row = await self.store.get(session, state.id, lock=True)
             if row.tick_token == token:
-                await self.store.fail(session, row, 'failed', 'knowledge_timeout', '知识检索超过10秒')
+                await self.store.fail(
+                    session, row, 'failed', 'knowledge_timeout', '知识检索已达到本轮时限，请查看检索记录后重试'
+                )
 
     async def _stage(self, state: RetrievalState, token: UUID) -> None:
         if state.status == 'ready':
@@ -644,7 +702,13 @@ class KnowledgePreparation:
                         *(ModelMessage('user', hit.content) for hit in candidates),
                     ),
                     execution_deadline=state.deadline,
-                    execution_timeout_seconds=max(0.1, min(5, (state.deadline - utcnow()).total_seconds() - 0.3)),
+                    execution_timeout_seconds=max(
+                        0.1,
+                        min(
+                            float(str(state.dependencies.get('rerank_timeout_seconds', 5))),
+                            (state.deadline - utcnow()).total_seconds() - 0.3,
+                        ),
+                    ),
                 )
                 value = fingerprint(request.model_dump(mode='json'))
                 request_id = uuid5(state.id, step_key)
@@ -718,17 +782,22 @@ class KnowledgePreparation:
             if child_id is None:
                 async with self.database.sessions.begin() as session:
                     await lock_billing_admission(session)
-                    await self.authorize(session, state, lock=True)
+                    owner = await self.authorize(session, state, lock=True)
                     await self.live_bindings(session, state)
                     await self.check_dependencies(session, state)
-                    owner = await self.knowledge.identity.principal_for_user(session, state.owner_id)
                     await self.store.revalidate(session, owner, bases)
                     await self.store.owned(session, state.id, token)
                     request = ModelRequest(
                         binding=base.binding,
                         messages=(ModelMessage('user', str(state.request['query'])),),
                         execution_deadline=state.deadline,
-                        execution_timeout_seconds=max(0.1, min(10, state.deadline_seconds)),
+                        execution_timeout_seconds=max(
+                            0.1,
+                            min(
+                                float(str(state.dependencies.get('embedding_timeout_seconds', 10))),
+                                (state.deadline - utcnow()).total_seconds(),
+                            ),
+                        ),
                     )
                     value = fingerprint(request.model_dump(mode='json'))
                     request_id = uuid5(state.id, step_key)
@@ -791,6 +860,10 @@ class KnowledgePreparation:
                 )
         run = await self.runs.projection(session, row.main_run_id) if row.main_run_id else None
         result = self.store.info(row, run)
+        if state.resource_type == 'agent_chat' and state.dependencies.get('plaza_version') is not None:
+            result.hits = []
+            result.diagnostics = {}
+            return result
         for base in self.store.bases(state):
             current = await self.knowledge.require(session, principal, base.base_id)
             if not self.knowledge.manages(principal, current):
@@ -842,24 +915,24 @@ class KnowledgePreparation:
             or row.resource_id != agent_id
         ):
             raise AppError('preparation_not_found', 'Preparation is unavailable', 404)
+        if conversation_id := row.dependencies.get('api_conversation_id'):
+            await AssistantConversations().authorize(
+                session, Principal(identity.owner_id, '', False), UUID(str(conversation_id)), api=True
+            )
         if row.main_run_id is None:
             await self.authorize(session, self.store.state(row))
         else:
             await self.authorize_public_run(session, identity, agent_id, row.main_run_id)
         run = await self.runs.projection(session, row.main_run_id) if row.main_run_id else None
-        result = self.store.info(row, run)
-        result.diagnostics = {}
-        if row.hits:
-            result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
-        return result
+        return self.store.info(row, run, include_details=False)
 
     async def authorize_public_run(
         self, session: AsyncSession, identity: DeveloperIdentity, agent_id: UUID, run_id: UUID
     ) -> UUID:
-        payload = await self.runs.resource_payload(session, run_id, 'agent_invocation', agent_id)
-        model_id = ModelRequest.model_validate(payload).binding.model_id
-        await self.keys.authorize_identity(session, identity, [model_id], scope='agents:invoke')
-        return model_id
+        await self.runs.resource_snapshot(session, run_id, 'agent_invocation', agent_id)
+        return await self.keys.authorize_run(
+            session, run_id, scope='agents:invoke', agent_id=agent_id, expected_identity=identity
+        )
 
     async def cancel(self, session: AsyncSession, principal: Principal, intent_id: UUID) -> PreparationInfo:
         row = await self.store.get(session, intent_id, lock=True)
@@ -886,17 +959,23 @@ class KnowledgePreparation:
         ):
             raise AppError('preparation_not_found', 'Preparation is unavailable', 404)
         await self.public_info(session, identity, agent_id, intent_id)
-        return await self._cancel_authorized(session, intent_id, 'Knowledge preparation cancelled')
+        return await self._cancel_authorized(
+            session, intent_id, 'Knowledge preparation cancelled', include_details=False
+        )
 
-    async def _cancel_authorized(self, session: AsyncSession, intent_id: UUID, message: str) -> PreparationInfo:
+    async def _cancel_authorized(
+        self, session: AsyncSession, intent_id: UUID, message: str, *, include_details: bool = True
+    ) -> PreparationInfo:
         row = await self.store.get(session, intent_id)
         if row.main_run_id:
-            return await self.cancel_main(session, intent_id)
+            return await self.cancel_main(session, intent_id, include_details=include_details)
         await self.store.fail(session, row, 'cancelled', 'knowledge_cancelled', message)
         row = await self.store.get(session, intent_id)
-        return self.store.info(row)
+        return self.store.info(row, include_details=include_details)
 
-    async def cancel_main(self, session: AsyncSession, intent_id: UUID) -> PreparationInfo:
+    async def cancel_main(
+        self, session: AsyncSession, intent_id: UUID, *, include_details: bool = True
+    ) -> PreparationInfo:
         row = await self.store.get(session, intent_id)
         assert row.main_run_id is not None
         snapshot, release = await self.runs.resource_cancel(
@@ -905,8 +984,9 @@ class KnowledgePreparation:
         if release:
             await self.usage.settle(session, row.main_run_id, rejected_before_execution=True)
         await RunLifecycle(ChatService()).project(session, snapshot)
-        result = self.store.info(row, snapshot)
-        result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
+        result = self.store.info(row, snapshot, include_details=include_details)
+        if result.hits:
+            result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
         return result
 
     async def cancel_children_if_terminal(self, intent_id: UUID) -> None:

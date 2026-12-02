@@ -24,8 +24,21 @@ EXAMPLE_BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ('chat', 'chat'): {'model': MODEL, 'messages': [{'role': 'user', 'content': '你好'}], 'stream': True},
     ('embeddings', 'embeddings'): {'model': MODEL, 'input': ['资料文本']},
     ('rerank', 'rerank'): {'model': MODEL, 'query': '问题', 'documents': ['候选文本']},
-    ('agents', 'chat'): {'messages': [{'role': 'user', 'content': '你好'}], 'stream': True},
+    ('agents', 'chat'): {'user': 'customer-123', 'message': '你好', 'stream': True},
     ('agents', 'cancel_preparation'): {},
+    ('agents', 'cancel_api_request'): {'user': 'customer-123'},
+    ('mcp', 'streamable_http'): {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list', 'params': {}},
+}
+
+ASSISTANT_QUERY_ARGS = {
+    'api_request_status': ('  --get', '  --data-urlencode "user=$END_USER"'),
+    'list_api_conversations': ('  --get', '  --data-urlencode "user=$END_USER"'),
+    'api_conversation_history': ('  --get', '  --data-urlencode "user=$END_USER"'),
+    'delete_api_conversation': (
+        '  --get',
+        '  --data-urlencode "user=$END_USER"',
+        '  --data-urlencode "expected_version=$EXPECTED_VERSION"',
+    ),
 }
 
 TITLES = {
@@ -108,18 +121,21 @@ def add_examples(document: dict[str, Any], routes: list[RouteContext]) -> None:
             for parameter in operation.get('parameters', []):
                 if parameter['in'] == 'path':
                     name = parameter['name']
-                    path = path.replace('{' + name + '}', '${' + name.upper() + '}')
+                    placeholder = 'REQUEST_ID' if name == 'client_request_id' and key[0] == 'agents' else name.upper()
+                    path = path.replace('{' + name + '}', '${' + placeholder + '}')
+            streaming = ' --no-buffer' if body and body.get('stream') is True else ''
             lines = [
-                f'curl --fail-with-body -X {method} "{{{{ORIGIN}}}}{path}"',
+                f'curl --fail-with-body{streaming} -X {method} "{{{{ORIGIN}}}}{path}"',
                 '  -H "Authorization: Bearer $API_KEY"',
             ]
             parameters = operation.get('parameters', [])
             if key == ('agents', 'chat'):
                 lines.append('  -H "Idempotency-Key: $REQUEST_ID"')
+            lines.extend(ASSISTANT_QUERY_ARGS.get(key[1], ()))
             if any(p['name'] == 'If-Match' for p in parameters):
                 lines.append('  -H "If-Match: $ETAG"')
-            if any(p['name'] == 'Range' for p in parameters):
-                lines.append('  -H "Range: bytes=0-1023"')
+            if key in {('files', 'content'), ('skills', 'content'), ('knowledge', 'download')}:
+                lines.append('  --output "${OUTPUT_PATH:-download.bin}"')
             if operation.get('x-transport-policy') == 'multipart_file':
                 lines.extend(['  -F "file=@${FILE_PATH}"', '  -F "purpose=knowledge"'])
             elif body is not None:

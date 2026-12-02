@@ -19,7 +19,7 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         self.origin = os.environ.get('PLATFORM_BROWSER_URL', 'http://127.0.0.1:19080')
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
-        self.user = {'id': 'member-1', 'username': 'member', 'is_admin': False, 'permissions': []}
+        self.user = {'id': 'member-1', 'username': 'member', 'display_name': '资料成员', 'is_admin': False, 'permissions': []}
         self.profile = {
             **{key: self.user[key] for key in ('id', 'username', 'is_admin')},
             'display_name': '资料成员', 'email': 'member@example.com', 'phone': '13800000000',
@@ -65,6 +65,7 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
                 if not failure:
                     self.profile.update({key: payload[key] for key in ('display_name', 'email', 'phone')})
                     self.profile['version'] += 1
+                    self.user['display_name'] = self.profile['display_name']
                 body = dict(self.profile)
             await self.reply_profile(route, method, body, failure)
         elif path == '/api/auth/password':
@@ -124,8 +125,9 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(self.page).to_have_url(self.origin + '/profile')
         await expect(self.page.get_by_role('textbox', name='显示名称', exact=True)).to_have_value('资料成员')
         facts = self.page.locator('.profile-facts')
-        for value in ('member', '普通成员', '产品研发部', '2026'):
+        for value in ('member', '普通成员', '产品研发部'):
             await expect(facts).to_contain_text(value)
+        await expect(facts.get_by_text('创建时间', exact=True)).to_have_count(0)
         await expect(facts).not_to_contain_text('产品经理')
         await expect(facts.get_by_text('岗位',exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('textbox', name='账号', exact=True)).to_have_count(0)
@@ -140,6 +142,8 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
 
     async def test_edit_validation_cancel_and_trimmed_save_use_only_editable_fields(self):
         await self.open_profile()
+        account_menu = self.page.get_by_role('button', name='用户菜单', exact=True)
+        await expect(account_menu.locator('strong')).to_have_text('资料成员')
         await self.page.get_by_label('邮箱', exact=True).fill('invalid')
         await self.page.get_by_role('button', name='保存资料', exact=True).click()
         await expect(self.page.get_by_text('请输入有效的邮箱地址', exact=True)).to_be_visible()
@@ -153,6 +157,14 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(self.page.get_by_text('基本资料已保存', exact=True)).to_be_visible()
         self.assertEqual(self.updates, [{'display_name': '更新成员', 'email': 'updated@example.com', 'phone': '123', 'expected_version': 1}])
         await expect(self.page.get_by_label('显示名称', exact=True)).to_have_value('更新成员')
+        await expect(account_menu.locator('strong')).to_have_text('更新成员')
+        await self.page.reload()
+        await expect(account_menu.locator('strong')).to_have_text('更新成员')
+        await expect(self.page.get_by_label('邮箱', exact=True)).to_have_value('updated@example.com')
+        await expect(self.page.get_by_label('联系电话', exact=True)).to_have_value('123')
+        await self.page.get_by_label('显示名称', exact=True).fill('')
+        await self.page.get_by_role('button', name='保存资料', exact=True).click()
+        await expect(account_menu.locator('strong')).to_have_text('member')
 
     async def test_save_failure_keeps_draft_and_allows_retry(self):
         self.update_failure = (503, '资料服务暂时不可用')
@@ -196,13 +208,15 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         self.password_failure = None
         await self.fill_passwords(new=' new-password-123 ')
         await self.page.get_by_role('button', name='修改密码', exact=True).click()
-        await expect(self.page).to_have_url(self.origin + '/login?passwordChanged=1')
+        await expect(self.page).to_have_url(self.origin + '/login')
         await expect(self.page.get_by_text('密码修改成功，请使用新密码重新登录', exact=True)).to_be_visible()
         self.assertEqual(self.password_updates[-1], {'current_password': 'old-password', 'new_password': ' new-password-123 ', 'expected_version': 1})
         storage = await self.page.evaluate('JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])')
         self.assertNotIn('new-password', storage)
         self.assertNotIn('old-password', storage)
-        await expect(self.page.locator('.ant-alert-success')).to_contain_text('密码修改成功，请使用新密码重新登录')
+        await expect(self.page.locator('.platform-feedback').get_by_role('status')).to_have_text(
+            '密码修改成功，请使用新密码重新登录'
+        )
 
     async def test_password_conflict_requires_reload_and_keeps_profile_draft(self):
         self.password_failure = (409, '账号已变更')

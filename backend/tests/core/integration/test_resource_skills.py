@@ -417,7 +417,9 @@ async def test_only_native_creation_in_this_confirmation_may_autobind(admin: htt
             ['read', 'write', 'delete'],
             expected_version=owned.version,
         )
-    confirmed = await admin.post(endpoint, headers=auth(key, uuid4()))
+    envelope(await admin.post(endpoint, headers=auth(key, uuid4())), 404)
+    selected = await issue(admin, owner_app['id'], scopes=SCOPES)
+    confirmed = await admin.post(endpoint, headers=auth(selected, uuid4()))
     assert confirmed.status_code == 201 and confirmed.json()['id'] == native.json()['id'], confirmed.text
     assert confirmed.json()['current_revision_id'] == native.json()['revision_id']
     assert (

@@ -12,6 +12,7 @@ from tests.core.permission_support import grants
 from tests.core.provider import ProviderServer
 from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
 from zhiheng.modules.identity.orm import IdentityUser
+from zhiheng.modules.work.orm import WorkTask
 from zhiheng.shared.platform_permissions import PLATFORM_PERMISSION_CODES
 from zhiheng.worker.execution import execute_run
 
@@ -48,7 +49,9 @@ async def test_catalog_has_one_switch_per_module_and_no_automatic_grants(
     catalog = (await admin.get('/api/admin/permissions')).json()['items']
     codes = {item['code'] for item in catalog if item['code'].startswith('platform:')}
     assert codes == PLATFORM_PERMISSION_CODES
-    assert len([code for code in codes if code.endswith(':enabled')]) == 9
+    modules = [item for item in catalog if item['code'].startswith('platform:') and item['kind'] == 'module']
+    assert {item['code'] for item in modules} == {code for code in codes if code.endswith(':enabled')}
+    assert len(modules) == len({item['code'] for item in modules})
     role = await admin.post('/api/admin/roles', json={'name': 'Empty role'})
     assert role.status_code == 201 and role.json()['permissions'] == []
     async with member(app) as client:
@@ -130,7 +133,7 @@ async def test_developer_switch_never_grants_other_users_apps_keys_or_governance
     key = (
         await admin.post(
             f'/api/developer/applications/{application["id"]}/keys',
-            json={'name': 'Private key', 'model_ids': [model_id]},
+            json={'name': 'Private key', 'scopes': ['models:invoke'], 'model_ids': [model_id]},
         )
     ).json()
     await grant(
@@ -153,7 +156,11 @@ async def test_developer_switch_never_grants_other_users_apps_keys_or_governance
         assert (await client.get('/api/developer/applications')).json()['items'] == []
         path = f'/api/developer/applications/{application["id"]}'
         assert (await client.get(path)).status_code == 404
-        assert (await client.post(path + '/keys', json={'name': 'steal', 'model_ids': [model_id]})).status_code == 404
+        assert (
+            await client.post(
+                path + '/keys', json={'name': 'steal', 'scopes': ['models:invoke'], 'model_ids': [model_id]}
+            )
+        ).status_code == 404
         assert (await client.post(path + f'/keys/{key["id"]}/rotate', json={})).status_code == 404
         assert (
             await client.delete(path + f'/keys/{key["id"]}', headers={'content-type': 'application/json'})
@@ -257,6 +264,34 @@ async def test_enabled_module_is_complete_but_keeps_personal_resource_boundaries
         assert (await client.patch('/api/models/' + model_id, json={'enabled': False})).status_code == 403
 
 
+async def test_legacy_work_deletion_requires_current_permission_and_ownership(
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str
+) -> None:
+    await grant(app, *grants('platform:work', 'create'))
+    async with member(app) as client:
+        response = await client.post(
+            '/api/work/tasks',
+            json={'goal': '历史工作', 'model_id': model_id, 'client_request_id': str(uuid4())},
+        )
+        assert response.status_code == 201, response.text
+        task = response.json()
+        async with app.state.container.database.sessions.begin() as session:
+            row = await session.get(WorkTask, UUID(task['id']))
+            assert row is not None
+            row.mode = 'legacy'
+            row.configuration = {}
+        path = f'/api/work/tasks/{task["id"]}'
+        params = {'expected_version': task['version']}
+        headers = {'content-type': 'application/json'}
+        assert (await client.get(path)).json()['mode'] == 'legacy'
+        assert (await client.delete(path, params=params, headers=headers)).status_code == 403
+        assert (await admin.delete(path, params=params, headers=headers)).status_code == 404
+        await grant(app, *grants('platform:work', 'delete'))
+        deleted = await client.delete(path, params=params, headers=headers)
+        assert deleted.status_code == 204, deleted.text
+        assert (await client.get(path)).status_code == 404
+
+
 async def test_api_cannot_issue_scope_outside_enabled_modules_and_queued_key_is_rechecked(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer
 ) -> None:
@@ -286,7 +321,20 @@ async def test_api_cannot_issue_scope_outside_enabled_modules_and_queued_key_is_
         application = (await client.post('/api/developer/applications', json={'name': 'API restrictions'})).json()
         path = f'/api/developer/applications/{application["id"]}/keys'
         for scope in ('knowledge:read', 'skills:read', 'agents:invoke'):
-            denied = await client.post(path, json={'name': 'forged', 'model_ids': [model_id], 'scopes': [scope]})
+            targets = (
+                {'agent_ids': [model_id]}
+                if scope == 'agents:invoke'
+                else {
+                    'resource_grants': [
+                        {
+                            'kind': 'skill' if scope == 'skills:read' else 'knowledge_base',
+                            'resource_id': model_id,
+                            'actions': ['read'],
+                        }
+                    ]
+                }
+            )
+            denied = await client.post(path, json={'name': 'forged', **targets, 'scopes': [scope]})
             assert denied.status_code == 403, (scope, denied.text)
         key = (
             await client.post(path, json={'name': 'Models only', 'model_ids': [model_id], 'scopes': ['models:invoke']})
@@ -341,7 +389,11 @@ async def test_api_resource_scope_and_model_allowlist_cannot_reach_foreign_ids(
         key = (
             await client.post(
                 f'/api/developer/applications/{application["id"]}/keys',
-                json={'name': 'Own key', 'scopes': RESOURCE_SCOPES, 'model_ids': [model_id]},
+                json={
+                    'name': 'Own key',
+                    'scopes': RESOURCE_SCOPES,
+                    'create_resource_kinds': ['file', 'skill', 'knowledge_base'],
+                },
             )
         ).json()
         headers = {'Authorization': 'Bearer ' + key['api_key']}
@@ -364,7 +416,11 @@ async def test_api_resource_scope_and_model_allowlist_cannot_reach_foreign_ids(
     second = (await admin.post('/api/developer/applications', json={'name': 'Same owner, different app'})).json()
     issued = await admin.post(
         f'/api/developer/applications/{second["id"]}/keys',
-        json={'name': 'Other application', 'scopes': RESOURCE_SCOPES, 'model_ids': [model_id]},
+        json={
+            'name': 'Other application',
+            'scopes': RESOURCE_SCOPES,
+            'create_resource_kinds': ['file', 'skill', 'knowledge_base'],
+        },
     )
     assert issued.status_code == 201, issued.text
     for path in (

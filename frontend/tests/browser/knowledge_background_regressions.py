@@ -8,7 +8,7 @@ import os
 import unittest
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import expect
 from files_regressions import FILE
@@ -95,7 +95,14 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         self.documents[0].update(status='processing')
         await self.open_documents()
         search = self.page.get_by_role('textbox', name='搜索资料', exact=True)
-        await search.fill('业务')
+        async with self.page.expect_response(
+            lambda response: urlparse(response.url).path.endswith('/documents')
+            and parse_qs(urlparse(response.url).query).get('search') == ['业务']
+        ):
+            await search.fill('业务')
+        document_requests = self.counts['/api/knowledge/bases/base-1/documents']
+        folder_requests = self.counts['/api/knowledge/bases/base-1/folders']
+        job_requests = self.counts['/api/knowledge/bases/base-1/jobs']
         await search.focus()
         await search.evaluate('(el) => { window.keptSearch = el; el.setSelectionRange(0, 1) }')
         await self.page.locator('.ant-table').evaluate('(el) => { window.keptTable = el }')
@@ -111,9 +118,10 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         self.assertTrue(await self.page.locator('.knowledge-documents__content').evaluate('(el) => el === window.keptContent && el.scrollTop === window.keptScroll'))
         await expect(history).to_have_count(0)
         await expect(self.page.locator('.knowledge-documents .ant-spin-spinning')).to_have_count(0)
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], 1)
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/folders'], 1)
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/jobs'], 1)
+        self.assertEqual(document_requests, 2)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], document_requests)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/folders'], folder_requests)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/jobs'], job_requests)
         self.job.update(status='completed', phase='completed', completed_documents=3,
                         chunk_count=7, cancel_allowed=False, version=2, finished_at=STAMP)
         self.base.update(active_job_id=None, index_status='ready')
@@ -124,10 +132,10 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         await expect(history).to_have_count(0)
         await expect(self.page.locator('[aria-label="当前索引任务"]')).to_have_count(0)
         self.assertTrue(await self.page.locator('.knowledge-documents__content').evaluate('(el) => el === window.keptContent && el.scrollTop === window.keptScroll'))
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], 2)
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/folders'], 2)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], document_requests + 1)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/folders'], folder_requests + 1)
         await self.page.wait_for_timeout(1700)
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], 2)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], document_requests + 1)
 
     async def test_preview_and_text_selection_survive_background_progress(self):
         await self.open_documents()
@@ -154,7 +162,7 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         await self.wait_reads(2)
         await expect(self.page.get_by_text('任务状态暂时无法读取', exact=False)).to_have_count(0)
         await expect(search).to_have_value('业务')
-        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], 1)
+        self.assertEqual(self.counts['/api/knowledge/bases/base-1/documents'], 2)
 
     async def test_permission_failure_clears_documents_and_preview(self):
         self.observation_errors = [403]
@@ -181,7 +189,10 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         other_base = {**self.base, 'id': 'base-2', 'name': '第二知识库', 'active_job_id': None}
         self.bases.append(other_base)
         await self.page.route('**/api/knowledge/bases/base-2', lambda route: route.fulfill(json=other_base))
-        await self.page.route('**/api/knowledge/bases/base-2/documents', lambda route: route.fulfill(json={'items': [], 'total': 0}))
+        await self.page.route(
+            lambda url: urlparse(url).path == '/api/knowledge/bases/base-2/documents',
+            lambda route: route.fulfill(json={'items': [], 'total': 0}),
+        )
         await self.page.route('**/api/knowledge/bases/base-2/folders', lambda route: route.fulfill(json=[]))
         await self.page.route('**/api/knowledge/bases/base-2/jobs', lambda route: route.fulfill(json=[]))
         self.hold_observation = asyncio.Event()
@@ -210,7 +221,7 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
             await release.wait()
             with contextlib.suppress(Exception):
                 await route.fulfill(json={'items': self.documents, 'total': len(self.documents)})
-        await self.page.route('**/api/knowledge/bases/base-1/documents', docs)
+        await self.page.route(lambda url: urlparse(url).path == '/api/knowledge/bases/base-1/documents', docs)
         try:
             await self.page.get_by_role('button', name='刷新资料', exact=True).click()
             await asyncio.wait_for(started.wait(), timeout=5)
@@ -261,7 +272,11 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         self.documents[0].update(status='processing')
         await self.open_documents()
         search = self.page.get_by_role('textbox', name='搜索资料', exact=True)
-        await search.fill('业务')
+        async with self.page.expect_response(
+            lambda response: urlparse(response.url).path.endswith('/documents')
+            and parse_qs(urlparse(response.url).query).get('search') == ['业务']
+        ):
+            await search.fill('业务')
         await search.focus()
         await search.evaluate('(el) => { window.keptSyncSearch = el }')
         attempts = []
@@ -272,7 +287,7 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
                 await route.fulfill(status=503, json={'error': {'code': 'unavailable', 'message': '列表同步暂时失败'}})
             else:
                 await route.fulfill(json={'items': self.documents, 'total': len(self.documents)})
-        await self.page.route('**/api/knowledge/bases/base-1/documents', docs)
+        await self.page.route(lambda url: urlparse(url).path == '/api/knowledge/bases/base-1/documents', docs)
         self.job.update(status='completed', completed_documents=1, cancel_allowed=False,
                         version=2, finished_at=STAMP)
         self.base.update(active_job_id=None)
@@ -286,6 +301,32 @@ class KnowledgeBackgroundRegressions(KnowledgeUIRegressions):
         self.assertEqual(len(attempts), 2)
         self.assertEqual(self.counts['/api/knowledge/jobs/job-active'], 1)
         self.assertTrue(all(request['method'] == 'GET' for request in self.trace))
+
+    async def test_search_failure_offers_retry_and_clears_when_results_load(self):
+        self.base.update(active_job_id=None, index_status='ready')
+        self.job.update(status='completed')
+        await self.open_documents()
+        requests = []
+
+        async def docs(route):
+            requests.append(parse_qs(urlparse(route.request.url).query))
+            if len(requests) == 1:
+                await route.fulfill(status=503, json={'error': {'code': 'unavailable', 'message': '搜索暂时失败'}})
+            else:
+                await route.fulfill(json={'items': self.documents, 'total': len(self.documents)})
+
+        await self.page.route(lambda url: urlparse(url).path == '/api/knowledge/bases/base-1/documents', docs)
+        search = self.page.get_by_role('textbox', name='搜索资料', exact=True)
+        await search.fill('业务')
+        retry = self.page.get_by_role('button', name='重试搜索', exact=True)
+        await expect(self.page.get_by_text('搜索暂时失败', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('正在自动重试', exact=False)).to_have_count(0)
+        async with self.page.expect_response(lambda response: response.status == 200
+                                             and urlparse(response.url).path.endswith('/documents')):
+            await retry.click()
+        await expect(self.page.get_by_role('button', name='业务说明.txt', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('搜索暂时失败', exact=True)).to_have_count(0)
+        self.assertEqual(requests, [{'folder': ['root'], 'search': ['业务']}] * 2)
 
     async def test_terminal_overview_failure_retries_only_the_overview_and_restores_its_actions(self):
         self.documents[0].update(status='processing')

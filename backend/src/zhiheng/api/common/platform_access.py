@@ -7,6 +7,13 @@ from zhiheng.shared.platform_permissions import require_capability
 from zhiheng.shared.principal import Principal
 
 ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
+    'mcp': {
+        'catalog': 'mcp:read',
+        **dict.fromkeys(('create', 'update', 'sync'), 'mcp:configure'),
+        **dict.fromkeys(('roles', 'grant'), 'mcp:grant'),
+        'calls': 'mcp:audit',
+        'publication_sources': 'mcp:publish',
+    },
     'chat': {
         **dict.fromkeys(('conversations', 'messages', 'context_info', 'conversation_detail'), 'chat:read'),
         **dict.fromkeys(('create_conversation', 'create_run', 'regenerate_message'), 'chat:use'),
@@ -15,14 +22,22 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
     },
     'chat_files': {'upload': 'chat:use'},
     'assistant_conversations': {
-        **dict.fromkeys(('list_conversations', 'conversation_detail', 'download_attachment'), 'agents:read'),
-        'upload_attachment': 'agents:use',
         **dict.fromkeys(
-            ('create_conversation', 'send_message', 'rename_conversation', 'delete_conversation'), 'agents:use'
+            ('list_conversations', 'conversation_detail', 'download_attachment', 'submission_receipt'), 'agents:read'
         ),
+        'upload_attachment': 'agents:use',
+        **dict.fromkeys(('create_conversation', 'send_message'), 'agents:use'),
+        'rename_conversation': 'agents:conversation_update',
+        'delete_conversation': 'agents:conversation_delete',
     },
     'agents': {
         'list_agents': 'agents:read',
+        'plaza_list': 'agents:read',
+        'plaza_departments': 'agents:plaza_publish',
+        'plaza_history': 'agents:read',
+        'plaza_get': 'agents:read',
+        'plaza_publish': 'agents:plaza_publish',
+        'plaza_unpublish': 'agents:plaza_publish',
         'get': 'agents:read',
         'knowledge_policy': 'agents:read',
         'create': 'agents:create',
@@ -31,7 +46,6 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         'disable': 'agents:publish',
         'remove': 'agents:delete',
         'preview': 'agents:debug',
-        'api_access': 'agents:read',
     },
     'work': {
         **dict.fromkeys(
@@ -40,7 +54,9 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
                 'tasks',
                 'detail',
                 'snapshot',
+                'progress',
                 'events',
+                'cancel',
                 'options',
                 'input_download',
                 'artifact_download',
@@ -52,19 +68,30 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         **dict.fromkeys(('update', 'add_member', 'upgrade_member', 'remove_member', 'detach_input'), 'work:update'),
         'remove': 'work:delete',
         'admit': 'work:use',
-        'cancel': 'work:use',
         'upload': 'work:use',
     },
-    'skills': {'skills': 'skills:read', 'get': 'skills:read', 'content': 'skills:read', 'remove': 'skills:delete'},
+    'skills': {
+        'skills': 'skills:read',
+        'get': 'skills:read',
+        'content': 'skills:read',
+        'platform_detail': 'skills:read',
+        'list_references': 'skills:read',
+        'remove': 'skills:delete',
+        'publish_platform': 'skills:platform_publish',
+        'withdraw_platform': 'skills:platform_publish',
+    },
     'developer': {
         **dict.fromkeys(
             (
                 'applications',
                 'scope_catalog',
+                'agent_candidates',
+                'mcp_publications',
                 'application',
                 'keys',
                 'key',
                 'usage',
+                'request_logs',
                 'resource_access_info',
                 'resource_candidates',
                 'resource_grants',
@@ -77,12 +104,13 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         'disable': 'developer:toggle',
         'delete': 'developer:delete',
         'issue': 'developer:key_create',
+        'publish_mcp_tool': 'developer:grant',
+        'withdraw_mcp_tool': 'developer:grant',
         'rotate': 'developer:key_rotate',
         'revoke': 'developer:key_revoke',
         'delete_key': 'developer:key_delete',
         'bind_resource': 'developer:grant',
         'unbind_resource': 'developer:grant',
-        'resource_quota': 'developer:grant',
     },
     'knowledge': {
         **dict.fromkeys(
@@ -93,6 +121,7 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
                 'acl',
                 'folders',
                 'documents',
+                'document_visibility',
                 'get_job',
                 'jobs',
                 'references',
@@ -126,7 +155,7 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         'query': 'knowledge:query',
     },
     'message_actions': {
-        'set_feedback': 'chat:read',
+        'set_feedback': 'chat:feedback',
         'conversation_feedback': 'chat:read',
         **dict.fromkeys(('share_preview', 'create_share', 'list_shares', 'revoke_share'), 'chat:share'),
     },
@@ -175,13 +204,16 @@ def _authorize_identity(request: Request, principal: Principal, name: str) -> No
 
 
 def _authorize_administration(request: Request, principal: Principal, module: str, name: str) -> bool:
+    if module == 'developer' and name == 'resource_quota':
+        principal.require_admin()
+        return True
     if module == 'admin_identity':
         _authorize_identity(request, principal, name)
         return True
     if module == 'admin_operations':
         if name == 'published_notices':
             return True
-        area = 'logs' if name == 'logs' else ('configs' if 'config' in name else 'notices')
+        area = 'logs' if name == 'logs' else ('notice_settings' if 'config' in name else 'notices')
         action = (
             'read'
             if request.method == 'GET'
@@ -197,7 +229,8 @@ def _authorize_administration(request: Request, principal: Principal, module: st
             principal.require_any_permission(f'system:{area}:update', f'system:{area}:toggle', f'system:{area}:publish')
         return True
     if module == 'knowledge_settings':
-        principal.require_permission('system:configs:read' if request.method == 'GET' else 'system:configs:update')
+        action = 'read' if request.method == 'GET' else 'update'
+        require_capability(principal, 'knowledge_settings', action)
         return True
     return False
 
@@ -218,16 +251,17 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
                 'platform:work:read',
                 'platform:knowledge:read',
                 'platform:developer:read',
-                'system:configs:read',
+                'platform:knowledge_settings:read',
             )
         return  # Model and credential domain commands check their own exact operation.
-    if module == 'agents' and name == 'api_access':
-        require_capability(principal, 'agents', 'read')
-        require_capability(principal, 'developer', 'read')
-        return
     if module == 'agents' and name == 'available':
         principal.require_any_permission('platform:agents:read', 'platform:work:read')
         return
+    if module == 'mcp' and name == 'servers':
+        principal.require_any_permission('platform:mcp:configure', 'platform:mcp:grant', 'platform:mcp:audit')
+        return
+    if module == 'assistant_conversations' and name in {'rename_conversation', 'delete_conversation'}:
+        require_capability(principal, 'agents', 'use')
     if module == 'skills' and name in {'status', 'prepare', 'confirm'}:
         require_capability(principal, 'skills', 'read')
         if name != 'status':
@@ -249,7 +283,6 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
         return
     if module == 'billing':
         policy = {
-            'state': 'ai:credits:read',
             'set_state': 'ai:credits:configure',
             'accounts': 'ai:credits:read',
             'adjust': 'ai:credits:adjust',
@@ -262,7 +295,7 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
         }
         if name in policy:
             principal.require_permission(policy[name])
-        elif name == 'invocation_trace':
+        elif name in {'state', 'invocation_trace'}:
             principal.require_any_permission(
                 'platform:usage:read',
                 'platform:chat:read',

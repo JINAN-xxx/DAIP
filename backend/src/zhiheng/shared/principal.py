@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
 from zhiheng.shared.errors import AppError
@@ -11,11 +11,13 @@ class Principal:
     username: str
     is_admin: bool
     permissions: frozenset[str] = frozenset()
+    department_id: UUID | None = None
+    display_name: str = field(default='', repr=False)
 
     def personal(self) -> 'Principal':
         """Keep functional rights while enforcing ordinary ownership and explicit ACLs."""
         permissions = PERMISSION_CODES if self.is_admin else self.permissions
-        return Principal(self.id, self.username, False, permissions)
+        return replace(self, is_admin=False, permissions=permissions)
 
     def has_any_permission(self, *permissions: str) -> bool:
         return self.is_admin or any(is_granted(self.permissions, permission) for permission in permissions)

@@ -1,5 +1,6 @@
 import { parsePoints } from '../../billing/public.ts'
-import { decodeVoid, http } from '../../../shared/http.ts'
+import { decodeVoid, http, isDefiniteRejection } from '../../../shared/http.ts'
+import { createRequestId } from '../../../shared/requestId.ts'
 import {
   boolean,
   list,
@@ -26,9 +27,14 @@ export interface DeveloperKey {
   keyName: string
   applicationId: string
   scopes: string[]
+  agentIds: string[]
+  mcpToolIds?: string[]
+  resourceGrants: KeyResourceGrant[]
+  createResourceKinds: ResourceKind[]
   resourceRpmLimit: number
   maskedKey: string
   status: 'active' | 'retiring' | 'revoked' | 'expired'
+  canRotate?: boolean
   grants: { modelId: string }[]
   quota: { rpmLimit: number | null; tpmLimit: number | null; concurrencyLimit: number | null }
   monthlyPointsLimit: string | null
@@ -59,7 +65,11 @@ export interface Page<T> {
 }
 export interface KeyInput {
   name: string
-  scopes?: string[]
+  scopes: string[]
+  agent_ids: string[]
+  mcp_tool_ids?: string[]
+  resource_grants: KeyResourceGrant[]
+  create_resource_kinds: ResourceKind[]
   resource_rpm_limit?: number
   model_ids: string[]
   rpm_limit: number | null
@@ -68,6 +78,7 @@ export interface KeyInput {
   monthly_points_limit?: string | null
   expires_at: string | null
 }
+export const defaultInferenceKeyLimits = { rpmLimit: 60, concurrencyLimit: 2 } as const
 const root = '/developer/applications'
 const path = (id: string) => `${root}/${encodeURIComponent(id)}`
 const nullableString = (value: unknown) => (value === null ? null : string(value))
@@ -102,6 +113,18 @@ export function parseKey(value: unknown): DeveloperKey {
     applicationId: string(data.application_id),
     maskedKey: string(data.prefix),
     scopes: list(string)(data.scopes),
+    agentIds: list(string)(data.agent_ids),
+    ...(data.can_rotate === undefined ? {} : { canRotate: boolean(data.can_rotate) }),
+    mcpToolIds: data.mcp_tool_ids === undefined ? [] : list(string)(data.mcp_tool_ids),
+    resourceGrants: list((value): KeyResourceGrant => {
+      const grant = object(value)
+      return {
+        kind: resourceKind(grant.kind),
+        resource_id: string(grant.resource_id),
+        actions: list(resourceAction)(grant.actions)
+      }
+    })(data.resource_grants),
+    createResourceKinds: list(resourceKind)(data.create_resource_kinds),
     resourceRpmLimit: number(data.resource_rpm_limit),
     status: data.status,
     grants: list(string)(data.model_ids).map((modelId) => ({ modelId })),
@@ -192,8 +215,37 @@ export async function listDeveloperKeys(id: string, signal: AbortSignal): Promis
   } while ((pageNumber - 1) * pageSize < total)
   return [...keys.values()]
 }
-export const createDeveloperKey = (id: string, body: KeyInput, signal: AbortSignal) =>
-  http.request(`${path(id)}/keys`, { method: 'POST', body, signal, decode: parseIssued })
+export async function createDeveloperKey(
+  id: string,
+  body: KeyInput,
+  signal: AbortSignal
+): Promise<IssuedKey> {
+  const slot = `zhiheng:developer-key-issue:${id}`
+  const issueRequestId = sessionStorage.getItem(slot) ?? createRequestId()
+  sessionStorage.setItem(slot, issueRequestId)
+  try {
+    const result = await http.request(`${path(id)}/keys`, {
+      method: 'POST',
+      body: { ...body, issue_request_id: issueRequestId },
+      signal,
+      decode: parseIssued
+    })
+    sessionStorage.removeItem(slot)
+    return result
+  } catch (error) {
+    if (isDefiniteRejection(error)) sessionStorage.removeItem(slot)
+    throw error
+  }
+}
+export const listAgentCandidates = (id: string, signal: AbortSignal) =>
+  http.request(`${path(id)}/agent-candidates`, {
+    signal,
+    decode: (value) =>
+      list((raw) => {
+        const agent = object(raw)
+        return { id: string(agent.id), name: string(agent.name) }
+      })(object(value).items)
+  })
 export const rotateDeveloperKey = (appId: string, keyId: string, signal: AbortSignal) =>
   http.request(`${path(appId)}/keys/${encodeURIComponent(keyId)}/rotate`, {
     method: 'POST',
@@ -237,6 +289,7 @@ export interface ScopeCatalog {
   definitions: ScopeDefinition[]
   resourceRpmMin: number
   resourceRpmMax: number
+  createResourceKinds?: ResourceKind[]
 }
 export function parseScopeCatalog(value: unknown): ScopeCatalog {
   const data = object(value),
@@ -263,16 +316,43 @@ export function parseScopeCatalog(value: unknown): ScopeCatalog {
   return {
     scopes,
     definitions,
+    ...(data.create_resource_kinds === undefined
+      ? {}
+      : {
+          createResourceKinds: resourceKinds.filter((kind) =>
+            list(string)(data.create_resource_kinds).includes(kind)
+          )
+        }),
     resourceRpmMin: number(caps.resource_rpm_min),
     resourceRpmMax: number(caps.resource_rpm_max)
   }
 }
 export const getScopeCatalog = (signal: AbortSignal) =>
   http.request(`${root}/scope-catalog`, { signal, decode: parseScopeCatalog })
+
+export const listPublicRequestLogs = (id: string, pageNumber: number, signal: AbortSignal) =>
+  http.request(`${path(id)}/request-logs?page=${pageNumber}`, {
+    signal,
+    decode: page((value) => {
+      const row = object(value)
+      return {
+        id: string(row.id),
+        method: string(row.method),
+        route: string(row.route),
+        status: number(row.status),
+        errorCode: nullableString(row.error_code),
+        createdAt: string(row.created_at)
+      }
+    })
+  })
 export function keySelectionError(
   scopes: string[],
   models: string[],
-  catalog: ScopeCatalog
+  catalog: ScopeCatalog,
+  agents: string[] = [],
+  grants: KeyResourceGrant[] = [],
+  createKinds: ResourceKind[] = [],
+  mcpToolIds: string[] = []
 ): string {
   if (
     !scopes.length ||
@@ -282,11 +362,34 @@ export function keySelectionError(
     return '请选择有效的操作能力'
   if (catalog.definitions.some((item) => scopes.includes(item.scope) && !item.grantable))
     return '所选操作能力的签发权限已变化，请重新选择'
+  if (scopes.includes('models:invoke') && !models.length) return '请选择可直接调用的模型'
   if (
-    !models.length &&
-    catalog.definitions.some((item) => scopes.includes(item.scope) && item.requiresModels)
+    scopes.some((scope) => scope === 'agents:history_read' || scope === 'agents:history_delete') &&
+    !scopes.includes('agents:invoke')
   )
-    return '模型或智能体调用至少需要一个允许的模型'
+    return '管理智能体 API 会话需要同时选择智能体调用'
+  if (scopes.includes('agents:invoke') && !agents.length) return '请选择可调用的智能体'
+  if (scopes.includes('mcp:invoke') && !mcpToolIds.length) return '请选择可调用的 MCP 工具'
+  if (
+    catalog.createResourceKinds &&
+    createKinds.some((kind) => !catalog.createResourceKinds?.includes(kind))
+  )
+    return '当前账号无权签发所选的新建资源能力'
+  if (createKinds.includes('skill') && !scopes.includes('files:read'))
+    return '导入新技能需要勾选读取文件，并授权技能包文件或允许上传新文件'
+  for (const kind of resourceKinds) {
+    for (const scope of scopes.filter((item) => item.startsWith(resourceNamespaces[kind] + ':'))) {
+      if (
+        !createKinds.includes(kind) &&
+        !grants.some(
+          (grant) =>
+            grant.kind === kind &&
+            grant.actions.some((action) => resourceActionScope(kind, action) === scope)
+        )
+      )
+        return `请为“${catalog.definitions.find((item) => item.scope === scope)?.label ?? scope}”选择授权对象`
+    }
+  }
   return ''
 }
 export function applyResourceVersion(
@@ -304,6 +407,20 @@ export function applyResourceVersion(
 }
 export type ResourceKind = 'file' | 'knowledge_base' | 'skill'
 export type ResourceAction = 'read' | 'write' | 'query' | 'delete'
+export interface KeyResourceGrant {
+  kind: ResourceKind
+  resource_id: string
+  actions: ResourceAction[]
+}
+export const resourceKinds: ResourceKind[] = ['file', 'knowledge_base', 'skill']
+const resourceNamespaces: Record<ResourceKind, string> = {
+  file: 'files',
+  knowledge_base: 'knowledge',
+  skill: 'skills'
+}
+export function resourceActionScope(kind: ResourceKind, action: ResourceAction): string {
+  return `${resourceNamespaces[kind]}:${action === 'delete' ? 'write' : action}`
+}
 export interface ResourceCandidate {
   kind: ResourceKind
   resourceId: string

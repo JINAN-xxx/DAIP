@@ -3,13 +3,15 @@
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zhiheng.application.agents.execution import AssistantAgentService
+from zhiheng.application.agents.receipts import AssistantReceipts
 from zhiheng.application.execution.admission import AdmissionIdentity, RunAdmission
+from zhiheng.application.files.commands import FileCommands
 from zhiheng.application.knowledge.preparation import KnowledgePreparation, PreparationStart
 from zhiheng.infrastructure.database import Database
 from zhiheng.modules.agents.public import (
@@ -18,12 +20,11 @@ from zhiheng.modules.agents.public import (
     AssistantConversations,
     AssistantConversationValue,
 )
-from zhiheng.modules.billing.public import UsageService, lock_billing_admission
-from zhiheng.modules.files.public import PreparedAttachment
+from zhiheng.modules.billing.public import lock_billing_admission
+from zhiheng.modules.files.public import FileInfo, PreparedAttachment, file_semantics
 from zhiheng.modules.identity.public import IdentityService
 from zhiheng.modules.knowledge.public import Hit, PreparationInfo, PreparedKnowledge, RetrievalState
 from zhiheng.modules.models.public import ModelBinding, ModelMessage, ModelOptions, ModelRequest, ModelService
-from zhiheng.modules.skills.public import require_frozen_available
 from zhiheng.runtime.contracts import TERMINAL_STATUSES, ClaimedRun, RunSnapshot
 from zhiheng.runtime.runs import RunStore
 from zhiheng.shared.errors import AppError
@@ -59,27 +60,68 @@ class AssistantConversationService:
         models: ModelService,
         runs: RunStore,
         admission: RunAdmission,
-        usage: UsageService,
         knowledge: KnowledgePreparation,
         identity: IdentityService,
         execution: AssistantAgentService,
         agents: AgentService,
+        file_commands: FileCommands,
     ) -> None:
         self.database, self.store, self.models, self.runs = database, store, models, runs
-        self.admission, self.usage, self.knowledge, self.identity = admission, usage, knowledge, identity
+        self.admission, self.knowledge, self.identity = admission, knowledge, identity
         self.execution, self.agents = execution, agents
         self.attachments = execution.attachments
+        self.file_commands = file_commands
+        self.receipts = AssistantReceipts(store, runs, knowledge.store)
 
-    async def create(self, principal: Principal, agent_id: UUID, request_id: UUID) -> AssistantConversationInfo:
+    async def create(
+        self, principal: Principal, agent_id: UUID, request_id: UUID, *, plaza: bool = False
+    ) -> AssistantConversationInfo:
         async with self.database.sessions.begin() as session:
-            return await self.store.create(session, principal, agent_id, request_id)
+            return await self.store.create(session, principal, agent_id, request_id, plaza=plaza)
 
-    async def list(self, principal: Principal, agent_id: UUID, before: UUID | None) -> list[AssistantConversationInfo]:
+    async def plaza_history(
+        self, principal: Principal, *, before: UUID | None = None
+    ) -> list[AssistantConversationInfo]:
         async with self.database.sessions() as session:
-            rows = await self.store.list_conversations(session, principal, agent_id, before=before)
+            return await self.store.plaza_history(session, principal, before=before)
+
+    async def list(
+        self, principal: Principal, agent_id: UUID, before: UUID | None, *, plaza: bool = False
+    ) -> list[AssistantConversationInfo]:
+        async with self.database.sessions() as session:
+            rows = await self.store.list_conversations(session, principal, agent_id, before=before, plaza=plaza)
             for row in rows:
                 row.preparation_id = await self.knowledge.store.current(session, 'agent_chat', row.id)
             return rows
+
+    async def upload_attachment(
+        self, principal: Principal, agent_id: UUID, *, filename: str, content: bytes, plaza: bool = False
+    ) -> FileInfo:
+        async with self.database.sessions() as session:
+            current = await self.store.current(session, principal, agent_id, plaza=plaza)
+            binding = await self.models.bindings.resolve(session, current.config.model_id)
+        mime = file_semantics(filename, content, 'chat_attachment')['mime']
+        if isinstance(mime, str) and mime.startswith('image/') and not binding.vision_enabled:
+            raise AppError('unsupported_capability', '当前助手模型不支持图片，请使用支持视觉的模型', 422)
+        return await self.file_commands.upload(principal, filename=filename, content=content, purpose='chat_attachment')
+
+    async def attachment_content(
+        self, principal: Principal, agent_id: UUID, conversation_id: UUID, file_id: UUID
+    ) -> tuple[FileInfo, bytes]:
+        files = self.attachments.files
+
+        async def require_attachment(session: AsyncSession) -> FileInfo:
+            await self.store.require(session, principal, agent_id, conversation_id)
+            return await files.references.require_scoped_attachment(
+                session, principal, file_id, resource_type='agent_chat', resource_id=conversation_id
+            )
+
+        async with self.database.sessions() as session:
+            await require_attachment(session)
+            ticket = await files.read_ticket(session, principal, file_id)
+        content = await files.read_content(ticket)
+        async with self.database.sessions() as session:
+            return await require_attachment(session), content
 
     async def detail(
         self, principal: Principal, agent_id: UUID, conversation_id: UUID, before: int | None = None
@@ -148,22 +190,25 @@ class AssistantConversationService:
         value: AssistantConversationValue,
         *,
         lock: bool = False,
-        latest: bool = True,
-    ) -> ModelBinding:
+    ) -> tuple[ModelBinding, AssistantConversationValue]:
         config = value.config
         require_execution_capabilities(
-            principal, 'agent_chat', knowledge=bool(config.knowledge_base_ids), skills=bool(config.skill_slugs)
+            principal,
+            'agent_chat',
+            knowledge=bool(config.knowledge_base_ids) and not value.info.plaza,
+            skills=bool(config.skill_slugs) and not value.info.plaza,
         )
         binding = await self.models.bindings.resolve(session, config.model_id)
         if binding.model_type != 'chat' or config.max_tokens > binding.max_output_tokens:
             raise AppError('assistant_model_unavailable', '助手所用模型或输出配置已不可用', 409)
-        current, _ = await self.store.current(session, principal, value.info.agent_id, lock=lock)
-        if current != config:
+        current = await self.store.current(session, principal, value.info.agent_id, lock=lock, plaza=value.info.plaza)
+        if current.config != config:
             raise AppError('assistant_configuration_changed', '助手配置刚刚更新，请重新发送', 409)
-        await require_frozen_available(session, principal.id, value.skills)
-        return binding.model_copy(
+        await self.execution.validate_skills(session, current.skill_owner_id, current.skills, plaza=value.info.plaza)
+        configured_binding = binding.model_copy(
             update={'max_output_tokens': config.max_tokens, 'options': ModelOptions(temperature=config.temperature)}
         )
+        return configured_binding, replace(value, skills=current.skills, plaza_version=current.plaza_version)
 
     async def _idle(
         self, session: AsyncSession, value: AssistantConversationValue, intent_id: UUID | None = None
@@ -224,9 +269,7 @@ class AssistantConversationService:
             prior = await self.knowledge.store.existing(session, principal.id, request_id, value_hash)
             if prior is not None:
                 return self.knowledge.store.info(prior)
-            binding = await self._validate(session, principal, conversation, lock=True)
-            config, skills = await self.store.current(session, principal, agent_id)
-            conversation = AssistantConversationValue(conversation.info, config, skills)
+            binding, conversation = await self._validate(session, principal, conversation, lock=True)
             await self.store.authorize(session, principal, conversation_id, lock=True)
             await self._idle(session, conversation)
             await self.attachments.validate(session, principal, [item.summary for item in attachments], binding)
@@ -255,6 +298,7 @@ class AssistantConversationService:
                     base_ids=conversation.config.knowledge_base_ids,
                     dependencies={
                         'agent_id': str(agent_id),
+                        **({'plaza_version': conversation.plaza_version} if conversation.info.plaza else {}),
                         'configuration': configuration_fingerprint(conversation),
                         'main_request': ModelRequest(
                             binding=binding.model_copy(
@@ -289,17 +333,30 @@ class AssistantConversationService:
             *(ModelMessage('system', skill.content) for skill in value.skills.revisions),
             self.attachments.message(message, attachments),
         )
+        source_owner = principal
         if prepared:
-            await self.knowledge.check(session, prepared, principal)
-            messages = (prepared.agent_prefix(), *messages)
+            if value.info.plaza and value.plaza_version is not None:
+                source_owner = await self.knowledge.assistant_sources(
+                    session, principal, value.info.id, value.plaza_version, value.config.knowledge_base_ids, lock=True
+                )
+            await self.knowledge.check(session, prepared, source_owner)
+            messages = (*prepared.agent_prefix(), *messages)
         metadata = await self.execution.prepare(
-            session, principal, value, binding, messages, request_id, number, attachments=attachments
+            session,
+            principal,
+            value,
+            binding,
+            messages,
+            request_id,
+            number,
+            attachments=attachments,
+            reference_message_index=1 if prepared else None,
         )
         require_execution_capabilities(
             principal,
             'agent_chat',
-            knowledge=bool(value.config.knowledge_base_ids),
-            skills=bool(value.skills.revisions),
+            knowledge=bool(value.config.knowledge_base_ids) and not value.info.plaza,
+            skills=bool(value.skills.revisions) and not value.info.plaza,
         )
         run = await self.admission.reserve(
             session,
@@ -314,8 +371,8 @@ class AssistantConversationService:
                 required_modules=tuple(
                     module
                     for module, used in [
-                        ('knowledge', bool(value.config.knowledge_base_ids)),
-                        ('skills', bool(value.skills.revisions)),
+                        ('knowledge', bool(value.config.knowledge_base_ids) and not value.info.plaza),
+                        ('skills', bool(value.skills.revisions) and not value.info.plaza),
                     ]
                     if used
                 ),
@@ -334,18 +391,20 @@ class AssistantConversationService:
             value.config.name,
             attachments=tuple(item.summary for item in attachments),
         )
-        agent = await self.agents.get(session, principal, value.info.agent_id)
         await self.agents.audit(
             session,
             run_id=run.id,
-            agent=agent,
+            agent_id=value.info.agent_id,
+            owner_id=principal.id,
             config=value.config,
             skills=value.skills,
             knowledge=[hit.model_dump(mode='json') for hit in prepared.hits] if prepared else [],
-            execution=metadata.model_dump(mode='json'),
+            execution=metadata.model_dump(
+                mode='json', exclude={'plaza_version'} if metadata.plaza_version is None else None
+            ),
         )
         if prepared:
-            await self.knowledge.bind(session, prepared, principal, run.id)
+            await self.knowledge.bind(session, prepared, source_owner, run.id)
         return run
 
     async def finalize(self, session: AsyncSession, state: RetrievalState, prepared: PreparedKnowledge) -> RunSnapshot:
@@ -353,9 +412,9 @@ class AssistantConversationService:
         value = await self.store.require(
             session, principal, UUID(str(state.dependencies['agent_id'])), state.resource_id
         )
-        binding = await self._validate(session, principal, value, lock=True)
-        config, skills = await self.store.current(session, principal, value.info.agent_id)
-        value = AssistantConversationValue(value.info, config, skills)
+        binding, value = await self._validate(session, principal, value, lock=True)
+        if value.info.plaza and value.plaza_version != state.dependencies.get('plaza_version'):
+            raise AppError('assistant_plaza_knowledge_revoked', '广场知识授权已变化，请重新发送', 409)
         if configuration_fingerprint(value) != state.dependencies['configuration']:
             raise AppError('knowledge_preparation_stale', '知识准备期间助手配置已变化，请重新发送', 409)
         await self.store.authorize(session, principal, value.info.id, lock=True)
@@ -377,15 +436,15 @@ class AssistantConversationService:
         value = await self.store.require(
             session, principal, UUID(str(state.dependencies['agent_id'])), state.resource_id
         )
-        binding = await self._validate(session, principal, value)
+        binding, value = await self._validate(session, principal, value)
+        if value.info.plaza and value.plaza_version != state.dependencies.get('plaza_version'):
+            raise AppError('assistant_plaza_knowledge_revoked', '广场知识授权已变化，请重新发送', 409)
         await self.attachments.validate(
             session,
             principal,
             [PreparedAttachment.model_validate(item).summary for item in state.request.get('attachment_inputs', [])],
             binding,
         )
-        config, skills = await self.store.current(session, principal, value.info.agent_id)
-        value = AssistantConversationValue(value.info, config, skills)
         if configuration_fingerprint(value) != state.dependencies['configuration']:
             raise AppError('knowledge_preparation_stale', '知识准备期间助手配置已变化，请重新发送', 409)
 

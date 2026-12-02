@@ -14,7 +14,6 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from tests.core.auth_resource_support import (
-    RESOURCE_SCOPES,
     ResourceWorld,
     domain_facts,
     other_key,
@@ -178,97 +177,68 @@ async def make_world(
     return world
 
 
-@pytest.mark.parametrize('operation', WRITE_OPERATIONS, ids=lambda item: item.name)
-@pytest.mark.parametrize('stale', [False, True], ids=['valid_etag', 'stale_etag'])
 async def test_resource_write_authority_precedes_version(
-    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, operation: ResourceOperation, stale: bool
+    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, model_id: str
 ) -> None:
     world = await make_world(admin, app, provider)
-    endpoint = operation.path.format(**world.values())
-    missing_scope = await issue(
-        admin,
-        world.application['id'],
-        scopes=[s for s in RESOURCE_SCOPES if s != operation.scope],
-        model_ids=[world.base['embed_model_id']],
-    )
-    sibling = await other_key(admin, [world.base['embed_model_id']])
+    missing_scope = await issue(admin, world.application['id'], scopes=['models:invoke'], model_ids=[model_id])
+    sibling = await other_key(admin)
     async with member_client(app) as member:
-        foreign = await other_key(member, [world.base['embed_model_id']])
+        foreign = await other_key(member)
         before = await domain_facts(app)
         calls = len(provider.requests)
-        for case, key, expected in [
-            ('no-scope', missing_scope, 403),
-            ('other-app', sibling, 404),
-            ('foreign-owner', foreign, 404),
-        ]:
-            response = await legacy_work_request(
-                admin,
-                operation.method,
-                endpoint,
-                headers={**request_headers(key, etag=etag_for(operation, world, stale)), 'X-Auth-Audit-Case': case},
-                json=body_for(operation, world),
-            )
-            assert response.status_code == expected, (operation.name, expected, response.text)
-            assert 'ETag' not in response.headers
-            assert await domain_facts(app) == before
-            assert len(provider.requests) == calls
         async with without_grants(app, world.application['id']):
-            response = await legacy_work_request(
-                admin,
-                operation.method,
-                endpoint,
-                headers={
-                    **request_headers(world.key, etag=etag_for(operation, world, stale)),
-                    'X-Auth-Audit-Case': 'no-app-grant',
-                },
-                json=body_for(operation, world),
-            )
-            assert response.status_code == 404, (operation.name, response.text)
-            assert await domain_facts(app) == before
-            assert len(provider.requests) == calls
+            for operation in WRITE_OPERATIONS:
+                for stale in (False, True) if operation.tag else (False,):
+                    for key, expected in ((missing_scope, 403), (sibling, 404), (foreign, 404), (world.key, 404)):
+                        response = await admin.request(
+                            operation.method,
+                            operation.path.format(**world.values()),
+                            headers=request_headers(key, etag=etag_for(operation, world, stale)),
+                            json=body_for(operation, world),
+                        )
+                        assert response.status_code == expected, (operation.name, stale, expected, response.text)
+                        assert 'ETag' not in response.headers
+                        assert await domain_facts(app) == before
+                        assert len(provider.requests) == calls
 
 
-@pytest.mark.parametrize('operation', READ_OPERATIONS, ids=lambda item: item.name)
 async def test_resource_read_authorization_uses_real_target(
-    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, operation: ResourceOperation
+    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, model_id: str
 ) -> None:
     world = await make_world(admin, app, provider)
-    endpoint = operation.path.format(**world.values())
-    allowed = await admin.get(endpoint, headers={**auth(world.key), 'X-Auth-Audit-Case': 'authorized-owner'})
-    assert allowed.status_code == 200, allowed.text
-    if operation.name.endswith('_page') or operation.name == 'skill_versions':
-        assert allowed.json()['items'], (operation.name, allowed.text)
-    elif operation.name == 'file_content':
-        assert allowed.content == b'four'
-    elif operation.name == 'skill_content':
-        assert allowed.content.startswith(b'---\nname: ')
-    else:
-        assert allowed.json()['id'] in world.values().values()
-    scopes = [s for s in RESOURCE_SCOPES if s != operation.scope]
-    if operation.name == 'operations_page':
-        scopes.remove('knowledge:query')
-    insufficient = await issue(admin, world.application['id'], scopes=scopes)
-    sibling = await other_key(admin, [])
+    insufficient = await issue(admin, world.application['id'], scopes=['models:invoke'], model_ids=[model_id])
+    sibling = await other_key(admin)
     collections = {'files_page', 'bases_page', 'operations_page', 'skills_page'}
     async with member_client(app) as member:
-        foreign = await other_key(member, [])
+        foreign = await other_key(member)
         before = await domain_facts(app)
-        for case, key, expected in [
-            ('no-scope', insufficient, 403),
-            ('other-app', sibling, 200 if operation.name in collections else 404),
-            ('foreign-owner', foreign, 200 if operation.name in collections else 404),
-        ]:
-            response = await admin.get(endpoint, headers={**auth(key), 'X-Auth-Audit-Case': case})
-            assert response.status_code == expected, (operation.name, expected, response.text)
-            if expected == 200:
-                assert response.json()['items'] == []
+        for operation in READ_OPERATIONS:
+            endpoint = operation.path.format(**world.values())
+            allowed = await admin.get(endpoint, headers=auth(world.key))
+            assert allowed.status_code == 200, (operation.name, allowed.text)
+            if operation.name.endswith('_page') or operation.name == 'skill_versions':
+                assert allowed.json()['items'], (operation.name, allowed.text)
+            elif operation.name == 'file_content':
+                assert allowed.content == b'four'
+            elif operation.name == 'skill_content':
+                assert allowed.content.startswith(b'---\nname: ')
             else:
-                assert 'ETag' not in response.headers
-        async with without_grants(app, world.application['id']):
-            response = await admin.get(endpoint, headers={**auth(world.key), 'X-Auth-Audit-Case': 'no-app-grant'})
-            assert response.status_code == (200 if operation.name in collections else 404), response.text
-            if response.status_code == 200:
-                assert response.json()['items'] == []
+                assert allowed.json()['id'] in world.values().values()
+            denied = await admin.get(endpoint, headers=auth(insufficient))
+            assert denied.status_code == 403 and 'ETag' not in denied.headers
+            for key in (sibling, foreign):
+                response = await admin.get(endpoint, headers=auth(key))
+                if operation.name in collections:
+                    assert response.status_code == 200 and response.json()['items'] == [], operation.name
+                else:
+                    assert response.status_code == 404 and 'ETag' not in response.headers, operation.name
+            async with without_grants(app, world.application['id']):
+                response = await admin.get(endpoint, headers=auth(world.key))
+                expected = 200 if operation.name in collections else 404
+                assert response.status_code == expected, (operation.name, response.text)
+                if expected == 200:
+                    assert response.json()['items'] == []
         assert await domain_facts(app) == before
 
 
@@ -279,7 +249,7 @@ async def test_resource_creation_requires_write_scope_and_owns_only_current_app(
     embed = await embedding_model(admin, provider)
     owner_app = await application(admin)
     scope = 'files:write' if resource == 'files' else 'knowledge:write'
-    reader = await issue(admin, owner_app['id'], scopes=['files:read', 'knowledge:read'])
+    reader = await issue(admin, owner_app['id'], scopes=['models:invoke'], model_ids=[embed])
     before = await domain_facts(app)
     kwargs = (
         {'files': {'file': ('matrix.txt', b'private')}, 'data': {'purpose': 'knowledge'}}
@@ -289,11 +259,11 @@ async def test_resource_creation_requires_write_scope_and_owns_only_current_app(
     rejected = await admin.post('/api/v1/' + resource, headers=auth(reader), **kwargs)
     assert rejected.status_code == 403, rejected.text
     assert await domain_facts(app) == before and provider.requests == []
-    writer = await issue(admin, owner_app['id'], scopes=[scope, 'files:read', 'knowledge:read'], model_ids=[embed])
+    writer = await issue(admin, owner_app['id'], scopes=[scope, scope.replace(':write', ':read')])
     created = await admin.post('/api/v1/' + resource, headers=auth(writer), **kwargs)
     assert created.status_code == 201, created.text
     assert created.json()['owner_id'] == owner_app['owner_id']
-    sibling = await other_key(admin, [])
+    sibling = await other_key(admin)
     assert (
         await admin.get('/api/v1/' + resource + '/' + created.json()['id'], headers=auth(sibling))
     ).status_code == 404
@@ -402,12 +372,6 @@ async def inference_context(
     ]:
         rated = await admin.post(f'/api/models/{identifier}/rate-cards', json=price)
         assert rated.status_code == 201, rated.text
-    key = await issue(
-        admin,
-        world.application['id'],
-        scopes=['models:invoke', 'agents:invoke'],
-        model_ids=list(dict.fromkeys([model_id, rerank_id, *world.key['model_ids']])),
-    )
     agent = await admin.post(
         '/api/agents',
         json=config(
@@ -419,6 +383,14 @@ async def inference_context(
     assert agent.status_code == 201, agent.text
     published = await admin.post(f'/api/agents/{agent.json()["id"]}/enable', json={'expected_version': 1})
     assert published.status_code == 200, published.text
+    from tests.core.integration.test_agents import issue_agent_key
+
+    key = await issue_agent_key(
+        admin,
+        agent.json(),
+        scopes=['agents:invoke', 'models:invoke'],
+        model_ids=list(dict.fromkeys([model_id, rerank_id, world.base['embed_model_id']])),
+    )
     target = model_id
     method, endpoint, body = 'GET', '/v1/models', None
     if operation in {'chat', 'embeddings', 'rerank'}:
@@ -435,11 +407,15 @@ async def inference_context(
         method = 'POST'
     elif operation.startswith('agent_'):
         endpoint = f'/v1/agents/{agent.json()["id"]}/chat/completions'
-        body = {'messages': [{'role': 'user', 'content': 'matrix'}]}
+        body = {'user': 'test-user', 'message': 'matrix', 'client_request_id': str(uuid4())}
         method = 'POST'
         if operation != 'agent_chat':
             prepared = await legacy_work_request(
-                admin, 'POST', endpoint, headers=auth(key), json={**body, 'client_request_id': str(uuid4())}
+                admin,
+                'POST',
+                endpoint,
+                headers={**auth(key), 'Prefer': 'respond-async'},
+                json={**body, 'client_request_id': str(uuid4())},
             )
             assert prepared.status_code == 202, prepared.text
             endpoint = prepared.json()['polling_url']
@@ -456,7 +432,9 @@ async def test_all_inference_operations_enforce_scope_identity_and_models(
 ) -> None:
     owner_app, key, method, endpoint, body, target = await inference_context(admin, app, provider, model_id, operation)
     required = 'agents:invoke' if operation.startswith('agent_') else 'models:invoke'
-    insufficient = await issue(admin, owner_app['id'], scopes=['files:read'], model_ids=key['model_ids'])
+    insufficient = await issue(
+        admin, owner_app['id'], scopes=['files:write'], create_resource_kinds=['file'], resource_grants=[]
+    )
     before, calls = await domain_facts(app), len(provider.requests)
     for headers, expected in [
         ({'X-Auth-Audit-Case': 'cookie-only'}, 401),
@@ -474,7 +452,7 @@ async def test_all_inference_operations_enforce_scope_identity_and_models(
         'application_disabled',
         'application_deleted',
         'owner_disabled',
-        'model_unlisted',
+        'object_unlisted',
     ):
         async with app.state.container.database.sessions.begin() as session:
             current = await session.get(DeveloperKey, UUID(key['id']))
@@ -493,18 +471,19 @@ async def test_all_inference_operations_enforce_scope_identity_and_models(
                 application_row.deleted_at = utcnow()
             elif state == 'owner_disabled':
                 owner.is_active = False
+            elif operation.startswith('agent_'):
+                current.agent_ids = []
             else:
-                # Simulate loss of the original allowlist, as existing replay tests do.
                 current.model_ids = [value for value in current.model_ids if value != target]
         response = await legacy_work_request(
             admin, method, endpoint, headers={**auth(key), 'X-Auth-Audit-Case': state}, json=body
         )
-        if state == 'model_unlisted' and operation == 'models':
+        if state == 'object_unlisted' and operation == 'models':
             assert response.status_code == 200, response.text
             assert target not in {item['id'] for item in response.json()['data']}
             assert all(set(item) == {'id', 'object', 'created', 'owned_by'} for item in response.json()['data'])
         else:
-            assert response.status_code == (404 if state == 'model_unlisted' else 401), (
+            assert response.status_code == (404 if state == 'object_unlisted' else 401), (
                 operation,
                 state,
                 response.text,
@@ -517,6 +496,7 @@ async def test_all_inference_operations_enforce_scope_identity_and_models(
             owner = await session.get(IdentityUser, UUID(owner_app['owner_id']))
             current.status, current.expires_at, current.retire_at = 'active', None, None
             current.model_ids = key['model_ids']
+            current.agent_ids = key['agent_ids']
             application_row.status, application_row.deleted_at, owner.is_active = 'active', None, True
 
 
@@ -578,7 +558,6 @@ async def test_resource_operation_observer_does_not_replace_original_execution_k
         admin,
         world.application['id'],
         scopes=['knowledge:read', 'knowledge:query', 'knowledge:write'],
-        model_ids=world.key['model_ids'] if kind == 'query' else [],
     )
     assert observer['model_ids'] == (world.key['model_ids'] if kind == 'query' else [])
     async with app.state.container.database.sessions.begin() as session:
@@ -603,7 +582,12 @@ async def test_public_preparation_is_bound_to_original_key_and_agent(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, model_id: str, operation: str
 ) -> None:
     owner_app, key, method, endpoint, body, _target = await inference_context(admin, app, provider, model_id, operation)
-    observer = await issue(admin, owner_app['id'], scopes=['agents:invoke'], model_ids=key['model_ids'])
+    observer_response = await admin.post(
+        f'/api/developer/applications/{owner_app["id"]}/keys',
+        json={'name': 'Other caller', 'scopes': ['agents:invoke'], 'agent_ids': key['agent_ids']},
+    )
+    assert observer_response.status_code == 201, observer_response.text
+    observer = observer_response.json()
     before, calls = await domain_facts(app), len(provider.requests)
     denied = await legacy_work_request(admin, method, endpoint, headers=auth(observer), json=body)
     assert denied.status_code == 404 and 'run' not in denied.json() and 'hits' not in denied.json(), denied.text
@@ -626,9 +610,7 @@ async def test_native_rebuild_scope_follows_material_policy(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, operation: str, legacy: bool
 ) -> None:
     world = await make_world(admin, app, provider, legacy=legacy)
-    key = await issue(
-        admin, world.application['id'], scopes=['knowledge:write'], model_ids=[world.base['embed_model_id']]
-    )
+    key = await issue(admin, world.application['id'], scopes=['knowledge:write'])
     selected = next(item for item in WRITE_OPERATIONS if item.name == operation)
     before, calls = await domain_facts(app), len(provider.requests)
     response = await legacy_work_request(

@@ -166,33 +166,16 @@ async def test_upgrade_preserves_uploaded_facts_and_binds_builtin_archives(setti
         await _version(settings, '0014_personal_skill_ownership')
         with pytest.raises(RuntimeError, match='Cannot downgrade personal skill ownership'):
             await _version(settings, '0013_skill_revision_history', downgrade=True)
-        await migrate(settings)
+        await _version(settings, '0047_platform_skills')
         async with factory.begin() as session:
-            skill = (
-                await session.execute(text('SELECT to_jsonb(t) FROM skills t WHERE id=:id'), {'id': skill_id})
-            ).scalar_one()
-            assert skill.pop('owner_id') == str(owner.id)
-            assert skill.pop('legacy_archive') is False
-            assert skill.pop('ownership_audit')['decision'] == 'assigned'
-            assert skill == next(row for row in originals['skills'] if row['id'] == str(skill_id))
-            assert (
-                await session.execute(text('SELECT to_jsonb(t) FROM skill_drafts t ORDER BY id'))
-            ).scalars().all() == originals['skill_drafts']
-            for row in originals['skill_revisions']:
-                assert (
-                    await session.scalar(
-                        text('SELECT to_jsonb(t) FROM skill_revisions t WHERE id=:id'), {'id': UUID(row['id'])}
-                    )
-                    == row
-                )
-            assert await session.scalar(text('SELECT count(*) FROM skills WHERE owner_id IS NULL')) == 5
-            assert await session.scalar(text('SELECT count(*) FROM skill_legacy_bindings')) == 10
             legacy = (
                 (
                     await session.execute(
                         text("""SELECT s.id,r.id AS revision_id,s.slug,r.name,r.content_hash,r.content
-                FROM skills s JOIN skill_revisions r ON s.revision_id=r.id
-                WHERE s.owner_id IS NULL AND s.legacy_archive ORDER BY s.slug LIMIT 1""")
+                FROM skill_legacy_bindings b JOIN skills s ON s.id=b.legacy_skill_id
+                JOIN skill_revisions r ON s.revision_id=r.id
+                WHERE b.owner_id=:owner AND s.legacy_archive ORDER BY s.slug LIMIT 1"""),
+                        {'owner': owner.id},
                     )
                 )
                 .mappings()
@@ -211,13 +194,33 @@ async def test_upgrade_preserves_uploaded_facts_and_binds_builtin_archives(setti
                 )
             )
             await require_frozen_available(session, owner.id, frozen)
-            personal = next(
-                row for row in await SkillService().available(session, owner.id) if row.slug == legacy['slug']
-            )
-            await SkillService().set_status(session, owner, personal.id, status='disabled', expected_version=1)
-            with pytest.raises(AppError, match='所选技能'):
-                await require_frozen_available(session, owner.id, frozen)
             await require_frozen_available(session, other.id, frozen)
+        await migrate(settings)
+        async with factory.begin() as session:
+            skill = (
+                await session.execute(text('SELECT to_jsonb(t) FROM skills t WHERE id=:id'), {'id': skill_id})
+            ).scalar_one()
+            assert skill.pop('owner_id') == str(owner.id)
+            assert skill.pop('legacy_archive') is False
+            assert skill.pop('ownership_audit')['decision'] == 'assigned'
+            assert skill.pop('platform_revision_id') is None
+            assert skill == next(row for row in originals['skills'] if row['id'] == str(skill_id))
+            assert (
+                await session.execute(text('SELECT to_jsonb(t) FROM skill_drafts t ORDER BY id'))
+            ).scalars().all() == originals['skill_drafts']
+            for row in originals['skill_revisions']:
+                assert (
+                    await session.scalar(
+                        text('SELECT to_jsonb(t) FROM skill_revisions t WHERE id=:id'), {'id': UUID(row['id'])}
+                    )
+                    == row
+                )
+            assert await session.scalar(text('SELECT count(*) FROM skills WHERE owner_id IS NULL')) == 5
+            assert await session.scalar(text('SELECT count(*) FROM skill_legacy_bindings')) == 10
+            for user in (owner, other):
+                with pytest.raises(AppError, match='所选技能'):
+                    await require_frozen_available(session, user.id, frozen)
+                assert all(row.slug != legacy['slug'] for row in await SkillService().available(session, user.id))
     finally:
         await engine.dispose()
 

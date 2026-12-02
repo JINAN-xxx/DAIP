@@ -58,6 +58,7 @@ class UsageService:
         estimated_input_tokens: int | None = None,
         max_output_tokens: int = 0,
         estimated_search_units: int = 0,
+        count_request: bool = True,
     ) -> None:
         enabled = await self.points_enabled(session)
         if enabled and estimated_input_tokens is None:
@@ -72,11 +73,12 @@ class UsageService:
                 run_id=run_id,
                 model_id=model_id,
                 source=source,
-                tokens=tokens if enabled else 0,
+                tokens=tokens,
                 key_id=key_id,
                 rate=rate if enabled else None,
                 operation=operation,
                 points_enforced=enabled,
+                count_request=count_request,
             )
             if enabled:
                 await self._credits.reserve(
@@ -91,6 +93,7 @@ class UsageService:
                     estimated_search_units=estimated_search_units,
                     key_id=reservation.key_id,
                     key_limit=reservation.key_limit,
+                    quota_members=reservation.quota_members,
                 )
 
     async def require_model_price(self, session: AsyncSession, models: ModelService, model_id: UUID) -> None:
@@ -115,7 +118,7 @@ class UsageService:
             session,
             user_id=user_id,
             key_id=key_id,
-            tokens=input_tokens if enabled else 0,
+            tokens=input_tokens,
             rate=rate,
             points_enforced=enabled,
         )
@@ -126,6 +129,7 @@ class UsageService:
                 model_id=model_id,
                 key_id=key_id,
                 key_limit=reservation.key_limit,
+                quota_members=reservation.quota_members,
                 input_tokens=input_tokens,
             )
 

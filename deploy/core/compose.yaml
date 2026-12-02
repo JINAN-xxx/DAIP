@@ -9,6 +9,13 @@ x-core-environment: &core-environment
   ZHIHENG_ALLOWED_ORIGINS: ${CORE_ALLOWED_ORIGINS:-[]}
   ZHIHENG_KNOWLEDGE_RERANK_BATCH_TOKENS: ${CORE_KNOWLEDGE_RERANK_BATCH_TOKENS:-48000}
   ZHIHENG_PROVIDER_TIMEOUT_SECONDS: ${CORE_PROVIDER_TIMEOUT_SECONDS:-60}
+  ZHIHENG_PROVIDER_CONNECT_TIMEOUT_SECONDS: ${CORE_PROVIDER_CONNECT_TIMEOUT_SECONDS:-10}
+  ZHIHENG_PROVIDER_FIRST_RESPONSE_TIMEOUT_SECONDS: ${CORE_PROVIDER_FIRST_RESPONSE_TIMEOUT_SECONDS:-120}
+  ZHIHENG_PROVIDER_IDLE_TIMEOUT_SECONDS: ${CORE_PROVIDER_IDLE_TIMEOUT_SECONDS:-90}
+  ZHIHENG_PROVIDER_TOTAL_TIMEOUT_SECONDS: ${CORE_PROVIDER_TOTAL_TIMEOUT_SECONDS:-600}
+  ZHIHENG_KNOWLEDGE_QUERY_TIMEOUT_SECONDS: ${CORE_KNOWLEDGE_QUERY_TIMEOUT_SECONDS:-60}
+  ZHIHENG_KNOWLEDGE_RERANK_TIMEOUT_SECONDS: ${CORE_KNOWLEDGE_RERANK_TIMEOUT_SECONDS:-20}
+  ZHIHENG_KNOWLEDGE_EMBEDDING_TIMEOUT_SECONDS: ${CORE_KNOWLEDGE_EMBEDDING_TIMEOUT_SECONDS:-30}
   ZHIHENG_CHAT_SUMMARY_TRIGGER_TOKENS: ${CORE_CHAT_SUMMARY_TRIGGER_TOKENS:-auto}
   ZHIHENG_CHAT_SUMMARY_KEEP_TOKENS: ${CORE_CHAT_SUMMARY_KEEP_TOKENS:-auto}
   ZHIHENG_CHAT_SUMMARY_INPUT_TOKENS: ${CORE_CHAT_SUMMARY_INPUT_TOKENS:-auto}
@@ -25,9 +32,10 @@ x-core-environment: &core-environment
   ZHIHENG_WORKER_QUEUE: ${CORE_WORKER_QUEUE:-zhiheng:core:queue}
   ZHIHENG_SANDBOX_URL: ${CORE_SANDBOX_URL:-}
   ZHIHENG_BOCHA_API_KEY: ${CORE_BOCHA_API_KEY:-}
+  ZHIHENG_MCP_ALLOWED_ENDPOINTS: '${CORE_MCP_ALLOWED_ENDPOINTS:-[]}'
   ZHIHENG_WEB_SEARCH_TIMEOUT_SECONDS: ${CORE_WEB_SEARCH_TIMEOUT_SECONDS:-15}
   ZHIHENG_SANDBOX_API_KEY: ${CORE_SANDBOX_API_KEY:-}
-  ZHIHENG_SANDBOX_IMAGE: ${CORE_SANDBOX_RUNTIME_IMAGE:-zhiheng-workspace-runtime:0.1.0}
+  ZHIHENG_SANDBOX_IMAGE: ${CORE_SANDBOX_RUNTIME_REFERENCE:-${CORE_SANDBOX_RUNTIME_IMAGE:-zhiheng-workspace-runtime:0.2.0}}
   ZHIHENG_SANDBOX_CPU: ${CORE_SANDBOX_CPU:-1}
   ZHIHENG_SANDBOX_MEMORY_MB: ${CORE_SANDBOX_MEMORY_MB:-1024}
   ZHIHENG_SANDBOX_RUN_SECONDS: ${CORE_SANDBOX_RUN_SECONDS:-600}
@@ -51,11 +59,11 @@ x-core-backend: &core-backend
 services:
   sandbox-runtime:
     profiles: [workspace]
-    image: ${CORE_SANDBOX_RUNTIME_IMAGE:-zhiheng-workspace-runtime:0.1.0}
+    image: ${CORE_SANDBOX_RUNTIME_IMAGE:-zhiheng-workspace-runtime:0.2.0}
     build:
       context: ../sandbox/runtime
       args:
-        PYTHON_IMAGE: ${CORE_SANDBOX_PYTHON_IMAGE:-python:3.12-slim}
+        PYTHON_IMAGE: ${CORE_SANDBOX_PYTHON_IMAGE:-python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b}
         PIP_INDEX_URL: ${CORE_PIP_INDEX_URL:-https://pypi.org/simple}
         APT_MIRROR: ${CORE_SANDBOX_APT_MIRROR:-https://deb.debian.org}
     entrypoint: [/bin/true]
@@ -67,7 +75,7 @@ services:
     build:
       context: ../sandbox/manager
       args:
-        PYTHON_IMAGE: ${CORE_SANDBOX_PYTHON_IMAGE:-python:3.12-slim}
+        PYTHON_IMAGE: ${CORE_SANDBOX_PYTHON_IMAGE:-python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b}
         PIP_INDEX_URL: ${CORE_PIP_INDEX_URL:-https://pypi.org/simple}
     network_mode: host
     environment:
@@ -227,6 +235,11 @@ services:
 
   worker:
     <<: *core-backend
+    scale: ${CORE_WORKER_REPLICAS:-4}
+    environment:
+      <<: *core-environment
+      ZHIHENG_WORKER_GENERATION_SLOTS: ${CORE_WORKER_GENERATION_SLOTS:-15}
+      ZHIHENG_WORKER_WORKSPACE_SLOTS: ${CORE_WORKER_WORKSPACE_SLOTS:-2}
     command: [python, -m, zhiheng, worker]
     depends_on:
       file-objects-init:
@@ -240,16 +253,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - >-
-          import os,time; from redis import Redis;
-          client=Redis.from_url(os.environ['ZHIHENG_REDIS_URL']);
-          heartbeat=client.get(os.environ['ZHIHENG_WORKER_QUEUE']+':heartbeat');
-          client.close();
-          raise SystemExit(0 if heartbeat is not None and 0 <= time.time()-float(heartbeat) <= 15 else 1)
+      test: [CMD, python, -m, zhiheng.worker.healthcheck]
       interval: 5s
       timeout: 3s
       start_period: 15s
@@ -258,6 +262,14 @@ services:
 
   api:
     <<: *core-backend
+    environment:
+      <<: *core-environment
+      ZHIHENG_TRUSTED_LOGIN_PROXY_IPS: '["${CORE_LOGIN_PROXY_IP:-172.30.63.2}"]'
+    networks:
+      default:
+      login-proxy:
+        aliases: [api-proxy]
+        ipv4_address: ${CORE_LOGIN_PROXY_API_IP:-172.30.63.3}
     command: [python, -m, zhiheng, serve, --host, 0.0.0.0, --port, '19090']
     depends_on:
       file-objects-init:
@@ -294,6 +306,10 @@ services:
         NGINX_IMAGE: ${CORE_NGINX_IMAGE:-nginx:1.28-alpine}
     ports:
       - '${CORE_WEB_BIND:-127.0.0.1}:${CORE_WEB_PORT:-19080}:80'
+    networks:
+      default:
+      login-proxy:
+        ipv4_address: ${CORE_LOGIN_PROXY_IP:-172.30.63.2}
     depends_on:
       api:
         condition: service_healthy
@@ -303,6 +319,13 @@ services:
       timeout: 3s
       retries: 6
     restart: unless-stopped
+
+networks:
+  login-proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CORE_LOGIN_PROXY_SUBNET:-172.30.63.0/29}
 
 volumes:
   sandbox-manager-data:

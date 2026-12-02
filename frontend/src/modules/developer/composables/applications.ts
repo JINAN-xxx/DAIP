@@ -3,17 +3,24 @@ import { copyText } from '../../../shared/clipboard.ts'
 import { monthlyPointsLimit } from '../../billing/public.ts'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import { Modal } from 'ant-design-vue'
+import { feedback as message } from '../../../shared/feedback.ts'
 import type { FormInstance } from 'ant-design-vue'
 import { DeleteOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import type { MenuAction } from '../../../shared/components/WorkspaceMoreMenu.vue'
 import { getModels } from '../../models/public.ts'
+import {
+  resourceActionLabels,
+  resourceKindLabels,
+  resourceCreationLabels
+} from '../presentation.ts'
 import type { ChatModel } from '../../models/public.ts'
 import {
   changeApplicationStatus,
   createApplication,
   createDeveloperKey,
+  defaultInferenceKeyLimits,
   deleteApplication,
   deleteDeveloperKey,
   getApplication,
@@ -25,19 +32,33 @@ import {
   updateApplication,
   getScopeCatalog,
   keySelectionError,
+  listAgentCandidates,
+  getResourceAccess,
+  resourceActionScope,
+  resourceKinds,
   applyResourceVersion
 } from '../api/index.ts'
+import { listMcpPublications } from '../api/mcp.ts'
+import type { McpPublication } from '../api/mcp.ts'
 import type {
   Application,
   ApplicationUsage,
   DeveloperKey,
   IssuedKey,
+  BoundResource,
+  KeyResourceGrant,
+  ResourceKind,
   ScopeCatalog
 } from '../api/index.ts'
 
-type Tab = 'overview' | 'keys' | 'models' | 'resources' | 'usage'
+type Tab = 'overview' | 'keys' | 'models' | 'resources' | 'mcp' | 'usage' | 'requests'
 const tabValue = (value: unknown): Tab =>
-  value === 'keys' || value === 'models' || value === 'resources' || value === 'usage'
+  value === 'keys' ||
+  value === 'models' ||
+  value === 'resources' ||
+  value === 'mcp' ||
+  value === 'usage' ||
+  value === 'requests'
     ? value
     : 'overview'
 const defaultKeyForm = () => ({
@@ -46,10 +67,14 @@ const defaultKeyForm = () => ({
   resourceRpmLimit: null as number | null,
   monthlyPointsLimit: '',
   modelIds: [] as string[],
+  agentIds: [] as string[],
+  mcpToolIds: [] as string[],
+  resourceActions: [] as string[],
+  createKinds: [] as ResourceKind[],
   expiresAt: null as string | null,
-  rpmLimit: null as number | null,
+  rpmLimit: defaultInferenceKeyLimits.rpmLimit as number | null,
   tpmLimit: null as number | null,
-  concurrencyLimit: null as number | null
+  concurrencyLimit: defaultInferenceKeyLimits.concurrencyLimit as number | null
 })
 function confirm(text: string): Promise<boolean> {
   return new Promise((resolve) =>
@@ -76,6 +101,7 @@ export function useApplications() {
     detail: new RequestScope(),
     keys: new RequestScope(),
     models: new RequestScope(),
+    targets: new RequestScope(),
     usage: new RequestScope(),
     mutation: new RequestScope()
   }
@@ -87,6 +113,13 @@ export function useApplications() {
   const keys = ref<DeveloperKey[]>([]),
     models = ref<ChatModel[]>([]),
     usageRows = ref<ApplicationUsage[]>([])
+  const agents = ref<{ id: string; name: string }[]>([])
+  const mcpTools = ref<McpPublication[]>([])
+  const mcpError = ref('')
+  const resources = ref<BoundResource[]>([])
+  const agentError = ref(''),
+    resourceError = ref('')
+  const targetsLoading = ref(false)
   const total = ref(0),
     usageTotal = ref(0)
   const loading = ref(false),
@@ -111,8 +144,10 @@ export function useApplications() {
     keyFormRef = ref<FormInstance>()
   const applicationForm = reactive({ applicationName: '' }),
     keyForm = reactive(defaultKeyForm())
-  let keyScopesEdited = false,
-    keyResourceRpmEdited = false
+  let keyResourceRpmEdited = false
+  const loadedAt = { keys: 0, models: 0, usage: 0 }
+  const detailEpoch = ref(0)
+  const isFresh = (time: number) => Date.now() - time < 30_000
   const editingApplication = ref<Application | null>(null),
     issuedKey = ref<IssuedKey | null>(null),
     pendingIssuedKey = ref<IssuedKey | null>(null)
@@ -120,14 +155,22 @@ export function useApplications() {
     typeof route.query.applicationId === 'string' ? route.query.applicationId : ''
   )
   const showApplicationList = computed(() => appId.value === ''),
-    showDocs = computed(() => route.query.view === 'docs'),
-    activeTab = computed(() => tabValue(route.query.tab))
+    showDocs = computed(() => route.query.view === 'docs')
+  const mcpAvailable = computed(
+    () =>
+      scopeCatalog.value?.scopes.includes('mcp:invoke') &&
+      (canUseCapability('mcp', 'publish') || canUseCapability('mcp', 'use'))
+  )
+  const activeTab = computed(() => {
+    const tab = tabValue(route.query.tab)
+    return tab === 'mcp' && !mcpAvailable.value ? 'overview' : tab
+  })
   const canListKeys = true,
     canCreateKey = computed(() => canUseCapability('developer', 'key_create')),
     canViewModelAuthorizations = true,
     canQueryUsage = true
   const keyActions = computed<MenuAction[]>(() => [
-    ...(canUseCapability('developer', 'key_rotate')
+    ...(canRotateKeys.value
       ? [{ command: 'rotate', label: '轮换密钥', icon: ReloadOutlined }]
       : []),
     ...(canUseCapability('developer', 'key_revoke')
@@ -137,11 +180,89 @@ export function useApplications() {
       ? [{ command: 'delete', label: '删除密钥', icon: DeleteOutlined, danger: true }]
       : [])
   ])
+  const canRotateKeys = computed(
+    () =>
+      canUseCapability('developer', 'key_rotate') &&
+      selectedApplication.value?.status === 'active' &&
+      selectedApplication.value.platformEnabled !== false
+  )
   const modelOptions = computed(() =>
     models.value
       .filter((model) => model.enabled)
       .map((model) => ({ label: `${model.name}（${model.model_type}）`, value: model.id }))
   )
+  const agentOptions = computed(() =>
+    agents.value.map(({ id, name }) => ({ value: id, label: name }))
+  )
+  const mcpOptions = computed(() =>
+    mcpTools.value
+      .filter((tool) => tool.available)
+      .map((tool) => ({
+        value: tool.id,
+        label: tool.name + ' · ' + tool.serverName
+      }))
+  )
+  const resourceScopesSelected = computed(() =>
+    resourceKinds.some((kind) =>
+      ['read', 'write', 'query'].some((action) =>
+        keyForm.scopes.includes(resourceActionScope(kind, action as 'read' | 'write' | 'query'))
+      )
+    )
+  )
+  const createOptions = computed(() =>
+    resourceKinds
+      .filter(
+        (kind) =>
+          (scopeCatalog.value?.createResourceKinds ?? resourceKinds).includes(kind) &&
+          keyForm.scopes.includes(resourceActionScope(kind, 'write'))
+      )
+      .map((kind) => ({ value: kind, label: resourceCreationLabels[kind] }))
+  )
+  const resourceOptions = computed(() =>
+    resources.value
+      .filter((resource) => resource.available)
+      .flatMap((resource) =>
+        resource.actions
+          .filter(
+            (action) =>
+              resource.allowedActions.includes(action) &&
+              keyForm.scopes.includes(resourceActionScope(resource.kind, action))
+          )
+          .map((action) => ({
+            value: `${resource.kind}:${resource.resourceId}:${action}`,
+            label: `${resource.displayName}（${resourceKindLabels[resource.kind]}） · ${resourceActionLabels[action]}`,
+            resource,
+            action
+          }))
+      )
+  )
+  const grants = computed(() => {
+    const result = new Map<string, KeyResourceGrant>()
+    for (const { value, resource, action } of resourceOptions.value) {
+      if (!keyForm.resourceActions.includes(value)) continue
+      const key = `${resource.kind}:${resource.resourceId}`
+      const grant = result.get(key) ?? {
+        kind: resource.kind,
+        resource_id: resource.resourceId,
+        actions: []
+      }
+      grant.actions.push(action)
+      result.set(key, grant)
+    }
+    return [...result.values()]
+  })
+  const selectionError = () =>
+    scopeCatalog.value
+      ? keySelectionError(
+          keyForm.scopes,
+          keyForm.modelIds,
+          scopeCatalog.value,
+          keyForm.agentIds,
+          grants.value,
+          keyForm.createKinds,
+          keyForm.mcpToolIds
+        )
+      : '请先加载能力目录'
   const applicationRules = {
     applicationName: [
       { required: true, whitespace: true, max: 80, message: '请输入80字以内的应用名称' }
@@ -155,16 +276,6 @@ export function useApplications() {
           !scopeCatalog.value || !keyForm.scopes.length
             ? Promise.reject(new Error('请选择操作能力'))
             : Promise.resolve()
-      }
-    ],
-    modelIds: [
-      {
-        validator: () => {
-          const error = scopeCatalog.value
-            ? keySelectionError(keyForm.scopes, keyForm.modelIds, scopeCatalog.value)
-            : '请先加载能力目录'
-          return error ? Promise.reject(new Error(error)) : Promise.resolve()
-        }
       }
     ],
     resourceRpmLimit: [
@@ -197,12 +308,23 @@ export function useApplications() {
     clearIssuedKey()
   }
   function clearResources(): void {
+    detailEpoch.value += 1
+    loadedAt.keys = loadedAt.models = loadedAt.usage = 0
     scopes.keys.replace()
     scopes.models.replace()
+    scopes.targets.replace()
+    agents.value = []
+    mcpTools.value = []
+    mcpError.value = ''
+    resources.value = []
+    agentError.value = ''
+    resourceError.value = ''
+    targetsLoading.value = false
     scopes.usage.replace()
     keys.value = []
     models.value = []
     usageRows.value = []
+    usageTotal.value = 0
     keyLoading.value = false
     modelLoading.value = false
     usageLoading.value = false
@@ -219,8 +341,10 @@ export function useApplications() {
       const result = await getScopeCatalog(context.signal)
       if (context.isCurrent()) {
         scopeCatalog.value = result
-        keyForm.scopes = keyForm.scopes.filter((scope) =>
-          result.definitions.some((item) => item.scope === scope && item.grantable)
+        setKeyScopes(
+          keyForm.scopes.filter((scope) =>
+            result.definitions.some((item) => item.scope === scope && item.grantable)
+          )
         )
         if (keyFormOpen.value) initializeKeyDefaults(result)
       }
@@ -279,8 +403,18 @@ export function useApplications() {
     keyError.value = ''
     try {
       const result = await listDeveloperKeys(id, context.signal)
-      if (context.isCurrent() && selectedApplication.value?.applicationId === id)
+      if (context.isCurrent() && selectedApplication.value?.applicationId === id) {
         keys.value = result
+        loadedAt.keys = Date.now()
+        if (
+          result.some((key) => key.grants.length) &&
+          !modelLoading.value &&
+          !isFresh(loadedAt.models)
+        )
+          void loadModels()
+        if (result.some((key) => key.agentIds.length || key.resourceGrants.length))
+          void loadKeyTargets()
+      }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) keyError.value = errorMessage(reason)
     } finally {
@@ -293,11 +427,72 @@ export function useApplications() {
     modelError.value = ''
     try {
       const result = await getModels(context.signal)
-      if (context.isCurrent()) models.value = result
+      if (context.isCurrent()) {
+        models.value = result
+        loadedAt.models = Date.now()
+      }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) modelError.value = errorMessage(reason)
     } finally {
       if (context.isCurrent()) modelLoading.value = false
+    }
+  }
+  async function loadKeyTargets(): Promise<void> {
+    const id = selectedApplication.value?.applicationId
+    if (!id) return
+    const context = scopes.targets.replace()
+    targetsLoading.value = true
+    agentError.value = ''
+    resourceError.value = ''
+    mcpError.value = ''
+    await Promise.all([
+      canUseCapability('mcp', 'use') && scopeCatalog.value?.scopes.includes('mcp:invoke')
+        ? listMcpPublications(id, context.signal)
+            .then((items) => {
+              if (context.isCurrent()) mcpTools.value = items
+            })
+            .catch((reason) => {
+              if (context.isCurrent() && !isAborted(reason)) {
+                mcpTools.value = []
+                mcpError.value = errorMessage(reason)
+              }
+            })
+        : Promise.resolve(),
+      canUseCapability('agents', 'use') &&
+      (keyForm.scopes.includes('agents:invoke') || keys.value.some((key) => key.agentIds.length))
+        ? listAgentCandidates(id, context.signal)
+            .then((items) => {
+              if (context.isCurrent()) agents.value = items
+            })
+            .catch((reason) => {
+              if (context.isCurrent() && !isAborted(reason)) {
+                agents.value = []
+                agentError.value = errorMessage(reason)
+              }
+            })
+        : Promise.resolve(),
+      getResourceAccess(id, context.signal)
+        .then((access) => {
+          if (context.isCurrent()) resources.value = access.items
+        })
+        .catch((reason) => {
+          if (context.isCurrent() && !isAborted(reason)) {
+            resources.value = []
+            resourceError.value = errorMessage(reason)
+          }
+        })
+    ])
+    if (context.isCurrent()) {
+      targetsLoading.value = false
+      keyForm.agentIds = keyForm.agentIds.filter((id) =>
+        agents.value.some((agent) => agent.id === id)
+      )
+      keyForm.mcpToolIds = keyForm.mcpToolIds.filter((id) =>
+        mcpOptions.value.some((tool) => tool.value === id)
+      )
+      keyForm.resourceActions = keyForm.resourceActions.filter((value) =>
+        resourceOptions.value.some((option) => option.value === value)
+      )
     }
   }
   async function loadModelAuthorizations(): Promise<void> {
@@ -318,6 +513,7 @@ export function useApplications() {
       if (context.isCurrent() && selectedApplication.value?.applicationId === id) {
         usageRows.value = result.rows
         usageTotal.value = result.total
+        loadedAt.usage = Date.now()
       }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) usageError.value = errorMessage(reason)
@@ -327,9 +523,15 @@ export function useApplications() {
   }
   async function loadActiveTabData(): Promise<void> {
     if (showDocs.value || !selectedApplication.value) return
-    if (activeTab.value === 'keys') await loadKeys()
-    else if (activeTab.value === 'models') await loadModelAuthorizations()
-    else if (activeTab.value === 'usage') await loadUsage()
+    if (activeTab.value === 'keys' || activeTab.value === 'models') {
+      await Promise.all([
+        !keyLoading.value && !isFresh(loadedAt.keys) ? loadKeys() : undefined,
+        activeTab.value === 'models' && !modelLoading.value && !isFresh(loadedAt.models)
+          ? loadModels()
+          : undefined
+      ])
+    } else if (activeTab.value === 'usage' && !usageLoading.value && !isFresh(loadedAt.usage))
+      await loadUsage()
   }
   async function loadDetail(id: string): Promise<void> {
     const context = scopes.detail.replace()
@@ -358,10 +560,10 @@ export function useApplications() {
     }
   }
   watch(
-    () => [appId.value, activeTab.value, showDocs.value],
-    ([id, tab, docs], previous) => {
+    [appId, activeTab, showDocs],
+    ([id, tab, docs], [previousId, previousTab, previousDocs]) => {
       errorDetails.value = undefined
-      if (previous && (id !== previous[0] || tab !== previous[1])) closeForms()
+      if (id !== previousId || tab !== previousTab) closeForms()
       if (docs) {
         closeForms()
         scopes.detail.replace()
@@ -369,8 +571,8 @@ export function useApplications() {
         clearResources()
         return
       }
-      if (typeof id === 'string' && id) {
-        if (selectedApplication.value?.applicationId !== id || previous?.[2]) void loadDetail(id)
+      if (id) {
+        if (previousId !== id || previousDocs) void loadDetail(id)
         else void loadActiveTabData()
       } else {
         scopes.detail.replace()
@@ -389,7 +591,16 @@ export function useApplications() {
       scopeCatalog.value = null
       closeForms()
       saving.value = false
-      if (canUseCapability('developer', 'read')) void loadScopeCatalog()
+      if (canUseCapability('developer', 'read')) {
+        if (appId.value && !showDocs.value) void loadDetail(appId.value)
+        else clearResources()
+        void loadScopeCatalog()
+      } else {
+        scopes.detail.replace()
+        selectedApplication.value = null
+        detailLoading.value = false
+        clearResources()
+      }
     }
   )
   onMounted(() => {
@@ -532,23 +743,23 @@ export function useApplications() {
     }
   }
   function initializeKeyDefaults(catalog: ScopeCatalog): void {
-    if (!keyScopesEdited)
-      keyForm.scopes = catalog.definitions
-        .filter((item) => item.requiresModels && item.grantable)
-        .map((item) => item.scope)
     if (!keyResourceRpmEdited) keyForm.resourceRpmLimit = catalog.resourceRpmMax
   }
   function openKeyForm(): void {
     if (!canUseCapability('developer', 'key_create')) return
-    if (selectedApplication.value?.status !== 'active') return
+    if (
+      selectedApplication.value?.status !== 'active' ||
+      selectedApplication.value.platformEnabled === false
+    )
+      return
     formError.value = ''
     Object.assign(keyForm, defaultKeyForm())
-    keyScopesEdited = false
     keyResourceRpmEdited = false
     if (scopeCatalog.value) initializeKeyDefaults(scopeCatalog.value)
     keyFormOpen.value = true
     // Model discovery does not own the immutable capability or resource rate inputs.
     void loadModels()
+    void loadKeyTargets()
     if (!scopeCatalog.value) void loadScopeCatalog()
   }
   function closeKeyForm(): void {
@@ -583,6 +794,8 @@ export function useApplications() {
     )
       return
     let pointLimit: string | null
+    formError.value = selectionError()
+    if (formError.value) return
     try {
       pointLimit = monthlyPointsLimit(keyForm.monthlyPointsLimit)
     } catch (reason) {
@@ -599,6 +812,10 @@ export function useApplications() {
           name: keyForm.keyName.trim(),
           monthly_points_limit: pointLimit,
           model_ids: [...keyForm.modelIds],
+          agent_ids: [...keyForm.agentIds],
+          ...(keyForm.mcpToolIds.length ? { mcp_tool_ids: [...keyForm.mcpToolIds] } : {}),
+          resource_grants: grants.value,
+          create_resource_kinds: [...keyForm.createKinds],
           scopes: [...keyForm.scopes],
           resource_rpm_limit: keyForm.resourceRpmLimit!,
           rpm_limit: keyForm.rpmLimit,
@@ -613,7 +830,11 @@ export function useApplications() {
       keyFormOpen.value = false
       await loadKeys()
     } catch (reason) {
-      if (context.isCurrent() && !isAborted(reason)) formError.value = errorMessage(reason)
+      if (context.isCurrent() && !isAborted(reason)) {
+        formError.value = errorMessage(reason)
+        if (reason instanceof ApiError && reason.code === 'key_issue_already_processed')
+          void loadKeys()
+      }
     } finally {
       if (context.isCurrent()) saving.value = false
     }
@@ -626,7 +847,8 @@ export function useApplications() {
       item.applicationId !== id ||
       saving.value ||
       (command !== 'rotate' && command !== 'revoke' && command !== 'delete') ||
-      (command === 'rotate' && item.status !== 'active') ||
+      (command === 'rotate' &&
+        (!canRotateKeys.value || item.status !== 'active' || item.canRotate === false)) ||
       (command === 'revoke' && item.status !== 'active' && item.status !== 'retiring')
     )
       return
@@ -646,6 +868,7 @@ export function useApplications() {
         return
       keyError.value = ''
       if (command === 'rotate') {
+        if (!canRotateKeys.value) return
         const result = await rotateDeveloperKey(id, item.keyId, context.signal)
         if (context.isCurrent()) {
           issuedKey.value = result
@@ -677,14 +900,38 @@ export function useApplications() {
     await router.replace({ path: route.path, query: { ...route.query, view: undefined }, hash: '' })
   }
   function setKeyScopes(value: unknown): void {
-    keyScopesEdited = true
+    const hadMcp = keyForm.scopes.includes('mcp:invoke')
+    const hadAgent = keyForm.scopes.includes('agents:invoke')
     keyForm.scopes = Array.isArray(value)
       ? value.filter((item): item is string => typeof item === 'string')
       : []
+    if (!keyForm.scopes.includes('models:invoke')) keyForm.modelIds = []
+    if (!keyForm.scopes.includes('agents:invoke')) keyForm.agentIds = []
+    if (!keyForm.scopes.includes('mcp:invoke')) keyForm.mcpToolIds = []
+    if (
+      (!hadMcp && keyForm.scopes.includes('mcp:invoke')) ||
+      (!hadAgent && keyForm.scopes.includes('agents:invoke'))
+    )
+      void loadKeyTargets()
+    keyForm.resourceActions = keyForm.resourceActions.filter((value) =>
+      resourceOptions.value.some((option) => option.value === value)
+    )
+    keyForm.createKinds = keyForm.createKinds.filter((kind) =>
+      createOptions.value.some((option) => option.value === kind)
+    )
   }
-  function setModelIds(value: unknown): void {
-    keyForm.modelIds =
-      Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : []
+  function setKeySelection(
+    field: 'modelIds' | 'agentIds' | 'mcpToolIds' | 'resourceActions' | 'createKinds',
+    value: unknown
+  ): void {
+    const values = Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === 'string')
+      : []
+    if (field === 'createKinds')
+      keyForm.createKinds = createOptions.value
+        .map((item) => item.value)
+        .filter((kind) => values.includes(kind))
+    else keyForm[field] = values
   }
   function setLimit(
     field: 'rpmLimit' | 'tpmLimit' | 'concurrencyLimit' | 'resourceRpmLimit',
@@ -704,7 +951,7 @@ export function useApplications() {
     updateResourceApplication,
     detailLoading,
     setKeyScopes,
-    setModelIds,
+    setKeySelection,
     setLimit,
     setExpiry,
     applications,
@@ -740,12 +987,26 @@ export function useApplications() {
     showApplicationList,
     showDocs,
     activeTab,
+    mcpAvailable,
+    detailEpoch,
     canListKeys,
     canCreateKey,
     canViewModelAuthorizations,
     canQueryUsage,
     keyActions,
     modelOptions,
+    agentOptions,
+    mcpOptions,
+    mcpError,
+    resourceOptions,
+    createOptions,
+    resourceScopesSelected,
+    agents,
+    resources,
+    agentError,
+    resourceError,
+    targetsLoading,
+    loadKeyTargets,
     applicationRules,
     keyRules,
     loadApplications,

@@ -11,7 +11,6 @@ from sqlalchemy import func, select
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_key_scopes import application, issue
-from tests.core.knowledge_support import knowledge_models
 from tests.core.provider import ProviderServer
 from zhiheng.modules.billing.orm import Invocation
 from zhiheng.modules.knowledge.orm import KnowledgeJob
@@ -30,7 +29,7 @@ async def setup(
     )
     assert rate.status_code == 201, rate.text
     owner_app = await application(admin)
-    key = await issue(admin, owner_app['id'], scopes=SCOPES, model_ids=await knowledge_models(admin, model))
+    key = await issue(admin, owner_app['id'], scopes=SCOPES)
     c = app.state.container
     c.knowledge_jobs.vectors = c.knowledge_preparation.vectors = VectorFixture()
     created = await admin.post(
@@ -93,7 +92,7 @@ async def test_resource_knowledge_native_index_query_operations_and_replay(
     assert result['status'] == 'succeeded' and result['result']['hits'][0]['content'] == 'four', result
     assert len(provider.requests) == 3
     assert provider.requests[-1]['model'] == 'rerank'
-    second = await issue(admin, owner_app['id'], scopes=SCOPES, model_ids=[base['embed_model_id']])
+    second = await issue(admin, owner_app['id'], scopes=SCOPES)
     await admin.patch('/api/models/' + base['embed_model_id'], json={'enabled': False})
     replay = await admin.post(endpoint + '/documents', headers=auth(second, external), json=body)
     assert replay.status_code == 202 and replay.json()['id'] == operation['id'], replay.text
@@ -109,19 +108,19 @@ async def test_resource_knowledge_native_index_query_operations_and_replay(
     assert (await admin.get('/api/v1/operations', headers=auth(other))).json()['items'] == []
 
 
-async def test_resource_knowledge_metadata_key_and_admission_model_allowlist(
+async def test_resource_knowledge_read_only_key_cannot_admit_indexing(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
     owner_app, key, base = await setup(admin, provider, app)
-    metadata = await issue(admin, owner_app['id'], scopes=SCOPES)
+    metadata = await issue(admin, owner_app['id'], scopes=['knowledge:read'])
     endpoint = '/api/v1/knowledge-bases/' + base['id']
     assert (await admin.get(endpoint, headers=auth(metadata))).status_code == 200
-    file = await post(admin, metadata)
+    file = await post(admin, key)
     envelope(
         await admin.post(
             endpoint + '/documents', headers=auth(metadata, uuid4()), json={'file_ids': [file.json()['id']]}
         ),
-        404,
+        403,
     )
     envelope(await admin.patch(endpoint, headers=auth(key), json={'name': 'Changed'}), 428)
     envelope(

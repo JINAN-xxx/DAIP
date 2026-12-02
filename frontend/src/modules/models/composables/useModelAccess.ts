@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { message as notice } from 'ant-design-vue'
+import { feedback as notice } from '../../../shared/feedback.ts'
 import { canUseCapability, hasAnyPermission, identity } from '../../identity/public.ts'
 
 export function useModelAccess() {
@@ -28,7 +28,7 @@ export function useModelAccess() {
   )
   function denyTrialAccess() {
     trialDenied.value = true
-    void notice.error('模型试用权限已变化，请刷新页面后查看')
+    void notice.error('模型测试权限已变化，请刷新页面后查看')
   }
   const canReadRates = computed(() => hasAnyPermission(identity.value, 'ai:rates:read'))
   const canCreateRates = computed(() => hasAnyPermission(identity.value, 'ai:rates:create'))

@@ -33,9 +33,25 @@ MAX_PASSWORD_LENGTH = 1024
 MAX_DIRECTORY_PAGE_SIZE = 200
 MAX_DIRECTORY_SEARCH_LENGTH = 200
 MAX_RELATED_USERS = 101
+PASSWORD_WORKERS = 2
 
 
 class IdentityService:
+    async def active_role_ids(self, session: AsyncSession, user_id: UUID) -> set[UUID]:
+        rows = await session.scalars(
+            select(IdentityRole.id)
+            .join(IdentityUserRole)
+            .where(IdentityUserRole.user_id == user_id, IdentityRole.is_active.is_(True))
+        )
+        return set(rows)
+
+    async def active_role_options(self, session: AsyncSession, *, ids: set[UUID] | None = None) -> dict[UUID, str]:
+        query = select(IdentityRole.id, IdentityRole.name).where(IdentityRole.is_active.is_(True))
+        if ids is not None:
+            query = query.where(IdentityRole.id.in_(ids))
+        rows = await session.execute(query.order_by(IdentityRole.name, IdentityRole.id))
+        return dict(rows.tuples().all())
+
     async def _profile_user(self, session: AsyncSession, user_id: UUID, *, lock: bool = False) -> IdentityUser:
         query = select(IdentityUser).where(IdentityUser.id == user_id)
         if lock:
@@ -109,7 +125,8 @@ class IdentityService:
         current_password = body.current_password.get_secret_value()
         new_password = body.new_password.get_secret_value()
         try:
-            await asyncio.to_thread(self._hasher.verify, encoded, current_password)
+            async with self._password_slots:
+                await asyncio.to_thread(self._hasher.verify, encoded, current_password)
         except (VerificationError, InvalidHashError) as exc:
             raise AppError('invalid_current_password', '当前密码错误', 400) from exc
         if new_password == current_password:
@@ -252,15 +269,32 @@ class IdentityService:
         )
         # Filter each role before union: another role must never reactivate retained, disabled child settings.
         granted = frozenset(code for group in permissions for code in effective_permissions(group))
-        return Principal(user.id, user.username, user.is_admin, granted)
+        department = None
+        if user.department_id is not None:
+            department = await session.scalar(
+                select(IdentityDepartment.id).where(
+                    IdentityDepartment.id == user.department_id, IdentityDepartment.is_active
+                )
+            )
+        return Principal(user.id, user.username, user.is_admin, granted, department, display_name=user.display_name)
+
+    async def active_departments(self, session: AsyncSession) -> list[tuple[UUID, str]]:
+        rows = await session.execute(
+            select(IdentityDepartment.id, IdentityDepartment.name)
+            .where(IdentityDepartment.is_active)
+            .order_by(IdentityDepartment.name, IdentityDepartment.id)
+        )
+        return list(rows.tuples())
 
     async def hash_password(self, password: str) -> str:
         if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
             raise AppError('invalid_identity', '密码长度须为 12 到 1024 个字符')
-        return await asyncio.to_thread(self._hasher.hash, password)
+        async with self._password_slots:
+            return await asyncio.to_thread(self._hasher.hash, password)
 
     def __init__(self, session_ttl_seconds: int = 86400) -> None:
         self._hasher = PasswordHasher()
+        self._password_slots = asyncio.Semaphore(PASSWORD_WORKERS)
         self._session_ttl = session_ttl_seconds
         self._dummy_hash = self._hasher.hash(secrets.token_urlsafe(32))
 
@@ -288,7 +322,8 @@ class IdentityService:
         )
         encoded = user.password_hash if user is not None else self._dummy_hash
         try:
-            await asyncio.to_thread(self._hasher.verify, encoded, password)
+            async with self._password_slots:
+                await asyncio.to_thread(self._hasher.verify, encoded, password)
         except (VerificationError, InvalidHashError) as exc:
             raise AppError('invalid_credentials', '用户名或密码错误', 401) from exc
         if user is None:

@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
-from tests.core.integration.test_resource_key_scopes import application, issue
+from tests.core.integration.test_resource_key_scopes import application, file_reader, issue
 from tests.core.integration.test_resource_requests import setup_access, upload
 from zhiheng.modules.billing.orm import Invocation
 from zhiheng.modules.developer.orm import APIRequest, KeyMinuteBucket
@@ -88,7 +88,7 @@ async def test_resource_file_bearer_isolation_and_transport_errors(admin: httpx.
     envelope(missing, 401)
     assert missing.headers['www-authenticate'] == 'Bearer'
     second = await application(admin)
-    second_key = await issue(admin, second['id'], scopes=['files:read'])
+    second_key = await file_reader(admin, second['id'])
     envelope(await admin.get(url, headers=auth(second_key)), 404)
     envelope(await post(admin, second_key), 403)
     envelope(await post(admin, key, data={'purpose': 'knowledge', 'owner_id': str(uuid4())}), 422)
@@ -154,7 +154,7 @@ async def test_resource_file_cursor_is_bound_and_filters_acl_before_limit(
     assert len({f['id'] for f in first.json()['items'] + next_page.json()['items']}) == 4
     envelope(await admin.get('/api/v1/files', params={'cursor': cursor, 'purpose': 'skill'}, headers=auth(key)), 422)
     other = await application(admin)
-    other_key = await issue(admin, other['id'], scopes=['files:read'])
+    other_key = await file_reader(admin, other['id'])
     envelope(
         await admin.get('/api/v1/files', params={'cursor': cursor, 'purpose': 'knowledge'}, headers=auth(other_key)),
         422,
@@ -304,7 +304,7 @@ async def test_cursor_acl_revoked_rows_do_not_consume_page_slots(admin: httpx.As
         assert (
             await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
         ).status_code == 200
-        c, owner_app, key, caller = await setup_access(member, app)
+        c, owner_app, _key, caller = await setup_access(member, app)
         files = [await upload(admin) for _ in range(5)]
         version = 1
         for file in files:
@@ -328,6 +328,7 @@ async def test_cursor_acl_revoked_rows_do_not_consume_page_slots(admin: httpx.As
                     expected_version=version,
                 )
                 version = bound.application_version
+        key = await issue(member, owner_app['id'], scopes=['files:read'])
         for file in files[2:]:
             assert (
                 await admin.patch(
@@ -530,6 +531,7 @@ async def test_explicit_artifact_list_get_and_current_source_acl_before_limit(
             assert await c.resource_grants.source_usage(session, UUID(owner_app['id'])) == (2, 8)
 
     await bind_artifact()
+    key = await issue(admin, owner_app['id'], scopes=['files:read'])
     artifact_url = '/api/v1/files/' + str(artifact_id)
     assert (await admin.get(artifact_url, headers=auth(key))).status_code == 200
     assert str(artifact_id) in {

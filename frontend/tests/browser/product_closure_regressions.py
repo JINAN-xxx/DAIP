@@ -102,13 +102,23 @@ class TokenClosureUI(BillingRegressions):
         self.assertEqual(self.token_writes,[])
 
 class WorkClosureUI(WorkUIRegressions):
-    async def test_archived_task_exposes_reopen_and_member_repair(self):
-        self.task['status']='archived'
+    async def test_legacy_task_can_be_deleted_without_exposing_edit_actions(self):
+        self.task.update(mode='legacy', configuration=None, model_id=None)
         await self.open_task()
-        await expect(self.page.get_by_role('button',name='重新打开',exact=True)).to_be_visible()
-        await expect(self.page.get_by_role('button',name='添加智能体',exact=True)).to_be_visible()
-        await self.page.get_by_role('button',name='重新打开',exact=True).click()
-        await expect(self.page.get_by_role('button',name='完成工作',exact=True)).to_be_visible()
+        history = await self.open_work_history()
+        await history.locator('.recent-work__item').get_by_role('button', name='更多操作', exact=True).click()
+        await expect(self.page.get_by_role('menuitem', name='重命名', exact=True)).to_have_count(0)
+        await expect(self.page.get_by_role('menuitem', name='归档', exact=True)).to_have_count(0)
+        await self.page.get_by_role('menuitem', name='删除工作', exact=True).click()
+        async with self.page.expect_response(
+            lambda response: response.request.method == 'DELETE' and response.status == 204
+        ) as deletion:
+            dialog = self.page.locator('.ant-modal-confirm')
+            await dialog.get_by_role('button', name=re.compile(r'^确\s*定$')).click()
+        response = await deletion.value
+        self.assertEqual(parse_qs(urlparse(response.url).query), {'expected_version': ['1']})
+        await expect(self.page).to_have_url(self.origin + '/work')
+        self.assertEqual(self.tasks, [])
 
 
 
@@ -134,14 +144,14 @@ class AgentClosureUI(AgentsUIRegressions):
         await confirm.click()
         await expect(self.page).to_have_url(self.origin+'/agents/agent-1')
         self.assertEqual(calls,[original,original])
-    async def test_api_drawer_creates_key_with_required_ranker(self):
+    async def test_api_drawer_creates_key_for_bound_agent(self):
         self.agent.update({'status': 'enabled', **{**self.config, 'model_id': 'published-model', 'application_id': 'app-1', 'knowledge_base_ids': ['base-1']}})
-        await self.page.route('**/api/agents/agent-1/api-access',lambda route:route.fulfill(json={'application_id':'app-1','revision':self.agent['version'],'model_ids':['published-model','embed-1','rank-1']}))
         await self.open_agents();await self.choose_agent_action('API')
         drawer=self.page.locator('.ant-drawer-open .ant-drawer-content')
         await drawer.get_by_role('button',name='创建密钥',exact=True).click()
         await expect(drawer.locator('.issued-key code')).to_have_text(self.secret)
-        self.assertEqual(self.posts[-1]['model_ids'],['published-model','embed-1','rank-1'])
+        self.assertEqual(self.posts[-1]['agent_ids'], ['agent-1'])
+        self.assertEqual(self.posts[-1]['model_ids'], [])
 
 class UploadClosureUI(KnowledgeV2Regressions):
     async def test_server_pending_upload_can_import_without_session_draft_or_reupload(self):

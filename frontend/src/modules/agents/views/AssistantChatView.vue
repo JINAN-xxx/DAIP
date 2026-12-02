@@ -1,27 +1,17 @@
 <script setup lang="ts">
-import {
-  Alert as AAlert,
-  Button as AButton,
-  Textarea as ATextarea,
-  Spin as ASpin
-} from 'ant-design-vue'
-import {
-  ArrowLeftOutlined,
-  PlusOutlined,
-  ArrowUpOutlined,
-  BorderOutlined,
-  HistoryOutlined,
-  PaperClipOutlined,
-  CloseOutlined,
-  FileTextOutlined
-} from '@ant-design/icons-vue'
+import { Alert as AAlert, Button as AButton, Spin as ASpin } from 'ant-design-vue'
+import { ArrowLeftOutlined, PlusOutlined, HistoryOutlined } from '@ant-design/icons-vue'
 import { useRouter } from 'vue-router'
 import { AiMessage } from '../../chat/public.ts'
 import { CHAT_FILE_ACCEPT } from '../../../shared/attachmentQueue.ts'
-import { ref } from 'vue'
+import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
+import MessageActions from '../../../shared/components/MessageActions.vue'
+import { computed, ref } from 'vue'
 import { formatFileSize } from '../../files/public.ts'
 import AssistantMessageFiles from '../components/AssistantMessageFiles.vue'
-import { preparationFinished } from '../../knowledge/public.ts'
+import { formatKnowledgeCitations, preparationFinished } from '../../knowledge/public.ts'
 import { identity } from '../../identity/public.ts'
 import { isTerminal, runStatusLabel } from '../../../shared/stream.ts'
 import AssistantWelcome from '../components/AssistantWelcome.vue'
@@ -31,6 +21,7 @@ import { useAssistantWorkspace } from '../composables/useAssistantWorkspace.ts'
 const router = useRouter()
 const {
   agentId,
+  plaza,
   queuedFiles,
   fileQueueReady,
   addFiles,
@@ -57,6 +48,9 @@ const {
   draft,
   sending,
   pending,
+  confirmationNeeded,
+  retryInput,
+  confirming,
   outgoingVisible,
   outgoingRun,
   preparation,
@@ -75,6 +69,9 @@ const {
   removed
 } = useAssistantWorkspace()
 const fileInput = ref<HTMLInputElement | null>(null)
+const queuedFileBytes = computed(() =>
+  queuedFiles.value.reduce((total, file) => total + file.sizeBytes, 0)
+)
 function chooseFiles(event: Event): void {
   const input = event.target as HTMLInputElement
   if (input.files) addFiles(input.files)
@@ -88,6 +85,19 @@ function pasteFiles(event: ClipboardEvent): void {
 }
 function dropFiles(event: DragEvent): void {
   if (event.dataTransfer?.files.length) addFiles(event.dataTransfer.files)
+}
+function composerKeydown(event: KeyboardEvent): void {
+  if (
+    event.key !== 'Enter' ||
+    event.shiftKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    event.isComposing
+  )
+    return
+  event.preventDefault()
+  void send()
 }
 </script>
 
@@ -117,7 +127,7 @@ function dropFiles(event: DragEvent): void {
         class="chat-toolbar-action"
         aria-label="返回智能助手"
         title="返回智能助手"
-        @click="router.push('/agents')"
+        @click="router.push({ path: '/agents', query: plaza ? {} : { tab: 'mine' } })"
         ><ArrowLeftOutlined
       /></AButton>
       <h1 class="assistant-chat__name" :title="name">{{ name }}</h1>
@@ -169,6 +179,7 @@ function dropFiles(event: DragEvent): void {
               :files="turn.attachments"
             />
             <p class="user-message">{{ turn.content }}</p>
+            <MessageActions :content="turn.content" role="user" :sent-at="turn.createdAt" />
           </div>
         </article>
         <article class="message-row assistant assistant-chat__reply">
@@ -186,6 +197,10 @@ function dropFiles(event: DragEvent): void {
               >{{ runStatusLabel[turn.run.status]
               }}<template v-if="turn.run.error"> · {{ turn.run.error.message }}</template></small
             >
+            <MessageActions
+              :content="formatKnowledgeCitations(turn.run.text, turn.sources)"
+              :sent-at="turn.run.created_at"
+            />
           </div>
         </article>
       </template>
@@ -199,6 +214,11 @@ function dropFiles(event: DragEvent): void {
               disabled
             />
             <p class="user-message">{{ outgoing.content }}</p>
+            <MessageActions
+              :content="outgoing.content"
+              role="user"
+              :sent-at="outgoing.sentAt || preparation?.created_at || outgoingRun?.created_at || ''"
+            />
           </div>
         </article>
         <article class="message-row assistant assistant-chat__reply assistant-chat__pending">
@@ -225,28 +245,33 @@ function dropFiles(event: DragEvent): void {
               {{ outgoing.error }}
             </p>
             <AButton
-              v-if="pending"
+              v-if="confirmationNeeded"
               size="small"
-              :disabled="sending || loading || running"
+              :disabled="confirming || sending || loading || running"
               @click="send(true)"
               >确认原提交</AButton
             >
+            <MessageActions
+              v-if="outgoingRun"
+              :content="formatKnowledgeCitations(outgoingRun.text, preparation?.hits ?? [])"
+              :sent-at="outgoingRun.created_at"
+            />
           </div>
         </article>
       </template>
       <article
-        v-if="error || (pending && !outgoingVisible && !sending) || disconnected"
+        v-if="error || (confirmationNeeded && !outgoingVisible && !sending) || disconnected"
         class="message-row assistant assistant-chat__notice"
       >
         <div class="message-body">
           <AAlert v-if="error" type="error" :message="error" show-icon />
           <AAlert
-            v-if="pending && !outgoingVisible && !sending"
+            v-if="confirmationNeeded && !outgoingVisible && !sending"
             type="warning"
             message="有一条原提交待确认，请确认原提交以避免重复调用。"
             show-icon
             ><template #action
-              ><AButton :disabled="sending || loading || running" @click="send(true)"
+              ><AButton :disabled="confirming || sending || loading || running" @click="send(true)"
                 >确认原提交</AButton
               ></template
             ></AAlert
@@ -255,105 +280,79 @@ function dropFiles(event: DragEvent): void {
         </div>
       </article>
     </section>
-    <footer class="composer" @dragover.prevent @drop.prevent="dropFiles">
-      <input
-        ref="fileInput"
-        type="file"
-        multiple
-        :accept="CHAT_FILE_ACCEPT"
-        aria-label="选择助手附件"
-        class="attachment-input"
-        @change="chooseFiles"
-      />
-      <div v-if="agent?.status === 'disabled'" class="composer-notice">
-        <AAlert
-          v-if="agent?.status === 'disabled'"
-          type="info"
-          message="助手尚未启用，启用后可开始正式对话。"
-          show-icon
-        />
-      </div>
-      <div class="composer-surface">
-        <div v-if="queuedFiles.length" class="assistant-file-queue" aria-label="待发送附件">
-          <div v-for="file in queuedFiles" :key="file.id" class="queued-file">
-            <FileTextOutlined /><span class="queued-file-name"
-              >{{ file.fileName
-              }}<small
-                >{{ formatFileSize(file.sizeBytes) }} ·
-                {{
-                  file.status === 'uploading'
-                    ? '上传中'
-                    : file.status === 'failed'
-                      ? file.error
-                      : '已就绪'
-                }}</small
-              ></span
-            >
-            <AButton
-              v-if="file.status === 'failed'"
-              size="small"
-              type="link"
-              :disabled="!canSend || !!pending"
-              @click="retryFile(file.id)"
-              >重试</AButton
-            >
-            <AButton
-              type="text"
-              size="small"
-              :disabled="!canSend || !!pending"
-              :aria-label="'移除附件：' + file.fileName"
-              @click="removeFile(file.id)"
-              ><CloseOutlined
-            /></AButton>
-          </div>
+    <ConversationComposer
+      v-model="draft"
+      input-label="发送给助手的消息"
+      :placeholder="`向${name}发送消息`"
+      :max-rows="7"
+      :disabled="!canSend || confirmationNeeded"
+      :submit-disabled="
+        !canSend || (!draft.trim() && !queuedFiles.length) || !fileQueueReady || confirmationNeeded
+      "
+      :sending="sending"
+      :running="running"
+      :stopping="stopping"
+      :stop-disabled="stopAcknowledged"
+      submit-label="发送"
+      @dragover.prevent
+      @drop.prevent="dropFiles"
+      @paste="pasteFiles"
+      @keydown="composerKeydown"
+      @send="send()"
+      @stop="stop"
+    >
+      <template #notice>
+        <div v-if="retryInput" class="composer-notice">
+          <AAlert type="info" message="未查到原提交，请重新输入消息或添加附件。" show-icon />
         </div>
-        <div class="composer-input-area" @paste="pasteFiles">
-          <ATextarea
-            v-model:value="draft"
-            aria-label="发送给助手的消息"
-            :placeholder="`向${name}发送消息`"
-            :maxlength="16000"
-            :auto-size="{ minRows: 2, maxRows: 7 }"
-            :disabled="!canSend || !!pending"
-            @keydown.enter.exact.prevent="!$event.isComposing && send()"
+        <div v-if="agent?.status === 'disabled'" class="composer-notice">
+          <AAlert type="info" message="助手尚未启用，启用后可开始正式对话。" show-icon />
+        </div>
+      </template>
+      <template #prefix>
+        <div
+          v-if="queuedFiles.length"
+          class="assistant-file-queue"
+          role="region"
+          aria-label="待发送附件"
+          tabindex="0"
+        >
+          <AttachmentCard
+            v-for="file in queuedFiles"
+            :key="file.id"
+            :filename="file.fileName"
+            :size-label="formatFileSize(file.sizeBytes)"
+            :mime="file.kind === 'image' ? 'image/*' : ''"
+            :preview-url="file.previewUrl"
+            :status="file.status"
+            :error="file.error"
+            :disabled="!canSend || confirmationNeeded"
+            @retry="retryFile(file.id)"
+            @remove="removeFile(file.id)"
           />
         </div>
-        <div class="composer-actions">
-          <AButton
-            class="attachment-button"
-            type="text"
-            aria-label="添加助手附件"
-            title="每条消息附件合计最多50MB，单个文件最大20MiB；图片需要模型支持视觉"
-            :disabled="!canSend || !!pending"
-            @click="fileInput?.click()"
-            ><PaperClipOutlined />添加附件</AButton
-          >
-          <AButton
-            v-if="running"
-            class="composer-submit"
-            :loading="stopping"
-            :disabled="stopAcknowledged"
-            aria-label="停止生成"
-            title="停止生成"
-            @click="stop"
-            ><BorderOutlined
-          /></AButton>
-          <AButton
-            v-else
-            class="composer-submit"
-            type="primary"
-            aria-label="发送"
-            title="发送消息（Enter），Shift + Enter 换行"
-            :disabled="
-              !canSend || (!draft.trim() && !queuedFiles.length) || !fileQueueReady || !!pending
-            "
-            :loading="sending"
-            @click="send()"
-            ><ArrowUpOutlined
-          /></AButton>
-        </div>
-      </div>
-    </footer>
+        <p v-if="queuedFiles.length" class="file-queue-usage" aria-label="附件总大小">
+          {{ formatFileSize(queuedFileBytes) }} / 50 MB
+        </p>
+      </template>
+      <template #tools>
+        <input
+          ref="fileInput"
+          type="file"
+          multiple
+          :accept="CHAT_FILE_ACCEPT"
+          aria-label="选择助手附件"
+          class="attachment-input"
+          @change="chooseFiles"
+        />
+        <AttachmentButton
+          aria-label="添加助手附件"
+          title="每条消息附件合计最多50MB，单个文件最大20MiB；图片需要模型支持视觉"
+          :disabled="!canSend || confirmationNeeded"
+          @click="fileInput?.click()"
+        />
+      </template>
+    </ConversationComposer>
   </section>
 </template>
 
@@ -361,50 +360,21 @@ function dropFiles(event: DragEvent): void {
 .attachment-input {
   display: none;
 }
-.attachment-button {
-  margin-right: auto;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-}
 .assistant-file-queue {
   display: flex;
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
   flex-shrink: 0;
-  padding: 12px 20px 0;
+  padding: 2px 0;
 }
 .assistant-file-queue::-webkit-scrollbar {
   display: none;
 }
-.queued-file {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
-  max-width: 330px;
-  padding: 7px 9px;
-  border: 1px solid var(--gray-150);
-  border-radius: 9px;
-  font-size: 13px;
-}
-.queued-file > .anticon {
-  font-size: 16px;
-  color: var(--main-color);
-}
-.queued-file-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.queued-file-name small {
-  display: block;
-  max-width: 230px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.file-queue-usage {
+  margin: 6px 0 12px;
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: var(--workspace-font-size-caption);
 }
 
 .assistant-chat {
@@ -545,17 +515,6 @@ button.chat-toolbar-action:focus-visible {
   display: grid;
   gap: 8px;
 }
-.composer {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(100% - 180px);
-  width: min(calc(var(--chat-column-width) + var(--chat-inset) * 2), 100%);
-  align-self: center;
-  padding: 10px var(--chat-gutter) 12px;
-  background: transparent;
-}
 .composer-notice {
   display: grid;
   flex-shrink: 0;
@@ -565,66 +524,6 @@ button.chat-toolbar-action:focus-visible {
 }
 .composer-notice :deep(.ant-alert) {
   border-radius: 12px;
-}
-.composer-surface {
-  display: flex;
-  min-height: 0;
-  flex: 0 1 auto;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--gray-200);
-  border-radius: 24px;
-  background: var(--bg-container);
-  transition:
-    border-color 0.18s,
-    box-shadow 0.18s;
-}
-.composer-surface:focus-within {
-  border-color: var(--main-400);
-  box-shadow:
-    0 0 0 1px var(--main-50),
-    0 4px 20px rgb(0 0 0 / 3%);
-}
-.composer-input-area {
-  min-height: 0;
-  flex: 0 1 auto;
-  overflow-y: auto;
-  padding: 16px var(--chat-composer-padding) 0;
-}
-.composer-surface :deep(.ant-input) {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.composer :deep(textarea) {
-  font-size: var(--workspace-font-size-chat);
-  line-height: var(--workspace-line-height-chat);
-}
-.composer-actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 10px var(--chat-composer-padding) 12px;
-}
-.composer-submit {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 19px;
-}
-.composer-submit:not(:disabled) {
-  border-color: #262626;
-  background: #262626;
-  color: #fff;
-}
-.composer-submit:not(:disabled):hover {
-  border-color: #434343;
-  background: #434343;
 }
 @media (max-width: 760px) {
   .assistant-chat {

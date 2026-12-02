@@ -48,7 +48,7 @@ class MessageActionsRegressions(DeveloperBoundary):
             await route.fulfill(json=[chat_message('q2', 'user', '另一问题'), chat_message('b1', 'assistant', '另一回复')])
         elif path == '/api/chat/conversations/c1/messages/a1/regenerate':
             self.regenerate_calls.append(route.request.post_data_json)
-            self.history.append(chat_message('a2', 'assistant', '新回复', reply_to_message_id='q1', generation_index=2, run_id='regen-run'))
+            self.history.append(chat_message('a2', 'assistant', '新回复', reply_to_message_id='q1', generation_index=2, run_id='regen-run', created_at=self.run['created_at']))
             await route.fulfill(json=self.run)
         elif path == '/api/runs/regen-run':
             await route.fulfill(json=self.run)
@@ -105,7 +105,7 @@ class MessageActionsRegressions(DeveloperBoundary):
         reply = self.page.locator('.message-row.assistant')
         await expect(reply.get_by_role('button', name='重新生成', exact=True)).to_be_visible()
         await expect(reply.locator('.message-meta .ant-tag')).to_have_count(0)
-        await expect(reply.get_by_text('生成失败', exact=True)).to_be_visible()
+        await expect(reply.get_by_text('生成中断', exact=True)).to_be_visible()
         await expect(reply.get_by_text('本次运行未生成文本', exact=True)).to_have_count(0)
         await expect(reply.locator('.reasoning-status')).to_have_count(0)
         await expect(reply.get_by_role('toolbar', name='回复操作').get_by_role('button')).to_have_count(1)
@@ -184,7 +184,10 @@ class MessageActionsRegressions(DeveloperBoundary):
             release.set()
 
     async def test_regenerate_preserves_versions_and_the_next_draft(self):
+        regenerated_at = '2026-10-28T01:15:00Z'
+        self.run['created_at'] = regenerated_at
         await self.open_chat()
+        await expect(self.page.locator('#message-a1 time')).to_have_attribute('datetime', STAMP)
         await self.page.get_by_role('textbox', name='消息内容').fill('下一条草稿')
         await self.page.get_by_role('button', name='重新生成', exact=True).click()
         await expect(self.page.get_by_text('新回复', exact=True)).to_be_visible()
@@ -194,6 +197,7 @@ class MessageActionsRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('新回复', exact=True)).to_have_count(0)
         await self.page.get_by_role('button', name='下一个回复版本', exact=True).click()
         await expect(self.page.get_by_text('新回复', exact=True)).to_be_visible()
+        await expect(self.page.locator('#message-a2 time')).to_have_attribute('datetime', regenerated_at)
         self.assertEqual(len(self.regenerate_calls), 1)
 
     async def test_history_started_before_confirmed_feedback_cannot_erase_it(self):

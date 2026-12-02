@@ -1,20 +1,24 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal } from 'ant-design-vue'
-import { canUseCapability } from '../../identity/public.ts'
+import { canUseCapability, identity } from '../../identity/public.ts'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
+import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 import {
   deleteSkill,
   getSkill,
   getSkillContent,
+  getPlatformSkillDetail,
+  getSkillReferences,
   listSkills,
-  updateSkillStatus
+  updateSkillStatus,
+  publishPlatformSkill,
+  withdrawPlatformSkill
 } from '../api/index.ts'
 import type { Skill, SkillListQuery } from '../api/index.ts'
 
 interface ActionFailure {
   message: string
-  details?: unknown
 }
 
 export function useSkillsPage() {
@@ -28,10 +32,9 @@ export function useSkillsPage() {
       canUseCapability('skills', 'toggle')
   )
   const canUpload = computed(() => canUseCapability('skills', 'create'))
+  const publishing = ref(false)
   const canToggleSkill = (item: Skill): boolean =>
-    item.sourceType === 'builtin'
-      ? canUseCapability('skills', 'use')
-      : canUseCapability('skills', 'toggle')
+    item.sourceType === 'upload' && canUseCapability('skills', 'toggle')
   const activeTab = ref<'market' | 'mine'>(
     route.query.tab === 'mine' || route.query.action === 'upload' ? 'mine' : 'market'
   )
@@ -47,6 +50,7 @@ export function useSkillsPage() {
   const uploadOpen = ref(false),
     uploadTarget = ref<Skill | null>(null)
   const deletingId = ref('')
+  const actionBlock = ref<{ title: string; message: string; details: unknown } | null>(null)
   const pending = reactive<Record<string, boolean>>({})
   const failures = reactive<Record<string, ActionFailure | undefined>>({})
   const query = reactive<SkillListQuery>({
@@ -54,11 +58,13 @@ export function useSkillsPage() {
     status: undefined,
     pageNum: 1,
     pageSize: 24,
-    source: activeTab.value === 'market' ? 'builtin' : 'upload'
+    source: activeTab.value === 'market' ? 'platform' : 'upload'
   })
   const listScope = new RequestScope(),
     detailScope = new RequestScope(),
-    deletionScope = new RequestScope()
+    deletionScope = new RequestScope(),
+    publicationScope = new RequestScope()
+  const { confirm, cancel: cancelPublicationConfirmation } = useConfirmation()
   const statusScopes = new Map<string, RequestScope>()
   let closeConfirmation: (() => void) | undefined
   let requestedQuery = ''
@@ -66,7 +72,6 @@ export function useSkillsPage() {
   const saving = computed(() => Boolean(detail.value && pending[detail.value.skillId]))
   const deleting = computed(() => deletingId.value !== '')
   const actionError = computed(() => failures[detail.value?.skillId ?? '']?.message ?? '')
-  const actionDetails = computed(() => failures[detail.value?.skillId ?? '']?.details)
   const queryKey = () => JSON.stringify(query)
 
   async function load(): Promise<void> {
@@ -92,11 +97,13 @@ export function useSkillsPage() {
     const next = value === 'mine' ? 'mine' : 'market'
     if (activeTab.value === next) return
     listScope.replace()
+    cancelPublicationConfirmation()
+    actionBlock.value = null
     setDetailOpen(false)
     uploadOpen.value = false
     uploadTarget.value = null
     activeTab.value = next
-    query.source = next === 'market' ? 'builtin' : 'upload'
+    query.source = next === 'market' ? 'platform' : 'upload'
     query.keyword = ''
     query.status = undefined
     query.pageNum = 1
@@ -145,6 +152,15 @@ export function useSkillsPage() {
     if (interrupted || requestedQuery !== startedQuery) void load()
   }
 
+  function showActionBlock(
+    item: Skill,
+    action: '停用' | '删除',
+    message: string,
+    details: unknown
+  ): void {
+    actionBlock.value = { title: `无法${action}「${item.skillName}」`, message, details }
+  }
+
   async function toggleStatus(item: Skill): Promise<void> {
     const id = item.skillId
     if (!canToggleSkill(item) || pending[id] || deletingId.value === id) return
@@ -155,6 +171,37 @@ export function useSkillsPage() {
     pending[id] = true
     failures[id] = undefined
     try {
+      if (item.status === 'enabled') {
+        const impact = await getSkillReferences(id, context.signal)
+        if (!context.isCurrent()) return
+        const assistants = impact.references.filter(
+          (reference) => reference.kind === 'agent' || reference.kind === 'plaza_agent'
+        )
+        if (assistants.length) {
+          const steps = [
+            ...(assistants.some((reference) => reference.kind === 'agent')
+              ? ['在对应助手配置中移除此技能']
+              : []),
+            ...(assistants.some((reference) => reference.kind === 'plaza_agent')
+              ? ['更新关联助手的广场版本或将助手下架']
+              : [])
+          ]
+          if (requestedQuery === startedQuery)
+            showActionBlock(item, '停用', `请${steps.join('，')}，再停用。`, {
+              references: assistants
+            })
+          return
+        }
+        if (impact.references.length) {
+          if (
+            !(await confirm(
+              `停用「${item.skillName}」？此技能仍有使用中的引用，启用前依赖该技能的请求会失败。`
+            ))
+          )
+            return
+        }
+        if (!context.isCurrent() || !canToggleSkill(item)) return
+      }
       const updated = await updateSkillStatus(
         id,
         item.status === 'enabled' ? 'disabled' : 'enabled',
@@ -166,11 +213,12 @@ export function useSkillsPage() {
         syncSkill(updated)
       }
     } catch (reason) {
-      if (context.isCurrent() && !isAborted(reason))
-        failures[id] = {
-          message: errorMessage(reason),
-          details: reason instanceof ApiError ? reason.details : undefined
-        }
+      if (context.isCurrent() && !isAborted(reason)) {
+        if (reason instanceof ApiError && reason.code === 'skill_assistant_referenced') {
+          if (requestedQuery === startedQuery)
+            showActionBlock(item, '停用', reason.message, reason.details)
+        } else failures[id] = { message: errorMessage(reason) }
+      }
     } finally {
       if (context.isCurrent()) pending[id] = false
     }
@@ -183,13 +231,16 @@ export function useSkillsPage() {
     detailLoading.value = true
     detailError.value = ''
     try {
-      const [updated, text] = await Promise.all([
-        getSkill(item.skillId, context.signal),
-        getSkillContent(item.skillId, context.signal)
-      ])
+      const result =
+        item.sourceType === 'platform'
+          ? await getPlatformSkillDetail(item.skillId, context.signal)
+          : await Promise.all([
+              getSkill(item.skillId, context.signal),
+              getSkillContent(item.skillId, context.signal)
+            ]).then(([skill, content]) => ({ skill, content }))
       if (context.isCurrent() && detail.value?.skillId === item.skillId) {
-        syncSkill(updated)
-        content.value = text
+        syncSkill(result.skill)
+        content.value = result.content
       }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) detailError.value = errorMessage(reason)
@@ -221,7 +272,7 @@ export function useSkillsPage() {
   function openUpload(target: Skill | null = null): void {
     if (
       !canUseCapability('skills', target ? 'update' : 'create') ||
-      target?.sourceType === 'builtin'
+      target?.sourceType === 'platform'
     )
       return
     if (activeTab.value !== 'mine') changeTab('mine')
@@ -232,6 +283,77 @@ export function useSkillsPage() {
 
   function updateSelected(): void {
     if (detail.value?.sourceType === 'upload') openUpload(detail.value)
+  }
+
+  function canManagePublication(item: Skill): boolean {
+    return item.sourceType === 'platform'
+      ? identity.value?.is_admin === true
+      : canUseCapability('skills', 'platform_publish')
+  }
+
+  function publicationActions(item: Skill) {
+    const actions: {
+      command: 'publish' | 'withdraw'
+      label: string
+      danger?: boolean
+      disabledReason?: string
+    }[] = []
+    if (!canManagePublication(item)) return actions
+    if (item.sourceType === 'upload' && item.platformRevisionId !== item.revisionId) {
+      const disabledReason =
+        item.fileCount !== 1
+          ? '技能包须仅包含 SKILL.md'
+          : item.status !== 'enabled'
+            ? '请先启用技能'
+            : ''
+      actions.push({
+        command: 'publish',
+        label: item.platformRevisionId ? '更新上架版本' : '上架平台技能',
+        disabledReason
+      })
+    }
+    if (item.sourceType === 'platform' || item.platformRevisionId) {
+      actions.push({ command: 'withdraw', label: '下架平台技能', danger: true })
+    }
+    return actions
+  }
+
+  async function changePublication(item: Skill, command: string): Promise<void> {
+    const action = publicationActions(item).find((entry) => entry.command === command)
+    if (!action || action.disabledReason || publishing.value) return
+    const context = publicationScope.replace()
+    const startedQuery = queryKey()
+    const owner = identity.value?.id
+    if (
+      !(await confirm(`确认${action.label}「${item.skillName}」？`)) ||
+      !context.isCurrent() ||
+      !canManagePublication(item) ||
+      identity.value?.id !== owner ||
+      queryKey() !== startedQuery
+    )
+      return
+    publishing.value = true
+    failures[item.skillId] = undefined
+    try {
+      if (command === 'withdraw') {
+        await withdrawPlatformSkill(item, context.signal)
+        if (context.isCurrent()) {
+          if (detail.value?.skillId === item.skillId) setDetailOpen(false)
+          await load()
+        }
+      } else {
+        const updated = await publishPlatformSkill(item, context.signal)
+        if (context.isCurrent()) {
+          afterMutation(startedQuery)
+          if (activeTab.value === 'mine') syncSkill(updated)
+        }
+      }
+    } catch (reason) {
+      if (context.isCurrent() && !isAborted(reason))
+        failures[item.skillId] = { message: errorMessage(reason) }
+    } finally {
+      if (context.isCurrent()) publishing.value = false
+    }
   }
 
   function toggleSelected(): void {
@@ -258,6 +380,24 @@ export function useSkillsPage() {
     deletingId.value = item.skillId
     failures[item.skillId] = undefined
     try {
+      const impact = await getSkillReferences(item.skillId, context.signal)
+      if (!context.isCurrent() || detail.value?.skillId !== item.skillId) return
+      if (item.platformRevisionId || impact.references.length) {
+        const hasPlaza = impact.references.some((reference) => reference.kind === 'plaza_agent')
+        const hasEditor = impact.references.some((reference) => reference.kind === 'agent')
+        const steps = [
+          ...(item.platformRevisionId ? ['先下架该技能的平台版本'] : []),
+          ...(hasEditor ? ['在对应助手配置中移除此技能'] : []),
+          ...(hasPlaza ? ['更新关联助手的广场版本或将助手下架'] : []),
+          ...(impact.references.some(
+            (reference) => reference.kind !== 'agent' && reference.kind !== 'plaza_agent'
+          )
+            ? ['解除其他引用或等待相关调用结束']
+            : [])
+        ]
+        showActionBlock(item, '删除', `请${steps.join('，')}，再删除。`, impact)
+        return
+      }
       const accepted = await new Promise<boolean>((resolve) => {
         const dialog = Modal.confirm({
           title: `确认删除技能“${item.skillName}”？`,
@@ -292,11 +432,15 @@ export function useSkillsPage() {
         ensureVisiblePage()
       }
     } catch (reason) {
-      if (context.isCurrent() && !isAborted(reason))
-        failures[item.skillId] = {
-          message: errorMessage(reason),
-          details: reason instanceof ApiError ? reason.details : undefined
-        }
+      if (context.isCurrent() && !isAborted(reason)) {
+        if (
+          reason instanceof ApiError &&
+          (reason.code === 'skill_referenced' || reason.code === 'platform_skill_published')
+        ) {
+          if (detail.value?.skillId === item.skillId)
+            showActionBlock(item, '删除', reason.message, reason.details)
+        } else failures[item.skillId] = { message: errorMessage(reason) }
+      }
     } finally {
       if (context.isCurrent()) deletingId.value = ''
     }
@@ -326,11 +470,15 @@ export function useSkillsPage() {
     listScope.dispose()
     detailScope.dispose()
     deletionScope.dispose()
+    publicationScope.dispose()
     for (const scope of statusScopes.values()) scope.dispose()
     statusScopes.clear()
   })
 
   return {
+    publishing,
+    publicationActions,
+    changePublication,
     activeTab,
     changeTab,
     skills,
@@ -351,7 +499,7 @@ export function useSkillsPage() {
     saving,
     deleting,
     actionError,
-    actionDetails,
+    actionBlock,
     uploadOpen,
     uploadTarget,
     load,

@@ -9,10 +9,11 @@ import {
   Modal as AModal
 } from 'ant-design-vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
+import { feedback } from '../../../shared/feedback.ts'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 import { identity, canUseCapability } from '../../identity/public.ts'
 import { deleteTask, updateTask } from '../api/index.ts'
-import type { WorkSummary } from '../api/index.ts'
+import type { UpdateWorkBody, WorkSummary } from '../api/index.ts'
 import { validateWorkTitle } from '../presentation.ts'
 import { useWorkWorkspace } from '../store.ts'
 import RecentWorkTasks from './RecentWorkTasks.vue'
@@ -64,22 +65,32 @@ async function save(): Promise<void> {
     error.value = '标题须为1到100字'
     return
   }
+  await updateRecordedTask(task, { title: title.value.trim() })
+}
+async function toggleArchive(task: WorkSummary): Promise<void> {
+  if (!canManageTask(task)) return
+  await updateRecordedTask(task, { status: task.status === 'archived' ? 'active' : 'archived' })
+}
+async function updateRecordedTask(
+  task: WorkSummary,
+  changes: Omit<UpdateWorkBody, 'expected_version'>
+): Promise<void> {
   const context = scope.replace()
   working.value = true
   error.value = ''
   try {
-    await updateTask(
-      task.taskId,
-      { title: title.value.trim(), expected_version: task.version },
-      context.signal
-    )
+    await updateTask(task.taskId, { ...changes, expected_version: task.version }, context.signal)
     if (!context.isCurrent()) return
     rename.value = null
     await state.loadTasks()
     if (context.isCurrent() && state.currentTask?.taskId === task.taskId)
       await state.loadTask(task.taskId)
   } catch (reason) {
-    if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
+    if (context.isCurrent() && !isAborted(reason)) {
+      const message = errorMessage(reason)
+      if (rename.value) error.value = message
+      else feedback.error(message)
+    }
   } finally {
     if (context.isCurrent()) working.value = false
   }
@@ -100,13 +111,13 @@ async function remove(task: WorkSummary): Promise<void> {
     if (route.query.taskId === task.taskId) await router.push('/work')
     await state.loadTasks()
   } catch (reason) {
-    if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
+    if (context.isCurrent() && !isAborted(reason)) feedback.error(errorMessage(reason))
   } finally {
     if (context.isCurrent()) working.value = false
   }
 }
 function canManageTask(task: WorkSummary, action: 'update' | 'delete' = 'update'): boolean {
-  if (task.mode !== 'agent') return false
+  if (task.mode !== 'agent' && action !== 'delete') return false
   if (!canUseCapability('work', action)) return false
   if (
     working.value ||
@@ -125,7 +136,6 @@ function canManageTask(task: WorkSummary, action: 'update' | 'delete' = 'update'
 }
 </script>
 <template>
-  <AAlert v-if="error && !rename" :message="error" type="error" show-icon />
   <RecentWorkTasks
     :tasks="state.tasks"
     :active-task-id="String(route.query.taskId ?? '')"
@@ -142,6 +152,7 @@ function canManageTask(task: WorkSummary, action: 'update' | 'delete' = 'update'
     :can-manage-task="canManageTask"
     @filter="state.loadTasks"
     @open="open"
+    @archive="toggleArchive"
     @rename="openRename"
     @delete="remove"
   />

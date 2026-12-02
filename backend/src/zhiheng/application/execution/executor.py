@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, suppress
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zhiheng.application.execution.failures import database_sqlstate, exception_frames, execution_error
 from zhiheng.application.execution.lifecycle import RunLifecycle
+from zhiheng.application.execution.timeouts import ModelExecutionClock, ModelExecutionTimeout
 from zhiheng.modules.billing.public import UsageService
 from zhiheng.modules.chat.public import ChatService
 from zhiheng.modules.models.public import (
@@ -35,6 +36,19 @@ from zhiheng.shared.time import utcnow
 MAX_PROJECTION_BYTES = 2 * 1024 * 1024
 PROJECTION_INTERVAL_SECONDS = 0.05
 logger = logging.getLogger(__name__)
+
+
+def _managed_stream(resources: AsyncExitStack, stream: AsyncIterator[ModelDelta]) -> AsyncIterator[ModelDelta]:
+    close_stream = getattr(stream, 'aclose', None)
+    if callable(close_stream):
+        resources.push_async_callback(close_stream)
+    return stream
+
+
+async def _cancel_tasks(*tasks: asyncio.Task[None] | asyncio.Task[str]) -> None:
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def retrieval_provider_error(claim: ClaimedRun, error: ProviderError) -> RunError:
@@ -63,6 +77,20 @@ def retrieval_provider_error(claim: ClaimedRun, error: ProviderError) -> RunErro
 
 
 def retrieval_execution_error(claim: ClaimedRun, error: Exception, *, provider_started: bool) -> RunError:
+    if isinstance(error, ModelExecutionTimeout):
+        if not provider_started:
+            return RunError(code='execution_deadline_exceeded', message='执行期限已过，本轮主模型尚未开始')
+        if (
+            claim.resource_type in {'knowledge_rerank', 'knowledge_graph'}
+            and retrieval_provider_error(claim, ProviderError(reason='timeout')).code == 'knowledge_rerank_transient'
+        ):
+            return RunError(
+                code='knowledge_rerank_transient',
+                message='重排服务响应超时，本次未返回未经重排的结果，原调用用量待核对',
+            )
+        if claim.resource_type == 'knowledge_embedding':
+            return RunError(code='embedding_timeout', message='向量服务响应超时；原文件已保留，原调用用量待核对')
+        return RunError(code=error.code, message=error.message)
     if isinstance(error, TimeoutError) and provider_started:
         classified = retrieval_provider_error(claim, ProviderError(reason='timeout'))
         if classified.code == 'knowledge_rerank_transient':
@@ -76,6 +104,7 @@ def retrieval_execution_error(claim: ClaimedRun, error: Exception, *, provider_s
 
 @dataclass
 class InferenceProgress:
+    clock: ModelExecutionClock | None = None
     text: str = ''
     reasoning: str = ''
     raw_text: str = ''
@@ -94,6 +123,14 @@ class InferenceProgress:
     reasoning_tokens: int | None = None
 
     def append(self, chunk: ModelDelta, *, agent_execution: bool, tool_execution: bool = False) -> None:
+        if self.clock is not None and (
+            chunk.text
+            or chunk.reasoning
+            or chunk.activity
+            or chunk.finish_reason is not None
+            or chunk.result is not None
+        ):
+            self.clock.activity()
         text, reasoning = storage_text(chunk.text), storage_text(chunk.reasoning)
         chunk_bytes = len(text.encode('utf-8')) + len(reasoning.encode('utf-8'))
         if self.projection_bytes + chunk_bytes > MAX_PROJECTION_BYTES:
@@ -145,6 +182,9 @@ class InferenceExecutor:
         provider_factory: Callable[[ModelBinding], Awaitable[ModelProvider]],
         lease_seconds: int,
         timeout_seconds: float,
+        first_response_timeout_seconds: float | None = None,
+        idle_timeout_seconds: float | None = None,
+        total_timeout_seconds: float = 600,
         lifecycle: RunLifecycle | None = None,
         before_provider: Callable[[ClaimedRun], Awaitable[None]] | None = None,
         chat_agent: AgentExecution | None = None,
@@ -153,6 +193,9 @@ class InferenceExecutor:
         self._sessions, self._runs, self._usage, self._chat = sessions, runs, usage, chat
         self._lifecycle = lifecycle or RunLifecycle(chat)
         self._provider_factory, self._lease_seconds, self._timeout = provider_factory, lease_seconds, timeout_seconds
+        self._first_response_timeout = first_response_timeout_seconds or timeout_seconds
+        self._idle_timeout = idle_timeout_seconds or timeout_seconds
+        self._total_timeout = total_timeout_seconds
         self._before_provider = before_provider
         self._agents = {
             'chat': chat_agent,
@@ -180,11 +223,12 @@ class InferenceExecutor:
         progress = InferenceProgress()
         consume = asyncio.create_task(self._consume(claim, progress))
         observe = asyncio.create_task(self._observe(claim, progress))
+        timeout = asyncio.create_task(self._watch_timeouts(progress))
         status: RunStatus = 'completed'
         error: RunError | None = None
         rejected = False
         try:
-            done, _ = await asyncio.wait({consume, observe}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({consume, observe, timeout}, return_when=asyncio.FIRST_COMPLETED)
             if observe in done:
                 reason = observe.result()
                 consume.cancel()
@@ -194,26 +238,20 @@ class InferenceExecutor:
                     return
                 status = 'cancelled'
             else:
-                await consume
+                await (consume if consume in done else timeout)
         except ProviderError as exc:
-            self._record_provider_failure(exc, claim.id, claim.attempt_id)
             status, rejected = 'failed', exc.definitive_rejection
-            error = retrieval_provider_error(claim, exc)
+            error = self._provider_error(claim, exc, progress)
+        except ModelExecutionTimeout as exc:
+            status, error = self._timeout_failure(claim, exc, progress)
         except asyncio.CancelledError:
-            consume.cancel()
-            observe.cancel()
-            await asyncio.gather(consume, observe, return_exceptions=True)
+            await _cancel_tasks(consume, observe, timeout)
             await self._shutdown(claim, progress)
             raise
         except Exception as exc:
-            stage = 'provider' if progress.provider_started else 'before_provider'
-            self._record_failure(exc, claim.id, claim.attempt_id, stage)
-            status = 'failed'
-            error = retrieval_execution_error(claim, exc, provider_started=progress.provider_started)
+            status, error = self._execution_failure(claim, exc, progress)
         finally:
-            consume.cancel()
-            observe.cancel()
-            await asyncio.gather(consume, observe, return_exceptions=True)
+            await _cancel_tasks(consume, observe, timeout)
         try:
             await self._finish(claim, progress, status, error, rejected=rejected)
         except DBAPIError as exc:
@@ -229,6 +267,55 @@ class InferenceExecutor:
                 claim.attempt_id,
                 extra={'run_id': str(claim.id), 'attempt_id': str(claim.attempt_id)},
             )
+
+    @staticmethod
+    def _execution_failure(
+        claim: ClaimedRun, error: Exception, progress: InferenceProgress
+    ) -> tuple[RunStatus, RunError]:
+        if isinstance(error, TimeoutError) and progress.clock is not None:
+            try:
+                progress.clock.check(completed=progress.completion_seen)
+            except ModelExecutionTimeout as timeout:
+                return InferenceExecutor._timeout_failure(claim, timeout, progress)
+        InferenceExecutor._record_failure(
+            error, claim.id, claim.attempt_id, 'provider' if progress.provider_started else 'before_provider'
+        )
+        return 'failed', retrieval_execution_error(claim, error, provider_started=progress.provider_started)
+
+    @staticmethod
+    def _provider_error(claim: ClaimedRun, error: ProviderError, progress: InferenceProgress) -> RunError:
+        InferenceExecutor._record_provider_failure(error, claim.id, claim.attempt_id)
+        if error.reason not in {'timeout', 'connect_timeout'}:
+            return retrieval_provider_error(claim, error)
+        timeout = ModelExecutionTimeout(
+            'connection'
+            if error.reason == 'connect_timeout'
+            else 'idle'
+            if progress.clock and progress.clock.last_activity_at is not None
+            else 'first_response'
+        )
+        return retrieval_execution_error(claim, timeout, provider_started=progress.provider_started)
+
+    @staticmethod
+    def _timeout_failure(
+        claim: ClaimedRun, error: ModelExecutionTimeout, progress: InferenceProgress
+    ) -> tuple[RunStatus, RunError]:
+        clock = progress.clock
+        logger.warning(
+            'Model execution timed out run_id=%s attempt_id=%s timeout_phase=%s elapsed_seconds=%s idle_seconds=%s',
+            claim.id,
+            claim.attempt_id,
+            error.phase,
+            round(monotonic() - clock.started_at, 3) if clock else None,
+            round(monotonic() - clock.last_activity_at, 3) if clock and clock.last_activity_at is not None else None,
+        )
+        status: RunStatus = (
+            'interrupted'
+            if error.phase == 'total'
+            and claim.resource_type not in {'knowledge_embedding', 'knowledge_rerank', 'knowledge_graph'}
+            else 'failed'
+        )
+        return status, retrieval_execution_error(claim, error, provider_started=progress.provider_started)
 
     @staticmethod
     def _record_provider_failure(error: ProviderError, run_id: UUID, attempt_id: UUID) -> None:
@@ -295,14 +382,26 @@ class InferenceExecutor:
             finalizer.cancel()
             await asyncio.gather(finalizer, return_exceptions=True)
 
-    async def _consume(self, claim: ClaimedRun, progress: InferenceProgress) -> None:
+    def _execution_request(self, claim: ClaimedRun, progress: InferenceProgress) -> ModelRequest:
         request = ModelRequest.model_validate(claim.payload)
+        progress.clock = ModelExecutionClock(
+            self._first_response_timeout,
+            self._idle_timeout,
+            min(self._total_timeout, request.execution_timeout_seconds or self._total_timeout),
+            request.execution_deadline,
+        )
+        return request.model_copy(update={'execution_deadline': progress.clock.deadline_at})
+
+    async def _consume(self, claim: ClaimedRun, progress: InferenceProgress) -> None:
+        request = self._execution_request(claim, progress)
         async with self._sessions() as session:
             await self._usage.require_reservation(
                 session, claim.id, claim.billing_owner_id or claim.owner_id, request.binding.model_id
             )
         if self._before_provider is not None:
             await self._before_provider(claim)
+        assert progress.clock is not None
+        progress.clock.check()
         provider = await self._provider_factory(request.binding)
         if request.agent_messages and (
             claim.resource_type != 'work_agent_model' or not callable(getattr(provider, 'stream_agent', None))
@@ -316,12 +415,14 @@ class InferenceExecutor:
                 await self._before_provider(claim)
             async with self._sessions.begin() as session:
                 if request.execution_deadline is not None and request.execution_deadline <= utcnow():
-                    raise AppError('execution_deadline_exceeded', '模型执行期限已过', 409)
+                    raise ModelExecutionTimeout('total')
                 started = await self._runs.start_provider(session, claim.id, claim.attempt_id)
             if not started:
                 raise AppError('execution_lost', '执行权已失效', 409)
             progress.provider_started = True
             progress.provider_started_at = monotonic()
+            assert progress.clock is not None
+            progress.clock.provider_started_at = progress.provider_started_at
 
         async with AsyncExitStack() as resources:
             handler = self._agents.get(claim.resource_type)
@@ -336,14 +437,19 @@ class InferenceExecutor:
 
             async def read_stream() -> None:
                 nonlocal last_projection
-                stream = (
-                    cast('AgentModelProvider', provider).stream_agent(request.agent_messages, request.tools)
-                    if request.agent_messages
-                    else provider.stream(request.messages)
+                stream = _managed_stream(
+                    resources,
+                    (
+                        cast('AgentModelProvider', provider).stream_agent(request.agent_messages, request.tools)
+                        if request.agent_messages
+                        else provider.stream(request.messages)
+                    ),
                 )
                 async for chunk in stream:
                     progress.append(chunk, agent_execution=agent_execution, tool_execution=bool(request.agent_messages))
-                    if (chunk.text or chunk.reasoning) and monotonic() - last_projection > PROJECTION_INTERVAL_SECONDS:
+                    if (claim.resource_type == 'chat' and chunk.finish_reason is not None) or (
+                        (chunk.text or chunk.reasoning) and monotonic() - last_projection > PROJECTION_INTERVAL_SECONDS
+                    ):
                         async with self._sessions.begin() as session:
                             if not await self._runs.project(
                                 session, claim.id, claim.attempt_id, progress.text, progress.reasoning
@@ -360,26 +466,17 @@ class InferenceExecutor:
                 ):
                     raise AppError('chat_empty_response', '模型未返回有效正文，请重新生成或重试', 502)
 
-            total_timeout = self._timeout * 2 + 10 if claim.resource_type in {'chat', 'agent_chat'} else self._timeout
-            deadline_remaining = (
-                (request.execution_deadline - utcnow()).total_seconds() if request.execution_deadline else total_timeout
-            )
-            await asyncio.wait_for(
-                read_stream(),
-                timeout=min(
-                    total_timeout, request.execution_timeout_seconds or total_timeout, max(0.001, deadline_remaining)
-                ),
-            )
+            await read_stream()
+
+    async def _watch_timeouts(self, progress: InferenceProgress) -> None:
+        while True:
+            await asyncio.sleep(0.1)
+            if progress.clock is not None:
+                progress.clock.check(completed=progress.completion_seen)
 
     async def _observe(self, claim: ClaimedRun, progress: InferenceProgress | None = None) -> str:
         while True:
             await asyncio.sleep(0.2)
-            if (
-                progress is not None
-                and progress.provider_started_at is not None
-                and monotonic() - progress.provider_started_at >= self._timeout
-            ):
-                raise TimeoutError('Provider execution deadline exceeded')
             async with self._sessions.begin() as session:
                 state = await self._runs.control(session, claim.id, claim.attempt_id, self._lease_seconds)
             if state != 'active':

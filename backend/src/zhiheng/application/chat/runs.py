@@ -141,7 +141,9 @@ class ChatRunService:
             target=target,
         )
         extra = ''.join(
-            f'\n\n[Attachment: {item.summary.original_filename}]\n{item.text}'
+            f'\n\n[Attachment: {item.summary.original_filename}]\n'
+            + (f'[解析提示：{item.summary.parse_warning}]\n' if item.summary.parse_warning else '')
+            + item.text
             for item in attachments
             if item.image_data is None
         )
@@ -161,6 +163,7 @@ class ChatRunService:
             current=messages[-1],
             client_request_id=client_request_id,
             original_run_id=target.context_run_id if target else None,
+            uses_skills=bool(skill_slugs),
         )
         messages = prepared_context.messages
         if target:

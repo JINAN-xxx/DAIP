@@ -32,7 +32,7 @@ class MeterPort(Protocol):
         points_enforced: bool,
     ) -> MeterReservation: ...
 
-    async def reserve(
+    async def reserve(  # noqa: PLR0913 - usage and request quota are independently admitted
         self,
         session: AsyncSession,
         *,
@@ -45,6 +45,7 @@ class MeterPort(Protocol):
         rate: RateInfo | None = None,
         operation: str = 'chat',
         points_enforced: bool = False,
+        count_request: bool = True,
     ) -> MeterReservation: ...
 
     async def require_reservation(
@@ -95,10 +96,11 @@ class UsageFactsPort(Protocol):
     async def key_usage(
         self,
         session: AsyncSession,
-        key_id: UUID,
+        key_ids: tuple[UUID, ...],
         *,
         month: str,
         currency: str,
+        admitting_run_id: UUID | None = None,
     ) -> KeyUsageFacts: ...
 
     async def invocation_identity(self, session: AsyncSession, run_id: UUID) -> InvocationIdentity | None: ...
@@ -122,6 +124,8 @@ class KeyMeteringPolicyPort(Protocol):
         tokens: int,
         rate: RateInfo | None,
         *,
+        run_id: UUID,
+        count_request: bool = True,
         enforce_usage_limits: bool = True,
     ) -> KeyMeteringReservation: ...
 
@@ -131,6 +135,7 @@ class KeyMeteringPolicyPort(Protocol):
         key_id: UUID,
         application_id: UUID | None,
         model_id: UUID,
+        source: str,
     ) -> Decimal | None: ...
 
     async def lock(self, session: AsyncSession, key_id: UUID) -> None: ...

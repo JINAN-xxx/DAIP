@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from zhiheng.modules.developer.contracts import KeyMeteringReservation
 from zhiheng.modules.developer.keys import KeyService
-from zhiheng.modules.developer.limits import check_limits, reserve_limits, settle_minute
+from zhiheng.modules.developer.limits import check_limits, lock_quota, quota_members, reserve_limits, settle_minute
 from zhiheng.modules.developer.orm import DeveloperApplication, DeveloperKey
 from zhiheng.shared.errors import AppError
 
@@ -40,7 +40,9 @@ class KeyMeteringPolicy:
         if key is None:
             raise AppError('invalid_api_key', 'Invalid API key', 401)
         await check_limits(session, key, tokens, rate, facts=self._facts, enforce_usage_limits=enforce_usage_limits)
-        return KeyMeteringReservation(key.id, key.application_id, key.monthly_points_limit)
+        return KeyMeteringReservation(
+            key.id, key.application_id, key.monthly_points_limit, quota_members=await quota_members(session, key)
+        )
 
     async def reserve(
         self,
@@ -49,6 +51,8 @@ class KeyMeteringPolicy:
         tokens: int,
         rate: RateInfo | None,
         *,
+        run_id: UUID,
+        count_request: bool = True,
         enforce_usage_limits: bool = True,
     ) -> KeyMeteringReservation:
         key = await session.scalar(
@@ -60,9 +64,18 @@ class KeyMeteringPolicy:
         if key is None:
             raise AppError('invalid_api_key', 'Invalid API key', 401)
         minute, month, cost = await reserve_limits(
-            session, key, tokens, rate, facts=self._facts, enforce_usage_limits=enforce_usage_limits
+            session,
+            key,
+            tokens,
+            rate,
+            facts=self._facts,
+            run_id=run_id,
+            count_request=count_request,
+            enforce_usage_limits=enforce_usage_limits,
         )
-        return KeyMeteringReservation(key.id, key.application_id, key.monthly_points_limit, minute, month, cost)
+        return KeyMeteringReservation(
+            key.id, key.application_id, key.monthly_points_limit, minute, month, cost, await quota_members(session, key)
+        )
 
     async def require_reservation(
         self,
@@ -70,6 +83,7 @@ class KeyMeteringPolicy:
         key_id: UUID,
         application_id: UUID | None,
         model_id: UUID,
+        source: str,
     ) -> Decimal | None:
         key = await session.get(DeveloperKey, key_id)
         app = await session.get(DeveloperApplication, application_id)
@@ -77,16 +91,22 @@ class KeyMeteringPolicy:
             key is None
             or not KeyService.usable(key)
             or app is None
+            or key.application_id != application_id
             or (app.status != 'active' or not app.platform_enabled)
             or app.deleted_at is not None
-            or str(model_id) not in key.model_ids
+            or (
+                source not in {'agent_invocation', 'agent_summary', 'knowledge_embedding', 'knowledge_retrieval'}
+                and str(model_id) not in key.model_ids
+            )
             or not await self._identity.is_active(session, app.owner_id)
         ):
             raise AppError('invocation_unavailable', '调用授权已失效', 401)
         return key.monthly_points_limit
 
     async def lock(self, session: AsyncSession, key_id: UUID) -> None:
-        await session.scalar(select(DeveloperKey).where(DeveloperKey.id == key_id).with_for_update())
+        key = await session.scalar(select(DeveloperKey).where(DeveloperKey.id == key_id).with_for_update())
+        if key is not None:
+            await lock_quota(session, key)
 
     async def settle_minute(
         self,

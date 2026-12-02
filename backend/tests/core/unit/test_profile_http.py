@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -73,7 +74,10 @@ async def api() -> AsyncIterator[ProfileApi]:
         )
     audit = Audit()
     container = SimpleNamespace(
-        identity=identity, operations=audit, settings=SimpleNamespace(cookie_secure=False, session_ttl_seconds=86400)
+        identity=identity,
+        operations=audit,
+        login_limits=SimpleNamespace(consume=AsyncMock()),
+        settings=SimpleNamespace(cookie_secure=False, session_ttl_seconds=86400, trusted_login_proxy_ips=()),
     )
     app = FastAPI()
     install_error_handlers(app)
@@ -152,7 +156,11 @@ async def test_profile_patch_uses_cas_and_preserves_other_users_and_login_contra
     assert stale.status_code == 409
     assert (await api.client.get('/api/auth/profile')).json()['display_name'] == '本人名称'
     me = (await api.client.get('/api/auth/me')).json()
-    assert set(me) == {'id', 'username', 'is_admin', 'permissions'}
+    assert set(me) == {'id', 'username', 'display_name', 'is_admin', 'permissions'}
+    assert me['display_name'] == '本人名称' and me['username'] == 'member'
+    logged_in = await api.client.post('/api/auth/login', json={'username': 'member', 'password': PASSWORD})
+    assert logged_in.status_code == 200, logged_in.text
+    assert logged_in.json()['user'] == me
     await login(api.client, 'admin')
     assert (await api.client.get('/api/auth/profile')).json()['display_name'] == ''
     assert 'private@example.test' not in str(api.audit.calls)

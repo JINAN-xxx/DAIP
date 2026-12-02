@@ -85,7 +85,50 @@ COMPOSE_PROFILES=workspace ./deploy.sh up
 
 部署还需为使用者单独授予“工作空间 → 文件处理与代码执行”。升级包含 `0041_work_agent` 迁移与官方 `work_checkpoints`；旧成员任务保留历史只读，新任务使用目标、模型、技能和文件执行流程。配置、隔离条件、限额与清理规则见[工作空间执行环境](deployment/workspace-sandbox.md)，接口见[工作空间任务 Agent](api/workspace-agent.md)。
 
-当前迁移头为 `0043_workspace_execution`，清理任务级执行开关；`0042_workspace_merge` 连接了工作空间 `0041_work_agent` 与助手附件 `0041_assistant_attachments` 两条迁移。空库、旧版本及已应用任一条 `0041` 的实例均使用正常迁移升级；另一条功能迁移会补齐，已有功能数据保留。已执行的迁移文件和版本标记应保持原样，升级前按常规流程备份。
+`0049_settings_permissions` 将系统参数角色授权拆成「知识库默认配置」和「公告展示设置」，保留模块开关和对应操作，并清理未接入业务的存储文件解析权限。升级前备份数据库，待任务结束后停止 API 和 Worker，执行迁移，再以同一版本启动服务。回退到合并授权的旧版本时需要经过核对的角色权限备份。
+
+`0048_admin_skill_library` 将预制技能迁入有效超级管理员 `admin` 的个人库，停用其他账号的预制副本并保留历史记录和修订包。引用已停用副本的助手需调整技能配置。已有平台技能发布数据时，`0047_platform_skills` 会拒绝原地降级。
+
+已存在广场发布数据或广场会话时，`0046_assistant_plaza` 会拒绝原地降级，避免旧版本把广场会话解释成个人会话。优先修复并继续使用新版本。必须回退时，使用升级前的备份恢复到独立实例并确认数据范围。
+
+从 `0044_key_object_grants` 升级会保留现有密钥及授权。来自更早版本的实例会经过 `0044`，原应用访问密钥届时失效，开发者须重新签发并替换客户端配置。上述迁移均保留应用、上游模型连接凭据和历史账务关联。降级至 `0043` 前须撤销所有有效或处于轮换宽限状态的密钥。
+
+## MCP 工具接入
+
+应用至 `0051_operation_permissions` 并同步更新 API、Worker 和前端后，有权限的账号即可打开「资源 → MCP」。没有接入服务时，服务和工具列表均为空。默认配置 `CORE_MCP_ALLOWED_ENDPOINTS=[]` 可以直接启动。
+
+新增 MCP 服务前，在部署环境的 `CORE_MCP_ALLOWED_ENDPOINTS` JSON 数组中添加 API 和 Worker 均可访问的完整 Streamable HTTP 地址，例如 `["https://tools.example.com/mcp"]`。裸进程使用 `ZHIHENG_MCP_ALLOWED_ENDPOINTS`。需要携带凭据时使用受信任的 HTTPS 服务，Bearer Token 在页面单独填写。
+
+在「资源 → MCP → 服务管理」配置连接、同步工具、授予角色及查看调用记录。连接配置、工具授权和调用审计分别授权，旧服务管理权限会迁移至这三项。外部客户端通过开发接入的应用与 Key 使用发布到该应用的工具。
+
+配置变更后，请重新选择工具。服务端工具定义发生变化时，管理员须同步并重新授权。只读声明由 MCP 服务提供，应仅接入受信任的服务，并给其共享凭据配置只读权限。
+
+### MCP 对外出口
+
+同步更新 API、Worker 和前端并迁移至 `0052_mcp_gateway` 后，在「开发接入 → 应用 → MCP 工具」选择本应用要发布的上游工具。发布需要「MCP → 向开发应用发布工具」与「开发接入 → 配置权限」。确认上游操作只读后发布，并在「访问密钥」签发具备「MCP 工具调用」能力且选定具体发布记录的 Key。上游服务继续在「资源 → MCP」维护。
+
+外部客户端配置部署地址的 `/v1/mcp` 路径，使用 Streamable HTTP，并发送 `Authorization: Bearer <平台签发的 Key>`。公网实例使用 HTTPS。服务提供 MCP 握手、工具发现和调用，工具在各自的上游服务执行。
+
+上游明确返回 `readOnlyHint: false` 的工具禁止发布。未声明的工具可在发布时由授权人员审核确认。旧版本无法区分这两种情况，已有工具记录缺少声明状态时先重新同步，再发布。
+
+例如 LangChain 的 MCP 适配器可以使用以下连接配置：
+
+```python
+import os
+
+from langchain_mcp_adapters.client import MultiServerMCPClient
+
+client = MultiServerMCPClient({
+    "daip": {
+        "transport": "streamable_http",
+        "url": os.environ["DAIP_MCP_URL"],
+        "headers": {"Authorization": "Bearer " + os.environ["DAIP_MCP_KEY"]},
+    }
+})
+tools = await client.get_tools()
+```
+
+停用上游服务会暂停调用。撤回工具或重新同步上游工具后，原发布无法再调用。重新发布后，请为新的发布记录签发 Key。请求计入开发应用的资源请求频率限制，调用结果和耗时在 MCP 服务的调用记录中查看。
 
 ## 源码模式
 
@@ -98,6 +141,17 @@ cd ..
 ./dev.sh up
 ./dev.sh restart-worker
 ~~~
+
+源码模式用工作副本和环境文件的规范化路径生成 Compose 项目名。用 `./dev.sh project-name` 查看选中的项目，使用自定义配置时始终传相同的 `--env-file`。每个项目有独立数据卷。并行运行时，每份配置还应使用不同的网页端口、文件管理端口和登录代理子网（同时调整该子网内 Web、API 的地址）。启用工作空间沙盒时，管理端口和对应 URL 也要区分。
+
+已按旧方式运行的源码项目可以显式接管。在它当前挂载的工作副本中运行：
+
+~~~bash
+./dev.sh --attach-existing zhiheng-core ps
+./dev.sh --attach-existing zhiheng-core restart-worker
+~~~
+
+脚本会核对已有 API 容器的源码、迁移目录和配置路径。不同工作副本、镜像部署、无法确认来源的实例都会拒绝接管。后续对同一已有项目执行 `stop`、`migrate`、`up` 时，继续传 `--attach-existing`。如果还需要接管该实例，使用 `stop` 保留核对来源所需的 API 容器。
 
 前端使用 Vite 热更新，API 使用自动重载；Worker 修改后需重启。源码代理配置由脚本生成，保存在被 Git 忽略的实例目录中。API 与 Worker 必须使用相同的源码、迁移和业务 MinIO 配置。
 

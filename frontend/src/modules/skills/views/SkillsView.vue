@@ -1,7 +1,7 @@
 <!-- Adapted from original skill UI, MIT licensed. -->
 <template>
   <main class="app-container skill-management-page">
-    <WorkspaceToolbar title="技能">
+    <WorkspaceToolbar page title="技能">
       <template #actions>
         <RefreshButton label="刷新技能" :loading="loading" @click="load" />
         <a-button
@@ -17,16 +17,9 @@
 
     <section class="skill-content">
       <ATabs :active-key="activeTab" class="skill-tabs" aria-label="技能分类" @change="changeTab">
-        <ATabPane key="market" tab="市场" />
-        <ATabPane key="mine" tab="我的" />
+        <ATabPane key="market" tab="平台技能" />
+        <ATabPane key="mine" tab="我的技能" />
       </ATabs>
-      <p class="skill-intro">
-        {{
-          activeTab === 'market'
-            ? '平台预制技能，启用后可用于对话和智能体。'
-            : '上传技能包，管理自己的技能。'
-        }}
-      </p>
       <div class="skill-controls">
         <a-input
           v-model:value="query.keyword"
@@ -61,7 +54,7 @@
           query.status || query.keyword.trim()
             ? '没有符合条件的技能'
             : activeTab === 'market'
-              ? '暂无预制技能'
+              ? '暂无平台技能'
               : '暂无个人技能'
         "
       />
@@ -78,7 +71,14 @@
             >
               <SkillIdentityIcon :slug="skill.skillSlug" />
               <span class="skill-item__text">
-                <strong :title="skill.skillName">{{ skill.skillName }}</strong>
+                <span class="skill-item__heading">
+                  <strong :title="skill.skillName">{{ skill.skillName }}</strong>
+                  <span
+                    v-if="skill.sourceType === 'upload' && skill.platformRevisionId"
+                    class="skill-item__publication"
+                    >已上架</span
+                  >
+                </span>
                 <span
                   :id="`skill-description-${skill.skillId}`"
                   class="skill-item__description"
@@ -90,12 +90,18 @@
               </span>
             </button>
             <a-switch
+              v-if="skill.sourceType !== 'platform'"
               :checked="skill.status === 'enabled'"
               :aria-label="`启用技能“${skill.skillName}”`"
               :loading="pending[skill.skillId] ?? false"
               :disabled="!canToggleSkill(skill) || pending[skill.skillId] || deleting"
               size="small"
               @change="toggleStatus(skill)"
+            />
+            <WorkspaceMoreMenu
+              v-if="publicationActions(skill).length"
+              :items="publicationActions(skill)"
+              @command="changePublication(skill, $event)"
             />
           </article>
         </div>
@@ -126,17 +132,35 @@
       :saving="saving"
       :deleting="deleting"
       :action-error="actionError"
-      :action-details="actionDetails"
       :can-manage="canManage"
       :can-toggle="!!detail && canToggleSkill(detail)"
       :can-update="canUseCapability('skills', 'update')"
       :can-delete="canUseCapability('skills', 'delete')"
+      :publication-actions="detail ? publicationActions(detail) : []"
+      :publishing="publishing"
       @update:model-value="setDetailOpen"
       @retry="loadDetail"
       @toggle="toggleSelected"
       @update="updateSelected"
       @delete="removeSelected"
+      @publication="detail && changePublication(detail, $event)"
     />
+    <a-modal
+      :open="actionBlock !== null"
+      :title="actionBlock?.title ?? ''"
+      width="min(520px, calc(100vw - 32px))"
+      :z-index="1100"
+      centered
+      @cancel="actionBlock = null"
+    >
+      <div class="skill-action-block">
+        <p>{{ actionBlock?.message }}</p>
+        <ResourceReferences :details="actionBlock?.details" />
+      </div>
+      <template #footer>
+        <a-button type="primary" @click="actionBlock = null">关闭</a-button>
+      </template>
+    </a-modal>
   </main>
 </template>
 
@@ -147,6 +171,7 @@ import {
   Alert as AAlert,
   Button as AButton,
   Input as AInput,
+  Modal as AModal,
   Pagination as APagination,
   Select as ASelect,
   Switch as ASwitch,
@@ -155,6 +180,8 @@ import {
 } from 'ant-design-vue'
 import { SearchOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
+import ResourceReferences from '../../../shared/components/ResourceReferences.vue'
+import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
 import SkillIdentityIcon from '../components/SkillIdentityIcon.vue'
 import SkillDetailModal from '../components/SkillDetailModal.vue'
@@ -186,7 +213,7 @@ const {
   saving,
   deleting,
   actionError,
-  actionDetails,
+  actionBlock,
   uploadOpen,
   uploadTarget,
   load,
@@ -200,11 +227,24 @@ const {
   updateSelected,
   installed,
   loadDetail,
-  removeSelected
+  removeSelected,
+  publishing,
+  publicationActions,
+  changePublication
 } = useSkillsPage()
 </script>
 
 <style scoped lang="scss">
+.skill-action-block {
+  max-height: 50vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.skill-action-block > p {
+  margin: 0;
+}
+
 .skill-management-page {
   display: flex;
   min-width: 0;
@@ -220,15 +260,11 @@ const {
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: 24px 28px 32px;
+  scrollbar-gutter: stable;
+  padding: 0 28px 28px;
 }
-.skill-tabs {
-  margin-bottom: 8px;
-}
-.skill-intro {
+.skill-tabs :deep(.ant-tabs-nav) {
   margin: 0 0 22px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
 }
 .skill-controls {
   display: flex;
@@ -313,6 +349,18 @@ const {
   flex-direction: column;
   gap: 6px;
 }
+.skill-item__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.skill-item__publication {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
 .skill-item__text strong,
 .skill-item__description {
   overflow: hidden;
@@ -342,5 +390,10 @@ const {
 :deep(.ant-pagination) {
   justify-content: flex-end;
   margin-top: 24px;
+}
+@media (max-width: 640px) {
+  .skill-content {
+    padding: 0 16px 16px;
+  }
 }
 </style>

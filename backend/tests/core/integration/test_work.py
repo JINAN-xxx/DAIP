@@ -5,12 +5,15 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from tests.core.legacy_schema import reconstruct
 from tests.core.legacy_work import legacy_task, legacy_turn, legacy_work_request, published
 from tests.core.permission_support import account, grants
-from zhiheng.bootstrap.migrations import migrate
+from zhiheng.bootstrap.migrations import migrate, migration_directory
 from zhiheng.bootstrap.settings import Settings
 
 
@@ -156,14 +159,23 @@ async def test_execution_opt_in_migration_preserves_existing_tasks(
     admin: httpx.AsyncClient, app: FastAPI, settings: Settings, model_id: str, previous_opt_in: bool
 ) -> None:
     task = (await admin.post('/api/work/tasks', json=create_body(model_id, '迁移前已有任务'))).json()
-    async with app.state.container.database.sessions.begin() as session:
+    database = app.state.container.database
+    config = Config()
+    config.set_main_option('script_location', str(migration_directory()))
+
+    def install_0042(connection: object) -> None:
+        config.attributes['connection'] = connection
+        command.upgrade(config, '0042_workspace_merge')
+
+    async with database.engine.begin() as connection:
+        await reconstruct(connection, install_0042, preserve_personal_skills=True)
+    async with database.sessions.begin() as session:
         await session.execute(
             text(
                 "UPDATE work_tasks SET configuration = configuration || jsonb_build_object('allow_code_execution', CAST(:enabled AS boolean)) WHERE id = CAST(:id AS uuid)"
             ),
             {'enabled': previous_opt_in, 'id': task['id']},
         )
-        await session.execute(text("UPDATE alembic_version SET version_num = '0042_workspace_merge'"))
     await migrate(settings)
     current = await admin.get('/api/work/tasks/' + task['id'])
     assert current.status_code == 200, current.text

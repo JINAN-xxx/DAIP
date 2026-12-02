@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
@@ -7,23 +7,22 @@ import {
   Empty as AEmpty,
   Menu as AMenu,
   MenuItem as AMenuItem,
-  Modal as AModal,
   Tabs as ATabs,
   TabPane as ATabPane,
   Tag as ATag
 } from 'ant-design-vue'
 import {
+  DeleteOutlined,
   DownloadOutlined,
   EyeOutlined,
-  FileTextOutlined,
-  HistoryOutlined,
-  PaperClipOutlined
+  HistoryOutlined
 } from '@ant-design/icons-vue'
 import { formatFileSize, saveBlob } from '../../files/public.ts'
-import { identity, canUseModule } from '../../identity/public.ts'
-import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
-import { downloadArtifact, downloadInput } from '../api/index.ts'
+import { canPreviewArtifact } from '../artifacts.ts'
+import { useWorkFileAccess } from '../composables/fileAccess.ts'
 import type { WorkArtifact, WorkInput } from '../api/index.ts'
+import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import FileTypeIcon from '../../../shared/components/FileTypeIcon.vue'
 
 const props = defineProps<{
   taskId: string
@@ -31,18 +30,21 @@ const props = defineProps<{
   artifacts: WorkArtifact[]
   uploading: boolean
   canUpload: boolean
+  canRemove: boolean
+  locked: boolean
+  pendingInputIds: ReadonlySet<string>
+  removingInputId: string
+  removeError: string
 }>()
-const emit = defineEmits<{ upload: [files: File[]] }>()
-const tab = ref(props.artifacts.length ? 'artifacts' : 'inputs'),
-  fileInput = ref<HTMLInputElement | null>(null),
-  error = ref(''),
-  pending = ref('')
-const previewOpen = ref(false),
-  previewName = ref(''),
-  previewUrl = ref(''),
-  previewText = ref(''),
-  previewKind = ref('')
-const scope = new RequestScope()
+const emit = defineEmits<{
+  upload: [files: File[]]
+  preview: [artifact: WorkArtifact]
+  remove: [file: WorkInput]
+  dismissRemoveError: []
+}>()
+const tab = ref(props.artifacts.length ? 'artifacts' : 'inputs')
+const fileInput = ref<HTMLInputElement | null>(null)
+const { pending, error, read } = useWorkFileAccess(() => props.taskId)
 type FileVersion =
   | (WorkInput & { kind: 'input'; id: string })
   | (WorkArtifact & { kind: 'artifact' })
@@ -80,91 +82,38 @@ function pick(event: Event): void {
   if (files.length && props.canUpload && !props.uploading) emit('upload', files)
 }
 function canPreview(item: FileVersion): boolean {
-  return (
-    item.kind === 'artifact' &&
-    (!!item.previewFileId ||
-      item.mime === 'application/pdf' ||
-      /^image\/(png|jpeg|webp|gif)$/.test(item.mime) ||
-      /\.(txt|md|csv|json)$/i.test(item.name))
-  )
-}
-function closePreview(): void {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = ''
-  previewText.value = ''
-  previewOpen.value = false
-  previewKind.value = ''
+  return item.kind === 'artifact' && canPreviewArtifact(item)
 }
 async function open(item: FileVersion, preview = false): Promise<void> {
-  const ticket = scope.replace(),
-    taskId = props.taskId,
-    ownerId = identity.value?.id
-  pending.value = item.id
-  error.value = ''
-  try {
-    const blob =
-      item.kind === 'input'
-        ? await downloadInput(taskId, item.fileId, ticket.signal)
-        : await downloadArtifact(taskId, item.id, ticket.signal, preview)
-    if (
-      !ticket.isCurrent() ||
-      props.taskId !== taskId ||
-      identity.value?.id !== ownerId ||
-      !canUseModule('work')
-    )
-      return
-    if (!preview) {
-      saveBlob(blob, item.name)
-      return
-    }
-    closePreview()
-    previewName.value = `${item.name} · v${item.version}`
-    const mime = blob.type.split(';')[0] || item.mime
-    if (mime === 'application/pdf') {
-      previewKind.value = 'pdf'
-      previewUrl.value = URL.createObjectURL(blob)
-    } else if (/^image\/(png|jpeg|webp|gif)$/.test(mime)) {
-      previewKind.value = 'image'
-      previewUrl.value = URL.createObjectURL(blob)
-    } else if (mime.startsWith('text/') || /\.(txt|md|csv|json)$/i.test(item.name)) {
-      const text = await blob.text()
-      if (!ticket.isCurrent() || identity.value?.id !== ownerId) return
-      previewKind.value = 'text'
-      previewText.value = text.slice(0, 200000)
-    } else throw new Error('此格式暂不支持预览，请下载查看')
-    previewOpen.value = true
-  } catch (reason) {
-    if (ticket.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
-  } finally {
-    if (ticket.isCurrent()) pending.value = ''
+  if (preview && item.kind === 'artifact') {
+    emit('preview', item)
+    return
   }
+  const blob = await read(item, false, (blob) => blob)
+  if (blob) saveBlob(blob, item.name)
 }
-watch([() => props.taskId, () => identity.value?.id, () => canUseModule('work')], () => {
-  scope.replace()
-  closePreview()
-  error.value = ''
-  pending.value = ''
-})
-onBeforeUnmount(() => {
-  scope.dispose()
-  closePreview()
-})
 </script>
 <template>
   <section class="work-files" aria-label="任务资料与成果">
     <div class="work-files__heading">
       <strong>资料与成果</strong
-      ><AButton
+      ><AttachmentButton
         v-if="canUpload"
-        type="text"
-        size="small"
+        label="上传"
         aria-label="上传任务资料"
         :loading="uploading"
         @click="fileInput?.click()"
-        ><PaperClipOutlined />上传</AButton
-      >
+      />
     </div>
     <AAlert v-if="error" :message="error" type="error" show-icon closable @close="error = ''" />
+    <AAlert
+      v-if="removeError"
+      :message="removeError"
+      type="error"
+      show-icon
+      closable
+      @close="emit('dismissRemoveError')"
+    />
     <ATabs :active-key="tab" size="small" @update:active-key="tab = String($event)"
       ><ATabPane key="inputs" :tab="`资料 ${inputGroups.length}`" /><ATabPane
         key="artifacts"
@@ -178,9 +127,9 @@ onBeforeUnmount(() => {
       />
       <article v-for="entry in groups" :key="entry.key" class="work-file">
         <div class="work-file__title">
-          <FileTextOutlined aria-hidden="true" /><strong :title="entry.name">{{
-            entry.name
-          }}</strong
+          <FileTypeIcon :filename="entry.name" :mime="entry.latest.mime" /><strong
+            :title="entry.name"
+            >{{ entry.name }}</strong
           ><ATag>v{{ entry.latest.version }}</ATag>
         </div>
         <p class="work-file__size">{{ formatFileSize(entry.latest.size) }}</p>
@@ -213,6 +162,19 @@ onBeforeUnmount(() => {
             :loading="pending === entry.latest.id"
             @click="open(entry.latest)"
             ><DownloadOutlined />下载</AButton
+          ><AButton
+            v-if="entry.latest.kind === 'input' && canRemove"
+            size="small"
+            type="text"
+            danger
+            :aria-label="'移除资料：' + entry.name"
+            :title="
+              pendingInputIds.has(entry.latest.fileId) ? '从任务中移除' : '文件已用于任务历史'
+            "
+            :disabled="locked || !pendingInputIds.has(entry.latest.fileId)"
+            :loading="removingInputId === entry.latest.fileId"
+            @click="emit('remove', entry.latest)"
+            ><DeleteOutlined />移除</AButton
           ><ADropdown v-if="entry.versions.length > 1" :trigger="['click']"
             ><AButton size="small" type="text" aria-label="查看文件版本"
               ><HistoryOutlined />版本</AButton
@@ -239,26 +201,6 @@ onBeforeUnmount(() => {
       aria-label="选择任务资料"
       @change="pick"
     />
-    <AModal
-      :open="previewOpen"
-      :title="previewName"
-      :footer="null"
-      :width="960"
-      :style="{ maxWidth: 'calc(100vw - 32px)' }"
-      @cancel="closePreview"
-      ><img
-        v-if="previewKind === 'image'"
-        class="work-files__image"
-        :src="previewUrl"
-        :alt="previewName"
-      /><iframe
-        v-else-if="previewKind === 'pdf'"
-        class="work-files__pdf"
-        :src="previewUrl"
-        :title="previewName"
-      />
-      <pre v-else-if="previewKind === 'text'" class="work-files__text">{{ previewText }}</pre>
-    </AModal>
   </section>
 </template>
 <style scoped>
@@ -305,9 +247,6 @@ onBeforeUnmount(() => {
   gap: 7px;
   min-width: 0;
 }
-.work-file__title > :first-child {
-  color: var(--main-color);
-}
 .work-file__title strong {
   min-width: 0;
   flex: 1;
@@ -343,26 +282,5 @@ onBeforeUnmount(() => {
 }
 .work-files__input {
   display: none;
-}
-.work-files__image {
-  display: block;
-  max-width: 100%;
-  max-height: 70vh;
-  margin: auto;
-  object-fit: contain;
-}
-.work-files__pdf {
-  width: 100%;
-  height: 70vh;
-  border: 0;
-}
-.work-files__text {
-  max-height: 70vh;
-  overflow: auto;
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-  line-height: 1.8;
 }
 </style>

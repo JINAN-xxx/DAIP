@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
-import { message as notice, Tooltip as ATooltip } from 'ant-design-vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Tooltip as ATooltip } from 'ant-design-vue'
+import { feedback as notice } from '../feedback.ts'
 import {
   CopyOutlined,
   CheckOutlined,
@@ -18,6 +19,7 @@ const props = withDefaults(
   defineProps<{
     content: string
     role?: 'user' | 'assistant'
+    sentAt?: string
     regenerate?: boolean
     feedbackEnabled?: boolean
     share?: boolean
@@ -29,6 +31,7 @@ const props = withDefaults(
   }>(),
   {
     role: 'assistant',
+    sentAt: '',
     feedbackValue: null,
     regenerateReason: '',
     feedbackReason: '',
@@ -40,6 +43,26 @@ const emit = defineEmits<{
   feedback: [value: 'up' | 'down' | null]
   share: []
 }>()
+const sentTime = computed(() => {
+  if (!props.sentAt) return null
+  const date = new Date(props.sentAt)
+  if (Number.isNaN(date.getTime())) return null
+  const time = date.toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  })
+  const weekday = date.toLocaleDateString('zh-CN', { weekday: 'long' })
+  const fullDate = date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
+  return {
+    short: `${weekday} ${time}`,
+    full: `${fullDate} ${time}`
+  }
+})
 const copied = ref(false)
 const speechState = ref<SpeechState>('idle')
 const speechOwner = Symbol('message-speech')
@@ -100,6 +123,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="message-actions"
+    :class="{ 'message-actions--user': role === 'user' }"
     role="toolbar"
     :aria-label="role === 'user' ? '提问操作' : '回复操作'"
   >
@@ -180,6 +204,9 @@ onBeforeUnmount(() => {
         </button>
       </ATooltip>
     </template>
+    <time v-if="sentTime" class="message-sent-time" :datetime="sentAt" :title="sentTime.full">
+      {{ sentTime.short }}
+    </time>
     <span class="sr-only" aria-live="polite">{{
       copied ? '已复制' : speechState === 'playing' ? '正在朗读' : ''
     }}</span>
@@ -192,6 +219,15 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
+}
+.message-actions--user {
+  justify-content: flex-end;
+}
+.message-sent-time {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .message-actions button {
   display: inline-flex;
