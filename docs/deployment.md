@@ -163,6 +163,19 @@ cd ..
 
 生产入口由可信反向代理提供 HTTPS，CORE_COOKIE_SECURE=true。数据库、Redis 和向量服务保持内部网络访问。WSL 网络模式、Windows 防火墙和外部路由分别决定跨设备连通性，见[局域网访问](api/lan-access.md)。
 
+也可由 DAIP 的 Nginx 直接提供 HTTPS。使用 Docker Compose 2.24.4 或更新版本，在实例环境文件中设置 `CORE_TLS_CERT_FILE` 和 `CORE_TLS_KEY_FILE` 为服务器证书链及私钥的绝对路径，并将真实的 HTTPS 来源加入 `CORE_ALLOWED_ORIGINS`。证书须覆盖客户端访问的域名或 IP，使用内部 CA 时由各客户端信任该 CA。
+
+在仓库根目录生成包含 TLS 配置的 Web 镜像，并带上 HTTPS 组合配置启动。
+
+```bash
+./deploy.sh build web
+export CORE_ENV_FILE="$PWD/deploy/core/.env.core"
+COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file "$CORE_ENV_FILE" \
+  -f compose.yaml -f deploy/core/compose.https.yaml up -d --wait
+```
+
+此组合配置在原端口提供 HTTPS，并为登录 Cookie 启用 Secure。网页、推理 API、资源 API 和 MCP 共用同一个 HTTPS 入口。客户端把 Base URL 改为 `https://`，沿用原来的路径和 API Key。
+
 ## Windows / WSL
 
 在 Linux 文件系统中克隆仓库，并在 WSL 内执行部署命令。Docker 守护进程和 WSL 需要持续运行；浏览器启动不能替代服务启动。

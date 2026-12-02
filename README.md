@@ -6,7 +6,7 @@
 
 基于 FastAPI 与 Vue 3 的 AI 应用平台，在同一个工作区连接模型、管理知识、配置私人智能助手，并通过 API 接入业务系统。
 
-[Gitee](https://gitee.com/cyhja/zhiheng) · [快速启动](#快速启动) · [能力展示](#能力展示) · [使用文档](docs/README.md) · [部署指南](docs/deployment.md) · [开发指南](docs/development.md)
+[Gitee](https://gitee.com/cyhja/DAIP) · [快速启动](#快速启动) · [能力展示](#能力展示) · [使用文档](docs/README.md) · [部署指南](docs/deployment.md) · [开发指南](docs/development.md)
 
 ![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
@@ -59,8 +59,8 @@ DAIP 面向希望自行部署、统一管理模型和知识，并为成员提供
 获取代码并在仓库根目录执行：
 
 ~~~bash
-git clone https://gitee.com/cyhja/zhiheng.git
-cd zhiheng
+git clone https://gitee.com/cyhja/DAIP.git
+cd DAIP
 
 # 生成本实例独立配置和随机密钥；不会覆盖已有配置
 ./deploy.sh init
