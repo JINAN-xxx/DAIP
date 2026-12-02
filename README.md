@@ -1,6 +1,8 @@
 <div align="center">
 
-![智衡 AI · 面向团队的私有化 AI 应用平台](docs/assets/readme/hero.png)
+<h1><img src="./frontend/src/shared/assets/daip-wordmark-large.png" alt="DAIP" width="300" /></h1>
+
+**面向团队的私有化 AI 应用平台**
 
 基于 FastAPI 与 Vue 3 的 AI 应用平台，在同一个工作区连接模型、管理知识、配置私人智能助手，并通过 API 接入业务系统。
 
@@ -14,9 +16,9 @@
 
 </div>
 
-## 智衡能做什么
+## DAIP 能做什么
 
-智衡面向希望自行部署、统一管理模型和知识，并为成员提供网页与 API 服务的团队。
+DAIP 面向希望自行部署、统一管理模型和知识，并为成员提供网页与 API 服务的团队。
 
 - **查看真实运行情况**：工作台汇总调用趋势、已确认 Token、积分消耗、运行提醒和最近资源，个人与全平台统计分别授权。
 - **一个入口使用多种模型**：管理 OpenAI 兼容服务连接，接入聊天、向量和重排模型，独立试用并记录调用用量。
@@ -71,7 +73,7 @@ cd zhiheng
 ./deploy.sh exec api python -m zhiheng create-admin --username admin
 ~~~
 
-使用刚创建的管理员登录本机平台。[打开智衡](http://127.0.0.1:19080)
+使用刚创建的管理员登录本机平台。[打开 DAIP](http://127.0.0.1:19080)
 
 Compose 默认启动 **4 个 Worker，每个 15 个生成槽位**。可以在 `deploy/core/.env.core` 通过 `CORE_WORKER_REPLICAS` 和 `CORE_WORKER_GENERATION_SLOTS` 调整。
 
@@ -100,7 +102,7 @@ curl --fail http://127.0.0.1:19080/health/ready
 
 最近调用使用真实运行和冻结版本记录，覆盖普通对话、正式助手会话、助手调试、工作空间、知识处理与检索。供应商未提供的计数单独标注，统计读取失败显示重试提示。日与月按北京时间汇总，详细口径见[工作台运行总览](docs/api/workbench.md)。
 
-![智衡工作台](docs/assets/readme/workbench.png)
+![DAIP 工作台](docs/assets/readme/workbench.png)
 
 ### 对话与模型
 
@@ -114,7 +116,7 @@ curl --fail http://127.0.0.1:19080/health/ready
 
 普通对话使用会话历史、附件和技能指令上下文。绑定知识库的检索入口位于智能助手及资源 API；工作空间使用明确加入任务的文件，并可按需调用已配置的公开网页搜索。
 
-![智衡对话界面](docs/assets/readme/chat.png)
+![DAIP 对话界面](docs/assets/readme/chat.png)
 
 ### 知识库与文档解析
 
@@ -136,7 +138,7 @@ LightRAG 提供独立的图谱构建、浏览和上下文查询；需要额外�
 
 配置调试按次提交消息。网页和外部 API 的正式会话都持续保存记忆，摘要与主回答分别记录模型用量。技能页面分为“市场”和“我的”：市场提供不可删除的预制技能，我的支持 SKILL.md 和 ZIP 包上传、预检、安装与修订。普通对话与助手使用技能主文件作为提示上下文；工作空间还可在授权沙盒中调用包内脚本和资源。
 
-![智衡智能助手目录](docs/assets/readme/agents.png)
+![DAIP 智能助手目录](docs/assets/readme/agents.png)
 
 ![技能市场](docs/assets/readme/skills-market.png)
 
