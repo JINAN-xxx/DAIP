@@ -143,7 +143,7 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
 
     async def open_details(self):
         await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=overview')
-        await expect(self.page.get_by_role('heading', name='开发接入', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('heading', name=self.app['name'], exact=True)).to_be_visible()
         await expect(self.page.get_by_role('heading', name='内部工具', exact=True)).to_be_visible()
 
     async def choose_key_target(self, dialog, field, label):
@@ -169,25 +169,22 @@ class DeveloperUIRegressions(DeveloperBoundary):
         overview = self.page.get_by_role('tab', name='概览', exact=True)
         tabs = [
             ('访问密钥', '暂无访问密钥', '/keys'),
-            ('模型直调授权', '暂无模型直调授权', None),
             ('资源授权', '示例文件', '/resource-access'),
             ('调用记录', '暂无调用记录', '/usage'),
             ('请求诊断', '暂无请求诊断', '/request-logs'),
         ]
         for label, text, suffix in tabs:
-            if suffix:
-                self.assertNotIn(app_path + suffix, reads)
+            self.assertNotIn(app_path + suffix, reads)
             tab = self.page.get_by_role('tab', name=label, exact=True)
             await tab.click()
             await expect(self.page.get_by_text(text, exact=True)).to_be_visible()
             await overview.click()
             await tab.click()
             await expect(self.page.get_by_text(text, exact=True)).to_be_visible()
-            if suffix:
-                self.assertEqual(reads.count(app_path + suffix), 1)
+            self.assertEqual(reads.count(app_path + suffix), 1)
         self.assertEqual(reads.count(app_path), 1)
         self.assertEqual(reads.count(app_path + '/keys'), 1)
-        self.assertEqual(reads.count('/api/models'), 1)
+        self.assertNotIn('/api/models', reads)
         async with self.page.expect_response('**' + app_path + '/request-logs?*'):
             await self.page.get_by_role('button', name='刷新请求记录', exact=True).click()
         self.assertEqual(reads.count(app_path + '/request-logs'), 2)
@@ -204,6 +201,31 @@ class DeveloperUIRegressions(DeveloperBoundary):
         self.release_keys.set()
         await expect(self.page.get_by_text('暂无访问密钥', exact=True)).to_be_visible()
         self.assertEqual(self.key_pages, [1])
+
+    async def test_request_log_refresh_failure_preserves_existing_rows(self):
+        loaded = False
+
+        async def logs(route):
+            nonlocal loaded
+            if loaded:
+                return await route.fulfill(status=503, json={
+                    'error': {'code': 'unavailable', 'message': '请求诊断暂不可用'}
+                })
+            loaded = True
+            return await route.fulfill(json={'items': [{
+                'id': 'request-1', 'method': 'POST', 'route': '/v1/mcp',
+                'status': 200, 'error_code': None, 'created_at': '2026-10-23T00:00:00Z',
+            }], 'total': 1})
+
+        await self.page.route('**/api/developer/applications/app-1/request-logs?*', logs)
+        await self.open_details()
+        await self.page.get_by_role('tab', name='请求诊断', exact=True).click()
+        row = self.page.get_by_role('row').filter(has_text='request-1')
+        await expect(row).to_be_visible()
+        await self.page.get_by_role('button', name='刷新请求记录', exact=True).click()
+        warning = self.page.get_by_role('alert').filter(has_text='刷新失败，当前列表可能已过期')
+        await expect(warning).to_contain_text('请求诊断暂不可用')
+        await expect(row).to_be_visible()
 
     async def test_resource_tab_loads_the_new_applications_data(self):
         app_path = '/api/developer/applications'
@@ -275,8 +297,9 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await self.page.get_by_role('tab', name='访问密钥', exact=True).click()
         await expect(self.page.locator('.key-row')).to_have_count(121)
         self.assertEqual(self.key_pages, [1, 2])
-        await self.page.get_by_role('tab', name='模型直调授权', exact=True).click()
-        await expect(self.page.get_by_text('last-page-model', exact=True)).to_be_visible()
+        last_key = self.page.locator('.key-row').filter(has=self.page.get_by_text('客户端120', exact=True))
+        await last_key.get_by_text('授权与限额', exact=True).click()
+        await expect(last_key.get_by_text('直接调用的模型：last-page-model')).to_be_visible()
 
     async def delayed_edit_navigation(self, destination):
         hold = False
@@ -371,17 +394,24 @@ class DeveloperUIRegressions(DeveloperBoundary):
     async def test_failed_lifecycle_action_preserves_record_and_shows_error(self):
         await self.open_details()
         await self.page.route(self.origin + '/api/developer/applications/app-1/disable', lambda route: route.fulfill(status=409, json={'error': {'code': 'conflict', 'message': '应用状态已变化，请刷新后重试'}}))
-        await self.page.get_by_role('button', name=re.compile('停用')).click()
+        await self.select_application_action('停用')
         await self.confirm_action('停用后，该应用下所有访问密钥将无法调用')
         await expect(self.page.get_by_text('应用状态已变化，请刷新后重试', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('heading', name='内部工具', exact=True)).to_be_visible()
 
-    async def test_unavailable_granted_model_remains_visible(self):
+    async def test_old_model_tab_opens_keys_and_preserves_model_reference(self):
         self.keys = [{'id': 'key-1', 'application_id': 'app-1', 'name': '已授权客户端', 'prefix': 'sk-zh_fixture…', 'status': 'active', 'model_ids': ['unavailable-model'], 'rpm_limit': None, 'tpm_limit': None, 'concurrency_limit': None, 'monthly_budget': None, 'currency': 'USD', 'created_at': '2026-10-23T00:00:00Z', 'expires_at': None, 'retire_at': None, 'last_used_at': None}]
-        await self.open_details()
-        await self.page.get_by_role('tab', name='模型直调授权', exact=True).click()
-        await expect(self.page.get_by_text('unavailable-model', exact=True)).to_be_visible()
-        await expect(self.page.get_by_text('不可用', exact=True)).to_be_visible()
+        await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=models')
+        await expect(self.page.get_by_role('tab', name='模型直调授权', exact=True)).to_have_count(0)
+        await expect(self.page.get_by_role('tab', name='访问密钥', exact=True)).to_have_attribute('aria-selected', 'true')
+        key = self.page.locator('.key-row').filter(has_text='已授权客户端')
+        await key.get_by_text('授权与限额', exact=True).click()
+        await expect(key.get_by_text('直接调用的模型：unavailable-model')).to_be_visible()
+
+    async def select_application_action(self, label):
+        header = self.page.locator('.application-context-bar')
+        await header.get_by_role('button', name='更多操作', exact=True).click()
+        await self.page.get_by_role('menuitem', name=label, exact=True).click()
 
     async def confirm_action(self, text):
         dialog = self.page.get_by_role('dialog').filter(has_text=text)
@@ -396,15 +426,13 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await expect(dialog).not_to_be_visible()
         await expect(self.page.get_by_role('heading', name='更新后的应用', exact=True)).to_be_visible()
         self.assertIn({'name': '更新后的应用', 'expected_version': 1}, self.posts)
-        await self.page.get_by_role('button', name=re.compile('停用')).click()
+        await self.select_application_action('停用')
         await self.confirm_action('停用后，该应用下所有访问密钥将无法调用')
-        await expect(self.page.get_by_role('button', name=re.compile('重新启用'))).to_be_visible()
-        await self.page.get_by_role('button', name=re.compile('重新启用')).click()
+        await self.select_application_action('重新启用')
         await self.confirm_action('重新启用后')
-        await expect(self.page.get_by_role('button', name=re.compile('停用'))).to_be_visible()
-        await self.page.get_by_role('button', name=re.compile('停用')).click()
+        await self.select_application_action('停用')
         await self.confirm_action('停用后，该应用下所有访问密钥将无法调用')
-        await self.page.get_by_role('button', name=re.compile('删除应用')).click()
+        await self.select_application_action('删除应用')
         await self.confirm_action('删除后应用将不再显示')
         await expect(self.page.get_by_text('暂无开发者应用', exact=True)).to_be_visible()
         self.assertIsNotNone(self.app['deleted_at'])

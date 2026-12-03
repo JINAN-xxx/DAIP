@@ -49,6 +49,7 @@ class PublicationView(BaseModel):
     tool_name: str
     name: str
     available: bool
+    upstream_connected: bool | None = None
 
 
 class ExternalToolResult(BaseModel):
@@ -97,12 +98,21 @@ class ServerView(BaseModel):
     version: int
     synced_at: datetime | None
     tools: list[ManagedTool]
+    connected: bool | None = None
+
+
+class ServerConnection(BaseModel):
+    version: int
+    checked_at: datetime
+    connected: bool
+    message: str | None = None
 
 
 class CatalogTool(ToolDefinition):
     server_id: UUID
     server_name: str
     version: int
+    connected: bool | None = None
 
 
 class ToolSelection(Input):

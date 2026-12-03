@@ -94,7 +94,8 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
                     self.sessions.insert(0, existing)
                     self.turns[existing['id']] = []
                 return await route.fulfill(status=201, json=existing)
-            return await route.fulfill(json=self.sessions)
+            archived = parse_qs(urlparse(request.url).query).get('archived') == ['true']
+            return await route.fulfill(json=[item for item in self.sessions if item.get('archived', False) == archived])
         if path.startswith(root + '/submissions/'):
             request_id = path.rsplit('/', 1)[1]
             query = parse_qs(urlparse(request.url).query)
@@ -113,7 +114,7 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
                 self.renames.append(request.post_data_json)
                 if request.post_data_json['expected_version'] != session['version']:
                     return await route.fulfill(status=409, json={'error': {'code': 'assistant_conversation_changed', 'message': '会话已更新，请刷新历史记录后重试'}})
-                session['title'] = request.post_data_json['title']
+                session.update({key: val for key, val in request.post_data_json.items() if key != 'expected_version'})
                 session['version'] += 1
                 return await route.fulfill(json=session)
             if request.method == 'DELETE':
@@ -214,12 +215,12 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         self.fail_submit = True
         await self.open_chat()
         await self.ask('只接纳一次')
-        await expect(self.page.get_by_role('button', name='确认原提交')).to_be_enabled()
+        await expect(self.page.get_by_role('button', name='确认原请求')).to_be_enabled()
         self.assertNotIn('只接纳一次', await self.page.evaluate('JSON.stringify(sessionStorage)'))
         await self.page.reload()
-        await expect(self.page.get_by_role('button', name='确认原提交')).to_be_enabled()
-        await self.page.get_by_role('button', name='确认原提交').click()
-        await expect(self.page.get_by_role('button', name='确认原提交')).to_have_count(0)
+        await expect(self.page.get_by_role('button', name='确认原请求')).to_be_enabled()
+        await self.page.get_by_role('button', name='确认原请求').click()
+        await expect(self.page.get_by_role('button', name='确认原请求')).to_have_count(0)
         self.assertEqual(len(self.turns['session-1']), 1)
         self.assertEqual(len(self.submissions), 1)
 
@@ -227,9 +228,9 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         self.drop_unaccepted = True
         await self.open_chat()
         await self.ask('首次输入未送达')
-        await expect(self.page.get_by_role('button', name='确认原提交')).to_be_enabled()
+        await expect(self.page.get_by_role('button', name='确认原请求')).to_be_enabled()
         await self.page.reload()
-        await self.page.get_by_role('button', name='确认原提交').click()
+        await self.page.get_by_role('button', name='确认原请求').click()
         await expect(self.page.get_by_text('未查到原提交，请重新输入消息或添加附件。')).to_be_visible()
         self.assertEqual(len(self.submissions), 1)
         await self.ask('重新输入可以发送')
@@ -243,7 +244,7 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         self.fail_submit = True
         await self.open_chat()
         await self.ask('退出后清理此提交')
-        await expect(self.page.get_by_role('button', name='确认原提交')).to_be_enabled()
+        await expect(self.page.get_by_role('button', name='确认原请求')).to_be_enabled()
         await self.page.goto(self.origin + '/agents?tab=mine')
         await expect(self.page.get_by_role('heading', name='智能助手', exact=True)).to_be_visible()
         self.assertIsNotNone(await self.page.evaluate('key => sessionStorage.getItem(key)', pending))
@@ -355,6 +356,29 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         await self.open_history()
         await expect(self.page.get_by_role('region', name='助手历史对话')).to_contain_text('暂无会话')
 
+    async def test_archive_keeps_history_readable_and_can_be_reversed(self):
+        await self.open_chat()
+        await self.ask('需要归档的会话')
+        await expect(self.page.locator('.assistant-chat__reply')).to_contain_text('制度答复')
+        await self.open_history()
+        row = self.page.locator('.assistant-session')
+        await row.hover()
+        await row.get_by_role('button', name='更多操作').click()
+        await self.page.get_by_role('menuitem', name='归档', exact=True).click()
+        await expect(row).to_have_count(0)
+        await self.page.get_by_text('已归档', exact=True).click()
+        await expect(row).to_contain_text('需要归档的会话')
+        await row.get_by_role('button', name='需要归档的会话', exact=True).click()
+        composer = self.page.get_by_role('textbox', name='发送给助手的消息')
+        await expect(composer).to_be_disabled()
+        await expect(self.page.locator('.assistant-chat__reply')).to_contain_text('制度答复')
+        await self.open_history()
+        await row.hover()
+        await row.get_by_role('button', name='更多操作').click()
+        await self.page.get_by_role('menuitem', name='取消归档', exact=True).click()
+        await expect(row).to_have_count(0)
+        await self.close_history()
+        await expect(composer).to_be_enabled()
 
 
     async def test_welcome_uses_the_same_left_markdown_message_ui(self):

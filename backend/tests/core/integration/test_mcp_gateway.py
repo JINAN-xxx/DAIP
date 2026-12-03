@@ -87,6 +87,11 @@ async def test_mcp_gateway_scopes_results_and_revocation(  # noqa: PLR0915 - exe
     first = await admin.post(console + '/mcp-publications', json=body)
     assert first.status_code == 201, first.text
     first_id = first.json()['id']
+    mcp_endpoint.list_error = 503
+    assert (await admin.get(path + '/connection')).json()['connected'] is False
+    (published_tool,) = (await admin.get(console + '/mcp-publications')).json()
+    assert published_tool['available'] is True and published_tool['upstream_connected'] is False
+    mcp_endpoint.list_error = None
     second = await admin.post(
         console + '/mcp-publications',
         json={

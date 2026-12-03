@@ -102,7 +102,8 @@ const money = (amount: string | null, currency: string | null) =>
     :open="runId !== null && editing === null"
     title="调用与费用详情"
     :width="780"
-    :footer="null"
+    centered
+    wrap-class-name="workspace-scroll-dialog"
     @cancel="close"
   >
     <WorkspaceState v-if="loading && !trace" kind="loading" />
@@ -279,11 +280,11 @@ const money = (amount: string | null, currency: string | null) =>
           @change="load($event)"
         />
       </section>
-      <footer>
-        <AButton @click="close">关闭</AButton
-        ><AButton v-if="canReconcile" type="primary" @click="editing = target">核对用量</AButton>
-      </footer>
     </section>
+    <template #footer>
+      <AButton @click="close">关闭</AButton>
+      <AButton v-if="canReconcile" type="primary" @click="editing = target">核对用量</AButton>
+    </template>
   </AModal>
   <UsageReconciliationDialog :target="editing" @close="editing = null" @changed="reconciled" />
 </template>
@@ -346,11 +347,6 @@ const money = (amount: string | null, currency: string | null) =>
 }
 .trace-ledger time {
   text-align: right;
-}
-.invocation-trace footer {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
 }
 @media (max-width: 640px) {
   .invocation-trace dl > div {

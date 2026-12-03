@@ -77,8 +77,9 @@ class KnowledgeMaterials:
             is None
         ):
             raise AppError('document_not_found', '资料上传已移除', 404)
-        # Staged uploads and pending migration copies are private to the owner.
-        if (document is None or base.document_policy != 'library') and base.owner_id != principal.id:
+        if base.document_policy != 'library' and base.owner_id != principal.id:
+            raise AppError('document_not_found', '资料不存在', 404)
+        if document is None and not await self.catalog.can_maintain(session, principal, base):
             raise AppError('document_not_found', '资料不存在', 404)
         return True
 

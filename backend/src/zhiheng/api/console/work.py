@@ -168,9 +168,10 @@ async def upload(
     container: ContainerDependency,
     principal: PrincipalDependency,
     filename: Annotated[str, Query(min_length=1, max_length=255)],
+    request_id: UUID | None = None,
 ) -> TaskDetail:
     require_capability(principal, 'work', 'use')
-    return await container.work_agent.upload(principal, task_id, filename, await request.body())
+    return await container.work_agent.upload(principal, task_id, filename, await request.body(), request_id=request_id)
 
 
 @router.delete('/tasks/{task_id}/inputs/{file_id}')

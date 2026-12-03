@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -159,11 +160,13 @@ class UsageAccount(Base):
 
 class Invocation(Base):
     __tablename__ = 'developer_invocations'
+    __table_args__ = (Index('ix_invocation_department_time', 'department_id', 'created_at'),)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     run_id: Mapped[UUID] = mapped_column(Uuid, unique=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'), index=True)
+    department_id: Mapped[UUID | None] = mapped_column(Uuid)
     model_id: Mapped[UUID] = mapped_column(ForeignKey('models.id'))
     source: Mapped[str] = mapped_column(String(24))
     status: Mapped[str] = mapped_column(String(16), default='pending')

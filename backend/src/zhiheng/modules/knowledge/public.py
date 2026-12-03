@@ -91,6 +91,7 @@ from zhiheng.modules.knowledge.sharing import (
     InvitationPreview,
     InvitationToken,
     KnowledgeSharing,
+    MemberMaintenance,
     MemberRemoval,
     SharingMember,
 )
@@ -171,6 +172,7 @@ __all__ = [
     'KnowledgeService',
     'KnowledgeSettings',
     'KnowledgeSharing',
+    'MemberMaintenance',
     'MemberRemoval',
     'MigrationRequest',
     'ParsingClaim',

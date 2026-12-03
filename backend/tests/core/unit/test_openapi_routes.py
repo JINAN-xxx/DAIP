@@ -131,12 +131,23 @@ def test_knowledge_agent_example_preserves_request_uuid_and_documents_continuati
         'headers'
     ].keys()
     assert '504' in operation['responses']
+    assert '422' in operation['responses']
     assert '确认失败或取消后，新回合使用新 UUID' in operation['description']
     example = operation['x-codeSamples'][0]['source']
     assert 'REQUEST_ID=${REQUEST_ID:-' in example
     assert 'Idempotency-Key: $REQUEST_ID' in example
     assert 'uuid.uuid4()' in example
     assert '--no-buffer' in example
+    assert '"include_progress": true' in example and '"include_usage": true' in example
+    body = operation['requestBody']['content']['application/json']['example']
+    assert body['stream'] is True and body['stream_options'] == {'include_progress': True, 'include_usage': True}
+
+
+def test_model_inference_routes_document_gateway_timeout(platform_app: FastAPI) -> None:
+    paths = platform_app.openapi()['paths']
+    for path in ('/v1/chat/completions', '/v1/embeddings', '/v1/rerank'):
+        responses = paths[path]['post']['responses']
+        assert responses['504']['content']['application/json']['schema']['$ref'].endswith('/InferenceErrorEnvelope')
 
 
 def test_public_agent_preparations_have_a_narrow_response_schema(platform_app: FastAPI) -> None:
@@ -162,6 +173,7 @@ def test_agent_round_controls_and_stream_options_are_documented(platform_app: Fa
     for path, method in ((prefix, 'get'), (prefix + '/cancel', 'post')):
         operation = document['paths'][path][method]
         assert operation['x-required-scopes'] == ['agents:invoke']
+        assert '400' in operation['responses'] and '422' not in operation['responses']
         if method == 'get':
             assert any(p['name'] == 'user' and p['required'] for p in operation['parameters'])
         else:
@@ -209,3 +221,18 @@ def test_delete_knowledge_library_explicitly_documents_reference_confirmation(pl
     assert 'knowledge_referenced' in parameter['description']
     assert 'confirm_references=true' in operation['description']
     assert 'confirm_references=true' not in operation['x-codeSamples'][0]['source']
+
+
+def test_openapi_explains_agent_identity_pagination_and_background_results(platform_app: FastAPI) -> None:
+    document = platform_app.openapi()
+    schemas = document['components']['schemas']
+    request = schemas['AgentPublicRequest']['properties']
+    assert '/api/auth/me' in request['user']['description']
+    assert '首次' in request['conversation_id']['description']
+    assert '同一轮重试' in request['client_request_id']['description']
+    assert '原密钥' in schemas['AgentPreparationStatus']['properties']['polling_url']['description']
+    upload = document['paths']['/api/v1/files']['post']['requestBody']['content']['multipart/form-data']['schema']
+    assert '原文件' in schemas[upload['$ref'].rsplit('/', 1)[-1]]['properties']['file']['description']
+    operation = document['paths']['/api/v1/operations']['get']
+    assert '下一页' in schemas['OperationPage']['properties']['next_cursor']['description']
+    assert '身份凭据' in operation['responses']['401']['description']

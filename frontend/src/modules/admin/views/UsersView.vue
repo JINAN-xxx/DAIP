@@ -54,6 +54,12 @@ const form = reactive({
 })
 let optionsController: AbortController | null = null
 const canManage = (user: AdminUser): boolean => Boolean(identity.value?.is_admin || !user.is_admin)
+const departmentScoped = computed(
+  () =>
+    !identity.value?.is_admin &&
+    (hasAdminPermission(identity.value, 'users', 'department_members') ||
+      hasAdminPermission(identity.value, 'users', 'department_members_tree'))
+)
 const ownAccount = computed(() => editing.value?.id === identity.value?.id)
 const protectedAdmin = (user: AdminUser): boolean =>
   user.is_admin &&
@@ -167,7 +173,9 @@ async function submit(): Promise<void> {
   )
     return
   try {
-    if (await save(user, body)) {
+    const payload: UserPayload = { ...body }
+    if (departmentScoped.value) delete payload.role_ids
+    if (await save(user, payload)) {
       open.value = false
       form.password = ''
       message.success('用户已保存')
@@ -177,7 +185,7 @@ async function submit(): Promise<void> {
   }
 }
 function confirmDelete(user: AdminUser): void {
-  if (!hasAdminPermission(identity.value, 'users', 'delete')) return
+  if (departmentScoped.value || !hasAdminPermission(identity.value, 'users', 'delete')) return
   if (saving.value || !canManage(user) || user.id === identity.value?.id || protectedAdmin(user))
     return
   Modal.confirm({
@@ -208,7 +216,12 @@ function closePassword(): void {
   passwordError.value = ''
 }
 function openPassword(user: AdminUser): void {
-  if (!canManage(user) || !hasAdminPermission(identity.value, 'users', 'reset_password')) return
+  if (
+    departmentScoped.value ||
+    !canManage(user) ||
+    !hasAdminPermission(identity.value, 'users', 'reset_password')
+  )
+    return
   passwordUser.value = user
   password.value = ''
   passwordError.value = ''
@@ -252,7 +265,6 @@ const columns = [
   { title: '联系方式', key: 'contact', width: 200 },
   { title: '角色', key: 'roles', width: 165 },
   { title: '状态', key: 'status', width: 80 },
-  { title: '备注', dataIndex: 'remark', key: 'remark', width: 145 },
   { title: '操作', key: 'actions', width: 90 }
 ]
 </script>
@@ -313,7 +325,9 @@ const columns = [
               key: 'password',
               label: '重置密码',
               disabled:
-                !canManage(record) || !hasAdminPermission(identity, 'users', 'reset_password')
+                departmentScoped ||
+                !canManage(record) ||
+                !hasAdminPermission(identity, 'users', 'reset_password')
             },
             {
               key: 'delete',
@@ -321,6 +335,7 @@ const columns = [
               danger: true,
               disabled:
                 !canManage(record) ||
+                departmentScoped ||
                 !hasAdminPermission(identity, 'users', 'delete') ||
                 record.id === identity?.id ||
                 protectedAdmin(record)
@@ -404,7 +419,8 @@ const columns = [
           :value="form.department_id"
           aria-label="所属部门"
           :disabled="
-            optionsLoading || (!!editing && !hasAdminPermission(identity, 'users', 'update'))
+            optionsLoading ||
+            (!!editing && (departmentScoped || !hasAdminPermission(identity, 'users', 'update')))
           "
           show-search
           option-filter-prop="label"
@@ -417,7 +433,7 @@ const columns = [
           ]"
           @update:value="form.department_id = singleSelection($event)"
       /></label>
-      <label
+      <label v-if="!departmentScoped"
         >角色<ASelect
           :value="form.role_ids"
           aria-label="角色"

@@ -59,7 +59,7 @@
         "
       />
       <template v-else>
-        <a-alert v-if="error" class="stale-notice" type="warning" :message="error" show-icon />
+        <ListRefreshWarning v-if="error" :error="error" />
         <div class="skill-grid">
           <article v-for="skill in skills" :key="skill.skillId" class="skill-item">
             <button
@@ -168,7 +168,6 @@
 import { canUseCapability } from '../../identity/public.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import {
-  Alert as AAlert,
   Button as AButton,
   Input as AInput,
   Modal as AModal,
@@ -180,6 +179,7 @@ import {
 } from 'ant-design-vue'
 import { SearchOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
+import ListRefreshWarning from '../../../shared/components/ListRefreshWarning.vue'
 import ResourceReferences from '../../../shared/components/ResourceReferences.vue'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
@@ -383,9 +383,6 @@ const {
 }
 .skill-item :deep(.ant-switch) {
   flex-shrink: 0;
-}
-.stale-notice {
-  margin-bottom: 16px;
 }
 :deep(.ant-pagination) {
   justify-content: flex-end;

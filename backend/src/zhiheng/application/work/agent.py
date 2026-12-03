@@ -1,5 +1,6 @@
 """Goal-driven workspace admission reuses native ownership, files and execution services."""
 
+import hashlib
 from contextlib import suppress
 from datetime import timedelta
 from uuid import UUID, uuid5
@@ -171,7 +172,9 @@ class WorkAgentService:
             session, principal.personal(), (snapshot,), resource_type='work_agent_task', resource_id=task_id
         )
 
-    async def upload(self, principal: Principal, task_id: UUID, filename: str, content: bytes) -> TaskDetail:
+    async def upload(
+        self, principal: Principal, task_id: UUID, filename: str, content: bytes, *, request_id: UUID | None = None
+    ) -> TaskDetail:
         validate_filename(filename)
         if not content or len(content) > MAX_FILE_BYTES:
             raise AppError('invalid_file_size', '文件为空或超过20MiB', 422)
@@ -182,6 +185,12 @@ class WorkAgentService:
         async with self.context.objects.registration(key) as session:
             principal = await self.current(session, principal)
             await self.context.tasks.configuration(session, principal, task_id, lock=True)
+            if request_id is not None:
+                previous = await self.context.tasks.uploaded_input(session, principal, task_id, request_id)
+                if previous is not None:
+                    if previous.name != filename or previous.sha256 != hashlib.sha256(content).hexdigest():
+                        raise AppError('idempotency_conflict', '此上传标识已用于其他文件内容', 409)
+                    return await self.context.tasks.detail(session, principal, task_id)
             info = await self.context.files.create(
                 session,
                 principal.personal(),
@@ -190,7 +199,7 @@ class WorkAgentService:
                 storage_key=key,
                 purpose='work_attachment',
             )
-            await self.context.tasks.attach_input(session, principal, task_id, info)
+            await self.context.tasks.attach_input(session, principal, task_id, info, upload_request_id=request_id)
             await self.bind_file(session, principal, task_id, info)
             return await self.context.tasks.detail(session, principal, task_id)
 

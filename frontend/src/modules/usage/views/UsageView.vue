@@ -3,12 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { TabPane as ATabPane, Tabs as ATabs } from 'ant-design-vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
 import { useRoute } from 'vue-router'
-import { identity } from '../../identity/public.ts'
+import { canUseCapability, identity } from '../../identity/public.ts'
 import { creditAccess } from '../../billing/public.ts'
 import { CreditsPanel, CreditBillingControl } from '../../billing/public.ts'
 import type { CreditState } from '../../billing/public.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import TokenUsageView from './TokenUsageView.vue'
+import DepartmentUsageView from './DepartmentUsageView.vue'
 const route = useRoute()
 const tab = ref<string | number>(route.query.tab === 'history' ? 'history' : 'mine')
 watch(
@@ -18,6 +19,11 @@ watch(
   }
 )
 const access = computed(() => creditAccess(identity.value))
+const departmentAccess = computed(
+  () =>
+    canUseCapability('usage', 'department_usage') ||
+    canUseCapability('usage', 'department_usage_tree')
+)
 interface CreditPanelHandle {
   reload: () => Promise<void>
 }
@@ -54,7 +60,7 @@ watch(
   <main class="usage-page" aria-label="用量与调用">
     <WorkspaceToolbar page class="usage-toolbar" title="用量与调用"
       ><template #actions>
-        <div v-if="tab !== 'history'" class="usage-credit-actions">
+        <div v-if="tab === 'mine' || tab === 'accounts'" class="usage-credit-actions">
           <CreditBillingControl
             ref="billingControl"
             @state="billingState = $event"
@@ -92,6 +98,9 @@ watch(
             typeof route.query.userName === 'string' ? route.query.userName : undefined
           "
       /></ATabPane>
+      <ATabPane v-if="departmentAccess" key="department" tab="部门用量">
+        <DepartmentUsageView :key="identity?.id ?? ''" />
+      </ATabPane>
     </ATabs>
   </main>
 </template>

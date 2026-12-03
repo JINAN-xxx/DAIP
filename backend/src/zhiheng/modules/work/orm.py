@@ -88,9 +88,13 @@ class WorkMessage(Base):
 
 class WorkInput(Base):
     __tablename__ = 'work_inputs'
-    __table_args__ = (UniqueConstraint('task_id', 'name', 'version', name='uq_work_input_version'),)
+    __table_args__ = (
+        UniqueConstraint('task_id', 'name', 'version', name='uq_work_input_version'),
+        UniqueConstraint('task_id', 'upload_request_id', name='uq_work_input_upload'),
+    )
     task_id: Mapped[UUID] = mapped_column(ForeignKey('work_tasks.id'), primary_key=True)
     file_id: Mapped[UUID] = mapped_column(ForeignKey('files.id'), primary_key=True)
+    upload_request_id: Mapped[UUID | None] = mapped_column(Uuid)
     name: Mapped[str] = mapped_column(String(255))
     version: Mapped[int] = mapped_column(Integer)
     size: Mapped[int] = mapped_column(Integer)

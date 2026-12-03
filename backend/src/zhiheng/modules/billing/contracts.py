@@ -219,6 +219,20 @@ class UsageSummary(BaseModel):
     records: list[UsageRecord]
 
 
+class DepartmentUsageRecord(UsageRecord):
+    department_id: UUID
+    points: Decimal | None
+
+
+class DepartmentUsageSummary(BaseModel):
+    total: int
+    input_tokens: int
+    output_tokens: int
+    unknown: int
+    points: Decimal
+    records: list[DepartmentUsageRecord]
+
+
 class ApplicationUsage(BaseModel):
     id: UUID
     run_id: UUID

@@ -62,6 +62,13 @@ class PlatformModuleRegressions(AdminRegressions):
         await expect(self.page.get_by_role('link', name='个人资料', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('navigation', name='主导航').get_by_role('link')).to_have_count(0)
 
+    async def test_home_and_unknown_paths_wait_for_session_permissions(self):
+        await self.page.goto(self.origin + '/')
+        await expect(self.page).to_have_url(re.compile('/overview$'))
+        self.user = {'id': 'member', 'username': 'member', 'is_admin': False, 'permissions': granted_permissions('platform:chat:use')}
+        await self.page.goto(self.origin + '/missing-platform-page')
+        await expect(self.page).to_have_url(re.compile('/chat$'))
+
     async def test_user_permission_sources_are_visible_without_changing_grants(self):
         await self.page.goto(self.origin + '/admin/users')
         row = self.page.get_by_role('row').filter(has=self.page.get_by_text('小艾', exact=True))

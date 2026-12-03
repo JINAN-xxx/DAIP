@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from tests.core.integration.test_assistant_langchain import assistant, execute, send
+from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.integration.test_skills import install
 from tests.core.permission_support import account, grants
@@ -185,7 +186,7 @@ async def test_platform_skill_is_selectable_in_work_and_runs_in_plaza_assistant(
     slug = next(item['slug'] for item in available if item['source'] == 'platform' and item['id'] == skill['id'])
     agent = await assistant(admin, model_id, skill_slugs=[slug])
     base = f'/api/agents/{agent["id"]}'
-    promoted = await admin.put(f'{base}/plaza', json={'expected_version': agent['version']})
+    promoted = await approve_plaza(admin, admin, base, agent['version'])
     assert promoted.status_code == 200, promoted.text
 
     async with account(admin, app, *grants('platform:agents', 'use')) as (member, _, _):
@@ -229,7 +230,7 @@ async def test_private_skill_is_used_only_through_its_published_assistant(
     skill = await install(admin, 'private-assistant-workflow', marker)
     agent = await assistant(admin, model_id, skill_slugs=[skill['slug']])
     base = f'/api/agents/{agent["id"]}'
-    published = await admin.put(f'{base}/plaza', json={'expected_version': agent['version']})
+    published = await approve_plaza(admin, admin, base, agent['version'])
     assert published.status_code == 200, published.text
 
     async with account(admin, app, *grants('platform:agents', 'use'), *grants('platform:skills')) as (visitor, _, _):
@@ -281,7 +282,7 @@ async def test_private_skill_is_used_only_through_its_published_assistant(
         assert removed.status_code == 409
         assert removed.json()['error']['details']['references'] == refs
 
-        republished = await admin.put(f'{base}/plaza', json={'expected_version': updated.json()['version']})
+        republished = await approve_plaza(admin, admin, base, updated.json()['version'])
         assert republished.status_code == 200, republished.text
         disabled = await admin.patch(
             f'{skill_path}/status', json={'status': 'disabled', 'expected_version': skill['version']}

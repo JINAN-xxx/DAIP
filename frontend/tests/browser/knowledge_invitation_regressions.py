@@ -216,6 +216,26 @@ class KnowledgeInvitationRegressions(KnowledgeV2Regressions):
         await expect(self.page.get_by_text('业务知识',exact=True)).to_have_count(0)
         self.assertEqual(self.accept_calls,0)
 
+    async def test_long_sharing_lists_scroll_inside_the_dialog(self):
+        self.invitations = [{**self.invitation, 'id': f'invite-{index}'} for index in range(30)]
+        self.members = [
+            {'id': f'member-{index}', 'name': f'成员 {index:02d}', 'active': True}
+            for index in range(30)
+        ]
+        for width, height in [(1440, 900), (390, 760)]:
+            await self.page.set_viewport_size({'width': width, 'height': height})
+            dialog = await self.owner_modal()
+            links = dialog.get_by_role('region', name='邀请记录', exact=True)
+            members = dialog.get_by_role('region', name='已授权成员列表', exact=True)
+            for region in (links, members):
+                self.assertTrue(await region.evaluate('(list) => list.scrollHeight > list.clientHeight'))
+                self.assertEqual(await region.evaluate('(list) => getComputedStyle(list).scrollbarWidth'), 'none')
+                await region.locator('.share-row').last.scroll_into_view_if_needed()
+                self.assertGreater(await region.evaluate('(list) => list.scrollTop'), 0)
+            await expect(members.get_by_text('成员 29', exact=True)).to_be_visible()
+            await expect(dialog.get_by_role('button', name=re.compile(r'^完\s*成$'))).to_be_in_viewport()
+            self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+
     async def test_owner_revoke_and_member_removal_show_only_related_people(self):
         self.invitations=[self.invitation];self.members=[{'id':'user-2','name':'已加入成员','active':True}]
         modal=await self.owner_modal()

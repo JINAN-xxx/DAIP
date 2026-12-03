@@ -154,7 +154,15 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <AModal :open="true" title="分享回复" :footer="null" :width="680" @cancel="close">
+  <AModal
+    :open="true"
+    title="分享回复"
+    :footer="null"
+    :width="680"
+    centered
+    wrap-class-name="workspace-scroll-dialog"
+    @cancel="close"
+  >
     <div class="message-share">
       <p class="muted">对方需能访问本平台地址。链接只展示下方提问与回复文本。</p>
       <div class="share-options">
@@ -173,7 +181,12 @@ onBeforeUnmount(() => {
       </div>
       <AAlert v-if="error" type="error" :message="error" show-icon />
       <ASpin v-if="loading" />
-      <section v-else-if="preview" class="share-preview" aria-label="分享预览">
+      <section
+        v-else-if="preview"
+        class="share-preview workspace-scroll-area"
+        aria-label="分享预览"
+        tabindex="0"
+      >
         <template v-if="preview.question !== null"
           ><h3>提问</h3>
           <p class="share-question">{{ preview.question }}</p></template
@@ -204,20 +217,28 @@ onBeforeUnmount(() => {
           />
         </div>
         <p v-if="!shares.length" class="muted">暂无分享链接</p>
-        <div v-for="share in shares" :key="share.id" class="share-record">
-          <div>
-            <span>{{
-              share.revoked_at
-                ? '已撤销'
-                : new Date(share.expires_at).getTime() <= Date.now()
-                  ? '已过期'
-                  : '有效'
-            }}</span
-            ><span class="muted"> · {{ new Date(share.expires_at).toLocaleString() }} 到期</span>
+        <div
+          v-else
+          class="share-records workspace-scroll-area"
+          role="region"
+          aria-label="分享记录"
+          tabindex="0"
+        >
+          <div v-for="share in shares" :key="share.id" class="share-record">
+            <div>
+              <span>{{
+                share.revoked_at
+                  ? '已撤销'
+                  : new Date(share.expires_at).getTime() <= Date.now()
+                    ? '已过期'
+                    : '有效'
+              }}</span
+              ><span class="muted"> · {{ new Date(share.expires_at).toLocaleString() }} 到期</span>
+            </div>
+            <AButton v-if="!share.revoked_at" size="small" :disabled="busy" @click="revoke(share)"
+              >撤销分享</AButton
+            >
           </div>
-          <AButton v-if="!share.revoked_at" size="small" :disabled="busy" @click="revoke(share)"
-            >撤销分享</AButton
-          >
         </div>
       </section>
     </div>
@@ -275,8 +296,13 @@ onBeforeUnmount(() => {
   user-select: all;
   flex: 1 1 230px;
 }
+.share-records {
+  max-block-size: min(12rem, 28dvh);
+  overflow: auto;
+}
+
 .share-record {
-  padding: 10px 0;
+  padding: 6px 0;
   gap: 8px;
 }
 .share-history-title h3 {

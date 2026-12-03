@@ -266,7 +266,7 @@ export function useChatCommands(options: CommandOptions) {
     if (readOnly.value) return '会话状态待核对，请刷新会话'
     if (running.value || sending.value) return '当前正在生成或提交，请结束后重试'
     if (loading.value || !historyReady.value) return '请等待会话加载完成'
-    if (canRetry.value) return '上一条发送结果待确认，请先使用原请求重试'
+    if (canRetry.value) return '上一条发送结果待确认，请先确认原请求'
     const pending = selected.value ? pendingRegenerations.get(selected.value.id) : undefined
     if (pending && pending.messageId !== message.id)
       return '重新生成结果待确认，请使用原重新生成请求重试'

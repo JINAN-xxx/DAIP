@@ -45,7 +45,7 @@ class KnowledgeMigration:
         self.files, self.identity, self.models = catalog.files, catalog.identity, catalog.models
 
     async def preview(self, session: AsyncSession, principal: Principal, base_id: UUID) -> dict[str, object]:
-        base = await self.catalog.require(session, principal, base_id, manage=True)
+        base = await self.catalog.require(session, principal, base_id, owner_only=True)
         grants = list(await session.scalars(select(KnowledgeGrant).where(KnowledgeGrant.base_id == base_id)))
         cleanup = any(grant.effect != 'allow' or grant.expires_at is not None for grant in grants)
         documents = []
@@ -102,7 +102,7 @@ class KnowledgeMigration:
     async def sources(
         self, session: AsyncSession, principal: Principal, base_id: UUID, body: MigrationRequest
     ) -> list[DocumentInfo]:
-        base = await self.catalog.require(session, principal, base_id, manage=True, lock=True)
+        base = await self.catalog.require(session, principal, base_id, owner_only=True, lock=True)
         self.catalog.version(base.version, body.expected_version)
         self.catalog.version(base.acl_version, body.expected_acl_version)
         self.catalog.idle(base)
@@ -126,7 +126,7 @@ class KnowledgeMigration:
         source: DocumentInfo,
         file: FileInfo,
     ) -> UUID:
-        base = await self.catalog.require(session, principal, base_id, manage=True, lock=True)
+        base = await self.catalog.require(session, principal, base_id, owner_only=True, lock=True)
         self.catalog.idle(base)
         if base.document_policy != 'legacy':
             raise AppError('knowledge_migration_blocked', '知识库资料权限已变化', 409)

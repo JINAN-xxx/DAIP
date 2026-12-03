@@ -329,8 +329,23 @@ class WorkAgentStore:
         )
         return [self._value(WorkInputInfo, row) for row in rows]
 
+    async def uploaded_input(
+        self, session: AsyncSession, principal: Principal, task_id: UUID, request_id: UUID
+    ) -> WorkInputInfo | None:
+        await self._task(session, principal, task_id)
+        row = await session.scalar(
+            select(WorkInput).where(WorkInput.task_id == task_id, WorkInput.upload_request_id == request_id)
+        )
+        return self._value(WorkInputInfo, row) if row is not None else None
+
     async def attach_input(
-        self, session: AsyncSession, principal: Principal, task_id: UUID, file: FileInfo
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        task_id: UUID,
+        file: FileInfo,
+        *,
+        upload_request_id: UUID | None = None,
     ) -> WorkInputInfo:
         task = await self._task(session, principal, task_id, lock=True)
         if task.current_run_id is not None or task.status != 'active':
@@ -349,6 +364,7 @@ class WorkAgentStore:
         row = WorkInput(
             task_id=task_id,
             file_id=file.id,
+            upload_request_id=upload_request_id,
             name=file.original_filename,
             version=version + 1,
             size=file.size,

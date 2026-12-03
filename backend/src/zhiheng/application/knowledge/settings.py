@@ -27,9 +27,7 @@ class KnowledgeConfiguration:
         async with self.database.sessions.begin() as session:
             await lock_billing_admission(session)
             existing = await self.knowledge.builds.existing_job(session, principal, body.client_request_id, value)
-            base = await self.knowledge.authorize_base(session, principal, base_id, manage=True)
-            if base.owner_id != principal.id:
-                raise AppError('knowledge_not_found', '知识库不存在', 404)
+            await self.knowledge.authorize_base(session, principal, base_id, manage=True)
             if existing:
                 return await self.knowledge.detail(session, principal, base_id), existing
             ranker_id = await self.knowledge.required_rerank_id(

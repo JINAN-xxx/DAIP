@@ -278,6 +278,32 @@ class IdentityService:
             )
         return Principal(user.id, user.username, user.is_admin, granted, department, display_name=user.display_name)
 
+    async def department_of(self, session: AsyncSession, user_id: UUID) -> UUID | None:
+        return await session.scalar(select(IdentityUser.department_id).where(IdentityUser.id == user_id))
+
+    async def department_scope(
+        self, session: AsyncSession, principal: Principal, *, descendants: bool
+    ) -> tuple[UUID, ...]:
+        root = principal.department_id
+        if root is None:
+            return ()
+        if not descendants:
+            return (root,)
+        children: dict[UUID, list[UUID]] = {}
+        for identifier, parent in await session.execute(
+            select(IdentityDepartment.id, IdentityDepartment.parent_id).where(IdentityDepartment.is_active)
+        ):
+            if parent is not None:
+                children.setdefault(parent, []).append(identifier)
+        result = {root}
+        pending = [root]
+        while pending:
+            for child in children.get(pending.pop(), []):
+                if child not in result:
+                    result.add(child)
+                    pending.append(child)
+        return tuple(sorted(result))
+
     async def active_departments(self, session: AsyncSession) -> list[tuple[UUID, str]]:
         rows = await session.execute(
             select(IdentityDepartment.id, IdentityDepartment.name)

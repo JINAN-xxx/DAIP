@@ -10,17 +10,21 @@ from sqlalchemy.dialects.postgresql import insert
 
 from zhiheng.modules.billing.contracts import (
     ApplicationUsage,
+    DepartmentUsageRecord,
+    DepartmentUsageSummary,
     MeterReservation,
     UsageOutcome,
     UsageRecord,
     UsageSummary,
 )
-from zhiheng.modules.billing.orm import CreditLedger, Invocation, UsageAccount
+from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
 from zhiheng.modules.billing.pricing import reserved_cost
 from zhiheng.runtime.orm import Run
 from zhiheng.shared.errors import AppError
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from datetime import datetime
     from uuid import UUID
 
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,8 +36,13 @@ if TYPE_CHECKING:
 class MeteringService:
     """Own Token accounts, immutable monetary rate snapshots, and invocation facts."""
 
-    def __init__(self, keys: KeyMeteringPolicyPort) -> None:
+    def __init__(
+        self,
+        keys: KeyMeteringPolicyPort,
+        department_of: Callable[[AsyncSession, UUID], Awaitable[UUID | None]] | None = None,
+    ) -> None:
         self._keys = keys
+        self._department_of = department_of
 
     async def preflight(
         self,
@@ -133,6 +142,7 @@ class MeteringService:
             Invocation(
                 run_id=run_id,
                 user_id=user_id,
+                department_id=await self._department_of(session, user_id) if self._department_of else None,
                 model_id=model_id,
                 source=source,
                 reserved_tokens=reserved_tokens,
@@ -399,6 +409,75 @@ class MeteringService:
             page_size=page_size,
             records=[self.record(row) for row in rows],
         )
+
+    async def department_usage(
+        self,
+        session: AsyncSession,
+        departments: tuple[UUID, ...],
+        *,
+        page: int,
+        page_size: int,
+        since: datetime | None,
+        until: datetime | None,
+        model_id: UUID | None,
+    ) -> DepartmentUsageSummary:
+        conditions = [Invocation.department_id.in_(departments)]
+        if since is not None:
+            conditions.append(Invocation.created_at >= since)
+        if until is not None:
+            conditions.append(Invocation.created_at < until)
+        if model_id is not None:
+            conditions.append(Invocation.model_id == model_id)
+        total, input_tokens, output_tokens, unknown, points = (
+            await session.execute(
+                select(
+                    func.count(Invocation.id),
+                    func.coalesce(func.sum(Invocation.input_tokens), 0),
+                    func.coalesce(func.sum(Invocation.output_tokens), 0),
+                    func.count(Invocation.id).filter(Invocation.status == 'unknown'),
+                    func.coalesce(func.sum(CreditHold.charged_points), 0),
+                )
+                .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
+                .where(*conditions)
+            )
+        ).one()
+        rows = await session.execute(
+            select(Invocation, CreditHold.charged_points)
+            .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
+            .where(*conditions)
+            .order_by(Invocation.created_at.desc(), Invocation.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return DepartmentUsageSummary(
+            total=total,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            unknown=unknown,
+            points=points,
+            records=[self._department_usage_record(invocation, charged) for invocation, charged in rows],
+        )
+
+    @staticmethod
+    def _department_usage_record(row: Invocation, points: Decimal | None) -> DepartmentUsageRecord:
+        assert row.department_id is not None
+        return DepartmentUsageRecord(
+            **MeteringService.record(row).model_dump(), department_id=row.department_id, points=points
+        )
+
+    async def department_record(
+        self, session: AsyncSession, departments: tuple[UUID, ...], run_id: UUID
+    ) -> DepartmentUsageRecord:
+        result = (
+            await session.execute(
+                select(Invocation, CreditHold.charged_points)
+                .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
+                .where(Invocation.run_id == run_id, Invocation.department_id.in_(departments))
+            )
+        ).one_or_none()
+        if result is None:
+            raise AppError('usage_not_found', '调用记录不存在', 404)
+        return self._department_usage_record(result[0], result[1])
 
     async def application_usage(
         self,

@@ -35,6 +35,7 @@ const conversation = (id: string): AssistantConversation => ({
   updatedAt: stamp,
   memoryAvailable: true,
   summaryUsed: false,
+  archived: false,
   preparationId: null
 })
 const run = (status: RunSnapshot['status'] = 'running', revision = 1): RunSnapshot => ({

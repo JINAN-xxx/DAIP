@@ -1,7 +1,7 @@
 <!-- Adapted from original FileAclDrawer, MIT licensed. -->
 <script setup lang="ts">
 import { createRequestId } from '../../../shared/requestId.ts'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
@@ -46,6 +46,7 @@ const visible = ref(false),
 const acls = ref<FileAcl[]>([]),
   entries = ref<Entry[]>([]),
   access = ref<'private' | 'public'>('private')
+const entryList = ref<HTMLElement | null>(null)
 const scope = new RequestScope(),
   writeScope = new RequestScope(),
   searches = new Map<string, RequestScope>()
@@ -122,7 +123,7 @@ async function open(files: ManagedFile[]): Promise<void> {
     if (context.isCurrent()) loading.value = false
   }
 }
-function addEntry(): void {
+async function addEntry(): Promise<void> {
   entries.value.push({
     key: createRequestId(),
     userId: undefined,
@@ -131,6 +132,8 @@ function addEntry(): void {
     users: props.users,
     loading: false
   })
+  await nextTick()
+  if (entryList.value) entryList.value.scrollTop = entryList.value.scrollHeight
 }
 function removeEntry(key: string): void {
   searches.get(key)?.dispose()
@@ -300,53 +303,61 @@ defineExpose({ open, close })
         ><PlusOutlined />添加授权</a-button
       >
     </div>
-    <ResourceTable :columns="entryColumns" :rows="entries" :loading="loading" row-key="key">
-      <template #bodyCell="{ column, record: row }">
-        <a-select
-          v-if="column.key === 'user'"
-          :value="row.userId"
-          :disabled="saving"
-          show-search
-          allow-clear
-          :filter-option="false"
-          :loading="row.loading"
-          :options="options(row)"
-          placeholder="输入用户名称搜索"
-          style="width: 100%"
-          @update:value="(value) => setUser(row, value)"
-          @search="(keyword) => searchUsers(row, keyword)"
-        />
-        <a-select
-          v-else-if="column.key === 'effect'"
-          :value="row.effect"
-          :disabled="saving"
-          :options="effectOptions"
-          @update:value="
-            (value) => {
-              if (value === 'allow' || value === 'deny') row.effect = value
-            }
-          "
-        />
-        <a-date-picker
-          v-else-if="column.key === 'expiresAt'"
-          v-bind="row.expiresAt ? { value: row.expiresAt } : {}"
-          :disabled="saving"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          show-time
-          placeholder="永久有效"
-          @update:value="(value) => (row.expiresAt = typeof value === 'string' ? value : '')"
-        />
-        <a-tooltip v-else-if="column.key === 'actions'" title="删除"
-          ><a-button
-            type="link"
-            danger
+    <div
+      ref="entryList"
+      class="permission-entries workspace-scroll-area"
+      role="region"
+      aria-label="显式授权列表"
+      tabindex="0"
+    >
+      <ResourceTable :columns="entryColumns" :rows="entries" :loading="loading" row-key="key">
+        <template #bodyCell="{ column, record: row }">
+          <a-select
+            v-if="column.key === 'user'"
+            :value="row.userId"
             :disabled="saving"
-            aria-label="删除授权"
-            @click="removeEntry(row.key)"
-            ><DeleteOutlined /></a-button
-        ></a-tooltip>
-      </template>
-    </ResourceTable>
+            show-search
+            allow-clear
+            :filter-option="false"
+            :loading="row.loading"
+            :options="options(row)"
+            placeholder="输入用户名称搜索"
+            style="width: 100%"
+            @update:value="(value) => setUser(row, value)"
+            @search="(keyword) => searchUsers(row, keyword)"
+          />
+          <a-select
+            v-else-if="column.key === 'effect'"
+            :value="row.effect"
+            :disabled="saving"
+            :options="effectOptions"
+            @update:value="
+              (value) => {
+                if (value === 'allow' || value === 'deny') row.effect = value
+              }
+            "
+          />
+          <a-date-picker
+            v-else-if="column.key === 'expiresAt'"
+            v-bind="row.expiresAt ? { value: row.expiresAt } : {}"
+            :disabled="saving"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            show-time
+            placeholder="永久有效"
+            @update:value="(value) => (row.expiresAt = typeof value === 'string' ? value : '')"
+          />
+          <a-tooltip v-else-if="column.key === 'actions'" title="删除"
+            ><a-button
+              type="link"
+              danger
+              :disabled="saving"
+              aria-label="删除授权"
+              @click="removeEntry(row.key)"
+              ><DeleteOutlined /></a-button
+          ></a-tooltip>
+        </template>
+      </ResourceTable>
+    </div>
     <template #footer
       ><a-button @click="close">取消</a-button
       ><a-button
@@ -360,6 +371,12 @@ defineExpose({ open, close })
   </ResourceDrawer>
 </template>
 <style scoped>
+.permission-entries {
+  max-block-size: min(18rem, 40dvh);
+  min-width: 0;
+  overflow: auto;
+}
+
 .permission-section {
   margin-bottom: 20px;
 }

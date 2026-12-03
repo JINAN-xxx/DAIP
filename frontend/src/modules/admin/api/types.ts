@@ -257,7 +257,11 @@ export const decodeLog: Decoder<AdminLog> = (value) => {
   }
 }
 
-export type UserPayload = Omit<AdminUser, keyof Entity | 'username' | 'is_admin' | 'role_names'> & {
+export type UserPayload = Omit<
+  AdminUser,
+  keyof Entity | 'username' | 'is_admin' | 'role_names' | 'role_ids'
+> & {
+  role_ids?: string[]
   username?: string
   password?: string
   is_admin?: boolean

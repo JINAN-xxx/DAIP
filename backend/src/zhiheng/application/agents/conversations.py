@@ -86,10 +86,12 @@ class AssistantConversationService:
             return await self.store.plaza_history(session, principal, before=before)
 
     async def list(
-        self, principal: Principal, agent_id: UUID, before: UUID | None, *, plaza: bool = False
+        self, principal: Principal, agent_id: UUID, before: UUID | None, *, plaza: bool = False, archived: bool = False
     ) -> list[AssistantConversationInfo]:
         async with self.database.sessions() as session:
-            rows = await self.store.list_conversations(session, principal, agent_id, before=before, plaza=plaza)
+            rows = await self.store.list_conversations(
+                session, principal, agent_id, before=before, plaza=plaza, archived=archived
+            )
             for row in rows:
                 row.preparation_id = await self.knowledge.store.current(session, 'agent_chat', row.id)
             return rows
@@ -167,15 +169,18 @@ class AssistantConversationService:
         expected_version: int,
         *,
         title: str | None = None,
+        archived: bool | None = None,
         remove: bool = False,
     ) -> AssistantConversationInfo:
         async with self.database.sessions.begin() as session:
-            # Use the same admission lock as send, so deletion cannot race a new response.
+            # Archive and deletion share the admission lock with send.
             await lock_billing_admission(session)
             value = await self.store.require(session, principal, agent_id, conversation_id, lock=True)
-            if remove:
+            if remove or archived is not None:
                 await self._idle(session, value)
-            await self.store.change(session, principal, conversation_id, expected_version, title=title, remove=remove)
+            await self.store.change(
+                session, principal, conversation_id, expected_version, title=title, archived=archived, remove=remove
+            )
             if remove:
                 await self.attachments.files.references.release_resources(
                     session, resource_type='agent_chat', resource_ids=(conversation_id,), actor_id=principal.id
@@ -245,6 +250,8 @@ class AssistantConversationService:
                 prior = await self.knowledge.store.existing(session, principal.id, request_id, value_hash)
                 if prior is not None:
                     return self.knowledge.store.info(prior)
+                if conversation.info.archived:
+                    raise AppError('assistant_conversation_archived', '会话已归档，请取消归档后再发送', 409)
                 await self._validate(session, principal, conversation)
             attachments = await self.attachments.prepare(principal, file_ids)
         return await self._send(principal, agent_id, conversation_id, message, request_id, value_hash, attachments)
@@ -269,6 +276,8 @@ class AssistantConversationService:
             prior = await self.knowledge.store.existing(session, principal.id, request_id, value_hash)
             if prior is not None:
                 return self.knowledge.store.info(prior)
+            if conversation.info.archived:
+                raise AppError('assistant_conversation_archived', '会话已归档，请取消归档后再发送', 409)
             binding, conversation = await self._validate(session, principal, conversation, lock=True)
             await self.store.authorize(session, principal, conversation_id, lock=True)
             await self._idle(session, conversation)

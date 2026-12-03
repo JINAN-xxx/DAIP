@@ -8,7 +8,8 @@ const publication = (value: unknown) => {
     name: string(row.name),
     toolName: string(row.tool_name),
     serverName: string(row.server_name),
-    available: boolean(row.available)
+    available: boolean(row.available),
+    upstreamConnected: typeof row.upstream_connected === 'boolean' ? row.upstream_connected : null
   }
 }
 const source = (value: unknown) => {

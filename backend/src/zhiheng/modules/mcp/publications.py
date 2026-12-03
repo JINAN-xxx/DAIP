@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zhiheng.infrastructure.credentials import CredentialCipher
 from zhiheng.infrastructure.database import Database
 from zhiheng.modules.mcp.contracts import ExternalToolResult, PublicationCreate, PublicationView, ToolDefinition
+from zhiheng.modules.mcp.health import McpConnectionStatus
 from zhiheng.modules.mcp.orm import McpCall, McpPublication, McpServer
 from zhiheng.modules.mcp.transport import McpTransport
 from zhiheng.shared.errors import AppError
@@ -22,8 +23,15 @@ MAX_APPLICATION_TOOLS = 100
 
 
 class McpPublications:
-    def __init__(self, database: Database, cipher: CredentialCipher, transport: McpTransport) -> None:
+    def __init__(
+        self,
+        database: Database,
+        cipher: CredentialCipher,
+        transport: McpTransport,
+        connection_status: McpConnectionStatus,
+    ) -> None:
         self.database, self.cipher, self.transport = database, cipher, transport
+        self.connection_status = connection_status
 
     async def _publications(
         self, session: AsyncSession, application_id: UUID, ids: Sequence[UUID] | None = None
@@ -56,10 +64,17 @@ class McpPublications:
         )
 
     async def for_application(self, session: AsyncSession, application_id: UUID) -> list[PublicationView]:
-        return [self._view(row, server) for row, server in await self._publications(session, application_id)]
+        entries = await self._publications(session, application_id)
+        connections = await self.connection_status.read([server for _, server in entries])
+        return [
+            self._view(row, server).model_copy(update={'upstream_connected': connections.get(server.id)})
+            for row, server in entries
+        ]
 
     async def candidate_ids(self, session: AsyncSession, application_id: UUID) -> set[UUID]:
-        return {row.id for row in await self.for_application(session, application_id) if row.available}
+        return {
+            row.id for row, server in await self._publications(session, application_id) if self._available(row, server)
+        }
 
     async def publish(self, session: AsyncSession, application_id: UUID, body: PublicationCreate) -> PublicationView:
         server = await session.get(McpServer, body.server_id, with_for_update=True)

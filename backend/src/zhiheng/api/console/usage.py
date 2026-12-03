@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -5,11 +6,14 @@ from fastapi import APIRouter, Query
 
 from zhiheng.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from zhiheng.modules.billing.public import (
+    DepartmentUsageRecord,
+    DepartmentUsageSummary,
     TokenManagementService,
     TokenReconcile,
     UsageRecord,
     UsageSummary,
 )
+from zhiheng.shared.errors import AppError
 
 router = APIRouter(prefix='/api/usage', tags=['usage'])
 
@@ -39,6 +43,44 @@ async def usage(
     )
     result.points_enabled = (await container.credits.queries.state(session)).enabled
     return result
+
+
+async def _department_scope(
+    container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
+) -> tuple[UUID, ...]:
+    principal.require_any_permission('platform:usage:department_usage', 'platform:usage:department_usage_tree')
+    return await container.identity.department_scope(
+        session, principal, descendants=principal.has_any_permission('platform:usage:department_usage_tree')
+    )
+
+
+@router.get('/department')
+async def department_usage(
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    model_id: UUID | None = None,
+) -> DepartmentUsageSummary:
+    if any(value is not None and value.utcoffset() is None for value in (since, until)):
+        raise AppError('invalid_usage_range', '用量日期必须包含时区', 422)
+    if since is not None and until is not None and since >= until:
+        raise AppError('invalid_usage_range', '结束时间必须晚于开始时间', 422)
+    departments = await _department_scope(container, principal, session)
+    return await container.metering.department_usage(
+        session, departments, page=page, page_size=page_size, since=since, until=until, model_id=model_id
+    )
+
+
+@router.get('/department/{run_id}')
+async def department_record(
+    run_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
+) -> DepartmentUsageRecord:
+    departments = await _department_scope(container, principal, session)
+    return await container.metering.department_record(session, departments, run_id)
 
 
 @router.post('/{run_id}/reconcile')

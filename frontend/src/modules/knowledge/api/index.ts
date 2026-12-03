@@ -930,6 +930,7 @@ export interface KnowledgeMember {
   id: string
   name: string
   active: boolean
+  can_maintain: boolean
 }
 export interface KnowledgeInvitationPreview {
   base_id: string
@@ -982,7 +983,12 @@ export const listKnowledgeMembers = (id: string, signal: AbortSignal) =>
     signal,
     decode: list((value): KnowledgeMember => {
       const d = object(value)
-      return { id: string(d.id), name: string(d.name), active: boolean(d.active) }
+      return {
+        id: string(d.id),
+        name: string(d.name),
+        active: boolean(d.active),
+        can_maintain: d.can_maintain === true
+      }
     })
   })
 export const removeKnowledgeMember = (
@@ -994,6 +1000,19 @@ export const removeKnowledgeMember = (
   http.request(`${basePath(id)}/members/${encodeURIComponent(userId)}`, {
     method: 'DELETE',
     body: { expected_acl_version: version },
+    signal,
+    decode: decodeVoid
+  })
+export const setKnowledgeMaintenance = (
+  id: string,
+  userId: string,
+  version: number,
+  maintain: boolean,
+  signal: AbortSignal
+) =>
+  http.request(`${basePath(id)}/members/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    body: { expected_acl_version: version, can_maintain: maintain },
     signal,
     decode: decodeVoid
   })

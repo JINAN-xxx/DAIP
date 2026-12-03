@@ -63,7 +63,7 @@ const statusLabel = (status: string): string =>
 <template>
   <section v-if="references.length" class="resource-references" aria-label="使用中的资源">
     <h3>使用中的资源</h3>
-    <ul>
+    <ul class="workspace-scroll-area" tabindex="0" aria-label="资源引用列表">
       <li
         v-for="(item, index) in references"
         :key="`${item.kind}:${item.id ?? 'private'}:${item.status}:${index}`"
@@ -93,8 +93,10 @@ h3 {
 ul {
   display: grid;
   gap: 10px;
+  max-block-size: min(12rem, 28dvh);
   margin: 0;
   padding: 0;
+  overflow: auto;
   list-style: none;
 }
 li {

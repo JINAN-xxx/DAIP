@@ -156,7 +156,25 @@ void test('documentation renders every actual operation and resolves DTO fields 
           requestBody: {
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Create' } } }
           },
-          responses: { '201': { description: 'Created' } },
+          responses: {
+            '200': {
+              description: '请求成功',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'array',
+                    items: { $ref: '#/components/schemas/Create' }
+                  }
+                }
+              }
+            },
+            '202': {
+              description: '请求已受理',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/Operation' } }
+              }
+            }
+          },
           'x-codeSamples': [{ lang: 'Shell', label: 'curl', source: 'curl create knowledge' }]
         }
       }
@@ -166,7 +184,14 @@ void test('documentation renders every actual operation and resolves DTO fields 
         Create: {
           type: 'object',
           required: ['name'],
-          properties: { name: { type: 'string', maxLength: 100 } }
+          properties: {
+            name: { type: 'string', maxLength: 100, description: '知识库名称' },
+            options: { $ref: '#/components/schemas/Operation' }
+          }
+        },
+        Operation: {
+          type: 'object',
+          properties: { status: { type: 'string', description: '当前任务状态' } }
         }
       }
     }
@@ -174,6 +199,16 @@ void test('documentation renders every actual operation and resolves DTO fields 
   assert.equal(result.length, 2)
   assert.equal(result[1]?.fields?.[0]?.name, 'name')
   assert.equal(result[1]?.fields?.[0]?.required, true)
+  assert.equal(result[1]?.fields[0]?.type, '字符串')
+  assert.match(result[1]?.fields[0]?.description ?? '', /知识库名称。最长长度 100/)
+  assert.ok(result[1]?.fields.some((field) => field.name === 'options.status'))
+  assert.deepEqual(
+    result[1]?.responseFields.map((response) => [response.status, response.fields[0]?.name]),
+    [
+      ['200', '[].name'],
+      ['202', 'status']
+    ]
+  )
   assert.equal(result[0]?.curlExample, 'curl {{ORIGIN}}/api/v1/skills')
 })
 

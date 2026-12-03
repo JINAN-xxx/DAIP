@@ -36,6 +36,7 @@ class AssistantConversationInfo(BaseModel):
     memory_available: bool = True
     summary_used: bool = False
     plaza: bool = False
+    archived: bool = False
 
 
 class AssistantTurnInfo(BaseModel):
@@ -256,6 +257,7 @@ class AssistantConversations:
         *,
         before: UUID | None = None,
         plaza: bool = False,
+        archived: bool = False,
         api_owner: tuple[UUID, str] | None = None,
     ) -> list[AssistantConversationInfo]:
         ownership = (
@@ -269,7 +271,7 @@ class AssistantConversations:
             AssistantConversation.plaza == plaza,
             *ownership,
         )
-        query = owned.where(AssistantConversation.deleted_at.is_(None))
+        query = owned.where(AssistantConversation.deleted_at.is_(None), AssistantConversation.archived == archived)
         if before is not None:
             cursor = await session.scalar(owned.where(AssistantConversation.id == before))
             if cursor is None:
@@ -288,7 +290,7 @@ class AssistantConversations:
         owned = select(AssistantConversation).where(
             AssistantConversation.owner_id == principal.id, AssistantConversation.plaza.is_(True)
         )
-        query = owned.where(AssistantConversation.deleted_at.is_(None))
+        query = owned.where(AssistantConversation.deleted_at.is_(None), AssistantConversation.archived.is_(False))
         if before is not None:
             cursor = await session.scalar(owned.where(AssistantConversation.id == before))
             if cursor is None:
@@ -438,6 +440,7 @@ class AssistantConversations:
         expected_version: int,
         *,
         title: str | None = None,
+        archived: bool | None = None,
         remove: bool = False,
         api_owner: tuple[UUID, str] | None = None,
     ) -> None:
@@ -448,8 +451,11 @@ class AssistantConversations:
             raise AppError('assistant_conversation_changed', '会话已更新，请刷新历史记录后重试', 409)
         if remove:
             row.deleted_at = utcnow()
-        elif title is not None:
-            row.title = title
+        else:
+            if title is not None:
+                row.title = title
+            if archived is not None:
+                row.archived = archived
         row.version += 1
         row.updated_at = utcnow()
         await session.flush()
@@ -522,6 +528,7 @@ class AssistantConversations:
             memory_available=row.runtime_version == 1,
             summary_used=summary_used,
             plaza=row.plaza,
+            archived=row.archived,
         )
 
     async def deleted_checkpoints(self, session: AsyncSession) -> list[tuple[UUID, UUID]]:

@@ -12,6 +12,7 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from pydantic import BaseModel
 
 from zhiheng.api.common.examples import add_examples
+from zhiheng.api.common.openapi_descriptions import describe_public_documentation
 from zhiheng.api.common.transport import FILE_LIMIT, MULTIPART_LIMIT
 
 
@@ -137,14 +138,19 @@ def _describe_resource(operation: dict[str, Any]) -> None:
 
 def _describe_inference(operation: dict[str, Any], path: str) -> None:
     responses = operation['responses']
-    statuses = (400, 401, 403, 404, 409, 413, 422, 429, 500, 502, 503)
+    statuses = (400, 401, 403, 404, 409, 413, 429, 500, 502, 503)
+    descriptions = {400: '请求字段或请求体无效。', 504: '模型执行超时或等待模型结果超时。'}
     if operation.get('x-streaming'):
         operation['description'] = (
             'stream=true 返回 SSE data 帧；正常结束为 data: [DONE]，流内失败为推理错误对象。客户端断开沿用原 Run 取消策略。'
         )
         responses['200'].setdefault('content', {})['text/event-stream'] = {'schema': {'type': 'string'}}
-    if path.startswith('/v1/agents/') and path.endswith('/chat/completions'):
+    if path in {'/v1/chat/completions', '/v1/embeddings', '/v1/rerank'}:
         statuses += (504,)
+    if path.startswith('/v1/agents/') and path.endswith('/chat/completions'):
+        statuses += (422, 504)
+        descriptions[422] = '请求缺少稳定编号、Idempotency-Key 格式无效或触发上下文限制。'
+        descriptions[504] = '知识准备或模型执行超时，或等待模型结果超时。'
         operation['description'] = (
             operation.get('description', '')
             + '\n提交 user 和本轮 message，必须提供 Idempotency-Key 或 client_request_id（UUID）。'
@@ -162,12 +168,10 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
         )
     responses.pop('422', None)
     for status in statuses:
-        if status == HTTPStatus.UNPROCESSABLE_ENTITY and '/agents/' not in path:
-            continue
         responses.setdefault(
             str(status),
             {
-                'description': HTTPStatus(status).phrase,
+                'description': descriptions.get(status, HTTPStatus(status).phrase),
                 'content': {'application/json': {'schema': {'$ref': '#/components/schemas/InferenceErrorEnvelope'}}},
             },
         )
@@ -229,6 +233,7 @@ def install_openapi(app: FastAPI) -> None:
         )
         result = describe_protocols(result)
         add_examples(result, routes)
+        describe_public_documentation(result)
         return result
 
     def global_schema() -> dict[str, Any]:

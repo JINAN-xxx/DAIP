@@ -263,7 +263,7 @@ async def test_session_operations_are_separate_from_assistant_configuration(
         assert (await client.request('DELETE', endpoint, json={'expected_version': 2})).status_code == 204
 
 
-async def test_session_rename_delete_versions_privacy_and_original_request_tombstone(
+async def test_session_rename_delete_versions_privacy_and_original_request_tombstone(  # noqa: PLR0915 - verify one session lifecycle
     admin: httpx.AsyncClient,
     app: FastAPI,
     model_id: str,
@@ -300,14 +300,24 @@ async def test_session_rename_delete_versions_privacy_and_original_request_tombs
     renamed = first.json() if first.status_code == 200 else second.json()
     assert renamed['version'] == 2
     run = await submit(admin, agent['id'], original['id'], 'FIRST QUESTION')
+    assert (await admin.patch(endpoint, json={'archived': True, 'expected_version': 3})).status_code == 409
     busy = await admin.request('DELETE', endpoint, json={'expected_version': 3})
     assert busy.status_code == 409 and busy.json()['error']['code'] == 'assistant_conversation_busy'
     await execute_run(app.state.container, UUID(run['id']))
     detail = (await admin.get(endpoint)).json()
     assert detail['conversation']['title'] == renamed['title']  # Sending the first question keeps a custom title.
     assert detail['turns'][0]['run']['text'] == '你好'
+    archived = await admin.patch(endpoint, json={'archived': True, 'expected_version': 3})
+    assert archived.status_code == 200 and archived.json()['archived'] is True
+    assert (await admin.get(root)).json() == []
+    assert (await admin.get(root, params={'archived': 'true'})).json()[0]['id'] == original['id']
+    assert (await admin.get(endpoint)).json()['turns'][0]['run']['text'] == '你好'
+    rejected = await admin.post(endpoint + '/runs', json={'message': 'archived', 'client_request_id': str(uuid4())})
+    assert rejected.status_code == 409 and rejected.json()['error']['code'] == 'assistant_conversation_archived'
+    unarchived = await admin.patch(endpoint, json={'archived': False, 'expected_version': 4})
+    assert unarchived.status_code == 200 and unarchived.json()['archived'] is False
     assert (await admin.request('DELETE', endpoint, json={'expected_version': 2})).status_code == 409
-    assert (await admin.request('DELETE', endpoint, json={'expected_version': 3})).status_code == 204
+    assert (await admin.request('DELETE', endpoint, json={'expected_version': 5})).status_code == 204
     assert (await admin.get(root)).json() == []
     assert (await admin.get(endpoint)).status_code == 404
     assert (await admin.get('/api/runs/' + run['id'])).status_code == 404

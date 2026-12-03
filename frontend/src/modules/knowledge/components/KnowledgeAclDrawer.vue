@@ -23,7 +23,8 @@ import {
   createKnowledgeInvitation,
   getKnowledgeInvitationLink,
   revokeKnowledgeInvitation,
-  removeKnowledgeMember
+  removeKnowledgeMember,
+  setKnowledgeMaintenance
 } from '../api/index.ts'
 import type {
   KnowledgeAcl,
@@ -219,6 +220,29 @@ async function revoke(invitation: KnowledgeInvitation) {
     if (ticket.isCurrent()) busy.value = false
   }
 }
+async function changeMaintenance(member: KnowledgeMember) {
+  if (!acl.value || busy.value || !member.active) return
+  const ticket = write.replace()
+  busy.value = true
+  error.value = ''
+  try {
+    await setKnowledgeMaintenance(
+      baseId,
+      member.id,
+      acl.value.base.acl_version,
+      !member.can_maintain,
+      ticket.signal
+    )
+    if (ticket.isCurrent()) {
+      await reload(true)
+      emit('refresh')
+    }
+  } catch (reason) {
+    if (ticket.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
+  } finally {
+    if (ticket.isCurrent()) busy.value = false
+  }
+}
 async function remove(member: KnowledgeMember) {
   if (
     !acl.value ||
@@ -284,6 +308,7 @@ defineExpose({ open, close })
     :title="'共享 · ' + (acl?.base.name ?? '')"
     centered
     :width="640"
+    wrap-class-name="workspace-scroll-dialog"
     :mask-closable="false"
     :closable="!busy"
     :confirm-loading="busy"
@@ -303,7 +328,7 @@ defineExpose({ open, close })
       show-icon
       class="share-alert"
     />
-    <p class="share-help">共享成员可检索、查看和下载本库全部资料，权限固定为只读。</p>
+    <p class="share-help">加入后可检索、查看和下载资料。可指定成员维护资料和知识库配置。</p>
     <p class="share-help">
       通过邀请链接添加成员，没有成员时只有自己可以访问。
       <AButton type="link" size="small" :disabled="busy" @click="reload()">刷新共享</AButton>
@@ -331,20 +356,28 @@ defineExpose({ open, close })
           ><CopyOutlined aria-hidden="true" />复制</AButton
         >
       </div>
-      <div v-for="link in invitations" :key="link.id" class="share-row">
-        <div>
-          <ATag :color="link.status === 'active' ? 'processing' : 'default'">{{
-            statuses[link.status]
-          }}</ATag
-          ><span class="share-date">有效至 {{ formatTime(link.expires_at) }}</span>
+      <div
+        v-if="invitations.length"
+        class="share-list workspace-scroll-area"
+        role="region"
+        aria-label="邀请记录"
+        tabindex="0"
+      >
+        <div v-for="link in invitations" :key="link.id" class="share-row">
+          <div>
+            <ATag :color="link.status === 'active' ? 'processing' : 'default'">{{
+              statuses[link.status]
+            }}</ATag
+            ><span class="share-date">有效至 {{ formatTime(link.expires_at) }}</span>
+          </div>
+          <span v-if="link.status === 'active'"
+            ><AButton type="link" size="small" :disabled="busy" @click="copyExisting(link)"
+              >复制链接</AButton
+            ><AButton type="text" size="small" :disabled="busy" @click="revoke(link)"
+              >撤销邀请</AButton
+            ></span
+          >
         </div>
-        <span v-if="link.status === 'active'"
-          ><AButton type="link" size="small" :disabled="busy" @click="copyExisting(link)"
-            >复制链接</AButton
-          ><AButton type="text" size="small" :disabled="busy" @click="revoke(link)"
-            >撤销邀请</AButton
-          ></span
-        >
       </div>
     </section>
     <section class="share-section">
@@ -352,14 +385,29 @@ defineExpose({ open, close })
         已授权成员 <span>{{ members.length }}</span>
       </h3>
       <p v-if="!members.length" class="share-help">暂无成员，生成邀请链接并发给对方即可。</p>
-      <div v-for="member in members" :key="member.id" class="share-row">
-        <span>{{ member.name }} <ATag v-if="!member.active">已停用</ATag></span
-        ><span
-          ><span class="share-date">只读</span
-          ><AButton type="link" size="small" danger :disabled="busy" @click="remove(member)"
-            >移除成员</AButton
-          ></span
-        >
+      <div
+        v-else
+        class="share-list workspace-scroll-area"
+        role="region"
+        aria-label="已授权成员列表"
+        tabindex="0"
+      >
+        <div v-for="member in members" :key="member.id" class="share-row">
+          <span>{{ member.name }} <ATag v-if="!member.active">已停用</ATag></span
+          ><span
+            ><span class="share-date">{{ member.can_maintain ? '维护人' : '只读' }}</span
+            ><AButton
+              type="link"
+              size="small"
+              :disabled="busy || !member.active"
+              @click="changeMaintenance(member)"
+              >{{ member.can_maintain ? '撤销维护' : '设为维护人' }}</AButton
+            >
+            <AButton type="link" size="small" danger :disabled="busy" @click="remove(member)">
+              移除成员
+            </AButton>
+          </span>
+        </div>
       </div>
     </section>
     <div v-if="restricted.length" class="share-section">
@@ -368,9 +416,11 @@ defineExpose({ open, close })
         message="整理将移除以下旧规则，仅保留无到期时间的已有成员授权。"
         show-icon
       />
-      <p v-for="entry in restricted" :key="entry.user_id" class="share-help">
-        {{ entry.user_id }} · {{ entry.effect === 'deny' ? '拒绝访问' : '到期授权' }}
-      </p>
+      <ul class="share-list share-rules workspace-scroll-area" aria-label="旧授权规则" tabindex="0">
+        <li v-for="entry in restricted" :key="entry.user_id" class="share-help">
+          {{ entry.user_id }} · {{ entry.effect === 'deny' ? '拒绝访问' : '到期授权' }}
+        </li>
+      </ul>
       <ACheckbox v-model:checked="cleanup"
         >确认移除所列历史拒绝和到期授权；需要共享的用户请重新通过链接加入</ACheckbox
       >
@@ -408,12 +458,24 @@ h3 span {
 .share-issued :deep(input) {
   font-size: 12px;
 }
+.share-list {
+  max-block-size: min(12rem, 28dvh);
+  min-width: 0;
+  overflow: auto;
+}
+
+.share-rules {
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+
 .share-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
   flex-wrap: wrap;
 }
 .share-date {

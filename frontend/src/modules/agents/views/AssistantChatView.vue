@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { AiMessage } from '../../chat/public.ts'
 import { CHAT_FILE_ACCEPT } from '../../../shared/attachmentQueue.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
 import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 import MessageActions from '../../../shared/components/MessageActions.vue'
@@ -29,6 +30,7 @@ const {
   retryFile,
   agent,
   conversations,
+  archivedHistory,
   selected,
   turns,
   older,
@@ -46,6 +48,7 @@ const {
   canSend,
   outgoing,
   draft,
+  submitError,
   sending,
   pending,
   confirmationNeeded,
@@ -65,7 +68,8 @@ const {
   refreshList,
   loadOlder,
   recover,
-  renamed,
+  changeHistoryFilter,
+  conversationChanged,
   removed
 } = useAssistantWorkspace()
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -115,10 +119,12 @@ function composerKeydown(event: KeyboardEvent): void {
       :loading="listLoading"
       :error="listError"
       :more="hasMore"
+      :archived="archivedHistory"
       @select="select"
       @refresh="refreshList()"
       @more="refreshList(true)"
-      @changed="renamed"
+      @filter="changeHistoryFilter"
+      @changed="conversationChanged"
       @removed="removed"
     />
     <header class="chat-toolbar">
@@ -238,19 +244,16 @@ function composerKeydown(event: KeyboardEvent): void {
               <ASpin size="small" /><span>{{ sending ? '正在提交…' : preparationLabel }}</span>
             </div>
             <p v-else-if="outgoing.stage === 'cancelled'" class="message-run-status">已停止检索</p>
-            <p v-else-if="outgoing.stage === 'uncertain'" class="message-run-status">
-              提交结果待确认
-            </p>
-            <p v-if="outgoing.error" class="message-run-status is-failed" role="alert">
+            <PendingSubmissionNotice
+              v-if="confirmationNeeded && !sending"
+              :detail="outgoing.error"
+              :busy="confirming"
+              :disabled="loading || running"
+              @confirm="send(true)"
+            />
+            <p v-else-if="outgoing.error" class="message-run-status is-failed" role="alert">
               {{ outgoing.error }}
             </p>
-            <AButton
-              v-if="confirmationNeeded"
-              size="small"
-              :disabled="confirming || sending || loading || running"
-              @click="send(true)"
-              >确认原提交</AButton
-            >
             <MessageActions
               v-if="outgoingRun"
               :content="formatKnowledgeCitations(outgoingRun.text, preparation?.hits ?? [])"
@@ -265,17 +268,12 @@ function composerKeydown(event: KeyboardEvent): void {
       >
         <div class="message-body">
           <AAlert v-if="error" type="error" :message="error" show-icon />
-          <AAlert
+          <PendingSubmissionNotice
             v-if="confirmationNeeded && !outgoingVisible && !sending"
-            type="warning"
-            message="有一条原提交待确认，请确认原提交以避免重复调用。"
-            show-icon
-            ><template #action
-              ><AButton :disabled="confirming || sending || loading || running" @click="send(true)"
-                >确认原提交</AButton
-              ></template
-            ></AAlert
-          >
+            :busy="confirming"
+            :disabled="loading || running"
+            @confirm="send(true)"
+          />
           <AButton v-if="disconnected" @click="recover">恢复查看</AButton>
         </div>
       </article>
@@ -302,6 +300,12 @@ function composerKeydown(event: KeyboardEvent): void {
       @stop="stop"
     >
       <template #notice>
+        <div v-if="submitError" class="composer-notice">
+          <AAlert type="error" :message="submitError" show-icon />
+        </div>
+        <div v-if="selected?.archived" class="composer-notice">
+          <AAlert type="info" message="会话已归档，取消归档后可继续对话。" show-icon />
+        </div>
         <div v-if="retryInput" class="composer-notice">
           <AAlert type="info" message="未查到原提交，请重新输入消息或添加附件。" show-icon />
         </div>
@@ -311,7 +315,7 @@ function composerKeydown(event: KeyboardEvent): void {
       </template>
       <template #prefix>
         <div
-          v-if="queuedFiles.length"
+          v-if="queuedFiles.length && !sending && !confirmationNeeded"
           class="assistant-file-queue"
           role="region"
           aria-label="待发送附件"
@@ -331,7 +335,11 @@ function composerKeydown(event: KeyboardEvent): void {
             @remove="removeFile(file.id)"
           />
         </div>
-        <p v-if="queuedFiles.length" class="file-queue-usage" aria-label="附件总大小">
+        <p
+          v-if="queuedFiles.length && !sending && !confirmationNeeded"
+          class="file-queue-usage"
+          aria-label="附件总大小"
+        >
           {{ formatFileSize(queuedFileBytes) }} / 50 MB
         </p>
       </template>

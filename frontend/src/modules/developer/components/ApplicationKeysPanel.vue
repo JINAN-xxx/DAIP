@@ -1,12 +1,20 @@
 <!-- Adapted from the original platform UI, MIT licensed. -->
 <template>
   <section class="keys-panel">
-    <div class="subpage-actions">
-      <div><strong>访问密钥</strong></div>
-      <a-button v-if="canCreate" type="primary" aria-label="创建密钥" @click="$emit('create')"
-        ><template #icon><KeyOutlined /></template>创建密钥</a-button
-      >
-    </div>
+    <ApplicationPanelToolbar v-if="canList || canCreate">
+      <span v-if="canList && (!loading || keys.length)">共 {{ keys.length }} 把密钥</span>
+      <template #actions>
+        <RefreshButton
+          v-if="canList"
+          label="刷新访问密钥"
+          :loading="loading"
+          @click="$emit('retry')"
+        />
+        <a-button v-if="canCreate" type="primary" aria-label="创建密钥" @click="$emit('create')">
+          <template #icon><KeyOutlined /></template>创建密钥
+        </a-button>
+      </template>
+    </ApplicationPanelToolbar>
     <WorkspaceState
       v-if="!canList"
       kind="forbidden"
@@ -36,65 +44,79 @@
             <strong>{{ item.keyName }}</strong>
             <WorkspaceStatus :status="item.status" :label="developerKeyStatusLabel(item.status)" />
           </div>
-          <code>{{ item.maskedKey }}</code>
-          <small class="key-row__models"
-            >操作能力：{{ item.scopes.map(scopeLabel).join('、') }}（签发后固定）</small
-          >
-          <small v-if="item.grants.length" class="key-row__models">
-            直接调用的模型：{{ item.grants.map((grant) => modelName(grant.modelId)).join('、') }}
+          <div class="key-row__meta">
+            <code :title="item.maskedKey">{{ item.maskedKey }}</code>
+            <small>最近使用 {{ formatTime(item.lastUsedAt) }}</small>
+            <small>{{
+              item.expiresAt ? `到期时间 ${formatTime(item.expiresAt)}` : '无到期时间'
+            }}</small>
+          </div>
+          <small v-if="item.status === 'retiring'" class="key-row__retiring">
+            旧密钥处于轮换宽限期
           </small>
-          <small v-if="item.agentIds.length">
-            可调用的智能体：{{
-              item.agentIds
-                .map((id) => agents.find((agent) => agent.id === id)?.name ?? id)
-                .join('、')
-            }}
-          </small>
-          <small v-for="grant in item.resourceGrants" :key="grant.kind + grant.resource_id">
-            {{ resourceKindLabels[grant.kind] }} ·
-            {{
-              resources.find(
-                (resource) =>
-                  resource.kind === grant.kind && resource.resourceId === grant.resource_id
-              )?.displayName ?? grant.resource_id
-            }}：{{ grant.actions.map((action) => resourceActionLabels[action]).join('、') }}
-          </small>
-          <small v-if="item.createResourceKinds.length"
-            >创建权限：{{
-              item.createResourceKinds.map((kind) => resourceCreationLabels[kind]).join('、')
-            }}</small
-          >
-          <small v-if="item.mcpToolIds?.length">MCP 工具：{{ item.mcpToolIds.length }} 个</small>
-          <small>最近使用：{{ formatTime(item.lastUsedAt) }}</small>
-          <small>到期时间：{{ item.expiresAt ? formatTime(item.expiresAt) : '无到期时间' }}</small>
-          <small v-if="item.status === 'retiring'" class="key-row__retiring"
-            >旧密钥处于轮换宽限期</small
-          >
         </div>
-        <div class="key-row__quota">
-          <span
-            >资源每分钟请求数 <strong>{{ item.resourceRpmLimit }}</strong></span
-          >
-          <span
-            >推理每分钟请求数 <strong>{{ item.quota.rpmLimit ?? '不限' }}</strong></span
-          >
-          <span
-            >每分钟令牌数 <strong>{{ item.quota.tpmLimit ?? '不限' }}</strong></span
-          >
-          <span
-            >并发 <strong>{{ item.quota.concurrencyLimit ?? '不限' }}</strong></span
-          >
-          <span
-            >月积分上限
-            <strong>{{
-              item.monthlyPointsLimit === null
-                ? '仅受父账户约束'
-                : formatPoints(item.monthlyPointsLimit)
-            }}</strong></span
-          >
-        </div>
+        <details class="key-row__details">
+          <summary>授权与限额</summary>
+          <div class="key-row__expanded">
+            <div class="key-row__grants">
+              <small>操作能力：{{ item.scopes.map(scopeLabel).join('、') }}（签发后固定）</small>
+              <small v-if="item.grants.length">
+                直接调用的模型：{{
+                  item.grants.map((grant) => modelName(grant.modelId)).join('、')
+                }}
+              </small>
+              <small v-if="item.agentIds.length">
+                可调用的智能体：{{
+                  item.agentIds
+                    .map((id) => agents.find((agent) => agent.id === id)?.name ?? id)
+                    .join('、')
+                }}
+              </small>
+              <small v-for="grant in item.resourceGrants" :key="grant.kind + grant.resource_id">
+                {{ resourceKindLabels[grant.kind] }} ·
+                {{
+                  resources.find(
+                    (resource) =>
+                      resource.kind === grant.kind && resource.resourceId === grant.resource_id
+                  )?.displayName ?? grant.resource_id
+                }}：{{ grant.actions.map((action) => resourceActionLabels[action]).join('、') }}
+              </small>
+              <small v-if="item.createResourceKinds.length"
+                >创建权限：{{
+                  item.createResourceKinds.map((kind) => resourceCreationLabels[kind]).join('、')
+                }}</small
+              >
+              <small v-if="item.mcpToolIds?.length"
+                >MCP 工具：{{ item.mcpToolIds.length }} 个</small
+              >
+            </div>
+            <div class="key-row__quota">
+              <span
+                >资源每分钟请求数 <strong>{{ item.resourceRpmLimit }}</strong></span
+              >
+              <span
+                >推理每分钟请求数 <strong>{{ item.quota.rpmLimit ?? '不限' }}</strong></span
+              >
+              <span
+                >每分钟令牌数 <strong>{{ item.quota.tpmLimit ?? '不限' }}</strong></span
+              >
+              <span
+                >并发 <strong>{{ item.quota.concurrencyLimit ?? '不限' }}</strong></span
+              >
+              <span
+                >月积分上限
+                <strong>{{
+                  item.monthlyPointsLimit === null
+                    ? '仅受父账户约束'
+                    : formatPoints(item.monthlyPointsLimit)
+                }}</strong></span
+              >
+            </div>
+          </div>
+        </details>
         <WorkspaceMoreMenu
           v-if="active && actions.length"
+          class="key-row__menu"
           :items="
             actions.filter(
               (action) =>
@@ -118,6 +140,8 @@ import { onActivated, onDeactivated, ref } from 'vue'
 import { formatPoints } from '../../billing/public.ts'
 import { Button as AButton } from 'ant-design-vue'
 import { KeyOutlined } from '@ant-design/icons-vue'
+import ApplicationPanelToolbar from './ApplicationPanelToolbar.vue'
+import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import type { MenuAction } from '../../../shared/components/WorkspaceMoreMenu.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
@@ -172,35 +196,15 @@ function formatTime(value: string | null): string {
 </script>
 
 <style scoped lang="scss">
-.subpage-actions,
 .key-row__title,
-.key-row__quota {
+.key-row__meta {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
-.subpage-actions {
-  min-height: 64px;
-  justify-content: space-between;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--gray-150);
-}
-
-.subpage-actions > div {
-  display: grid;
-  gap: 3px;
-}
-
-.subpage-actions strong {
-  font-size: 16px;
-  font-weight: 500;
-}
-.subpage-actions > div > span {
-  font-size: 13px;
-}
-
-.subpage-actions span,
 .key-row small,
 .key-row__quota {
   color: var(--color-text-secondary);
@@ -213,18 +217,49 @@ function formatTime(value: string | null): string {
 
 .key-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px) 28px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 18px;
-  min-height: 112px;
-  padding: 20px;
+  gap: 6px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--gray-150);
 }
 
-.key-row__identity {
+.key-row:last-child {
+  border-bottom: 0;
+}
+
+.key-row__identity,
+.key-row__grants {
   display: grid;
   min-width: 0;
   gap: 5px;
+}
+
+.key-row__details {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.key-row__details summary {
+  width: fit-content;
+  color: var(--main-700);
+  cursor: pointer;
+  font-size: var(--workspace-font-size-helper);
+  line-height: 24px;
+}
+
+.key-row__expanded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  align-items: start;
+  gap: 12px 20px;
+  margin-top: 6px;
+  padding-bottom: 4px;
+}
+
+.key-row__menu {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .key-row code {
@@ -242,7 +277,7 @@ function formatTime(value: string | null): string {
 .key-row__title :deep(.workspace-status) {
   flex-shrink: 0;
 }
-.key-row__models {
+.key-row__grants {
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -270,34 +305,8 @@ function formatTime(value: string | null): string {
   color: var(--color-warning-900);
 }
 @media (max-width: 760px) {
-  .subpage-actions {
-    align-items: flex-start;
-    gap: 12px;
-    padding: 16px;
-  }
-  .subpage-actions > div {
-    min-width: 0;
-  }
-  .subpage-actions > :deep(.ant-btn) {
-    flex-shrink: 0;
-  }
-  .key-row {
-    grid-template-columns: minmax(0, 1fr) 32px;
-    gap: 12px;
-    padding: 18px 16px;
-  }
-  .key-row__quota {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 16px;
-  }
-  .key-row > :deep(.ant-dropdown-trigger) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .key-row__title {
-    flex-wrap: wrap;
+  .key-row__expanded {
+    grid-template-columns: minmax(0, 1fr);
   }
   .key-row__quota > span:last-child {
     grid-column: 1 / -1;

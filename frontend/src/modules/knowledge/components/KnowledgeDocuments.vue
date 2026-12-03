@@ -21,7 +21,7 @@ import {
   MenuItem as AMenuItem
 } from 'ant-design-vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
-import { identity, canUseCapability } from '../../identity/public.ts'
+import { canUseCapability } from '../../identity/public.ts'
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeFolder } from '../api/index.ts'
 import { folderTrail as getTrail, formatSize, formatTime, documentStatus } from '../presentation.ts'
 const props = defineProps<{
@@ -62,9 +62,7 @@ const emit = defineEmits<{
   migration: []
 }>()
 const search = ref('')
-const owner = computed(
-  () => props.database.can_manage && props.database.owner_id === identity.value?.id
-)
+const owner = computed(() => props.database.can_manage)
 const folderTrail = computed(() => getTrail(props.folders, props.folderId))
 const visibleFolders = computed(() =>
   props.folders.filter(

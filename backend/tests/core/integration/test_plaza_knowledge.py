@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from tests.core.integration.test_assistant_langchain import assistant
+from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.integration.test_knowledge_retrieval_v2 import ready
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
@@ -35,10 +36,10 @@ async def test_department_assistant_delegates_retrieval_without_lending_library_
     department = dept.json()['id']
     agent = await assistant(admin, model_id, knowledge_base_ids=[kb])
     base = f'/api/agents/{agent["id"]}'
-    publish = {'expected_version': agent['version'], 'department_id': department}
+    publish = {'expected_version': agent['version'], 'department_id': department, 'reason': '财务助手'}
     without_consent = await admin.put(f'{base}/plaza', json=publish)
     assert without_consent.json()['error']['code'] == 'assistant_plaza_knowledge_consent'
-    released = await admin.put(f'{base}/plaza', json={**publish, 'allow_knowledge': True})
+    released = await approve_plaza(admin, admin, base, agent['version'], department=department, allow_knowledge=True)
     assert released.status_code == 200, released.text
     permissions = grants('platform:agents', 'use')
     async with account(admin, app, *permissions) as (member, _, user):
@@ -83,9 +84,7 @@ async def test_department_assistant_delegates_retrieval_without_lending_library_
             },
         )
         assert changed.status_code == 200, changed.text
-        replacement = await admin.put(
-            f'{base}/plaza', json={'expected_version': changed.json()['version'], 'department_id': department}
-        )
+        replacement = await approve_plaza(admin, admin, base, changed.json()['version'], department=department)
         assert replacement.status_code == 200, replacement.text
         revoked = await member.post(f'{path}/runs', json={'client_request_id': str(uuid4()), 'message': '再讲一次'})
         assert revoked.status_code == 409, revoked.text

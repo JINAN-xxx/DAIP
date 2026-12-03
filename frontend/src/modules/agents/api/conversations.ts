@@ -19,6 +19,7 @@ export interface AssistantConversation {
   preparationId: string | null
   memoryAvailable: boolean
   summaryUsed: boolean
+  archived: boolean
 }
 export interface AssistantAttachment {
   parse_warning?: string
@@ -64,6 +65,7 @@ function parseConversation(value: unknown): AssistantConversation {
     welcomeMessage: string(d.welcome_message),
     memoryAvailable: boolean(d.memory_available),
     summaryUsed: boolean(d.summary_used),
+    archived: d.archived === undefined ? false : boolean(d.archived),
     createdAt: string(d.created_at),
     preparationId: d.preparation_id == null ? null : string(d.preparation_id)
   }
@@ -104,11 +106,13 @@ export const getAssistantConversations = (
   agentId: string,
   signal: AbortSignal,
   before?: string,
-  plaza = false
+  plaza = false,
+  archived = false
 ) => {
   const query = new URLSearchParams()
   if (before) query.set('before', before)
   if (plaza) query.set('plaza', 'true')
+  if (archived) query.set('archived', 'true')
   return http.request(base(agentId) + (query.size ? `?${query}` : ''), {
     signal,
     decode: list(parseConversation)
@@ -177,15 +181,15 @@ export const sendAssistantMessage = (
     decode: parseRunAdmission
   })
 
-export const renameAssistantConversation = (
+export const updateAssistantConversation = (
   agentId: string,
   conversation: AssistantConversation,
-  title: string,
+  changes: { title?: string; archived?: boolean },
   signal: AbortSignal
 ) =>
   http.request(`${base(agentId)}/${encodeURIComponent(conversation.id)}`, {
     method: 'PATCH',
-    body: { title, expected_version: conversation.version },
+    body: { ...changes, expected_version: conversation.version },
     signal,
     decode: parseConversation
   })

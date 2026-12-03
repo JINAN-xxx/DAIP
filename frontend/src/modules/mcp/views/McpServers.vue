@@ -20,6 +20,7 @@ import { errorMessage, RequestScope } from '../../../shared/http.ts'
 import { feedback } from '../../../shared/feedback.ts'
 import { canUseCapability } from '../../identity/public.ts'
 import {
+  checkMcpConnections,
   createMcpServer,
   grantMcpTool,
   listMcpCalls,
@@ -28,13 +29,17 @@ import {
   syncMcpServer,
   updateMcpServer
 } from '../api/index.ts'
-import type { ManagedTool, McpServer } from '../api/index.ts'
+import type { ManagedTool, McpServer, McpServerConnection } from '../api/index.ts'
 import McpPage from '../components/McpPage.vue'
 
 const readScope = new RequestScope()
+const connectionScope = new RequestScope()
 const actionScope = new RequestScope()
 const callsScope = new RequestScope()
 const rows = ref<McpServer[]>([])
+const connections = ref(new Map<string, McpServerConnection | null>())
+const checkingConnections = ref(false)
+let connectionTimer: number | undefined
 const roles = ref<{ value: string; label: string }[]>([])
 const calls = ref<Awaited<ReturnType<typeof listMcpCalls>>>([])
 const selected = ref<McpServer | null>(null)
@@ -56,9 +61,12 @@ const canViewTools = computed(() => canGrant.value || canConfigure.value)
 const columns = computed(() => [
   { key: 'name', title: '服务', dataIndex: 'name', width: 160 },
   ...(canConfigure.value
-    ? [{ key: 'endpoint', title: '服务地址', dataIndex: 'endpoint', ellipsis: true }]
+    ? [
+        { key: 'endpoint', title: '服务地址', dataIndex: 'endpoint', ellipsis: true },
+        { key: 'connection', title: '连接状态', width: 168 }
+      ]
     : []),
-  { key: 'state', title: '状态', width: 100 },
+  { key: 'state', title: '启用状态', width: 100 },
   { key: 'synced', title: '最近同步', width: 190 },
   { key: 'actions', title: '操作', width: canConfigure.value ? 245 : 90 }
 ])
@@ -76,6 +84,29 @@ const callColumns = [
 ]
 const formatDate = (value: string | null) => (value ? new Date(value).toLocaleString() : '—')
 
+function connectionOf(server: McpServer) {
+  const result = connections.value.get(server.id)
+  return result?.version === server.version ? result : undefined
+}
+
+async function checkConnections() {
+  const ticket = connectionScope.replace()
+  if (!canConfigure.value) {
+    connections.value.clear()
+    checkingConnections.value = false
+    return
+  }
+  const enabled = rows.value.filter((server) => server.enabled)
+  checkingConnections.value = true
+  try {
+    await checkMcpConnections(enabled, ticket.signal, (id, result) => {
+      connections.value.set(id, result)
+    })
+  } finally {
+    if (ticket.isCurrent()) checkingConnections.value = false
+  }
+}
+
 async function reload() {
   const ticket = readScope.replace()
   loading.value = true
@@ -87,6 +118,7 @@ async function reload() {
     ])
     if (!ticket.isCurrent()) return
     rows.value = servers
+    void checkConnections()
     roles.value = roleOptions.map((role) => ({ value: role.id, label: role.name }))
     if (selected.value)
       selected.value = servers.find((row) => row.id === selected.value?.id) ?? null
@@ -125,7 +157,10 @@ async function perform(
     }
     return false
   } finally {
-    if (ticket.isCurrent()) busy.value = false
+    if (ticket.isCurrent()) {
+      busy.value = false
+      void checkConnections()
+    }
   }
 }
 
@@ -246,8 +281,18 @@ async function saveGrant() {
     granting.value = null
 }
 
-onMounted(() => void reload())
+onMounted(() => {
+  void reload()
+  if (canConfigure.value) {
+    connectionTimer = window.setInterval(() => {
+      if (!document.hidden && !loading.value && !busy.value && !checkingConnections.value)
+        void checkConnections()
+    }, 60_000)
+  }
+})
 onBeforeUnmount(() => {
+  window.clearInterval(connectionTimer)
+  connectionScope.dispose()
   readScope.dispose()
   actionScope.dispose()
   callsScope.dispose()
@@ -268,13 +313,30 @@ onBeforeUnmount(() => {
       :columns="columns"
       row-key="id"
       :loading="loading"
-      :scroll-x="canConfigure ? 960 : 540"
+      :scroll-x="canConfigure ? 1080 : 540"
       empty-text="尚未添加 MCP 服务"
     >
       <template #bodyCell="{ column, record }">
         <ATag v-if="column.key === 'state'" :color="record.enabled ? 'green' : 'default'">
           {{ record.enabled ? '已启用' : '已停用' }}
         </ATag>
+        <div v-else-if="column.key === 'connection'" class="connection-state">
+          <span v-if="!record.enabled" class="connection-detail">—</span>
+          <template v-else-if="connectionOf(record)">
+            <span
+              :class="{ 'connection-error': !connectionOf(record)?.connected }"
+              :title="formatDate(connectionOf(record)?.checkedAt ?? null)"
+            >
+              {{ connectionOf(record)?.connected ? '连接正常' : '连接异常' }}
+            </span>
+            <small v-if="connectionOf(record)?.message" class="connection-detail">
+              {{ connectionOf(record)?.message }}
+            </small>
+          </template>
+          <span v-else class="connection-detail">
+            {{ checkingConnections ? '检测中…' : '连接状态未知' }}
+          </span>
+        </div>
         <span v-else-if="column.key === 'synced'">{{ formatDate(record.syncedAt) }}</span>
         <ASpace v-else-if="column.key === 'actions'" :size="0">
           <AButton type="link" size="small" :disabled="busy" @click="view(record)">详情</AButton>
@@ -351,54 +413,89 @@ onBeforeUnmount(() => {
       @close="closeDetails"
     >
       <h3 v-if="canViewTools">{{ canGrant ? '工具授权' : '工具清单' }}</h3>
-      <ResourceTable
+      <AAlert
+        v-if="
+          canViewTools &&
+          selected?.enabled &&
+          (connectionOf(selected)?.connected ?? selected.connected) === false
+        "
+        type="warning"
+        show-icon
+        :message="connectionOf(selected)?.message ?? '上游连接异常，当前工具暂不可用。'"
+      />
+      <div
         v-if="canViewTools"
-        :rows="selected?.tools ?? []"
-        :columns="toolColumns"
-        row-key="name"
-        :scroll-x="590"
-        empty-text="暂无同步工具"
+        class="mcp-detail-list workspace-scroll-area"
+        role="region"
+        aria-label="同步工具列表"
+        tabindex="0"
       >
-        <template #bodyCell="{ column, record }">
-          <AButton
-            v-if="column.key === 'grants' && record.readOnly && canGrant"
-            type="link"
-            size="small"
-            :disabled="busy"
-            @click="editGrant(record)"
-          >
-            {{ record.enabled ? '编辑授权' : '启用与授权' }}
-          </AButton>
-          <span v-else-if="column.key === 'grants'">
-            {{ !record.readOnly ? '仅支持只读工具' : record.enabled ? '已启用' : '已停用' }}
-          </span>
-        </template>
-      </ResourceTable>
+        <ResourceTable
+          :rows="selected?.tools ?? []"
+          :columns="toolColumns"
+          row-key="name"
+          :scroll-x="590"
+          empty-text="暂无同步工具"
+        >
+          <template #bodyCell="{ column, record }">
+            <span v-if="column.key === 'name'">
+              {{ record.name }}
+              <small
+                v-if="
+                  selected?.enabled &&
+                  (connectionOf(selected)?.connected ?? selected.connected) === false
+                "
+                class="tool-connection-error"
+                >连接异常</small
+              >
+            </span>
+            <AButton
+              v-else-if="column.key === 'grants' && record.readOnly && canGrant"
+              type="link"
+              size="small"
+              :disabled="busy"
+              @click="editGrant(record)"
+            >
+              {{ record.enabled ? '编辑授权' : '启用与授权' }}
+            </AButton>
+            <span v-else-if="column.key === 'grants'">
+              {{ !record.readOnly ? '仅支持只读工具' : record.enabled ? '已启用' : '已停用' }}
+            </span>
+          </template>
+        </ResourceTable>
+      </div>
       <h3 v-if="canAudit">最近调用</h3>
       <AAlert v-if="canAudit && detailError" :message="detailError" type="error" show-icon />
-      <ResourceTable
+      <div
         v-if="canAudit"
-        :rows="calls"
-        :columns="callColumns"
-        row-key="id"
-        :loading="callsLoading"
-        :scroll-x="640"
-        empty-text="暂无调用记录"
+        class="mcp-detail-list workspace-scroll-area"
+        role="region"
+        aria-label="最近调用列表"
+        tabindex="0"
       >
-        <template #bodyCell="{ column, record }">
-          <span v-if="column.key === 'status'" :title="record.code ?? undefined">
-            {{
-              record.status === 'succeeded'
-                ? '成功'
-                : record.status === 'cancelled'
-                  ? '已取消'
-                  : '失败'
-            }}
-          </span>
-          <span v-else-if="column.key === 'duration'">{{ record.duration }} ms</span>
-          <span v-else-if="column.key === 'time'">{{ formatDate(record.time) }}</span>
-        </template>
-      </ResourceTable>
+        <ResourceTable
+          :rows="calls"
+          :columns="callColumns"
+          row-key="id"
+          :loading="callsLoading"
+          :scroll-x="640"
+          empty-text="暂无调用记录"
+        >
+          <template #bodyCell="{ column, record }">
+            <span v-if="column.key === 'status'" :title="record.code ?? undefined">
+              {{
+                record.status === 'succeeded'
+                  ? '成功'
+                  : record.status === 'cancelled'
+                    ? '已取消'
+                    : '失败'
+              }}
+            </span>
+            <span v-else-if="column.key === 'duration'">{{ record.duration }} ms</span>
+            <span v-else-if="column.key === 'time'">{{ formatDate(record.time) }}</span>
+          </template>
+        </ResourceTable>
+      </div>
     </ResourceDrawer>
 
     <AModal
@@ -434,3 +531,31 @@ onBeforeUnmount(() => {
     </AModal>
   </McpPage>
 </template>
+
+<style scoped>
+.mcp-detail-list {
+  max-block-size: min(16rem, 32dvh);
+  min-width: 0;
+  overflow: auto;
+}
+
+.connection-state {
+  display: grid;
+  gap: 2px;
+  line-height: 1.45;
+}
+
+.tool-connection-error {
+  display: block;
+  color: var(--color-error-700);
+}
+
+.connection-error {
+  color: var(--color-error-700);
+  font-weight: 500;
+}
+
+.connection-detail {
+  color: var(--color-text-secondary);
+}
+</style>

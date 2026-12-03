@@ -209,6 +209,47 @@ async def test_delegated_user_and_role_writers_cannot_elevate_or_take_over(
         assert set((await manager.get('/api/auth/me')).json()['permissions']) == manager_permissions
 
 
+async def test_department_manager_can_disable_members_but_not_another_manager(
+    admin: httpx.AsyncClient, app: FastAPI
+) -> None:
+    department = check(await admin.post('/api/admin/departments', json=create_fields('departments')), 201, 'department')
+    department_id = department.json()['id']
+    permissions = grants('system:users', 'update', 'toggle', 'department_members')
+    async with (
+        account(admin, app, *permissions) as (manager, _, manager_user),
+        account(admin, app, *permissions) as (_, _, peer),
+        account(admin, app) as (_, _, ordinary),
+    ):
+        for user in (manager_user, peer, ordinary):
+            assigned = check(
+                await admin.patch(
+                    f'/api/admin/users/{user["id"]}',
+                    json={'expected_version': user['version'], 'department_id': department_id},
+                ),
+                200,
+                'assign-department',
+            )
+            user.update(assigned.json())
+        denied = check(
+            await manager.patch(
+                f'/api/admin/users/{peer["id"]}', json={'expected_version': peer['version'], 'is_active': False}
+            ),
+            403,
+            'peer-protected',
+        )
+        assert denied.json()['error']['code'] == 'department_manager_protected'
+        disabled_member = check(
+            await manager.patch(
+                f'/api/admin/users/{ordinary["id"]}',
+                json={'expected_version': ordinary['version'], 'is_active': False},
+            ),
+            200,
+            'ordinary-member-disabled',
+        )
+        assert not disabled_member.json()['is_active']
+        assert (await admin.get(f'/api/admin/users/{peer["id"]}')).json()['is_active']
+
+
 async def test_password_reset_and_session_revocation_obey_target_boundaries(
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:

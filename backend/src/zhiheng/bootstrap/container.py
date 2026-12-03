@@ -115,7 +115,14 @@ class Container:
         self.login_limits = LoginRateLimiter(self.redis, settings.worker_queue)
         self.cipher = CredentialCipher(settings.credential_key.get_secret_value())
         self.identity, self.skills = IdentityService(settings.session_ttl_seconds), SkillService()
-        self.mcp = McpService(self.database, self.identity, self.cipher, settings.mcp_allowed_endpoints)
+        self.mcp = McpService(
+            self.database,
+            self.identity,
+            self.cipher,
+            settings.mcp_allowed_endpoints,
+            redis=self.redis,
+            namespace=settings.worker_queue,
+        )
         self.admin_identity = IdentityAdminService(self.identity)
         self.operations = OperationsService()
         self.files = FileService(create_file_storage(settings), self.identity)
@@ -165,7 +172,7 @@ class Container:
         self.credits = CreditService()
         self.usage_facts = UsageFactsService()
         self.key_metering = KeyMeteringPolicy(self.usage_facts, self.identity)
-        self.metering = MeteringService(self.key_metering)
+        self.metering = MeteringService(self.key_metering, self.identity.department_of)
         self.usage = UsageService(self.credits, self.metering)
         self.applications = ApplicationService()
         self.keys = KeyService(

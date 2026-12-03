@@ -170,7 +170,7 @@ export FILE_PATH='./notes.txt'
           <h2>{{ item.title }}</h2>
           <p class="api-doc-description">{{ item.description }}</p>
           <p v-if="item.scopes.length" class="api-doc-description">
-            Scope：{{ item.scopes.join('、')
+            密钥权限 {{ item.scopes.join('、')
             }}<span v-if="item.scopeMode">，按原生操作类型要求：{{ item.scopeMode }}</span>
           </p>
           <h3 v-if="item.fields.length" class="api-doc-subtitle">请求字段</h3>
@@ -194,25 +194,27 @@ export FILE_PATH='./notes.txt'
               </tr>
             </tbody>
           </table>
-          <h3 v-if="item.responseFields.length" class="api-doc-subtitle">成功响应字段</h3>
-          <table v-if="item.responseFields.length" class="api-doc-fields">
-            <thead>
-              <tr>
-                <th>字段</th>
-                <th>类型</th>
-                <th>说明</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="field in item.responseFields" :key="field.name">
-                <td>
-                  <code>{{ field.name }}</code>
-                </td>
-                <td>{{ field.type }}</td>
-                <td>{{ field.description }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <template v-for="response in item.responseFields" :key="response.status">
+            <h3 class="api-doc-subtitle">{{ response.status }} 响应字段</h3>
+            <table class="api-doc-fields">
+              <thead>
+                <tr>
+                  <th>字段</th>
+                  <th>类型</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="field in response.fields" :key="field.name">
+                  <td>
+                    <code>{{ field.name }}</code>
+                  </td>
+                  <td>{{ field.type }}</td>
+                  <td>{{ field.description }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
           <div class="api-doc-code">
             <div class="api-doc-code__title">
               <span>curl</span><button @click="copy(renderCode(item.curlExample))">复制示例</button>

@@ -9,12 +9,10 @@
         type="error"
         show-icon
       />
-      <div class="resources-heading">
-        <div class="resources-heading__copy">
-          <strong>资源授权</strong>
-          <p>应用资源授权决定可委托的范围。签发密钥时，可为每个资源选择具体动作。</p>
-        </div>
-        <div class="resources-heading__actions">
+      <ApplicationPanelToolbar>
+        应用授权范围内的资源可在签发密钥时分配具体操作。
+        <template #actions>
+          <RefreshButton label="刷新资源授权" :loading="loading" @click="load" />
           <a-button
             v-if="snapshot.canBindResources"
             type="primary"
@@ -22,9 +20,8 @@
             @click="openBinding()"
             >授权资源</a-button
           >
-          <RefreshButton label="刷新资源授权" :loading="loading" @click="load" />
-        </div>
-      </div>
+        </template>
+      </ApplicationPanelToolbar>
       <div class="resource-quota">
         <span>原始文件 {{ snapshot.sourceCount }} / {{ snapshot.sourceFileLimit }} 个</span>
         <span
@@ -179,6 +176,7 @@ import {
   Select as ASelect,
   Space as ASpace
 } from 'ant-design-vue'
+import ApplicationPanelToolbar from './ApplicationPanelToolbar.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
@@ -281,29 +279,6 @@ function bytes(value: number): string {
 .resources-panel {
   min-width: 0;
 }
-.resources-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--gray-150);
-}
-.resources-heading__copy {
-  flex: 1;
-  min-width: 0;
-}
-.resources-heading__actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-}
-.resources-heading strong {
-  font-size: 16px;
-  font-weight: 500;
-}
-.resources-heading p,
 .resource-hint {
   margin: 6px 0 0;
   color: var(--color-text-secondary);
@@ -315,7 +290,7 @@ function bytes(value: number): string {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 24px;
-  padding: 16px 22px;
+  padding: 10px 16px;
   background: var(--gray-10);
 }
 .resource-quota small {
@@ -333,18 +308,5 @@ function bytes(value: number): string {
 .resource-identity code {
   color: var(--color-text-secondary);
   font-size: 12px;
-}
-@media (max-width: 760px) {
-  .resources-heading,
-  .resource-quota {
-    padding: 16px;
-  }
-  .resources-heading__copy {
-    flex-basis: 100%;
-  }
-  .resources-heading__actions {
-    justify-content: flex-end;
-    width: 100%;
-  }
 }
 </style>

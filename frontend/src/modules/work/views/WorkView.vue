@@ -69,7 +69,7 @@ async function startWork(draft: WorkDraft): Promise<void> {
 }
 async function uploadFirst(draft: WorkDraft, files: File[]): Promise<void> {
   error.value = ''
-  if (files.some((file) => file.size < 1 || file.size > MAX_WORK_FILE_BYTES)) {
+  if (files.every((file) => file.size < 1 || file.size > MAX_WORK_FILE_BYTES)) {
     error.value = '请选择非空文件，单个文件不超过 20 MiB'
     return
   }
@@ -200,6 +200,7 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           :options-loading="workStore.optionsLoading"
           :options-error="workStore.optionsError"
           :uploading="workStore.uploading"
+          :uploads="workStore.uploads"
           :mutating="workStore.mutating"
           :detach-input="workStore.detachInput"
           :initial-message="draftMessage"
@@ -208,6 +209,8 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           @retry="workStore.retryRun"
           @cancel="workStore.cancelRun"
           @upload="uploadFiles"
+          @retry-upload="workStore.retryUpload"
+          @remove-upload="workStore.removeUpload"
           @save="saveTask"
           @status="setStatus"
         />

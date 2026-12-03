@@ -75,7 +75,7 @@ class KnowledgeJobs:
         paid = models and not claim.operation.startswith('delete')
         origin = await self.origin_guard.job(session, claim.id)
         if origin is None:
-            actor = await self.knowledge.identity.principal_for_user(session, claim.owner_id)
+            actor = await self.knowledge.identity.principal_for_user(session, claim.actor_id)
             require_capability(
                 actor,
                 'knowledge',
@@ -92,15 +92,17 @@ class KnowledgeJobs:
             if binding_fingerprint(binding) != binding_fingerprint(claim.binding):
                 raise AppError('knowledge_preparation_stale', '知识模型绑定已变化', 409)
         if origin is not None:
-            principal = await self.knowledge.identity.principal_for_user(session, origin.owner_id)
-            await self.knowledge.authorize_base(
-                session,
-                principal,
-                claim.base_id,
-                manage=True,
-                lock=True,
-                include_deleted=claim.operation == 'delete_base',
-            )
+            actor = await self.knowledge.identity.principal_for_user(session, origin.owner_id)
+        await self.knowledge.require(
+            session,
+            actor,
+            claim.base_id,
+            manage=True,
+            owner_only=claim.operation == 'delete_base',
+            lock=True,
+            include_deleted=claim.operation == 'delete_base',
+        )
+        if origin is not None:
             await self.store.owned(session, claim)
             await self.origin_guard.job(session, claim.id, lock=True)
         return origin

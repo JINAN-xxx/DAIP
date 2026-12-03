@@ -89,7 +89,6 @@ class KnowledgeDocuments:
             info = await self.knowledge.detail(session, principal, base_id)
             if info.index_status == 'reindex_required':
                 raise AppError('knowledge_reindex_required', '请先在知识库设置中修复索引，再添加资料', 409)
-            owner_id = base.owner_id
             await self.knowledge.authorize_folder(session, base_id, folder_id)
         if filename.rpartition('.')[2].lower() not in NATIVE_FORMATS:
             raise AppError('unsupported_knowledge_format', '该格式不能加入知识库', 422)
@@ -97,10 +96,11 @@ class KnowledgeDocuments:
             raise AppError('invalid_file_size', '文件为空或超过20MiB', 422)
         key = await self.files.storage.put(content)
         async with self.objects.registration(key) as session:
-            file = await self.files.create_owned(
+            base = await self.knowledge.authorize_base(session, principal, base_id, manage=True, lock=True)
+            owner = await self.knowledge.identity.principal_for_user(session, base.owner_id)
+            file = await self.files.create(
                 session,
-                principal,
-                owner_id=owner_id,
+                owner,
                 filename=filename,
                 content=content,
                 storage_key=key,
@@ -160,10 +160,11 @@ class KnowledgeDocuments:
                 if copied is not None:
                     mapping[source.id] = copied
                     continue
-                file = await self.files.create_owned(
+                base = await self.knowledge.authorize_base(session, principal, base_id, manage=True, lock=True)
+                owner = await self.knowledge.identity.principal_for_user(session, base.owner_id)
+                file = await self.files.create(
                     session,
-                    principal,
-                    owner_id=principal.id,
+                    owner,
                     filename=source.original_filename,
                     content=content,
                     storage_key=key,

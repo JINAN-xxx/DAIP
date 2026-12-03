@@ -131,8 +131,12 @@ class AgentsUIRegressions(DeveloperBoundary):
 
         async def publish(route):
             calls.append((route.request.method, route.request.post_data_json))
-            self.agent.update(version=6, plaza_version=6)
-            await route.fulfill(json=self.agent)
+            await route.fulfill(json={
+                'id': 'application-1', 'agent_id': 'agent-1', 'agent_version': 5,
+                'config': {**self.config, 'allow_knowledge': False},
+                'status': 'pending', 'reason': '财务部门试用', 'review_note': '',
+                'created_at': '2026-10-23T00:00:00Z',
+            })
 
         await self.page.route('**/api/auth/me', who_am_i)
         await self.page.route('**/api/agents/agent-1/plaza', publish)
@@ -140,17 +144,56 @@ class AgentsUIRegressions(DeveloperBoundary):
         await self.open_agents()
         await self.page.locator('.agent-card').get_by_role('button', name='更多操作').click()
         await expect(self.page.get_by_role('menuitem', name='调试')).to_be_visible()
-        await expect(self.page.get_by_role('menuitem', name='上架广场')).to_have_count(0)
+        await expect(self.page.get_by_role('menuitem', name='申请上架')).to_have_count(0)
 
         permissions.extend(granted_permissions('platform:agents:plaza_publish'))
         self.agent['skill_slugs'] = ['personal-workflow']
         await self.open_agents()
-        await self.choose_agent_action('上架广场')
+        await expect(self.page.get_by_role('button', name='上架申请', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('button', name='上架审批', exact=True)).to_have_count(0)
+        await self.choose_agent_action('申请上架')
         dialog = self.page.get_by_role('dialog')
         await expect(dialog.get_by_text('绑定的个人技能仅通过此助手使用，技能详情和文件仍为个人资源。')).to_be_visible()
-        await dialog.get_by_role('button', name='上架广场', exact=True).click()
-        await expect(self.page.get_by_text('已上架', exact=True)).to_be_visible()
-        self.assertEqual(calls, [('PUT', {'expected_version': 5, 'department_id': None, 'allow_knowledge': False})])
+        await dialog.get_by_label('申请理由').fill('财务部门试用')
+        await dialog.get_by_role('button', name='申请上架', exact=True).click()
+        await expect(dialog).to_be_hidden()
+        self.assertEqual(calls, [('PUT', {
+            'expected_version': 5, 'department_id': None, 'allow_knowledge': False, 'reason': '财务部门试用',
+        })])
+
+    async def test_reviewer_without_publish_permission_can_open_review_queue(self):
+        application = {
+            'id': 'application-1',
+            'agent_id': 'agent-1',
+            'agent_version': 5,
+            'config': {**self.config, 'allow_knowledge': False},
+            'status': 'pending',
+            'reason': '申请试用',
+            'review_note': '',
+            'created_at': '2026-10-23T00:00:00Z',
+        }
+        calls = []
+
+        async def review(route):
+            calls.append(route.request.post_data_json)
+            application['status'] = 'approved'
+            await route.fulfill(json=application)
+
+        await self.page.route('**/api/auth/me', lambda route: route.fulfill(json={
+            'id': 'reviewer-1', 'username': 'reviewer', 'is_admin': False,
+            'permissions': list(granted_permissions('platform:agents:plaza_review')),
+        }))
+        await self.page.route('**/api/agents/plaza/applications?review=true&*',
+                              lambda route: route.fulfill(json=[application]))
+        await self.page.route('**/api/agents/plaza/departments', lambda route: route.fulfill(json=[]))
+        await self.page.route('**/api/agents/plaza/applications/application-1/review', review)
+        await self.open_agents()
+        await expect(self.page.get_by_role('button', name='上架申请', exact=True)).to_have_count(0)
+        await self.page.get_by_role('button', name='上架审批', exact=True).click()
+        await self.page.get_by_role('button', name='研究助手 · 待审批', exact=True).click()
+        await self.page.get_by_role('button', name='批准上架', exact=True).click()
+        await expect(self.page.get_by_role('button', name='研究助手 · 已通过', exact=True)).to_be_visible()
+        self.assertEqual(calls, [{'approve': True, 'department_id': None, 'note': ''}])
 
     async def test_superadmin_can_unpublish_directly_from_plaza_card(self):
         published = {
@@ -637,9 +680,25 @@ class AgentsUIRegressions(DeveloperBoundary):
             await self.open_agents()
             await self.choose_agent_action('API')
             drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
+            dialog = self.page.get_by_role('dialog', name='撤销密钥', exact=True)
+            await self.page.set_viewport_size({'width': 390, 'height': 840})
             await drawer.get_by_role('button', name='撤销密钥', exact=True).click()
-            await self.page.mouse.move(50, 50)
-            await self.page.get_by_role('button', name=re.compile(r'^撤\s*销$')).click()
+            await expect(dialog).to_contain_text('旧客户端')
+            modal = dialog.locator('.ant-modal')
+            await expect(modal).to_have_css('transform', 'none')
+            bounds = await modal.bounding_box()
+            self.assertGreaterEqual(bounds['x'], 15)
+            self.assertLessEqual(bounds['x'] + bounds['width'], 375)
+            self.assertAlmostEqual(bounds['x'] + bounds['width'] / 2, 195, delta=2)
+            cancel = dialog.get_by_role('button', name=re.compile(r'^取\s*消$'))
+            confirm = dialog.get_by_role('button', name=re.compile(r'^撤\s*销$'))
+            self.assertAlmostEqual((await cancel.bounding_box())['y'], (await confirm.bounding_box())['y'], delta=1)
+            await cancel.click()
+            await expect(dialog).to_be_hidden()
+            self.assertEqual(calls, [])
+            await self.page.set_viewport_size({'width': 1440, 'height': 900})
+            await drawer.get_by_role('button', name='撤销密钥', exact=True).click()
+            await confirm.click()
             await asyncio.wait_for(requested.wait(), timeout=5)
             await drawer.locator('.agent-drawer-title').click()
             await expect(drawer.get_by_role('button', name='创建密钥', exact=True)).to_be_disabled()
@@ -649,8 +708,7 @@ class AgentsUIRegressions(DeveloperBoundary):
             await drawer.get_by_role('button', name='创建密钥', exact=True).click()
             await expect(drawer.locator('.issued-key code')).to_have_text(self.secret)
             await drawer.locator('.api-key-row').filter(has_text=self.posts[-1]['name']).get_by_role('button', name='撤销密钥', exact=True).click()
-            await self.page.mouse.move(50, 50)
-            await self.page.get_by_role('button', name=re.compile(r'^撤\s*销$')).click()
+            await confirm.click()
             await expect(drawer.get_by_text(self.secret, exact=True)).to_have_count(0)
             self.assertEqual(calls, ['key-old', 'key-1'])
         finally:

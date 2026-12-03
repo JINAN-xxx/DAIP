@@ -9,7 +9,7 @@ from zhiheng.shared.principal import Principal
 ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
     'mcp': {
         'catalog': 'mcp:read',
-        **dict.fromkeys(('create', 'update', 'sync'), 'mcp:configure'),
+        **dict.fromkeys(('create', 'update', 'sync', 'check_connection'), 'mcp:configure'),
         **dict.fromkeys(('roles', 'grant'), 'mcp:grant'),
         'calls': 'mcp:audit',
         'publication_sources': 'mcp:publish',
@@ -27,17 +27,18 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         ),
         'upload_attachment': 'agents:use',
         **dict.fromkeys(('create_conversation', 'send_message'), 'agents:use'),
-        'rename_conversation': 'agents:conversation_update',
+        'update_conversation': 'agents:conversation_update',
         'delete_conversation': 'agents:conversation_delete',
     },
     'agents': {
         'list_agents': 'agents:read',
         'plaza_list': 'agents:read',
-        'plaza_departments': 'agents:plaza_publish',
         'plaza_history': 'agents:read',
+        **dict.fromkeys(('plaza_applications', 'plaza_departments', 'plaza_withdraw'), 'agents:read'),
+        'plaza_review': 'agents:plaza_review',
         'plaza_get': 'agents:read',
         'plaza_publish': 'agents:plaza_publish',
-        'plaza_unpublish': 'agents:plaza_publish',
+        'plaza_unpublish': 'agents:read',
         'get': 'agents:read',
         'knowledge_policy': 'agents:read',
         'create': 'agents:create',
@@ -143,7 +144,16 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
     'knowledge_sharing': {
         **dict.fromkeys(('preview', 'accept'), 'knowledge:read'),
         **dict.fromkeys(
-            ('create', 'invitations', 'revoke', 'invitation_link', 'members', 'remove', 'cleanup_legacy'),
+            (
+                'create',
+                'invitations',
+                'revoke',
+                'invitation_link',
+                'members',
+                'maintenance',
+                'remove',
+                'cleanup_legacy',
+            ),
             'knowledge:share',
         ),
     },
@@ -260,7 +270,7 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
     if module == 'mcp' and name == 'servers':
         principal.require_any_permission('platform:mcp:configure', 'platform:mcp:grant', 'platform:mcp:audit')
         return
-    if module == 'assistant_conversations' and name in {'rename_conversation', 'delete_conversation'}:
+    if module == 'assistant_conversations' and name in {'update_conversation', 'delete_conversation'}:
         require_capability(principal, 'agents', 'use')
     if module == 'skills' and name in {'status', 'prepare', 'confirm'}:
         require_capability(principal, 'skills', 'read')
@@ -277,6 +287,9 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
         return
     if module == 'usage' and name == 'usage':
         principal.require_any_permission('platform:usage:read', 'ai:credits:read')
+        return
+    if module == 'usage' and name in {'department_usage', 'department_record'}:
+        principal.require_any_permission('platform:usage:department_usage', 'platform:usage:department_usage_tree')
         return
     if module == 'usage':
         principal.require_permission('ai:credits:reconcile')

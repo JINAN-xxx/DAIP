@@ -23,6 +23,7 @@ export function useAssistantWorkspace() {
   const plaza = route.name === 'assistant-plaza-chat'
   const agent = ref<(PlazaAssistant & { status: Agent['status'] }) | null>(null)
   const conversations = ref<AssistantConversation[]>([])
+  const archivedHistory = ref(false)
   const selected = ref<AssistantConversation | null>(null)
   const turns = ref<AssistantTurn[]>([])
   const outgoing = ref<AssistantOutgoingTurn | null>(null)
@@ -55,16 +56,15 @@ export function useAssistantWorkspace() {
     upload: (file, signal) => uploadAssistantAttachment(agentId, file, signal, plaza),
     onChange: (files) => {
       queuedFiles.value = files
-    }
+    },
+    onValidationError: (content) => void toast.warning({ key: 'attachment-validation', content })
   })
   const fileQueueReady = computed(() =>
     queuedFiles.value.every((file) => file.status === 'ready' && file.fileId)
   )
   function addFiles(files: Iterable<File>): void {
     if (!canSend.value || commands.confirmationNeeded.value) return
-    const result = fileQueue.add(files, true)
-    if (result.rejected.length)
-      void toast.warning([...new Set(result.rejected.map((file) => file.error))].join('；'))
+    fileQueue.add(files, true)
   }
   function removeFile(id: string): void {
     if (canSend.value && !commands.confirmationNeeded.value) fileQueue.remove(id)
@@ -103,6 +103,7 @@ export function useAssistantWorkspace() {
       canUseCapability('agents', 'use') &&
       agent.value?.status === 'enabled' &&
       selected.value?.memoryAvailable !== false &&
+      selected.value?.archived !== true &&
       !commands.recoveryBlocked.value &&
       !commands.confirming.value &&
       (!route.query.conversation || selected.value?.id === route.query.conversation) &&
@@ -124,7 +125,13 @@ export function useAssistantWorkspace() {
     listLoading.value = true
     try {
       const cursor = append ? conversations.value.at(-1)?.id : undefined
-      const rows = await getAssistantConversations(agentId, context.signal, cursor, plaza)
+      const rows = await getAssistantConversations(
+        agentId,
+        context.signal,
+        cursor,
+        plaza,
+        archivedHistory.value
+      )
       if (!context.isCurrent()) return
       conversations.value = append ? [...conversations.value, ...rows] : rows
       hasMore.value = rows.length === 50
@@ -133,6 +140,13 @@ export function useAssistantWorkspace() {
     } finally {
       if (context.isCurrent()) listLoading.value = false
     }
+  }
+  function changeHistoryFilter(archived: boolean): void {
+    if (archivedHistory.value === archived) return
+    archivedHistory.value = archived
+    conversations.value = []
+    hasMore.value = false
+    void refreshList()
   }
   async function readDetail(
     id: string,
@@ -234,11 +248,14 @@ export function useAssistantWorkspace() {
       if (context.isCurrent()) olderLoading.value = false
     }
   }
-  function renamed(value: AssistantConversation): void {
+  function conversationChanged(value: AssistantConversation): void {
     pageScope.replace()
     listLoading.value = false
-    conversations.value = conversations.value.map((item) => (item.id === value.id ? value : item))
+    conversations.value = conversations.value
+      .map((item) => (item.id === value.id ? value : item))
+      .filter((item) => item.archived === archivedHistory.value)
     if (selected.value?.id === value.id) selected.value = value
+    void refreshList()
   }
   function removed(id: string): void {
     pageScope.replace()
@@ -276,6 +293,7 @@ export function useAssistantWorkspace() {
       selected.value = null
       turns.value = []
       conversations.value = []
+      archivedHistory.value = false
       runs.reset()
       commands.resetIdentity()
       error.value = ''
@@ -327,6 +345,7 @@ export function useAssistantWorkspace() {
     plaza,
     agent,
     conversations,
+    archivedHistory,
     selected,
     turns,
     older,
@@ -344,6 +363,7 @@ export function useAssistantWorkspace() {
     canSend,
     outgoing,
     draft: commands.draft,
+    submitError: commands.submitError,
     sending: commands.sending,
     pending: commands.pending,
     confirmationNeeded: commands.confirmationNeeded,
@@ -363,7 +383,8 @@ export function useAssistantWorkspace() {
     refreshList,
     loadOlder,
     recover,
-    renamed,
+    changeHistoryFilter,
+    conversationChanged,
     removed
   }
 }

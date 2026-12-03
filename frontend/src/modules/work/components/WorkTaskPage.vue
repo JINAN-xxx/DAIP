@@ -28,7 +28,7 @@ import type {
   WorkStatus,
   WorkTask
 } from '../api/index.ts'
-import type { WorkTurnInput } from '../composables/turns.ts'
+import type { WorkTurnInput, WorkUpload } from '../composables/turns.ts'
 import {
   pendingWorkInputs,
   validateWorkGoal,
@@ -37,12 +37,14 @@ import {
   workExecutionLabel
 } from '../presentation.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
 import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 import { formatFileSize } from '../../files/public.ts'
 import WorkMessageTimeline from './WorkMessageTimeline.vue'
 import WorkExecutionPanel from './WorkExecutionPanel.vue'
 import WorkFilesPanel from './WorkFilesPanel.vue'
+import WorkUploadList from './WorkUploadList.vue'
 import WorkArtifactPreview from './WorkArtifactPreview.vue'
 import { canUseCapability } from '../../identity/public.ts'
 import { errorMessage } from '../../../shared/http.ts'
@@ -64,6 +66,7 @@ const props = defineProps<{
   optionsLoading: boolean
   optionsError: string
   uploading: boolean
+  uploads: WorkUpload[]
   mutating: boolean
   detachInput: (fileId: string) => Promise<boolean>
   initialMessage?: string
@@ -73,6 +76,8 @@ const emit = defineEmits<{
   retry: []
   retryOptions: []
   upload: [files: File[]]
+  retryUpload: [id: string]
+  removeUpload: [id: string]
   save: [changes: Omit<UpdateWorkBody, 'expected_version'>, done: () => void]
   send: [payload: WorkTurnInput, restore: () => void]
   status: [status: WorkStatus]
@@ -118,6 +123,7 @@ const canSend = computed(
     isAgent.value &&
     !props.locked &&
     !props.mutating &&
+    !props.uploads.length &&
     (validateWorkMessage(message.value).valid ||
       (!message.value.trim() && props.task.executionState === 'paused'))
 )
@@ -328,16 +334,17 @@ async function removeInput(file: WorkInput): Promise<void> {
               : '任务已结束，重新打开后可以继续修改。'
           "
         />
-        <AAlert
-          v-if="runError"
+        <PendingSubmissionNotice
+          v-if="runError && retryKind === 'uncertain' && !canRecover"
           class="work-task-notice"
-          :type="
-            retryKind === 'unstarted' ||
-            retryKind === 'uncertain' ||
-            task.executionState === 'paused'
-              ? 'info'
-              : 'error'
-          "
+          :detail="runError"
+          :can-confirm="isAgent && task.status === 'active' && canRun"
+          @confirm="emit('retry')"
+        />
+        <AAlert
+          v-else-if="runError"
+          class="work-task-notice"
+          :type="retryKind === 'unstarted' || task.executionState === 'paused' ? 'info' : 'error'"
           show-icon
           :message="runError"
           ><template #action
@@ -346,21 +353,11 @@ async function removeInput(file: WorkInput): Promise<void> {
                 isAgent &&
                 task.status === 'active' &&
                 (canRecover ||
-                  (canRun &&
-                    (retryKind === 'uncertain' ||
-                      (!!retryKind && !locked && task.executionState !== 'paused'))))
+                  (canRun && !!retryKind && !locked && task.executionState !== 'paused'))
               "
               size="small"
               @click="emit('retry')"
-              >{{
-                canRecover
-                  ? '恢复查看'
-                  : retryKind === 'uncertain'
-                    ? '确认原请求'
-                    : retryKind === 'unstarted'
-                      ? '继续执行'
-                      : '继续执行'
-              }}</AButton
+              >{{ canRecover ? '恢复查看' : '继续执行' }}</AButton
             ></template
           ></AAlert
         >
@@ -433,6 +430,12 @@ async function removeInput(file: WorkInput): Promise<void> {
             />
           </template>
           <template #prefix>
+            <WorkUploadList
+              :uploads="uploads"
+              :locked="!canAddFiles"
+              @retry="emit('retryUpload', $event)"
+              @remove="emit('removeUpload', $event)"
+            />
             <div v-if="pendingInputs.length" class="work-inputs" aria-label="待发送附件">
               <AttachmentCard
                 v-for="file in pendingInputs"
@@ -506,6 +509,7 @@ async function removeInput(file: WorkInput): Promise<void> {
         :inputs="task.inputs"
         :artifacts="task.artifacts"
         :uploading="uploading"
+        :uploads="uploads"
         :can-upload="canRun && !locked && task.status === 'active'"
         :can-remove="canRemoveInputs"
         :locked="locked"
@@ -513,6 +517,8 @@ async function removeInput(file: WorkInput): Promise<void> {
         :removing-input-id="removingInputId"
         :remove-error="inputError"
         @upload="emit('upload', $event)"
+        @retry-upload="emit('retryUpload', $event)"
+        @remove-upload="emit('removeUpload', $event)"
         @remove="removeInput"
         @dismiss-remove-error="inputError = ''"
         @preview="previewArtifact = $event"

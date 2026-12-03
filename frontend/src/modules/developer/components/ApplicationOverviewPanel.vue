@@ -61,14 +61,14 @@ function formatTime(value: string): string {
 .overview-panel {
   display: grid;
   gap: 24px;
-  padding: 24px;
+  padding: 16px;
   container-type: inline-size;
 }
 
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px 28px;
+  gap: 16px 24px;
 }
 
 .overview-field {
@@ -86,7 +86,7 @@ function formatTime(value: string): string {
 }
 
 .access-guide {
-  padding-top: 22px;
+  padding-top: 16px;
   border-top: 1px solid var(--gray-150);
 }
 

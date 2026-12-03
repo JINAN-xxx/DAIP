@@ -126,28 +126,46 @@
               ><code>{{ item.maskedKey }}</code
               ><span>{{ developerKeyStatusLabel(item.status) }} · {{ agentGrantLabel(item) }}</span>
             </div>
-            <a-popconfirm
+            <a-tooltip
               v-if="
                 canUseCapability('developer', 'key_revoke') &&
                 ['active', 'retiring'].includes(item.status)
               "
-              title="撤销后，该密钥在整个应用中立即失效。继续？"
-              ok-text="撤销"
-              cancel-text="取消"
-              @confirm="revoke(item)"
-              ><a-tooltip title="撤销密钥"
-                ><a-button
-                  type="text"
-                  danger
-                  :loading="revokingId === item.keyId"
-                  aria-label="撤销密钥"
-                  ><template #icon><DeleteOutlined /></template></a-button></a-tooltip
-            ></a-popconfirm>
+              title="撤销密钥"
+            >
+              <a-button
+                type="text"
+                danger
+                :loading="revokingId === item.keyId"
+                :disabled="creating || !!revokingId"
+                aria-label="撤销密钥"
+                @click="revokeTarget = item"
+              >
+                <template #icon><DeleteOutlined /></template>
+              </a-button>
+            </a-tooltip>
           </article>
         </div>
       </section>
     </template>
   </a-drawer>
+  <a-modal
+    :open="modelValue && !!revokeTarget"
+    title="撤销密钥"
+    centered
+    width="min(420px, calc(100vw - 32px))"
+    ok-text="撤销"
+    cancel-text="取消"
+    :ok-button-props="{ danger: true }"
+    :mask-closable="false"
+    @ok="confirmRevoke"
+    @cancel="revokeTarget = null"
+  >
+    <p class="revoke-description">
+      撤销「<strong>{{ revokeTarget?.keyName }}</strong
+      >」后，该密钥会在整个应用中立即失效。
+    </p>
+  </a-modal>
 </template>
 
 <script setup lang="ts">
@@ -164,7 +182,7 @@ import {
   Form as AForm,
   FormItem as AFormItem,
   Input as AInput,
-  Popconfirm as APopconfirm,
+  Modal as AModal,
   Tag as ATag,
   Tooltip as ATooltip
 } from 'ant-design-vue'
@@ -205,6 +223,7 @@ const keyForm = reactive({ keyName: '', monthlyPointsLimit: '' }),
   keys = ref<DeveloperKey[]>([]),
   loading = ref(false),
   creating = ref(false),
+  revokeTarget = ref<DeveloperKey | null>(null),
   revokingId = ref(''),
   issuedKey = ref<IssuedKey | null>(null),
   error = ref('')
@@ -283,9 +302,21 @@ async function createKey(): Promise<void> {
     if (context.isCurrent()) creating.value = false
   }
 }
-async function revoke(item: DeveloperKey): Promise<void> {
+async function confirmRevoke(): Promise<void> {
+  const keyId = revokeTarget.value?.keyId
+  revokeTarget.value = null
+  const item = keys.value.find((key) => key.keyId === keyId)
   const binding = access.value
-  if (!binding || revokingId.value || creating.value) return
+  if (
+    !props.modelValue ||
+    !binding ||
+    !item ||
+    !canUseCapability('developer', 'key_revoke') ||
+    revokingId.value ||
+    creating.value ||
+    !['active', 'retiring'].includes(item.status)
+  )
+    return
   const context = mutationScope.replace()
   revokingId.value = item.keyId
   error.value = ''
@@ -316,6 +347,7 @@ function reset(): void {
   readScope.replace()
   mutationScope.replace()
   issuedKey.value = null
+  revokeTarget.value = null
   keys.value = []
   keyForm.keyName = ''
   keyForm.monthlyPointsLimit = ''
@@ -348,6 +380,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.revoke-description {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .agent-drawer-title {
   display: block;
   overflow-wrap: anywhere;
