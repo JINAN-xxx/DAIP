@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from zhiheng.shared.errors import AppError
 
-SCHEMA_REVISION = '0056_department_governance'
+SCHEMA_REVISION = '0057_skill_market_review'
 
 
 class Base(DeclarativeBase):

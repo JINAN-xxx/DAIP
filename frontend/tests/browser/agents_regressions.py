@@ -166,7 +166,9 @@ class AgentsUIRegressions(DeveloperBoundary):
             'id': 'application-1',
             'agent_id': 'agent-1',
             'agent_version': 5,
-            'config': {**self.config, 'allow_knowledge': False},
+            'config': {**self.config, 'knowledge_base_ids': ['base-1'], 'allow_knowledge': True},
+            'model_name': '日常助手模型',
+            'knowledge_base_names': {'base-1': '研发制度库'},
             'status': 'pending',
             'reason': '申请试用',
             'review_note': '',
@@ -191,6 +193,10 @@ class AgentsUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_role('button', name='上架申请', exact=True)).to_have_count(0)
         await self.page.get_by_role('button', name='上架审批', exact=True).click()
         await self.page.get_by_role('button', name='研究助手 · 待审批', exact=True).click()
+        details = self.page.locator('.application-resources')
+        await expect(details).to_contain_text('日常助手模型')
+        await expect(details).to_contain_text('研发制度库')
+        await expect(details).not_to_contain_text('base-1')
         await self.page.get_by_role('button', name='批准上架', exact=True).click()
         await expect(self.page.get_by_role('button', name='研究助手 · 已通过', exact=True)).to_be_visible()
         self.assertEqual(calls, [{'approve': True, 'department_id': None, 'note': ''}])
@@ -604,7 +610,7 @@ class AgentsUIRegressions(DeveloperBoundary):
         await self.choose_agent_action('API')
         drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
         await expect(drawer.locator('.api-endpoint')).to_contain_text('/v1/agents/agent-1/chat/completions')
-        await expect(drawer.locator('.api-published')).to_contain_text('app-1')
+        await expect(drawer.locator('.api-published')).to_contain_text(self.app['name'])
         await drawer.get_by_role('button', name='创建密钥', exact=True).click()
         await expect(drawer.locator('.issued-key code')).to_have_text(self.secret)
         self.assertEqual(self.posts[-1]['model_ids'], [])

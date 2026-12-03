@@ -38,13 +38,13 @@ function confirmRevoke(session: Session): void {
     }
   })
 }
-const columns = [
+const columns = computed(() => [
   { title: '账号', key: 'user', width: 180 },
   { title: '会话编号', dataIndex: 'session_id', key: 'session', width: 280 },
   { title: '登录时间', key: 'created', width: 180 },
   { title: '过期时间', key: 'expires', width: 180 },
-  { title: '操作', key: 'actions', width: 120 }
-]
+  ...(canRevoke.value ? [{ title: '操作', key: 'actions', width: 120 }] : [])
+])
 </script>
 <template>
   <AdminPage

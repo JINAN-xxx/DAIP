@@ -18,6 +18,7 @@ export interface AdminUser extends Entity {
   email: string
   phone: string
   department_id: string | null
+  department_name: string | null
   role_ids: string[]
   role_names: string[]
   is_active: boolean
@@ -134,6 +135,7 @@ export const decodeUser: Decoder<AdminUser> = (value) => {
     email: string(r.email),
     phone: string(r.phone),
     department_id: nullableString(r.department_id),
+    department_name: nullableString(r.department_name ?? null),
     role_ids: list(string)(r.role_ids),
     role_names: r.role_names === undefined ? [] : list(string)(r.role_names),
     is_active: boolean(r.is_active),
@@ -259,7 +261,7 @@ export const decodeLog: Decoder<AdminLog> = (value) => {
 
 export type UserPayload = Omit<
   AdminUser,
-  keyof Entity | 'username' | 'is_admin' | 'role_names' | 'role_ids'
+  keyof Entity | 'username' | 'is_admin' | 'department_name' | 'role_names' | 'role_ids'
 > & {
   role_ids?: string[]
   username?: string

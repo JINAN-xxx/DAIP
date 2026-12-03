@@ -278,6 +278,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await self.page.route('**/api/developer/applications?*', applications)
         await self.page.goto(self.origin + '/developer')
         await expect(self.page.locator('.application-row')).to_have_count(10)
+        await expect(self.page.locator('.ant-pagination-options')).to_contain_text('10 条/页')
         await self.page.locator('.ant-pagination-next button').click()
         await expect(self.page.locator('.application-row')).to_have_count(2)
         search = self.page.get_by_role('textbox', name='搜索应用', exact=True)

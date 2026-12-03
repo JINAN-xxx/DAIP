@@ -9,6 +9,7 @@ from redis.exceptions import RedisError
 from zhiheng.modules.mcp.orm import McpServer
 
 CONNECTION_TTL_SECONDS = 150
+CONNECTION_REFRESH_SECONDS = 60
 
 
 class McpConnectionStatus:
@@ -18,6 +19,16 @@ class McpConnectionStatus:
 
     def _key(self, server_id: UUID, version: int) -> str:
         return f'{self.namespace}:mcp:connection:{server_id}:{version}'
+
+    async def claim_refresh(self) -> bool:
+        try:
+            return bool(
+                await self.redis.set(
+                    f'{self.namespace}:mcp:connection:refresh', '1', nx=True, ex=CONNECTION_REFRESH_SECONDS
+                )
+            )
+        except RedisError:
+            return False
 
     async def record(self, server_id: UUID, version: int, connected: bool) -> None:
         with suppress(RedisError):

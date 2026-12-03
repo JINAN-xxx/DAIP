@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Empty as AEmpty,
   Menu as AMenu,
   MenuItem as AMenuItem,
@@ -186,7 +186,7 @@ async function open(item: FileVersion, preview = false): Promise<void> {
             :loading="removingInputId === entry.latest.fileId"
             @click="emit('remove', entry.latest)"
             ><DeleteOutlined />移除</AButton
-          ><ADropdown v-if="entry.versions.length > 1" :trigger="['click']"
+          ><WorkspaceDropdown v-if="entry.versions.length > 1" :trigger="['click']"
             ><AButton size="small" type="text" aria-label="查看文件版本"
               ><HistoryOutlined />版本</AButton
             ><template #overlay
@@ -199,7 +199,7 @@ async function open(item: FileVersion, preview = false): Promise<void> {
                   }}<span v-if="version.id === entry.latest.id"> · 最新</span></AMenuItem
                 ></AMenu
               ></template
-            ></ADropdown
+            ></WorkspaceDropdown
           >
         </div>
       </article>

@@ -5,7 +5,7 @@ function parseRecord(value: unknown) {
   const row = object(value)
   return {
     id: string(row.run_id),
-    model: string(row.model_id),
+    model: typeof row.model_name === 'string' && row.model_name ? row.model_name : '模型不可用',
     input: nullableNumber(row.input_tokens),
     output: nullableNumber(row.output_tokens),
     time: new Date(string(row.created_at)).toLocaleString('zh-CN'),

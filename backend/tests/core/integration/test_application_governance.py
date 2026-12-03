@@ -12,6 +12,7 @@ FIELDS = {
     'id',
     'name',
     'owner_id',
+    'owner_name',
     'owner_enabled',
     'platform_enabled',
     'version',
@@ -40,6 +41,18 @@ async def test_governance_lists_minimal_metadata_and_keeps_personal_routes_priva
         row = result.json()['items'][0]
         assert set(row) == FIELDS and row['id'] == owned['id']
         assert row['platform_enabled'] and row['owner_enabled']
+        assert row['owner_name'] == user['username']
+        named = await admin.patch(
+            f'/api/admin/users/{user["id"]}',
+            json={'display_name': '应用负责人', 'expected_version': user['version']},
+        )
+        assert named.status_code == 200, named.text
+        refreshed = await admin.get('/api/admin/applications', params={'owner_id': user['id']})
+        assert refreshed.json()['items'][0]['owner_name'] == '应用负责人'
+        by_name = await admin.get('/api/admin/applications', params={'owner_search': '负责人'})
+        assert by_name.status_code == 200 and [item['id'] for item in by_name.json()['items']] == [owned['id']]
+        by_login = await admin.get('/api/admin/applications', params={'owner_search': user['username']})
+        assert by_login.json()['total'] == 1
         path = '/api/developer/applications/' + owned['id']
         for suffix in ['', '/keys', '/resource-access', '/resources']:
             assert (await admin.get(path + suffix)).status_code == 404

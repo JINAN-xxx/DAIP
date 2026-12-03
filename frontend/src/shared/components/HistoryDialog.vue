@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { provide, toRef } from 'vue'
 import { Modal as AModal } from 'ant-design-vue'
+import { popupHostOpen } from '../composables/usePopupDismissal.ts'
 
-defineProps<{ open: boolean; title: string; dialogId: string }>()
+const props = defineProps<{ open: boolean; title: string; dialogId: string }>()
+provide(popupHostOpen, toRef(props, 'open'))
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 </script>
 <template>

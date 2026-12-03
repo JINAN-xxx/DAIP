@@ -4,6 +4,7 @@ import { Button as AButton, Input as AInput, Popover as APopover } from 'ant-des
 import { CheckOutlined, DatabaseOutlined } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
+import { usePopupDismissal } from '../../../shared/composables/usePopupDismissal.ts'
 import { availableBases } from '../api/index.ts'
 import type { KnowledgeBase } from '../api/index.ts'
 const props = defineProps<{ modelValue: KnowledgeBase[]; disabled: boolean }>()
@@ -13,6 +14,7 @@ const open = ref(false),
   error = ref(''),
   keyword = ref(''),
   rows = ref<KnowledgeBase[]>([])
+usePopupDismissal(open)
 const scope = new RequestScope()
 const filtered = computed(() =>
   rows.value.filter((base) =>

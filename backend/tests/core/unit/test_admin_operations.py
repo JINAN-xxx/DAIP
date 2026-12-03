@@ -374,6 +374,37 @@ async def test_logs_support_chinese_search_without_changing_audit_codes(
     assert [item.id for item in english.items] == [result.items[0].id]
 
 
+async def test_knowledge_maintenance_audit_localizes_legacy_records_and_finds_resource_ids(
+    session: AsyncSession, admin: Principal
+) -> None:
+    from zhiheng.modules.operations.orm import OperationLog
+    from zhiheng.modules.operations.public import OperationsService
+
+    service = OperationsService()
+    base_id = str(uuid4())
+    member_id = str(uuid4())
+    for raw in ('True', 'False', '已开启'):
+        await service.record(
+            session,
+            principal=admin,
+            action='knowledge.member.maintenance',
+            resource_type='knowledge_base',
+            resource_id=base_id,
+            message=f'成员 {member_id} 维护权限：{raw}',
+        )
+    for search in (base_id, '知识库'):
+        page = await service.list_logs(session, admin, kind='operation', search=search)
+        assert page.total == 3
+        assert {row.resource_label for row in page.items} == {'知识库'}
+        assert {row.message for row in page.items} == {
+            f'成员 {member_id} 维护权限：已开启',
+            f'成员 {member_id} 维护权限：已关闭',
+        }
+    stored = list(await session.scalars(select(OperationLog.message)))
+    assert any(message.endswith('True') for message in stored)
+    assert any(message.endswith('False') for message in stored)
+
+
 async def test_unknown_log_identifiers_remain_visible_instead_of_being_mistranslated(
     session: AsyncSession, admin: Principal
 ) -> None:

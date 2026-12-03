@@ -78,7 +78,11 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         'platform_detail': 'skills:read',
         'list_references': 'skills:read',
         'remove': 'skills:delete',
-        'publish_platform': 'skills:platform_publish',
+        **dict.fromkeys(
+            ('platform_applications', 'platform_application_content', 'withdraw_application'), 'skills:read'
+        ),
+        'apply_platform': 'skills:platform_publish',
+        'review_application': 'skills:platform_review',
         'withdraw_platform': 'skills:platform_publish',
     },
     'developer': {

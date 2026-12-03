@@ -81,6 +81,16 @@ class McpUIRegressions(WorkUIRegressions):
         self.assertNotIn('mcp_tool', self.runs[0])
         self.assertEqual(self.mcp_management_requests, [])
 
+    async def test_member_sees_connection_status_in_tool_catalog(self):
+        self.mcp_available_tools = [{**CATALOG_TOOL, 'connected': False}]
+        await self.page.goto(self.origin + '/mcp')
+        row = self.page.get_by_role('row').filter(has_text='policy_lookup')
+        await expect(row.get_by_text('连接异常', exact=True)).to_be_visible()
+        self.mcp_available_tools = [{**CATALOG_TOOL, 'connected': True}]
+        await self.page.get_by_role('button', name='刷新工具', exact=True).click()
+        await expect(row.get_by_text('连接异常', exact=True)).to_have_count(0)
+        self.assertEqual(self.mcp_management_requests, [])
+
     async def test_mcp_manage_shows_service_tools_and_recent_calls(self):
         self.mcp_operations = ['configure', 'grant', 'audit']
         await self.page.goto(self.origin + '/mcp')
@@ -184,8 +194,10 @@ class McpUIRegressions(WorkUIRegressions):
 
     async def test_mcp_audit_role_loads_only_call_records(self):
         self.mcp_operations = ['audit']
+        self.mcp_server = {**SERVER, 'connected': False}
         await self.page.goto(self.origin + '/mcp/servers')
         await expect(self.page.get_by_text('制度服务', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('连接异常', exact=True)).to_be_visible()
         await expect(self.page.get_by_text('服务地址', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('button', name='添加服务', exact=True)).to_have_count(0)
         await self.page.get_by_role('button', name='详情', exact=True).click()

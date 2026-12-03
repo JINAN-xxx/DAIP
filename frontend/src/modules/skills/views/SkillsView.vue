@@ -3,6 +3,17 @@
   <main class="app-container skill-management-page">
     <WorkspaceToolbar page title="技能">
       <template #actions>
+        <WorkspaceDropdown v-if="canReview && canApply" :trigger="['click']">
+          <a-button>上架管理</a-button>
+          <template #overlay>
+            <a-menu>
+              <a-menu-item key="review" @click="applicationMode = 'review'">上架审批</a-menu-item>
+              <a-menu-item key="mine" @click="applicationMode = 'mine'">我的上架申请</a-menu-item>
+            </a-menu>
+          </template>
+        </WorkspaceDropdown>
+        <a-button v-else-if="canReview" @click="applicationMode = 'review'">上架审批</a-button>
+        <a-button v-else-if="canApply" @click="applicationMode = 'mine'">我的上架申请</a-button>
         <RefreshButton label="刷新技能" :loading="loading" @click="load" />
         <a-button
           v-if="canUpload && activeTab === 'mine'"
@@ -117,6 +128,16 @@
       </template>
     </section>
 
+    <SkillApplicationDialog
+      :skill="canApply ? applyingSkill : null"
+      @close="applyingSkill = null"
+      @submitted="applicationSubmitted"
+    />
+    <SkillApplicationsDrawer
+      :mode="applicationMode === 'review' && !canReview ? null : applicationMode"
+      @close="applicationMode = null"
+      @changed="publicationChanged"
+    />
     <SkillUploadModal
       v-model="uploadOpen"
       :can-manage="canManage"
@@ -165,11 +186,14 @@
 </template>
 
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { canUseCapability } from '../../identity/public.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import {
   Button as AButton,
   Input as AInput,
+  Menu as AMenu,
+  MenuItem as AMenuItem,
   Modal as AModal,
   Pagination as APagination,
   Select as ASelect,
@@ -181,12 +205,19 @@ import { SearchOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import ListRefreshWarning from '../../../shared/components/ListRefreshWarning.vue'
 import ResourceReferences from '../../../shared/components/ResourceReferences.vue'
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
+import SkillApplicationDialog from '../components/SkillApplicationDialog.vue'
+import SkillApplicationsDrawer from '../components/SkillApplicationsDrawer.vue'
 import SkillIdentityIcon from '../components/SkillIdentityIcon.vue'
 import SkillDetailModal from '../components/SkillDetailModal.vue'
 import SkillUploadModal from '../components/SkillUploadModal.vue'
 import { useSkillsPage } from '../composables/useSkillsPage.ts'
+
+const canApply = computed(() => canUseCapability('skills', 'platform_publish'))
+const canReview = computed(() => canUseCapability('skills', 'platform_review'))
+const applicationMode = ref<'mine' | 'review' | null>(null)
 
 const statusOptions = [
   { label: '已启用', value: 'enabled' },
@@ -228,10 +259,21 @@ const {
   installed,
   loadDetail,
   removeSelected,
+  applyingSkill,
   publishing,
   publicationActions,
   changePublication
 } = useSkillsPage()
+
+function applicationSubmitted(): void {
+  applyingSkill.value = null
+  applicationMode.value = 'mine'
+}
+
+function publicationChanged(): void {
+  if (detailOpen.value) void loadDetail()
+  void load()
+}
 </script>
 
 <style scoped lang="scss">

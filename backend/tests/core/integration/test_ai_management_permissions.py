@@ -215,6 +215,24 @@ async def test_shared_skills_require_write_and_drafts_remain_bound_to_creator(
         assert (await writer.delete(f'/api/skills/{identifier}')).status_code == 200
 
 
+async def test_storage_inspection_and_global_expiry_enforce_separate_permissions(
+    admin: httpx.AsyncClient, app: FastAPI
+) -> None:
+    catalog = (await admin.get('/api/admin/permissions')).json()['items']
+    assert any(item['code'] == 'ai:storage:inspect' and item['label'] == '查看全平台存储检查' for item in catalog)
+    for permission in ('maintain', 'inspect'):
+        async with account(admin, app, *grants('ai:storage', permission)) as (operator, _, _):
+            for path in ('/api/files/jobs', '/api/files/reconcile/issues', '/api/files/reconcile/stats'):
+                assert (await operator.get(path)).status_code == (200 if permission == 'inspect' else 403)
+            for kind in ('expiry', 'purge', 'reconcile'):
+                assert (await operator.post(f'/api/files/jobs/{kind}', json={})).status_code == 403
+            rejected = await operator.post(
+                f'/api/files/reconcile/issues/{uuid4()}/actions',
+                json={'action': 'ignore', 'expected_version': 1},
+            )
+            assert rejected.status_code == 403
+
+
 async def test_storage_governance_read_write_preserve_private_file_acl(admin: httpx.AsyncClient, app: FastAPI) -> None:
     uploaded = await admin.post(
         '/api/files?filename=private.txt',
@@ -249,12 +267,14 @@ async def test_storage_governance_read_write_preserve_private_file_acl(admin: ht
             f'/api/files/{own_id}/restore', json={'expected_version': removed.json()['version']}
         )
         assert restored.status_code == 200, restored.text
-    for actions in [(), ('configure', 'maintain', 'acl', 'transfer', 'delete', 'parse')]:
+    for actions in [(), ('configure', 'inspect', 'maintain', 'acl', 'transfer', 'delete', 'parse')]:
         permissions = grants('ai:storage', *actions)
         async with account(admin, app, *permissions) as (operator, _, user):
             for path in reads:
                 response = await operator.get(path)
-                assert response.status_code == (403 if path == '/api/files/users' else 200), f'{path}: {response.text}'
+                protected = '/reconcile/' in path or path.endswith('/jobs')
+                expected_read = 403 if path.endswith('/users') or (protected and not actions) else 200
+                assert response.status_code == expected_read, f'{path}: {response.text}'
             assert (await operator.get('/api/files')).json()['total'] == 0
             assert (await operator.get('/api/files/stats')).json()['total_count'] == 0
             for suffix in ['', '/download', '/acl', '/references', '/audits']:
@@ -351,7 +371,9 @@ async def test_storage_jobs_keep_owner_checks_for_purge_and_file_repairs(
         session.add(issue)
         await session.flush()
         issue_id = issue.id
-    async with account(admin, app, *grants('ai:storage', 'maintain', 'delete')) as (operator, _, _):
+    async with account(admin, app, *grants('ai:storage', 'inspect', 'maintain', 'delete')) as (operator, _, _):
+        issues = (await operator.get('/api/files/reconcile/issues')).json()
+        assert issues[0]['file_id'] == records[3]['id'] and issues[0]['file_name'] == 'repairable.txt'
         purged = await operator.post('/api/files/jobs/purge', json={})
         assert purged.status_code == 200 and purged.json()['changed'] == 1, purged.text
         for info in records:

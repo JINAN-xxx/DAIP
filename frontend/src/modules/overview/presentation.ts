@@ -41,7 +41,7 @@ export function statusLabel(value: string): string {
         interrupted: '已中断',
         cancelled: '已取消'
       } as Record<string, string>
-    )[value] ?? value
+    )[value] ?? '状态未知'
   )
 }
 export function isHealthy(value: string): boolean {
@@ -57,7 +57,7 @@ export function callChange(today: number, yesterday: number): string {
   return `较昨日 ${change > 0 ? '+' : ''}${change.toFixed(1)}%`
 }
 export function compactNumber(value: number): string {
-  return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(
+  return new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 2 }).format(
     value
   )
 }

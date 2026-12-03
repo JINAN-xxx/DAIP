@@ -90,7 +90,24 @@ async def plaza_applications(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[PlazaApplicationInfo]:
-    return await container.agents.plaza_applications(session, principal, review=review, offset=offset, limit=limit)
+    applications = await container.agents.plaza_applications(
+        session, principal, review=review, offset=offset, limit=limit
+    )
+    if review:
+        model_names = await container.models.catalog.related_names(
+            session, {item.config.model_id for item in applications}
+        )
+        knowledge_names = await container.knowledge.related_owned_names(
+            session, {(item.owner_id, base_id) for item in applications for base_id in item.config.knowledge_base_ids}
+        )
+        for item in applications:
+            item.model_name = model_names.get(item.config.model_id)
+            item.knowledge_base_names = {
+                base_id: knowledge_names[item.owner_id, base_id]
+                for base_id in item.config.knowledge_base_ids
+                if (item.owner_id, base_id) in knowledge_names
+            }
+    return applications
 
 
 @router.post('/plaza/applications/{application_id}/review')

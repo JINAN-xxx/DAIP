@@ -2,7 +2,7 @@
 import AdminRowActions from '../components/AdminRowActions.vue'
 import AdminState from '../components/AdminState.vue'
 import AdminToggle from '../components/AdminToggle.vue'
-import { inject, computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { inject, computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   Modal as AModal,
   Modal,
@@ -52,6 +52,7 @@ const form = reactive({
 interface PermissionModule {
   id: string
   title: string
+  section: string
   description: string
   gate: Permission
   actions: Permission[]
@@ -62,6 +63,7 @@ const modules = computed<PermissionModule[]>(() =>
     .map((gate) => ({
       id: gate.module ?? gate.code.slice(0, -8),
       title: gate.label,
+      section: gate.section || (gate.code.startsWith('platform:') ? '平台功能' : '后台管理'),
       description: gate.description ?? '',
       gate,
       actions: permissions.value.filter(
@@ -72,6 +74,43 @@ const modules = computed<PermissionModule[]>(() =>
             item.code.startsWith(gate.code.slice(0, -7)))
       )
     }))
+)
+const moduleGroups = computed(() => {
+  const groups = new Map<string, PermissionModule[]>()
+  for (const module of modules.value) {
+    const group = groups.get(module.section)
+    if (group) group.push(module)
+    else groups.set(module.section, [module])
+  }
+  return [...groups].map(([title, items]) => ({ title, items }))
+})
+const selectedModuleId = ref('')
+const moduleNav = ref<HTMLElement | null>(null)
+const selectedModule = computed(
+  () =>
+    modules.value.find((module) => module.id === selectedModuleId.value) ??
+    modules.value.find(enabled) ??
+    modules.value.find((module) => selectedCount(module) > 0) ??
+    modules.value[0]
+)
+const selectedModuleEnabled = computed(() =>
+  selectedModule.value ? enabled(selectedModule.value) : false
+)
+const selectedModuleCount = computed(() =>
+  selectedModule.value ? selectedCount(selectedModule.value) : 0
+)
+watch(
+  [moduleNav, selectedModule],
+  ([navigation]) => {
+    const item = navigation?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!navigation || !item || !navigation.clientHeight) return
+    const bounds = navigation.getBoundingClientRect(),
+      selected = item.getBoundingClientRect()
+    if (selected.top < bounds.top) navigation.scrollTop += selected.top - bounds.top
+    else if (selected.bottom > bounds.bottom)
+      navigation.scrollTop += selected.bottom - bounds.bottom
+  },
+  { flush: 'post' }
 )
 const canGrant = computed(() => hasAdminPermission(identity.value, 'roles', 'grant'))
 const selectedOperationCount = computed(
@@ -95,6 +134,7 @@ function grantable(item: Permission): boolean {
 }
 function toggleModule(module: PermissionModule, value: unknown): void {
   if (!grantable(module.gate)) return
+  selectedModuleId.value = module.id
   form.permissions = form.permissions.filter((code) => code !== module.gate.code)
   if (value === true) form.permissions.push(module.gate.code)
 }
@@ -148,6 +188,7 @@ function edit(role: Role | null = null): void {
   )
     return
   editing.value = role
+  selectedModuleId.value = ''
   Object.assign(
     form,
     role
@@ -296,7 +337,7 @@ const columns = [
       :saving="saving"
       :loading="permissionsLoading"
       :error="formError"
-      :width="640"
+      :width="860"
       @close="open = false"
       @save="submit"
     >
@@ -314,12 +355,13 @@ const columns = [
             aria-label="角色名称"
             :maxlength="100"
         /></label>
+        <AdminToggle
+          v-model="form.is_active"
+          :disabled="!!editing && !hasAdminPermission(identity, 'roles', 'toggle')"
+          label="启用角色"
+        />
       </div>
-      <AdminToggle
-        v-model="form.is_active"
-        :disabled="!!editing && !hasAdminPermission(identity, 'roles', 'toggle')"
-        label="启用角色"
-      /><label
+      <label
         >备注<ATextarea
           v-model:value="form.remark"
           :disabled="!!editing && !hasAdminPermission(identity, 'roles', 'update')"
@@ -329,65 +371,107 @@ const columns = [
         />
       </label>
       <fieldset class="permission-list">
-        <legend>功能权限 · 已选 {{ selectedOperationCount }} 项操作</legend>
-        <p class="admin-muted">
-          开启模块后勾选操作。“查看”为基础权限；取消查看会取消本模块其他操作。关闭模块会保留勾选，但停止生效。
-        </p>
-        <div class="permission-modules">
-          <section
-            v-for="module in modules"
-            :key="module.id"
-            class="permission-module"
-            :aria-label="module.title"
-          >
-            <header class="permission-module__header">
-              <div>
-                <h3>{{ module.title }}</h3>
-                <p v-if="module.description">{{ module.description }}</p>
-              </div>
-              <ASwitch
-                :checked="enabled(module)"
-                :aria-label="'开启' + module.title"
-                :disabled="!grantable(module.gate)"
-                checked-children="开"
-                un-checked-children="关"
-                @change="(value) => toggleModule(module, value)"
-              />
-            </header>
-            <div v-if="enabled(module)" class="permission-module__operations">
-              <div class="permission-module__selection">
-                <ACheckbox
-                  :checked="
-                    selectedCount(module) === module.actions.length && module.actions.length > 0
-                  "
-                  :indeterminate="
-                    selectedCount(module) > 0 && selectedCount(module) < module.actions.length
-                  "
-                  :disabled="!canGrant"
-                  :aria-label="'全选' + module.title"
-                  @change="(event) => selectAll(module, !!event.target.checked)"
-                  >全选</ACheckbox
-                ><span>已选 {{ selectedCount(module) }}/{{ module.actions.length }}</span>
-              </div>
-              <div class="permission-actions">
-                <ACheckbox
-                  v-for="item in module.actions"
-                  :key="item.code"
-                  :checked="form.permissions.includes(item.code)"
-                  :disabled="!grantable(item)"
-                  :aria-label="module.title + '：' + item.label"
-                  @change="(event) => toggleAction(module, item, !!event.target.checked)"
-                  >{{ item.label }}</ACheckbox
-                >
-              </div>
+        <legend>
+          功能权限 <span>已选 {{ selectedOperationCount }} 项操作</span>
+        </legend>
+        <div v-if="selectedModule" class="permission-editor">
+          <nav ref="moduleNav" class="permission-nav" aria-label="权限模块">
+            <div v-for="group in moduleGroups" :key="group.title" class="permission-nav__group">
+              <h3>{{ group.title }}</h3>
+              <button
+                v-for="module in group.items"
+                :key="module.id"
+                type="button"
+                class="permission-nav__item"
+                :aria-current="selectedModule.id === module.id ? 'true' : undefined"
+                @click="selectedModuleId = module.id"
+              >
+                <span>{{ module.title }}</span>
+                <small :class="{ 'is-enabled': enabled(module) }">{{
+                  enabled(module)
+                    ? selectedCount(module) + ' 项'
+                    : selectedCount(module)
+                      ? '已保留'
+                      : '关闭'
+                }}</small>
+              </button>
             </div>
-            <p v-else-if="selectedCount(module)" class="permission-module__inactive">
-              已关闭，保留 {{ selectedCount(module) }} 项操作设置
+          </nav>
+          <select
+            class="permission-module-select"
+            :value="selectedModule.id"
+            aria-label="权限模块"
+            @change="selectedModuleId = ($event.target as HTMLSelectElement).value"
+          >
+            <optgroup v-for="group in moduleGroups" :key="group.title" :label="group.title">
+              <option v-for="module in group.items" :key="module.id" :value="module.id">
+                {{ module.title }}
+              </option>
+            </optgroup>
+          </select>
+          <section class="permission-module" :aria-label="selectedModule.title">
+            <header class="permission-module__header">
+              <h3>{{ selectedModule.title }}</h3>
+              <div class="permission-module__toggle">
+                <span>启用模块</span>
+                <ASwitch
+                  :checked="selectedModuleEnabled"
+                  :aria-label="'开启' + selectedModule.title"
+                  :disabled="!grantable(selectedModule.gate)"
+                  @change="(value) => selectedModule && toggleModule(selectedModule, value)"
+                />
+              </div>
+            </header>
+            <p v-if="selectedModule.description" class="permission-module__description">
+              {{ selectedModule.description }}
+            </p>
+            <div class="permission-module__selection">
+              <ACheckbox
+                :checked="
+                  selectedModuleCount === selectedModule.actions.length && selectedModuleCount > 0
+                "
+                :indeterminate="
+                  selectedModuleCount > 0 && selectedModuleCount < selectedModule.actions.length
+                "
+                :disabled="
+                  !selectedModuleEnabled || !canGrant || !selectedModule.actions.some(grantable)
+                "
+                :aria-label="'全选' + selectedModule.title"
+                @change="
+                  (event) => selectedModule && selectAll(selectedModule, !!event.target.checked)
+                "
+                >全选操作</ACheckbox
+              >
+              <span
+                >{{ selectedModuleEnabled || !selectedModuleCount ? '已选' : '已保留' }}
+                {{ selectedModuleCount }} / {{ selectedModule.actions.length }}</span
+              >
+            </div>
+            <div class="permission-actions">
+              <ACheckbox
+                v-for="item in selectedModule.actions"
+                :key="item.code"
+                :checked="form.permissions.includes(item.code)"
+                :disabled="!selectedModuleEnabled || !grantable(item)"
+                :aria-label="selectedModule.title + '：' + item.label"
+                @change="
+                  (event) =>
+                    selectedModule && toggleAction(selectedModule, item, !!event.target.checked)
+                "
+                >{{ item.label }}</ACheckbox
+              >
+            </div>
+            <p class="permission-module__hint">
+              {{
+                selectedModuleEnabled
+                  ? '勾选操作会自动授予查看权限。取消查看会清除本模块的操作。'
+                  : '开启模块后可勾选操作。关闭时会保留已选操作。'
+              }}
             </p>
           </section>
         </div>
-        <p v-if="!modules.length" class="admin-muted">
-          {{ permissionError || '正在加载权限目录' }}
+        <p v-else class="admin-muted">
+          {{ permissionError || (permissionsLoading ? '正在加载权限目录' : '暂无可配置权限') }}
         </p>
       </fieldset>
     </AdminDialog>
@@ -422,76 +506,170 @@ const columns = [
 }
 .permission-list legend {
   width: auto;
-  margin: 0;
+  margin: 0 0 10px;
   padding: 0;
-  font-size: 13px;
-}
-.role-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-.permission-modules {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-.permission-module {
-  padding: 12px;
-  border: 1px solid var(--gray-150);
-  border-radius: 8px;
-}
-.permission-module__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.permission-module__header > div {
-  min-width: 0;
-}
-.permission-module__header h3 {
-  margin: 0;
   font-size: 14px;
   font-weight: 500;
 }
-.permission-module__header p,
-.permission-module__inactive {
-  margin: 4px 0 0;
+.permission-list legend span {
+  margin-inline-start: 10px;
   color: var(--color-text-secondary);
   font-size: 12px;
-  line-height: 1.6;
+  font-weight: 400;
 }
-.permission-module__header :deep(.ant-switch) {
-  flex-shrink: 0;
+.role-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 16px;
 }
-.permission-module__operations {
+.permission-editor {
+  display: grid;
+  grid-template-columns: minmax(180px, 216px) minmax(0, 1fr);
+  border: 1px solid var(--gray-150);
+  border-radius: 10px;
+  background: var(--bg-container);
+}
+.permission-nav {
+  max-height: 360px;
+  overflow: auto;
+  padding: 12px 8px;
+  border-inline-end: 1px solid var(--gray-150);
+}
+.permission-nav__group + .permission-nav__group {
   margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--gray-150);
 }
+.permission-nav__group h3 {
+  margin: 0 0 4px;
+  padding-inline: 9px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.permission-nav__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.permission-nav__item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.permission-nav__item small {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+.permission-nav__item[aria-current='true'],
+.permission-nav__item:hover {
+  background: var(--main-50);
+  color: var(--main-700);
+}
+.permission-nav__item[aria-current='true'],
+.permission-nav__item .is-enabled {
+  font-weight: 500;
+}
+.permission-nav__item:focus-visible,
+.permission-module-select:focus-visible {
+  outline: 2px solid var(--main-500);
+  outline-offset: -2px;
+}
+.permission-module-select {
+  display: none;
+}
+.permission-module {
+  min-width: 0;
+  padding: 14px 16px;
+}
+.permission-module__header,
+.permission-module__toggle,
 .permission-module__selection {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  gap: 12px;
+}
+.permission-module__toggle {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.permission-module__header h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+}
+.permission-module__description,
+.permission-module__hint {
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.permission-module__selection {
+  margin: 12px 0 2px;
+  padding-block: 8px;
+  border-block: 1px solid var(--gray-150);
 }
 .permission-module__selection > span {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 .permission-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
 }
 .permission-actions :deep(.ant-checkbox-wrapper) {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 36px;
   margin-inline-start: 0;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--gray-150);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 600px) {
+@media (max-width: 660px) {
+  .permission-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .permission-nav {
+    display: none;
+  }
+  .permission-module-select {
+    display: block;
+    width: calc(100% - 24px);
+    min-height: 36px;
+    margin: 12px 12px 0;
+    padding-inline: 8px;
+    border: 1px solid var(--gray-150);
+    border-radius: 6px;
+    background: var(--bg-container);
+    color: var(--color-text);
+    font: inherit;
+  }
+  .permission-module {
+    padding: 12px;
+  }
+}
+@media (max-width: 420px) {
   .permission-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .role-builtin {

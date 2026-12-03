@@ -1,5 +1,7 @@
 """Chinese audit descriptions over immutable operation and resource identifiers."""
 
+import re
+
 RESOURCE_LABELS = {
     'user': '用户',
     'users': '用户',
@@ -18,6 +20,7 @@ RESOURCE_LABELS = {
     'applications': 'API 应用',
     'agent': '智能助手',
     'skill': '技能',
+    'knowledge_base': '知识库',
     'knowledge_defaults': '知识库默认设置',
     'parsing_settings': '文档解析设置',
     'billing': '积分管理',
@@ -70,6 +73,10 @@ ACTION_LABELS.update(
         'knowledge.member.maintenance': '修改知识库维护权限',
         'agent.plaza.withdraw': '下架广场助手',
         'skill.platform.publish': '发布平台技能',
+        'skill.platform.apply': '提交技能上架申请',
+        'skill.platform.approved': '批准技能上架',
+        'skill.platform.rejected': '驳回技能上架申请',
+        'skill.platform.application_withdraw': '撤回技能上架申请',
         'skill.platform.withdraw': '下架平台技能',
         'knowledge.defaults.update': '修改知识库默认设置',
         'knowledge.parsing.update': '修改文档解析设置',
@@ -94,6 +101,15 @@ def action_label(action: str) -> str:
 
 def resource_label(resource: str) -> str:
     return RESOURCE_LABELS.get(resource, resource)
+
+
+_LEGACY_MAINTENANCE_MESSAGE = re.compile(r'(成员 [0-9a-fA-F-]{36} 维护权限：)(True|False)')
+
+
+def log_message_label(action: str, message: str) -> str:
+    if action == 'knowledge.member.maintenance' and (match := _LEGACY_MAINTENANCE_MESSAGE.fullmatch(message)):
+        return match[1] + ('已开启' if match[2] == 'True' else '已关闭')
+    return message
 
 
 def matching_log_codes(search: str) -> tuple[tuple[str, ...], tuple[str, ...]]:

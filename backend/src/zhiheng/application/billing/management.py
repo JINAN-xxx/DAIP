@@ -119,7 +119,9 @@ class BillingManagementService:
         page_size: int = 20,
     ) -> dict[str, object]:
         await self._target(session, actor, user_id)
-        return await self._credits.queries.ledger(session, actor, user_id=user_id, page=page, page_size=page_size)
+        return await self._credits.queries.ledger(
+            session, actor, user_id=user_id, page=page, page_size=page_size, identity=self._identity
+        )
 
     async def reservations(
         self,

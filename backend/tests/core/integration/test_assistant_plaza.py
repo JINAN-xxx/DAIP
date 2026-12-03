@@ -233,7 +233,8 @@ async def test_plaza_review_can_be_granted_without_publication_or_admin_rights(
         assert (await owner.get(queue, params={'review': 'true'})).status_code == 403
         assert (await owner.post(decision, json={'approve': True, 'department_id': None})).status_code == 403
         assert (await reviewer.get(queue)).json() == []
-        assert (await reviewer.get(queue, params={'review': 'true'})).json()[0]['id'] == application_id
+        reviewed = (await reviewer.get(queue, params={'review': 'true'})).json()[0]
+        assert reviewed['id'] == application_id and reviewed['model_name'] == 'Local text'
         assert (await reviewer.get(departments)).json() == [{'id': department_id, 'name': '试点部门'}]
         assert (await reviewer.put(publication, json=submission)).status_code == 403
         assert (await reviewer.get(f'/api/agents/{agent["id"]}')).status_code == 404

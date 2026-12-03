@@ -177,21 +177,29 @@ export interface PlazaApplication {
   reason: string
   reviewNote: string
   createdAt: string
+  modelName: string | null
+  knowledgeBaseNames: string[]
 }
 function parsePlazaApplication(value: unknown): PlazaApplication {
   const data = object(value)
   const config = object(data.config)
+  const settings = parseConfig(config)
+  const knowledgeNames = data.knowledge_base_names == null ? {} : object(data.knowledge_base_names)
   return {
     id: string(data.id),
     agentId: string(data.agent_id),
     agentVersion: number(data.agent_version),
-    config: parseConfig(config),
+    config: settings,
     allowKnowledge: config.allow_knowledge === true,
     departmentId: config.department_id == null ? null : string(config.department_id),
     status: string(data.status),
     reason: string(data.reason),
     reviewNote: string(data.review_note),
-    createdAt: string(data.created_at)
+    createdAt: string(data.created_at),
+    modelName: typeof data.model_name === 'string' ? data.model_name : null,
+    knowledgeBaseNames: settings.knowledgeBaseIds.map((id) =>
+      typeof knowledgeNames[id] === 'string' ? knowledgeNames[id] : '知识库不可用'
+    )
   }
 }
 export const listPlazaApplications = (review: boolean, offset: number, signal: AbortSignal) =>

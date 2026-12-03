@@ -155,6 +155,13 @@ class IdentityService:
         )
         return [IdentityDirectoryEntry.model_validate(row, from_attributes=True) for row in rows]
 
+    async def related_user_names(self, session: AsyncSession, user_ids: tuple[UUID, ...]) -> dict[UUID, str]:
+        names: dict[UUID, str] = {}
+        for offset in range(0, len(user_ids), MAX_RELATED_USERS):
+            users = await self.related_users(session, user_ids[offset : offset + MAX_RELATED_USERS])
+            names.update((user.id, user.display_name.strip() or user.username) for user in users)
+        return names
+
     async def directory(self, session: AsyncSession, *, search: str = '') -> list[IdentityInfo]:
         query = select(IdentityUser).where(IdentityUser.is_active.is_(True), IdentityUser.deleted_at.is_(None))
         if search:
@@ -221,16 +228,17 @@ class IdentityService:
             raise AppError('credit_user_inactive', '用户已停用，不能继续发放积分', 409)
         return IdentityDirectoryEntry.model_validate(user, from_attributes=True)
 
-    async def matching_user_ids(self, session: AsyncSession, *, search: str) -> tuple[UUID, ...]:
+    async def matching_user_ids(
+        self, session: AsyncSession, *, search: str, include_display_name: bool = False
+    ) -> tuple[UUID, ...]:
         """Complete identity name matches for business filtering, including inactive historical owners."""
         escaped = search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        return tuple(
-            await session.scalars(
-                select(IdentityUser.id)
-                .where(IdentityUser.username.ilike(f'%{escaped}%', escape='\\'))
-                .order_by(IdentityUser.id)
-            )
+        pattern = f'%{escaped}%'
+        fields = (
+            (IdentityUser.username, IdentityUser.display_name) if include_display_name else (IdentityUser.username,)
         )
+        matches = or_(*(field.ilike(pattern, escape='\\') for field in fields))
+        return tuple(await session.scalars(select(IdentityUser.id).where(matches).order_by(IdentityUser.id)))
 
     async def resource_owner(self, session: AsyncSession, user_id: UUID, *, lock: bool = False) -> ResourceOwnerInfo:
         """Internal relationship metadata; this does not grant directory access or execution rights."""

@@ -119,7 +119,10 @@ async def test_main_answer_is_visible_while_the_model_is_still_streaming(
     async def factory(_binding: ModelBinding) -> ModelProvider:
         return provider
 
-    monkeypatch.setattr(app.state.container.run_executor, '_provider_factory', factory)
+    executor = app.state.container.run_executor
+    monkeypatch.setattr(executor, '_provider_factory', factory)
+    # The fixture waits for the preview assertion before sending the final chunk.
+    monkeypatch.setattr(executor, '_idle_timeout', 10.0)
     task = await create_task(admin, model_id, '你知道opencv么')
     run = await turn(admin, task, task['goal'])
     worker = asyncio.create_task(consume(app, seconds=30))

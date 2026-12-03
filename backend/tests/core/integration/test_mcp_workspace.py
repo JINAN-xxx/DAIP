@@ -245,6 +245,31 @@ async def test_mcp_management_roles_have_independent_rights(
         assert response.status_code == (201 if operation == 'configure' else 403), response.text
 
 
+async def test_member_sees_background_connection_status_without_management_access(
+    admin: httpx.AsyncClient, app: FastAPI, mcp_endpoint: TestServer
+) -> None:
+    await grant(app, *grants('platform:mcp', 'use'))
+    path, _ = await register_endpoint(admin, app, mcp_endpoint)
+    mcp = app.state.container.mcp
+    mcp_endpoint.list_error = 503
+    await mcp.refresh_connections()
+    async with member(app) as client:
+        assert (await client.get(path + '/connection')).status_code == 403
+        response = await client.get('/api/mcp/tools')
+        assert response.status_code == 200, response.text
+        (tool,) = response.json()
+        assert tool['name'] == 'policy_lookup' and tool['connected'] is False
+        assert 'endpoint' not in tool and 'message' not in tool and TOKEN not in response.text
+
+        mcp_endpoint.list_error = None
+        await mcp.refresh_connections()
+        assert (await client.get('/api/mcp/tools')).json()[0]['connected'] is False
+        await mcp.connection_status.redis.delete(f'{mcp.connection_status.namespace}:mcp:connection:refresh')
+        await mcp.refresh_connections()
+        assert (await client.get('/api/mcp/tools')).json()[0]['connected'] is True
+    assert not mcp_endpoint.calls
+
+
 async def test_workspace_rejects_mcp_selection_and_ignores_legacy_payload(
     admin: httpx.AsyncClient,
     app: FastAPI,

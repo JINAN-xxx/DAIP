@@ -12,7 +12,6 @@ import {
   getSkillReferences,
   listSkills,
   updateSkillStatus,
-  publishPlatformSkill,
   withdrawPlatformSkill
 } from '../api/index.ts'
 import type { Skill, SkillListQuery } from '../api/index.ts'
@@ -33,6 +32,7 @@ export function useSkillsPage() {
   )
   const canUpload = computed(() => canUseCapability('skills', 'create'))
   const publishing = ref(false)
+  const applyingSkill = ref<Skill | null>(null)
   const canToggleSkill = (item: Skill): boolean =>
     item.sourceType === 'upload' && canUseCapability('skills', 'toggle')
   const activeTab = ref<'market' | 'mine'>(
@@ -98,6 +98,7 @@ export function useSkillsPage() {
     if (activeTab.value === next) return
     listScope.replace()
     cancelPublicationConfirmation()
+    applyingSkill.value = null
     actionBlock.value = null
     setDetailOpen(false)
     uploadOpen.value = false
@@ -308,7 +309,7 @@ export function useSkillsPage() {
             : ''
       actions.push({
         command: 'publish',
-        label: item.platformRevisionId ? '更新上架版本' : '上架平台技能',
+        label: item.platformRevisionId ? '申请更新上架版本' : '申请上架',
         disabledReason
       })
     }
@@ -321,6 +322,11 @@ export function useSkillsPage() {
   async function changePublication(item: Skill, command: string): Promise<void> {
     const action = publicationActions(item).find((entry) => entry.command === command)
     if (!action || action.disabledReason || publishing.value) return
+    if (command === 'publish') {
+      setDetailOpen(false)
+      applyingSkill.value = item
+      return
+    }
     const context = publicationScope.replace()
     const startedQuery = queryKey()
     const owner = identity.value?.id
@@ -335,18 +341,10 @@ export function useSkillsPage() {
     publishing.value = true
     failures[item.skillId] = undefined
     try {
-      if (command === 'withdraw') {
-        await withdrawPlatformSkill(item, context.signal)
-        if (context.isCurrent()) {
-          if (detail.value?.skillId === item.skillId) setDetailOpen(false)
-          await load()
-        }
-      } else {
-        const updated = await publishPlatformSkill(item, context.signal)
-        if (context.isCurrent()) {
-          afterMutation(startedQuery)
-          if (activeTab.value === 'mine') syncSkill(updated)
-        }
+      await withdrawPlatformSkill(item, context.signal)
+      if (context.isCurrent()) {
+        if (detail.value?.skillId === item.skillId) setDetailOpen(false)
+        await load()
       }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason))
@@ -476,6 +474,7 @@ export function useSkillsPage() {
   })
 
   return {
+    applyingSkill,
     publishing,
     publicationActions,
     changePublication,

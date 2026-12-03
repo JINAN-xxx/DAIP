@@ -134,11 +134,17 @@ onBeforeUnmount(() => scope.dispose())
       <p>{{ selected.reason }}</p>
       <p v-if="selected.reviewNote">审批意见 · {{ selected.reviewNote }}</p>
       <template v-if="review">
-        <p>模型 · {{ selected.config.modelId }}</p>
-        <p v-if="selected.config.knowledgeBaseIds.length">
-          知识库 · {{ selected.config.knowledgeBaseIds.join('、') }} ·
-          {{ selected.allowKnowledge ? '已授权检索' : '未授权检索' }}
-        </p>
+        <dl class="application-resources">
+          <dt>模型</dt>
+          <dd>{{ selected.modelName || '模型不可用' }}</dd>
+          <template v-if="selected.knowledgeBaseNames.length">
+            <dt>知识库</dt>
+            <dd>
+              {{ selected.knowledgeBaseNames.join('、') }}
+              <small>{{ selected.allowKnowledge ? '已授权检索' : '未授权检索' }}</small>
+            </dd>
+          </template>
+        </dl>
         <p v-if="selected.config.systemPrompt" class="application-prompt">
           {{ selected.config.systemPrompt }}
         </p>
@@ -182,6 +188,25 @@ onBeforeUnmount(() => scope.dispose())
 }
 .application-details p {
   margin: 0;
+}
+.application-resources {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 4px 0;
+  padding: 12px;
+  border: 1px solid var(--gray-150);
+  border-radius: 8px;
+}
+.application-resources dt,
+.application-resources small {
+  color: var(--color-text-secondary);
+}
+.application-resources dd {
+  margin: 0;
+}
+.application-resources small {
+  display: block;
 }
 .application-prompt {
   white-space: pre-wrap;

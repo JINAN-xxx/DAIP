@@ -31,6 +31,7 @@ const errorLabels = new Map([
   ['idempotency_conflict', '请求编号冲突'],
   ['stable_request_id_required', '缺少请求编号'],
   ['invalid_request', '请求参数无效'],
+  ['skill_unavailable', '所需技能不可用'],
   ['invalid_api_key', '访问密钥无效'],
   ['insufficient_scope', '密钥权限不足'],
   ['rate_limit_exceeded', '请求达到限额'],

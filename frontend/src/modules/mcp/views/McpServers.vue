@@ -61,11 +61,9 @@ const canViewTools = computed(() => canGrant.value || canConfigure.value)
 const columns = computed(() => [
   { key: 'name', title: '服务', dataIndex: 'name', width: 160 },
   ...(canConfigure.value
-    ? [
-        { key: 'endpoint', title: '服务地址', dataIndex: 'endpoint', ellipsis: true },
-        { key: 'connection', title: '连接状态', width: 168 }
-      ]
+    ? [{ key: 'endpoint', title: '服务地址', dataIndex: 'endpoint', ellipsis: true }]
     : []),
+  { key: 'connection', title: '连接状态', width: 168 },
   { key: 'state', title: '启用状态', width: 100 },
   { key: 'synced', title: '最近同步', width: 190 },
   { key: 'actions', title: '操作', width: canConfigure.value ? 245 : 90 }
@@ -87,6 +85,10 @@ const formatDate = (value: string | null) => (value ? new Date(value).toLocaleSt
 function connectionOf(server: McpServer) {
   const result = connections.value.get(server.id)
   return result?.version === server.version ? result : undefined
+}
+
+function connectionStatus(server: McpServer) {
+  return connectionOf(server)?.connected ?? server.connected
 }
 
 async function checkConnections() {
@@ -313,7 +315,7 @@ onBeforeUnmount(() => {
       :columns="columns"
       row-key="id"
       :loading="loading"
-      :scroll-x="canConfigure ? 1080 : 540"
+      :scroll-x="canConfigure ? 1080 : 710"
       empty-text="尚未添加 MCP 服务"
     >
       <template #bodyCell="{ column, record }">
@@ -322,12 +324,12 @@ onBeforeUnmount(() => {
         </ATag>
         <div v-else-if="column.key === 'connection'" class="connection-state">
           <span v-if="!record.enabled" class="connection-detail">—</span>
-          <template v-else-if="connectionOf(record)">
+          <template v-else-if="connectionStatus(record) !== null">
             <span
-              :class="{ 'connection-error': !connectionOf(record)?.connected }"
+              :class="{ 'connection-error': !connectionStatus(record) }"
               :title="formatDate(connectionOf(record)?.checkedAt ?? null)"
             >
-              {{ connectionOf(record)?.connected ? '连接正常' : '连接异常' }}
+              {{ connectionStatus(record) ? '连接正常' : '连接异常' }}
             </span>
             <small v-if="connectionOf(record)?.message" class="connection-detail">
               {{ connectionOf(record)?.message }}

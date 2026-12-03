@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 QUIET_PASSES = 2
 MAINTENANCE_INTERVAL_SECONDS = 1
 FILE_SWEEP_TIMEOUT_SECONDS = 180
+MCP_REFRESH_POLL_SECONDS = 10
+MCP_REFRESH_TIMEOUT_SECONDS = 55
 
 
 class WorkerProcess:
@@ -77,6 +79,7 @@ class WorkerProcess:
             )
             if not self.burst:
                 self._tasks.append(asyncio.create_task(self._sweep_files(), name='worker-file-sweep'))
+                self._tasks.append(asyncio.create_task(self._refresh_mcp(), name='worker-mcp-health'))
             if self._runner.poller is None:
                 raise RuntimeError('Graph runner did not start')
             self._tasks.append(self._runner.poller)
@@ -139,6 +142,15 @@ class WorkerProcess:
         while True:
             await housekeeping(self.container)
             await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)
+
+    async def _refresh_mcp(self) -> None:
+        while True:
+            await run_cleanup_step(
+                'MCP connection refresh',
+                self.container.mcp.refresh_connections,
+                timeout_seconds=MCP_REFRESH_TIMEOUT_SECONDS,
+            )
+            await asyncio.sleep(MCP_REFRESH_POLL_SECONDS)
 
     async def _sweep_files(self) -> None:
         # Retain the quarter-hour-plus-twenty-seconds cadence, without delaying recovery.

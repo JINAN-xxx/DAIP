@@ -362,6 +362,7 @@ class OperationsService:
                 OperationLog.action.ilike(pattern, escape='\\'),
                 OperationLog.resource_type.ilike(pattern, escape='\\'),
                 OperationLog.message.ilike(pattern, escape='\\'),
+                OperationLog.resource_id.ilike(pattern, escape='\\'),
                 OperationLog.action.in_(actions),
                 OperationLog.resource_type.in_(resources),
             )

@@ -261,9 +261,10 @@ function roleLabel(user: AdminUser): string {
   return [...new Set(names)].join('、') || '未分配'
 }
 const columns = [
-  { title: '用户', key: 'user', width: 170 },
-  { title: '联系方式', key: 'contact', width: 200 },
+  { title: '姓名', key: 'user', width: 170 },
+  { title: '部门', key: 'department', width: 135 },
   { title: '角色', key: 'roles', width: 165 },
+  { title: '联系方式', key: 'contact', width: 200 },
   { title: '状态', key: 'status', width: 80 },
   { title: '操作', key: 'actions', width: 90 }
 ]
@@ -299,13 +300,19 @@ const columns = [
           }}</strong>
           <small v-if="record.id === identity?.id">（本人）</small>
         </div>
-        <div v-else-if="column.key === 'contact'" class="admin-primary user-contact">
-          <span>{{ record.email || record.phone || '—' }}</span>
-          <small v-if="record.email && record.phone">{{ record.phone }}</small>
-        </div>
+        <span
+          v-else-if="column.key === 'department'"
+          class="user-department"
+          :title="record.department_name ?? undefined"
+          >{{ record.department_name || '未分配' }}</span
+        >
         <div v-else-if="column.key === 'roles'" class="user-roles" :title="roleLabel(record)">
           <ATag v-if="record.is_admin" color="purple">{{ roleLabel(record) }}</ATag>
           <span v-else>{{ roleLabel(record) }}</span>
+        </div>
+        <div v-else-if="column.key === 'contact'" class="admin-primary user-contact">
+          <span>{{ record.email || record.phone || '—' }}</span>
+          <small v-if="record.email && record.phone">{{ record.phone }}</small>
         </div>
         <AdminState v-else-if="column.key === 'status'" :value="record.is_active" />
         <AdminRowActions
@@ -398,22 +405,6 @@ const columns = [
           aria-required="true"
         /><small>密码只用于本次设置，不会再次显示。</small></label
       >
-      <div class="admin-form__grid">
-        <label
-          >电子邮箱<AInput
-            v-model:value="form.email"
-            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
-            aria-label="电子邮箱"
-            type="email"
-            :maxlength="254" /></label
-        ><label
-          >手机号<AInput
-            v-model:value="form.phone"
-            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
-            aria-label="手机号"
-            :maxlength="30"
-        /></label>
-      </div>
       <label
         >所属部门<ASelect
           :value="form.department_id"
@@ -452,6 +443,22 @@ const columns = [
           @update:value="form.role_ids = multipleSelection($event)"
         /><small>系统内置角色由“超级管理员”开关管理。</small></label
       >
+      <div class="admin-form__grid">
+        <label
+          >电子邮箱<AInput
+            v-model:value="form.email"
+            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
+            aria-label="电子邮箱"
+            type="email"
+            :maxlength="254" /></label
+        ><label
+          >手机号<AInput
+            v-model:value="form.phone"
+            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
+            aria-label="手机号"
+            :maxlength="30"
+        /></label>
+      </div>
       <div class="admin-form__grid">
         <AdminToggle
           v-model="form.is_active"
@@ -507,11 +514,15 @@ const columns = [
   white-space: nowrap;
 }
 .user-name strong,
+.user-department,
 .user-roles,
 .user-roles :deep(.ant-tag) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.user-department {
+  display: block;
 }
 .user-name strong {
   min-width: 0;

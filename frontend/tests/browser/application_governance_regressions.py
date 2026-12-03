@@ -11,6 +11,7 @@ class ApplicationGovernanceRegressions(AdminRegressions):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.application = {'id': 'app-a', 'name': '测试应用', 'owner_id': 'owner-a',
+            'owner_name': '应用负责人',
             'owner_enabled': False, 'platform_enabled': True, 'version': 4,
             'source_file_limit': 1000, 'source_byte_limit': 1073741824,
             'source_count': 3, 'source_bytes': 1024}
@@ -46,6 +47,12 @@ class ApplicationGovernanceRegressions(AdminRegressions):
         await self.page.goto(self.origin + '/admin/applications')
         await expect(self.page.get_by_role('heading',name='应用治理',exact=True)).to_be_visible()
         await expect(self.page.get_by_text('测试应用',exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('cell', name='应用负责人', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('owner-a',exact=True)).to_have_count(0)
+        search = self.page.get_by_role('textbox', name='所属用户', exact=True)
+        await search.fill('应用负责人')
+        async with self.page.expect_response(lambda res: 'owner_search=' in res.url):
+            await search.press('Enter')
         await self.page.get_by_role('button',name='调整额度',exact=True).click()
         dialog=self.page.get_by_role('dialog',name='调整资源额度',exact=True)
         await dialog.get_by_label('文件上限',exact=True).fill('25')

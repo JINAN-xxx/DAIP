@@ -19,6 +19,21 @@ from zhiheng.shared.time import utcnow
 
 
 class ModelCatalog:
+    async def related_names(self, session: AsyncSession, model_ids: set[UUID]) -> dict[UUID, str]:
+        """Return labels for models already referenced by authorized records."""
+        if not model_ids:
+            return {}
+        rows = await session.execute(
+            select(ModelDefinition.id, ModelDefinition.name).where(ModelDefinition.id.in_(model_ids))
+        )
+        return dict(rows.tuples().all())
+
+    async def matching_name_ids(self, session: AsyncSession, search: str) -> set[UUID]:
+        rows = await session.scalars(
+            select(ModelDefinition.id).where(ModelDefinition.name.icontains(search, autoescape=True))
+        )
+        return set(rows)
+
     async def create(
         self,
         session: AsyncSession,

@@ -1,4 +1,4 @@
-"""Single-column module switches and independent operation checkboxes."""
+"""Grouped module navigation and independent operation checkboxes."""
 import os
 import re
 import runpy
@@ -28,9 +28,14 @@ class PermissionTreeRegressions(AdminRegressions):
         await dialog.get_by_role('textbox',name='角色名称').fill('按操作授权')
         return dialog
 
+    async def choose_module(self, dialog, title):
+        nav = dialog.get_by_role('navigation', name='权限模块', exact=True)
+        await nav.get_by_role('button', name=re.compile(r'^' + re.escape(title) + r'(?:\s|$)')).click()
+        return dialog.get_by_role('region', name=title, exact=True)
+
     async def test_create_selects_read_but_never_delete_and_saves_exact_operations(self):
         dialog=await self.new_role()
-        module=dialog.get_by_role('region',name='知识库',exact=True)
+        module=await self.choose_module(dialog,'知识库')
         await expect(module.get_by_role('switch',name='开启知识库')).not_to_be_checked()
         await module.get_by_role('switch',name='开启知识库').click()
         await module.get_by_role('checkbox',name='知识库：新增',exact=True).check()
@@ -42,11 +47,15 @@ class PermissionTreeRegressions(AdminRegressions):
 
     async def test_module_all_does_not_enable_credentials_or_other_modules(self):
         dialog=await self.new_role()
-        models=dialog.get_by_role('region',name='模型目录',exact=True)
+        models=await self.choose_module(dialog,'模型目录')
         await models.get_by_role('switch',name='开启模型目录').click()
         await models.get_by_role('checkbox',name='全选模型目录',exact=True).check()
-        await expect(dialog.get_by_role('switch',name='开启凭据管理',exact=True)).not_to_be_checked()
-        await expect(dialog.get_by_role('switch',name='开启用户管理',exact=True)).not_to_be_checked()
+        credentials=await self.choose_module(dialog,'凭据管理')
+        await expect(credentials.get_by_role('switch',name='开启凭据管理',exact=True)).not_to_be_checked()
+        users=await self.choose_module(dialog,'用户管理')
+        await expect(users.get_by_role('switch',name='开启用户管理',exact=True)).not_to_be_checked()
+        models=await self.choose_module(dialog,'模型目录')
+        await expect(models.get_by_role('checkbox',name='全选模型目录',exact=True)).to_be_checked()
         await dialog.get_by_role('button',name=re.compile(r'保\s*存')).click()
         await expect(dialog).to_be_hidden()
         expected={item['code'] for item in CATALOG if item['module']=='platform:models'}
@@ -70,13 +79,19 @@ class PermissionTreeRegressions(AdminRegressions):
 
     async def test_system_modules_use_the_same_tree_and_mobile_layout(self):
         dialog=await self.new_role()
-        module=dialog.get_by_role('region',name='用户管理',exact=True)
+        module=await self.choose_module(dialog,'用户管理')
         await module.get_by_role('switch',name='开启用户管理').click()
         await module.get_by_role('checkbox',name='用户管理：新增',exact=True).check()
         await expect(module.get_by_role('checkbox',name='用户管理：查看',exact=True)).to_be_checked()
         await expect(module.get_by_role('checkbox',name='用户管理：删除',exact=True)).not_to_be_checked()
         await expect(module.get_by_role('checkbox',name='用户管理：分配角色',exact=True)).not_to_be_checked()
         await self.page.set_viewport_size({'width':390,'height':844})
+        picker=dialog.get_by_role('combobox',name='权限模块',exact=True)
+        await expect(picker).to_have_value('system:users')
+        await picker.select_option('platform:knowledge')
+        await expect(dialog.get_by_role('region',name='知识库',exact=True)).to_be_visible()
+        await picker.select_option('system:users')
+        await expect(module.get_by_role('checkbox',name='用户管理：新增',exact=True)).to_be_checked()
         await module.get_by_role('checkbox',name='用户管理：新增',exact=True).scroll_into_view_if_needed()
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
 

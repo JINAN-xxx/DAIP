@@ -19,6 +19,7 @@ export interface CreditLedgerEntry {
   id: string
   user_id: string
   operator_id: string | null
+  operator_name?: string | null
   kind: string
   amount: string
   available_delta: string

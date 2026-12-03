@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ConfigProvider as AConfigProvider, Drawer as ADrawer, Spin as ASpin } from 'ant-design-vue'
+import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 import { identity, logout } from '../modules/identity/public.ts'
 import { ChatWorkspaceProvider } from '../modules/chat/public.ts'
@@ -59,7 +60,7 @@ async function signOut(): Promise<void> {
 }
 </script>
 <template>
-  <AConfigProvider :theme="lightTheme">
+  <AConfigProvider :theme="lightTheme" :locale="zhCN">
     <RouterView v-if="route.meta.public" />
     <ChatWorkspaceProvider v-else-if="identity" :key="identity.id">
       <WorkWorkspaceProvider>

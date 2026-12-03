@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
 import {
   ArrowLeftOutlined,
@@ -8,12 +9,7 @@ import {
   SettingOutlined,
   TeamOutlined
 } from '@ant-design/icons-vue'
-import {
-  Button as AButton,
-  Dropdown as ADropdown,
-  Menu as AMenu,
-  MenuItem as AMenuItem
-} from 'ant-design-vue'
+import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { identity, canUseCapability } from '../../identity/public.ts'
 import type { KnowledgeBase } from '../api/index.ts'
@@ -94,7 +90,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
           @click="emit('upload')"
           ><PlusOutlined />添加资料</AButton
         >
-        <ADropdown
+        <WorkspaceDropdown
           v-if="
             database.can_manage &&
             (canUseCapability('knowledge', 'update') ||
@@ -143,7 +139,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
               >
             </AMenu></template
           >
-        </ADropdown>
+        </WorkspaceDropdown>
       </div>
     </div>
   </header>

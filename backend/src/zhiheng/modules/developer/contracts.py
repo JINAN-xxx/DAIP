@@ -232,6 +232,7 @@ class ApplicationGovernanceInfo(BaseModel):
     id: UUID
     name: str
     owner_id: UUID
+    owner_name: str | None = None
     owner_enabled: bool
     platform_enabled: bool
     version: int

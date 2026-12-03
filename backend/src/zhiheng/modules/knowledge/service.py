@@ -5,7 +5,7 @@ from http import HTTPStatus
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zhiheng.modules.files.public import AclEntry, BuiltinPermission, FileService
@@ -45,6 +45,19 @@ from zhiheng.shared.time import utcnow
 
 
 class KnowledgeService:
+    async def related_owned_names(
+        self, session: AsyncSession, references: set[tuple[UUID, UUID]]
+    ) -> dict[tuple[UUID, UUID], str]:
+        """Read names for authorized application references by owner and base."""
+        if not references:
+            return {}
+        rows = await session.execute(
+            select(KnowledgeBase.owner_id, KnowledgeBase.id, KnowledgeBase.name).where(
+                KnowledgeBase.deleted_at.is_(None), tuple_(KnowledgeBase.owner_id, KnowledgeBase.id).in_(references)
+            )
+        )
+        return {(owner_id, base_id): name for owner_id, base_id, name in rows}
+
     def __init__(
         self,
         files: FileService,

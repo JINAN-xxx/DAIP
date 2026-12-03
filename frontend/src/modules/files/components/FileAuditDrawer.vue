@@ -61,8 +61,11 @@
     >
       <template #bodyCell="{ column, record: row }">
         <template v-if="column.key === 'actorName'">{{ actorName(row.actorId) }}</template
-        ><template v-else-if="column.key === 'error'">{{ errorCode(row) }}</template
-        ><template v-else-if="column.key === 'action'">{{ actionLabel(row.action) }}</template>
+        ><template v-else-if="column.key === 'error'"
+          ><span :title="errorCode(row)">{{ errorLabel(errorCode(row)) }}</span></template
+        ><template v-else-if="column.key === 'action'"
+          ><span :title="row.action">{{ actionLabel(row.action) }}</span></template
+        >
         <template v-else-if="column.key === 'result'"
           ><a-tag :color="resultColor(row)">{{ resultLabel(outcome(row)) }}</a-tag></template
         >
@@ -105,14 +108,18 @@
       <a-descriptions-item label="操作时间" :span="2">{{
         formatTime(detail.createdAt)
       }}</a-descriptions-item
-      ><a-descriptions-item label="失败原因" :span="2">{{ errorCode(detail) }}</a-descriptions-item>
+      ><a-descriptions-item label="失败原因" :span="2"
+        ><span :title="errorCode(detail)">{{
+          errorLabel(errorCode(detail))
+        }}</span></a-descriptions-item
+      >
     </a-descriptions>
     <ResourceTable
       v-if="detailEntries.length"
       class="mt20"
       :columns="detailColumns"
       :rows="detailEntries"
-      row-key="label"
+      row-key="key"
     />
     <a-empty v-else description="无操作详情" />
     <template #footer><a-button @click="detail = null">关闭</a-button></template>
@@ -144,7 +151,14 @@ import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { getFileAuditPage } from '../api/index.ts'
 import type { AuditQuery, FileAudit, FileUser, ManagedFile } from '../api/index.ts'
-import { actionLabel, formatFileSize, formatTime, isoDateTime } from '../presentation.ts'
+import {
+  actionLabel,
+  fileAuditActions,
+  fileBusinessTypeLabel,
+  formatFileSize,
+  formatTime,
+  isoDateTime
+} from '../presentation.ts'
 const props = defineProps<{ users: FileUser[] }>()
 const visible = ref(false),
   loading = ref(false),
@@ -169,20 +183,7 @@ const initialQuery = (): AuditQuery => ({
 })
 const queryParams = reactive(initialQuery()),
   scope = new RequestScope()
-const actionOptions = [
-  'uploaded',
-  'download',
-  'updated',
-  'acl_updated',
-  'transferred',
-  'deleted',
-  'restored',
-  'purged',
-  'expiry_extended',
-  'expired_references_released',
-  'references_released',
-  'parsed'
-].map((value) => ({ value, label: actionLabel(value) }))
+const actionOptions = fileAuditActions.map((value) => ({ value, label: actionLabel(value) }))
 const resultOptions = [
   { value: 'allowed', label: '已授权' },
   { value: 'denied', label: '已拒绝' },
@@ -197,15 +198,50 @@ const columns: TableColumnsType<FileAudit> = [
   { title: '访问时间', key: 'createdAt', width: 180 },
   { title: '详情', key: 'detail', width: 70 }
 ]
-const detailColumns: TableColumnsType<{ label: string; value: string }> = [
+const detailColumns: TableColumnsType<{ key: string; label: string; value: string }> = [
   { title: '详情项', dataIndex: 'label', key: 'label', width: 180 },
   { title: '内容', dataIndex: 'value', key: 'value', ellipsis: true }
 ]
+const auditDetailLabels = new Map([
+  ['outcome', '操作结果'],
+  ['bytes_sent', '传输大小'],
+  ['error_code', '失败原因'],
+  ['range', '请求字节范围'],
+  ['requested_file_id', '请求文件编号'],
+  ['resource_type', '业务类型'],
+  ['reason', '处理原因'],
+  ['count', '处理数量'],
+  ['previous_owner_id', '原所有者编号'],
+  ['owner_id', '所有者编号']
+])
+const fileAuditErrorLabels = new Map([
+  ['file_not_found', '文件不存在或不可访问'],
+  ['invalid_range', '请求的文件范围无效'],
+  ['unauthorized', '请先登录'],
+  ['invalid_api_key', '访问密钥无效'],
+  ['insufficient_scope', '密钥权限不足'],
+  ['forbidden', '没有访问权限']
+])
+function errorLabel(code: string): string {
+  return code ? (fileAuditErrorLabels.get(code) ?? '访问失败') : '—'
+}
+function auditDetailValue(key: string, value: unknown): string {
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (key === 'bytes_sent' && typeof value === 'number') return formatFileSize(value)
+  if (typeof value === 'string') {
+    if (key === 'outcome') return resultLabel(value)
+    if (key === 'error_code') return errorLabel(value)
+    if (key === 'resource_type') return fileBusinessTypeLabel(value)
+    return value
+  }
+  return value == null ? '—' : (JSON.stringify(value, null, 2) ?? '—')
+}
 const detailEntries = computed(() =>
   detail.value
     ? Object.entries(detail.value.details).map(([key, value]) => ({
-        label: key,
-        value: typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '-')
+        key,
+        label: auditDetailLabels.get(key) ?? '其他详情',
+        value: auditDetailValue(key, value)
       }))
     : []
 )
@@ -226,7 +262,7 @@ function resultColor(row: FileAudit): string {
       : 'default'
 }
 function errorCode(row: FileAudit): string {
-  return typeof row.details.error_code === 'string' ? row.details.error_code : '-'
+  return typeof row.details.error_code === 'string' ? row.details.error_code : ''
 }
 function setAction(value: unknown): void {
   queryParams.action = typeof value === 'string' ? value : ''

@@ -124,6 +124,8 @@ class PlazaApplicationInfo(BaseModel):
     review_note: str
     created_at: datetime
     reviewed_at: datetime | None
+    model_name: str | None = None
+    knowledge_base_names: dict[UUID, str] = Field(default_factory=dict)
 
 
 class PlazaDecision(BaseModel):

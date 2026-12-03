@@ -125,12 +125,68 @@ export const getSkillReferences = (id: string, signal: AbortSignal) =>
       })(object(value).references)
     })
   })
-export const publishPlatformSkill = (skill: Skill, signal: AbortSignal) =>
+export interface SkillApplication {
+  id: string
+  name: string
+  ownerName: string
+  version: string
+  reason: string
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn'
+  reviewNote: string
+}
+
+function parseApplication(value: unknown): SkillApplication {
+  const item = object(value)
+  const status = item.status
+  if (
+    status !== 'pending' &&
+    status !== 'approved' &&
+    status !== 'rejected' &&
+    status !== 'withdrawn'
+  )
+    throw new Error('技能上架申请状态无效')
+  return {
+    id: string(item.id),
+    name: string(item.name),
+    ownerName: string(item.owner_name),
+    version: string(item.package_version),
+    reason: string(item.reason),
+    status,
+    reviewNote: string(item.review_note)
+  }
+}
+
+const applicationPath = '/skills/platform/applications'
+export const applyPlatformSkill = (skill: Skill, reason: string, signal: AbortSignal) =>
   http.request(`${path(skill.skillId)}/platform`, {
     method: 'PUT',
-    body: { expected_version: skill.lockVersion },
+    body: { expected_version: skill.lockVersion, reason },
     signal,
-    decode: parseSkill
+    decode: parseApplication
+  })
+export const listSkillApplications = (review: boolean, offset: number, signal: AbortSignal) =>
+  http.request(
+    `${applicationPath}?${new URLSearchParams({ review: String(review), offset: String(offset) })}`,
+    {
+      signal,
+      decode: list(parseApplication)
+    }
+  )
+export const getSkillApplicationContent = (id: string, review: boolean, signal: AbortSignal) =>
+  http.request(`${applicationPath}/${encodeURIComponent(id)}/content?review=${review}`, {
+    signal,
+    decode: (value) => string(object(value).content)
+  })
+export const resolveSkillApplication = (
+  id: string,
+  decision: { approve: boolean; note: string } | null,
+  signal: AbortSignal
+) =>
+  http.request(`${applicationPath}/${encodeURIComponent(id)}/${decision ? 'review' : 'withdraw'}`, {
+    method: 'POST',
+    body: decision ?? {},
+    signal,
+    decode: parseApplication
   })
 export const withdrawPlatformSkill = (skill: Skill, signal: AbortSignal) =>
   http.request(`${path(skill.skillId)}/platform`, {

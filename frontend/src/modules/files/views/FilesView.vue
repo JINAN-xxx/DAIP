@@ -1,12 +1,12 @@
 <!-- Adapted from original system/file/index.vue, MIT licensed. -->
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { feedback } from '../../../shared/feedback.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Menu as AMenu,
   MenuItem as AMenuItem,
   Pagination as APagination,
@@ -53,6 +53,7 @@ import { canManageFile, canFileAction, canSelectFile, canLookupFileUsers } from 
 import { confirmFileAction } from '../authorization.ts'
 import type { StorageReadCache } from '../storageReadCache.ts'
 const canReadStorage = computed(() => hasAnyPermission(identity.value, 'ai:storage:read'))
+const canInspectStorage = computed(() => hasAnyPermission(identity.value, 'ai:storage:inspect'))
 const { readCache = null } = defineProps<{ readCache?: StorageReadCache | null }>()
 const savedStorage = readCache?.read()
 const saved = savedStorage?.value
@@ -292,25 +293,24 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <WorkspacePage title="存储管理" subtitle="管理可访问文件与平台保留规则" class="files-page">
+  <WorkspacePage title="存储管理" class="files-page">
     <template #actions>
-      <a-dropdown :trigger="['click']">
-        <a-button aria-label="高级管理">高级管理<DownOutlined /></a-button>
+      <WorkspaceDropdown v-if="canReadStorage" :trigger="['click']">
+        <template #default="{ open }">
+          <a-button
+            aria-label="高级管理"
+            v-bind="{ 'aria-haspopup': 'menu', 'aria-expanded': open }"
+          >
+            高级管理<DownOutlined aria-hidden="true" />
+          </a-button>
+        </template>
         <template #overlay>
           <a-menu>
-            <a-menu-item
-              v-if="canReadStorage"
-              key="policy"
-              aria-label="保留策略"
-              @click="policy?.open()"
-            >
-              <FieldTimeOutlined />保留策略
-            </a-menu-item>
-            <a-menu-item key="reminders" aria-label="保留提醒" @click="reminders?.open()">
-              <BellOutlined />保留提醒
+            <a-menu-item key="policy" aria-label="保留规则" @click="policy?.open()">
+              <FieldTimeOutlined />保留规则
             </a-menu-item>
             <a-menu-item
-              v-if="canReadStorage"
+              v-if="canInspectStorage"
               key="reconcile"
               aria-label="存储检查"
               @click="reconcile?.open()"
@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
             </a-menu-item>
           </a-menu>
         </template>
-      </a-dropdown>
+      </WorkspaceDropdown>
     </template>
     <a-alert v-if="error" :message="error" type="error" show-icon class="mb8" />
     <FileStatistics v-if="stats || loading" :stats="stats" :loading="loading" />
@@ -329,6 +329,9 @@ onBeforeUnmount(() => {
           <h2>{{ queryParams.status === 'deleted' ? '回收站' : '可访问文件' }}</h2>
         </div>
         <div class="file-resources__tools">
+          <a-button v-if="canReadStorage" @click="reminders?.open()">
+            <BellOutlined aria-hidden="true" />到期提醒
+          </a-button>
           <a-tooltip title="展开更多筛选条件"
             ><a-button
               aria-label="高级筛选"
@@ -416,7 +419,7 @@ onBeforeUnmount(() => {
           @click="change('delete')"
           ><DeleteOutlined />移入回收站</a-button
         >
-        <a-dropdown
+        <WorkspaceDropdown
           v-if="hasActiveSelection && (canBatch('acl') || canBatch('transfer'))"
           :trigger="['click']"
         >
@@ -441,7 +444,7 @@ onBeforeUnmount(() => {
               >
             </a-menu>
           </template>
-        </a-dropdown>
+        </WorkspaceDropdown>
       </div>
       <FileTable
         :file-list="files"
@@ -485,15 +488,12 @@ onBeforeUnmount(() => {
       ref="policy"
       :can-read="canReadStorage"
       :can-write="hasAnyPermission(identity, 'ai:storage:configure')"
-    /><FileRetentionReminderDrawer
-      ref="reminders"
-      :users="users"
-      :can-run-jobs="hasAnyPermission(identity, 'ai:storage:maintain')"
-      @refresh="load"
-    /><FileReconcileDrawer
+    />
+    <FileRetentionReminderDrawer ref="reminders" @refresh="load" />
+    <FileReconcileDrawer
       ref="reconcile"
-      :can-read="canReadStorage"
-      :can-write="hasAnyPermission(identity, 'ai:storage:maintain')"
+      :can-read="canInspectStorage"
+      :can-write="canInspectStorage && hasAnyPermission(identity, 'ai:storage:maintain')"
       @refresh="load"
     />
   </WorkspacePage>
@@ -551,8 +551,9 @@ onBeforeUnmount(() => {
 }
 .file-resources__tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  flex: 0 0 auto;
+  max-width: 100%;
 }
 .table-toolbar {
   display: flex;

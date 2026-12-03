@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-from zhiheng.modules.operations.log_labels import action_label, resource_label
+from zhiheng.modules.operations.log_labels import action_label, log_message_label, resource_label
 
 Version = Annotated[StrictInt, Field(ge=1)]
 NoticeKind = Literal['notice', 'announcement']
@@ -127,6 +127,7 @@ class LogInfo(Contract):
     def describe(self) -> 'LogInfo':
         self.action_label = action_label(self.action)
         self.resource_label = resource_label(self.resource_type)
+        self.message = log_message_label(self.action, self.message)
         return self
 
 

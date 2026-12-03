@@ -49,8 +49,10 @@ const ledgerColumns = [
   { title: '预占变动', key: 'reserved_delta', width: 150 },
   { title: '变动后可用 / 预占', key: 'after', width: 200 },
   { title: '原因 / 运行', key: 'reason', width: 260 },
-  { title: '操作人', dataIndex: 'operator_id', key: 'operator_id', width: 170 }
+  { title: '操作人', key: 'operator', width: 170, ellipsis: true }
 ]
+const operatorLabel = (record: CreditLedgerEntry) =>
+  record.operator_name || (record.operator_id ? '账号不可用' : '系统')
 const chargedLabel = (record: CreditUsage): string =>
   record.failure_waived
     ? '异常免计'
@@ -301,7 +303,7 @@ function changed() {
             <AButton v-if="record.run_id" type="link" @click="openTrace(record.run_id)">{{
               record.run_id
             }}</AButton>
-            <small>操作人 {{ record.operator_id || '—' }}</small>
+            <small>操作人 {{ operatorLabel(record) }}</small>
           </article>
           <APagination
             v-if="ledgerTotal > 10"
@@ -356,6 +358,9 @@ function changed() {
                 record.run_id
               }}</AButton>
             </div>
+            <span v-else-if="column.key === 'operator'" :title="operatorLabel(record)">{{
+              operatorLabel(record)
+            }}</span>
           </template>
         </ResourceTable>
       </ATabPane>

@@ -54,7 +54,7 @@ export function acceptedAge(createdAt: string, observedAt = new Date().toISOStri
   return `${Math.floor(seconds / 86400)} 天`
 }
 export const tokenStatus = (status: string): string =>
-  ({ pending: '待核算', known: '已核算', unknown: '待核对' })[status] ?? status
+  ({ pending: '待核算', known: '已核算', unknown: '待核对' })[status] ?? '状态未知'
 export const executionStatus = (status: string): string =>
   ({
     pending: '排队中',
@@ -64,4 +64,4 @@ export const executionStatus = (status: string): string =>
     failed: '失败',
     cancelled: '已取消',
     interrupted: '已中断'
-  })[status] ?? status
+  })[status] ?? '状态未知'

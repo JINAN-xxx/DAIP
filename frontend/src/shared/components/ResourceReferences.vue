@@ -57,7 +57,7 @@ const statusLabel = (status: string): string =>
     draining: '正在收尾',
     admitted: '已接纳',
     deleted: '已删除'
-  })[status] ?? status
+  })[status] ?? '状态未知'
 </script>
 
 <template>

@@ -135,7 +135,7 @@ const columns = [
   { title: '核算状态', key: 'usageStatus', width: 100 }
 ]
 const operationTypeLabel = (value: string) =>
-  ({ chat: '对话', embedding: '向量', rerank: '排序' })[value] ?? value
+  ({ chat: '对话', embedding: '向量', rerank: '重排序' })[value] ?? '其他调用'
 const statusLabel = (value: string) =>
   ({
     completed: '成功',
@@ -145,9 +145,9 @@ const statusLabel = (value: string) =>
     running: '运行中',
     pending: '待执行',
     cancel_requested: '正在停止'
-  })[value] ?? value
+  })[value] ?? '状态未知'
 const usageStatusLabel = (value: string) =>
-  ({ known: '已核算', unknown: '待核对', pending: '待核算' })[value] ?? value
+  ({ known: '已核算', unknown: '待核对', pending: '待核算' })[value] ?? '状态未知'
 const usageRowKey = (row: ApplicationUsage) => row.id
 const formatTime = (value: string) => new Date(value).toLocaleString('zh-CN')
 const formatCost = (value: string | null) => (value === null ? '待核对' : value)

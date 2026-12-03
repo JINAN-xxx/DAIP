@@ -72,12 +72,14 @@
               @click="openBinding(record)"
               >编辑</a-button
             >
-            <a-popconfirm
+            <WorkspacePopconfirm
               title="取消此应用的资源授权？"
               ok-text="取消授权"
               cancel-text="保留"
               @confirm="remove(record)"
-              ><a-button type="link" danger :disabled="saving">取消授权</a-button></a-popconfirm
+              ><a-button type="link" danger :disabled="saving"
+                >取消授权</a-button
+              ></WorkspacePopconfirm
             >
           </a-space>
         </template>
@@ -172,11 +174,11 @@ import {
   FormItem as AFormItem,
   InputNumber as AInputNumber,
   Modal as AModal,
-  Popconfirm as APopconfirm,
   Select as ASelect,
   Space as ASpace
 } from 'ant-design-vue'
 import ApplicationPanelToolbar from './ApplicationPanelToolbar.vue'
+import WorkspacePopconfirm from '../../../shared/components/WorkspacePopconfirm.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'

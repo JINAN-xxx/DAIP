@@ -134,7 +134,17 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
             self.sessions.pop()
             status, body = 204, None
         elif path == '/api/admin/logs':
-            body = self.collection([dict(id='log-1', kind=query.get('kind', ['operation'])[0], action='admin.user.update', action_label='修改用户', username='admin', resource_type='user', resource_label='用户', resource_id='user-2', outcome='success', message='用户已更新', created_at='2026-10-28T01:00:00Z')], query)
+            if query.get('kind') == ['login']:
+                failed = query.get('outcome') == ['failed']
+                row = dict(id='log-login', kind='login', action='login', action_label='登录', username='admin',
+                           resource_type='', resource_label='', resource_id=None,
+                           outcome='failed' if failed else 'success',
+                           message='登录验证失败' if failed else '登录成功', created_at='2026-10-28T01:00:00Z')
+            else:
+                row = dict(id='log-1', kind='operation', action='admin.user.update', action_label='修改用户',
+                           username='admin', resource_type='user', resource_label='用户', resource_id='user-2',
+                           outcome='success', message='用户已更新', created_at='2026-10-28T01:00:00Z')
+            body = self.collection([row], query)
         elif path == '/api/admin/monitor':
             body = {'platform': {'python_version': '3.13.0', 'system': 'Linux', 'cpu_count': 8, 'rss_bytes': 1048576, 'disk_total_bytes': 10737418240, 'disk_used_bytes': 1073741824}, 'database': {'status': 'ok', 'version': 'PostgreSQL 17', 'size_bytes': 10485760, 'connections': 3}, 'redis': {'status': 'ok', 'used_memory_bytes': 1048576, 'connected_clients': 2, 'uptime_seconds': 60, 'db_keys': 0}, 'worker': {'status': 'unavailable', 'heartbeat_age_seconds': None}, 'schema_version': '0010'}
         elif path in ['/api/models', '/api/chat/conversations', '/api/knowledge/available']:
@@ -263,6 +273,12 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(self.page.get_by_text('session-other', exact=True)).to_have_count(0)
         self.assertTrue(any(method == 'DELETE' and path.endswith('/session-other') and query.get('expected_version') == ['5'] for method, path, query, _ in self.requests))
 
+    async def test_session_reader_has_no_empty_action_column(self):
+        self.user.update(is_admin=False, permissions=granted_permissions('system:sessions:read'))
+        await self.open('sessions')
+        await expect(self.page.get_by_role('cell', name='session-other', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('columnheader', name='操作', exact=True)).to_have_count(0)
+
     async def test_fixed_navigation_ignores_legacy_overrides_and_does_not_fetch_menus(self):
         self.menus = [dict(id='menu-1', version=2, parent_id=None, name='旧导航名称', path='/admin/users', permission='system:users:read', sort_order=999, is_visible=False)]
         await self.open('users')
@@ -300,6 +316,8 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         await self.page.get_by_role('button', name='新建角色', exact=True).click()
         dialog = self.page.get_by_role('dialog')
         await expect(dialog.get_by_label('角色编码', exact=True)).to_have_count(0)
+        nav = dialog.get_by_role('navigation', name='权限模块', exact=True)
+        await nav.get_by_role('button', name=re.compile(r'^模型目录(?:\s|$)')).click()
         await expect(dialog.get_by_role('region', name='模型目录', exact=True)).to_be_visible()
         await dialog.get_by_label('角色名称', exact=True).fill('模型接入员')
         await dialog.get_by_role('switch', name='开启模型目录', exact=True).click()
@@ -352,13 +370,19 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
 
     async def test_logs_filter_and_real_monitor_nullable_status(self):
         await self.open('login-logs')
-        await self.select_value(self.page.get_by_label('操作结果',exact=True),'失败')
-        await expect(self.page.get_by_text('用户已更新', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('columnheader')).to_have_text(['时间', '账号', '结果', '详情'])
+        await expect(self.page.get_by_placeholder('搜索账号或详情', exact=True)).to_be_visible()
+        await self.select_value(self.page.get_by_label('登录结果',exact=True),'失败')
+        await expect(self.page.get_by_text('登录验证失败', exact=True)).to_be_visible()
         self.assertTrue(any(query.get('kind') == ['login'] and query.get('outcome') == ['failed'] for _, path, query, _ in self.requests if path == '/api/admin/logs'))
         await self.open('operation-logs')
+        await expect(self.page.get_by_role('columnheader', name='资源', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('cell', name='修改用户', exact=True)).to_be_visible()
         await expect(self.page.get_by_text('admin.user.update', exact=True)).to_have_count(0)
-        await expect(self.page.get_by_text('用户', exact=True)).to_be_visible()
+        resource = self.page.get_by_role('cell', name='用户', exact=True)
+        await expect(resource).to_be_visible()
+        await expect(resource.locator('[title]')).to_have_count(0)
+        await expect(self.page.get_by_text('user-2', exact=True)).to_have_count(0)
         search = self.page.get_by_placeholder('搜索账号、操作或资源', exact=True)
         await search.fill('修改用户')
         await search.press('Enter')
@@ -366,7 +390,7 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(query.get('search') == ['修改用户'] for _, path, query, _ in self.requests if path == '/api/admin/logs'))
         await self.open('monitor')
         await expect(self.page.get_by_text('PostgreSQL 17', exact=True)).to_be_visible()
-        worker = self.page.locator('.workspace-panel').filter(has=self.page.get_by_role('heading', name='Worker', exact=True))
+        worker = self.page.locator('.workspace-panel').filter(has=self.page.get_by_role('heading', name='后台任务进程', exact=True))
         await expect(worker.get_by_text('不可用', exact=True)).to_have_count(2)
         await self.page.set_viewport_size({'width': 375, 'height': 812})
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))

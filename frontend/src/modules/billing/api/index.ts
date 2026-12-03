@@ -59,6 +59,7 @@ export function parseLedger(value: unknown): CreditLedgerEntry {
     id: string(data.id),
     user_id: string(data.user_id),
     operator_id: nullableString(data.operator_id),
+    operator_name: nullableString(data.operator_name ?? null),
     kind: string(data.kind),
     amount: parsePoints(data.amount),
     available_delta: parsePoints(data.available_delta),

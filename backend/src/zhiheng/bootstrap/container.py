@@ -174,7 +174,7 @@ class Container:
         self.key_metering = KeyMeteringPolicy(self.usage_facts, self.identity)
         self.metering = MeteringService(self.key_metering, self.identity.department_of)
         self.usage = UsageService(self.credits, self.metering)
-        self.applications = ApplicationService()
+        self.applications = ApplicationService(self.identity)
         self.keys = KeyService(
             self.applications,
             self.models,

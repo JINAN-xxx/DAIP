@@ -818,10 +818,10 @@ async def test_storage_governance_permissions_do_not_grant_private_file_access(
         assert denied.status_code == 403, denied.text
     async with account(admin, app, *grants('ai:storage')) as (reader, _, _):
         response = await legacy_work_request(reader, method, endpoint, json=body)
-        expected = 200 if method == 'GET' and operation != 'users' else 403
+        expected = 200 if operation in {'policy', 'policies'} else 403
         assert response.status_code == expected, response.text
         assert (await reader.get('/api/files/' + file['id'])).status_code == 404
-    async with account(admin, app, *grants('ai:storage', 'configure', 'maintain')) as (writer, _, _):
+    async with account(admin, app, *grants('ai:storage', 'configure', 'inspect', 'maintain')) as (writer, _, _):
         allowed = await legacy_work_request(writer, method, endpoint, json=body)
         assert allowed.status_code in ({403} if operation == 'users' else {200, 201, 204}), allowed.text
         assert (await writer.get('/api/files/' + file['id'] + '/download')).status_code == 404

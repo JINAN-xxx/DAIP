@@ -1,10 +1,6 @@
 <script setup lang="ts">
-import {
-  Button as AButton,
-  Dropdown as ADropdown,
-  Menu as AMenu,
-  MenuItem as AMenuItem
-} from 'ant-design-vue'
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
+import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import { EllipsisOutlined } from '@ant-design/icons-vue'
 export interface RowAction {
   key: string
@@ -33,7 +29,7 @@ function select(key: string) {
       @click="select(primary.key)"
       >{{ primary.label }}</AButton
     >
-    <ADropdown
+    <WorkspaceDropdown
       v-if="more.length"
       :trigger="['click']"
       placement="bottomRight"
@@ -54,7 +50,7 @@ function select(key: string) {
           ></AMenu
         ></template
       >
-    </ADropdown>
+    </WorkspaceDropdown>
   </div>
 </template>
 <style scoped>

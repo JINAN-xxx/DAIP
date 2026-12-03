@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
               new Date(record.created_at).toLocaleString('zh-CN')
             }}</span>
             <span v-else-if="column.key === 'source'">{{
-              sourceNames[record.source] ?? record.source
+              sourceNames[record.source] ?? '其他调用'
             }}</span>
             <code v-else-if="column.key === 'run'" class="token-run-id" :title="record.run_id">{{
               record.run_id
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
               >{{ count(record.input_tokens) }} / {{ count(record.output_tokens) }}</span
             >
             <div v-else-if="column.key === 'status'">
-              <ATag>{{ statusNames[record.status] ?? record.status }}</ATag
+              <ATag>{{ statusNames[record.status] ?? '状态未知' }}</ATag
               ><small v-if="record.status === 'unknown'"
                 >距受理 {{ acceptedAge(record.created_at) }}</small
               >
@@ -191,9 +191,9 @@ onBeforeUnmount(() => {
         <article v-for="record in summary?.records ?? []" :key="record.id">
           <header>
             <time>{{ new Date(record.created_at).toLocaleString('zh-CN') }}</time
-            ><ATag>{{ statusNames[record.status] ?? record.status }}</ATag>
+            ><ATag>{{ statusNames[record.status] ?? '状态未知' }}</ATag>
           </header>
-          <strong>{{ sourceNames[record.source] ?? record.source }}</strong>
+          <strong>{{ sourceNames[record.source] ?? '其他调用' }}</strong>
           <code class="token-run-id" :title="record.run_id">{{ record.run_id }}</code>
           <p>
             输入 {{ count(record.input_tokens) }} / 输出 {{ count(record.output_tokens) }} Token

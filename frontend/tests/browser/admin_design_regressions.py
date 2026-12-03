@@ -204,11 +204,20 @@ class AdminDesignRegressions(base.AdminRegressions):
 
     async def test_editing_user_omits_post_field_and_preserves_historical_memberships(self):
         self.users[1]['post_ids']=['historical-post']
+        self.users[1].update(department_id='department-2', department_name='研发部', role_names=['运营员'], email='alice@example.test')
         await self.open('users')
-        await self.page.get_by_role('row').filter(has_text='小艾').get_by_role('button',name='编辑',exact=True).click()
+        await expect(self.page.get_by_role('columnheader')).to_have_text(['姓名', '部门', '角色', '联系方式', '状态', '操作'])
+        row=self.page.get_by_role('row').filter(has_text='小艾')
+        await expect(row.get_by_role('cell')).to_contain_text(['小艾', '研发部', '运营员', 'alice@example.test'])
+        await row.get_by_role('button',name='编辑',exact=True).click()
         dialog=self.page.get_by_role('dialog')
         await expect(dialog.get_by_label('岗位',exact=True)).to_have_count(0)
         await expect(dialog.get_by_label('角色',exact=True)).to_be_visible()
+        fields=await dialog.locator('[aria-label]').evaluate_all(
+            "(fields) => fields.map(field => field.getAttribute('aria-label'))"
+        )
+        ordered=['显示名称', '所属部门', '角色', '电子邮箱', '手机号']
+        self.assertEqual([field for field in fields if field in ordered],ordered)
         await dialog.get_by_label('显示名称',exact=True).fill('更新成员')
         await dialog.get_by_role('button',name=re.compile(r'^保\s*存$')).click()
         await expect(dialog).to_be_hidden()

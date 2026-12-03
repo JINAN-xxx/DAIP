@@ -96,6 +96,11 @@ export interface FileAudit {
   createdAt: string
   details: Record<string, unknown>
 }
+export interface FileLifecyclePolicy {
+  retentionDays: number
+  reminderDays: number
+  version: number
+}
 export interface RetentionPolicy {
   resourceType: string
   retentionDays: number
@@ -387,6 +392,30 @@ export const getFileAuditPage = (id: string, query: AuditQuery, signal: AbortSig
     }
   })
 }
+function parseLifecyclePolicy(value: unknown): FileLifecyclePolicy {
+  const item = object(value)
+  return {
+    retentionDays: number(item.retention_days),
+    reminderDays: number(item.reminder_days),
+    version: number(item.version)
+  }
+}
+
+export const getFileLifecyclePolicy = (signal: AbortSignal) =>
+  http.request('/files/policy', { signal, decode: parseLifecyclePolicy })
+
+export const saveFileLifecyclePolicy = (policy: FileLifecyclePolicy, signal: AbortSignal) =>
+  http.request('/files/policy', {
+    method: 'PATCH',
+    body: {
+      retention_days: policy.retentionDays,
+      reminder_days: policy.reminderDays,
+      expected_version: policy.version
+    },
+    signal,
+    decode: parseLifecyclePolicy
+  })
+
 function parsePolicy(value: unknown): RetentionPolicy {
   const item = object(value)
   return {
@@ -451,6 +480,7 @@ export interface ReconcileIssue {
   id: string
   jobId: string
   fileId: string | null
+  fileName: string | null
   kind: 'missing' | 'orphan' | 'size_or_hash' | 'invalidkey'
   status: 'open' | 'resolved' | 'ignored' | 'quarantined'
   version: number
@@ -472,6 +502,7 @@ function parseIssue(value: unknown): ReconcileIssue {
     id: string(item.id),
     jobId: string(item.job_id),
     fileId: nullableString(item.file_id),
+    fileName: nullableString(item.file_name ?? null),
     kind: item.kind as ReconcileIssue['kind'],
     status: item.status as ReconcileIssue['status'],
     version: number(item.version),

@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from tests.core.integration.test_builtin_role_migration import _version
+from tests.core.integration.test_platform_skills import apply_skill, approve_skill
 from tests.core.integration.test_skills import install
 from tests.core.permission_support import grant_member, grants
 from tests.core.unit.test_skill_package import markdown
@@ -28,8 +29,10 @@ async def test_market_and_mine_filter_before_pagination_and_keep_ownership(
     mine = (await admin.get('/api/skills', params={'source': 'upload', 'page_size': 2})).json()
     assert mine['total'] == 6 and len(mine['items']) == 2
     for skill in mine['items']:
-        response = await admin.put(f'/api/skills/{skill["id"]}/platform', json={'expected_version': skill['version']})
+        response = await apply_skill(admin, skill)
         assert response.status_code == 200, response.text
+        approved = await approve_skill(admin, response.json())
+        assert approved.status_code == 200, approved.text
     market = (await admin.get('/api/skills', params={'source': 'platform', 'page_size': 1})).json()
     assert market['total'] == 2 and len(market['items']) == 1
     assert market['items'][0]['source'] == 'platform'

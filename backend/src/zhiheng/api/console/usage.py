@@ -64,15 +64,29 @@ async def department_usage(
     since: datetime | None = None,
     until: datetime | None = None,
     model_id: UUID | None = None,
+    model_search: Annotated[str, Query(max_length=200, pattern=r'^[^\x00]*$')] = '',
 ) -> DepartmentUsageSummary:
     if any(value is not None and value.utcoffset() is None for value in (since, until)):
         raise AppError('invalid_usage_range', '用量日期必须包含时区', 422)
     if since is not None and until is not None and since >= until:
         raise AppError('invalid_usage_range', '结束时间必须晚于开始时间', 422)
     departments = await _department_scope(container, principal, session)
-    return await container.metering.department_usage(
-        session, departments, page=page, page_size=page_size, since=since, until=until, model_id=model_id
+    model_search = model_search.strip()
+    model_ids = await container.models.catalog.matching_name_ids(session, model_search) if model_search else None
+    summary = await container.metering.department_usage(
+        session,
+        departments,
+        page=page,
+        page_size=page_size,
+        since=since,
+        until=until,
+        model_id=model_id,
+        matching_model_ids=model_ids,
     )
+    labels = await container.models.catalog.related_names(session, {record.model_id for record in summary.records})
+    for record in summary.records:
+        record.model_name = labels.get(record.model_id)
+    return summary
 
 
 @router.get('/department/{run_id}')
@@ -80,7 +94,10 @@ async def department_record(
     run_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> DepartmentUsageRecord:
     departments = await _department_scope(container, principal, session)
-    return await container.metering.department_record(session, departments, run_id)
+    record = await container.metering.department_record(session, departments, run_id)
+    labels = await container.models.catalog.related_names(session, {record.model_id})
+    record.model_name = labels.get(record.model_id)
+    return record
 
 
 @router.post('/{run_id}/reconcile')

@@ -47,6 +47,24 @@ class SkillConfirmation:
     created: bool
 
 
+SkillApplicationStatus = Literal['pending', 'approved', 'rejected', 'withdrawn']
+
+
+class SkillApplicationInfo(BaseModel):
+    id: UUID
+    skill_id: UUID
+    owner_id: UUID
+    owner_name: str = ''
+    revision_id: UUID
+    name: str
+    package_version: str
+    reason: str
+    status: SkillApplicationStatus
+    review_note: str
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
 class DraftInfo(BaseModel):
     model_config = ConfigDict(extra='forbid')
     draft_id: UUID

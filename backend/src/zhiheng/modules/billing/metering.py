@@ -420,6 +420,7 @@ class MeteringService:
         since: datetime | None,
         until: datetime | None,
         model_id: UUID | None,
+        matching_model_ids: set[UUID] | None = None,
     ) -> DepartmentUsageSummary:
         conditions = [Invocation.department_id.in_(departments)]
         if since is not None:
@@ -428,6 +429,8 @@ class MeteringService:
             conditions.append(Invocation.created_at < until)
         if model_id is not None:
             conditions.append(Invocation.model_id == model_id)
+        if matching_model_ids is not None:
+            conditions.append(Invocation.model_id.in_(matching_model_ids))
         total, input_tokens, output_tokens, unknown, points = (
             await session.execute(
                 select(

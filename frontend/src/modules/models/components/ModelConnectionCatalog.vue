@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { copyText } from '../../../shared/clipboard.ts'
 import { computed, ref } from 'vue'
 import {
   Button as AButton,
-  Dropdown as ADropdown,
   Input as AInput,
   Menu as AMenu,
   MenuItem as AMenuItem
@@ -126,7 +126,7 @@ async function copyAddress(connection: ModelConnection) {
               @click="edit(connection)"
               >编辑</AButton
             >
-            <ADropdown
+            <WorkspaceDropdown
               v-if="(canToggle ?? canWrite) || (canDelete ?? canWrite)"
               :trigger="['click']"
               :disabled="busy"
@@ -151,7 +151,7 @@ async function copyAddress(connection: ModelConnection) {
                   >
                 </AMenu>
               </template>
-            </ADropdown>
+            </WorkspaceDropdown>
           </div>
         </footer>
       </li>

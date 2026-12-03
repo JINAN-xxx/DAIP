@@ -4,7 +4,7 @@
     <WorkspaceToolbar class="agent-toolbar" title="智能助手">
       <template #actions>
         <div class="agent-toolbar-buttons">
-          <a-dropdown v-if="canReviewPlaza && canApplyToPlaza" :trigger="['click']">
+          <WorkspaceDropdown v-if="canReviewPlaza && canApplyToPlaza" :trigger="['click']">
             <a-button>上架管理</a-button>
             <template #overlay>
               <a-menu>
@@ -12,7 +12,7 @@
                 <a-menu-item key="mine" @click="openApplications(false)">我的上架申请</a-menu-item>
               </a-menu>
             </template>
-          </a-dropdown>
+          </WorkspaceDropdown>
           <a-button v-else-if="canReviewPlaza" @click="openApplications(true)">上架审批</a-button>
           <a-button v-else-if="canApplyToPlaza" @click="openApplications(false)">
             上架申请
@@ -209,13 +209,13 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Input as AInput,
   Menu as AMenu,
   MenuItem as AMenuItem,

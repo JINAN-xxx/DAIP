@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Menu as AMenu,
   MenuItem as AMenuItem,
   Modal as AModal,
@@ -251,7 +251,7 @@ function control(action: 'delete'): void {
         >
           <ExperimentOutlined aria-hidden="true" />测试模型
         </AButton>
-        <ADropdown v-if="canWrite || canReadRates" :trigger="['click']" :disabled="pending">
+        <WorkspaceDropdown v-if="canWrite || canReadRates" :trigger="['click']" :disabled="pending">
           <AButton type="text" class="detail-more" aria-label="更多模型操作" :disabled="pending">
             <EllipsisOutlined aria-hidden="true" />
           </AButton>
@@ -274,7 +274,7 @@ function control(action: 'delete'): void {
               </AMenuItem>
             </AMenu>
           </template>
-        </ADropdown>
+        </WorkspaceDropdown>
       </div>
     </template>
   </AModal>

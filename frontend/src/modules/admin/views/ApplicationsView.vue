@@ -31,7 +31,7 @@ const columns = [
   { title: '文件容量', key: 'capacity' },
   { title: '操作', key: 'actions' }
 ]
-const ownerId = ref(''),
+const ownerSearch = ref(''),
   selected = ref<GovernedApplication | null>(null)
 const count = ref<number | string | null>(1000),
   space = ref<number | string | null>(1024)
@@ -44,7 +44,7 @@ async function load(next = page.value): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const result = await listGovernedApplications(next, current.signal, ownerId.value.trim())
+    const result = await listGovernedApplications(next, current.signal, ownerSearch.value.trim())
     if (current.signal.aborted) return
     rows.value = result.items
     total.value = result.total
@@ -128,10 +128,13 @@ onBeforeUnmount(() => {
   >
     <template #filters
       ><AInput
-        v-model:value="ownerId"
-        placeholder="按用户标识筛选"
-        aria-label="所属用户标识"
+        v-model:value="ownerSearch"
+        class="owner-search"
+        placeholder="搜索所属用户姓名或用户名"
+        aria-label="所属用户"
+        :maxlength="200"
         allow-clear
+        @change="!ownerSearch && load(1)"
         @press-enter="load(1)"
       />
       <AButton :loading="loading" @click="load(1)">查询</AButton></template
@@ -142,7 +145,9 @@ onBeforeUnmount(() => {
           ><strong>{{ row.name }}</strong
           ><small class="identifier">{{ row.id }}</small></template
         >
-        <span v-else-if="column.key === 'owner'" class="identifier">{{ row.ownerId }}</span>
+        <span v-else-if="column.key === 'owner'" class="owner-name">{{
+          row.ownerName || '用户不可用'
+        }}</span>
         <template v-else-if="column.key === 'status'"
           >{{ row.platformEnabled ? '允许调用' : '平台停用'
           }}<small v-if="!row.ownerEnabled">用户已停用</small></template
@@ -196,6 +201,12 @@ small {
 .identifier {
   overflow-wrap: anywhere;
   font-size: 12px;
+}
+.owner-name {
+  overflow-wrap: anywhere;
+}
+.owner-search {
+  width: min(100%, 240px);
 }
 .quota-field {
   display: flex;

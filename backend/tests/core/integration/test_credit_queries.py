@@ -1,7 +1,7 @@
 """Read interfaces must work in a database-enforced read-only transaction."""
 
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -9,7 +9,8 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, text
 
 from tests.core.integration.test_billing_runtime import prepare
-from zhiheng.modules.billing.orm import CreditAccount, CreditControl, CreditHold, CreditLedger
+from tests.core.permission_support import account, grants
+from zhiheng.modules.billing.orm import CreditAccount, CreditControl, CreditHold, CreditLedger, Invocation
 from zhiheng.modules.billing.public import CreditAdjustment
 from zhiheng.shared.errors import AppError
 from zhiheng.shared.principal import Principal
@@ -83,3 +84,42 @@ async def test_query_snapshot_matches_write_result_and_preserves_exact_decimal_j
         assert any(row['amount'] == '0.000000000000000001' for row in entries['items'])
     response = await admin.get('/api/billing/me')
     assert response.status_code == 200 and response.json() == result.model_dump(mode='json')
+    ledger = await admin.get('/api/billing/me/ledger')
+    assert ledger.status_code == 200
+    assert {item['operator_name'] for item in ledger.json()['items']} == {'admin'}
+
+
+async def test_department_usage_searches_named_models_within_recorded_scope(
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str
+) -> None:
+    department = (await admin.post('/api/admin/departments', json={'name': '测试部门'})).raise_for_status().json()['id']
+    model_name = next(model['name'] for model in (await admin.get('/api/models')).json() if model['id'] == model_id)
+    run_id, other_run_id = uuid4(), uuid4()
+    async with account(admin, app, *grants('platform:usage', 'department_usage')) as (reader, _, user):
+        (
+            await admin.patch(
+                f'/api/admin/users/{user["id"]}',
+                json={'department_id': department, 'expected_version': user['version']},
+            )
+        ).raise_for_status()
+        async with app.state.container.database.sessions.begin() as session:
+            for identifier, scope in ((run_id, UUID(department)), (other_run_id, uuid4())):
+                session.add(
+                    Invocation(
+                        run_id=identifier,
+                        user_id=UUID(user['id']),
+                        department_id=scope,
+                        model_id=UUID(model_id),
+                        source='chat',
+                        status='known',
+                        reserved_tokens=0,
+                        input_tokens=2,
+                        output_tokens=3,
+                    )
+                )
+        path = '/api/usage/department'
+        results = (await reader.get(path, params={'model_search': model_name.lower()})).raise_for_status().json()
+        assert results['total'] == 1 and results['records'][0]['model_name'] == model_name
+        assert (await reader.get(path, params={'model_search': '无匹配模型'})).json()['total'] == 0
+        assert (await reader.get(f'{path}/{run_id}')).json()['model_name'] == model_name
+        assert (await reader.get(f'{path}/{other_run_id}')).status_code == 404

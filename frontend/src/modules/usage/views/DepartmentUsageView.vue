@@ -24,24 +24,23 @@ const selected = ref<Awaited<ReturnType<typeof getDepartmentUsage>> | null>(null
 const summary = ref<Awaited<ReturnType<typeof listDepartmentUsage>> | null>(null)
 const columns = [
   { title: '时间', key: 'time' },
-  { title: '模型 ID', key: 'model', dataIndex: 'model' },
+  { title: '模型', key: 'model', dataIndex: 'model', ellipsis: true },
   { title: '输入 / 输出 Token', key: 'tokens' },
   { title: '积分', key: 'points', dataIndex: 'points' },
   { title: '操作', key: 'action' }
 ]
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const dateRange = computed(() => !since.value || !until.value || since.value < until.value)
 const count = (value: number | null) => value?.toLocaleString() ?? '待核对'
 async function load(next = 1): Promise<void> {
-  if (!dateRange.value || (model.value.trim() && !uuid.test(model.value.trim()))) {
-    error.value = '请检查日期和模型 ID'
+  if (!dateRange.value) {
+    error.value = '结束时间必须晚于开始时间'
     return
   }
   const ticket = queryScope.replace()
   const query = new URLSearchParams({ page: String(next), page_size: '20' })
   if (since.value) query.set('since', new Date(since.value).toISOString())
   if (until.value) query.set('until', new Date(until.value).toISOString())
-  if (model.value.trim()) query.set('model_id', model.value.trim())
+  if (model.value.trim()) query.set('model_search', model.value.trim())
   loading.value = true
   error.value = ''
   try {
@@ -87,8 +86,12 @@ onBeforeUnmount(() => {
       <AInput v-model:value="until" type="datetime-local" aria-label="截止时间" />
       <AInput
         v-model:value="model"
-        placeholder="模型 ID"
-        aria-label="模型 ID"
+        class="model-search"
+        placeholder="搜索模型名称"
+        aria-label="模型名称"
+        allow-clear
+        :maxlength="200"
+        @change="!model && load()"
         @press-enter="load()"
       />
       <RefreshButton label="查询部门用量" :loading="loading" @click="load()" />
@@ -133,7 +136,7 @@ onBeforeUnmount(() => {
       <dl v-if="selected">
         <dt>时间</dt>
         <dd>{{ selected.time }}</dd>
-        <dt>模型 ID</dt>
+        <dt>模型</dt>
         <dd>{{ selected.model }}</dd>
         <dt>输入 / 输出 Token</dt>
         <dd>{{ count(selected.input) }} / {{ count(selected.output) }}</dd>
@@ -157,6 +160,9 @@ onBeforeUnmount(() => {
 .department-filters :deep(.ant-input) {
   width: auto;
   max-width: 100%;
+}
+.model-search {
+  width: min(100%, 224px);
 }
 .department-totals {
   margin: 16px 0 8px;

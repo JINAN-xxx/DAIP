@@ -167,6 +167,7 @@ class CreditLedgerEntry(CreditValue):
     id: UUID
     user_id: UUID
     operator_id: UUID | None
+    operator_name: str | None = None
     kind: str
     amount: Decimal
     available_delta: Decimal
@@ -222,6 +223,7 @@ class UsageSummary(BaseModel):
 class DepartmentUsageRecord(UsageRecord):
     department_id: UUID
     points: Decimal | None
+    model_name: str | None = None
 
 
 class DepartmentUsageSummary(BaseModel):

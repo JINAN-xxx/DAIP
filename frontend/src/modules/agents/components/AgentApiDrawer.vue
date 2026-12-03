@@ -14,7 +14,8 @@
     <WorkspaceState v-if="!access" kind="empty" title="暂无已启用配置" />
     <template v-else>
       <div class="api-published">
-        <a-tag color="green">已启用</a-tag><span>应用 {{ access.applicationId }}</span>
+        <a-tag color="green">已启用</a-tag>
+        <span v-if="applicationName">{{ applicationName }}</span>
       </div>
       <section class="api-section">
         <div class="api-section__heading">
@@ -193,6 +194,7 @@ import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import {
   createDeveloperKey,
   defaultInferenceKeyLimits,
+  getApplication,
   listDeveloperKeys,
   revokeDeveloperKey,
   developerKeyStatusLabel
@@ -203,6 +205,8 @@ import { getAgentAccess } from '../presentation.ts'
 const props = defineProps<{ modelValue: boolean; agent: Agent | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const access = computed(() => getAgentAccess(props.agent))
+const applicationName = ref('')
+const applicationScope = new RequestScope()
 const knowledgeIds = computed(() => props.agent?.knowledgeBaseIds ?? [])
 const endpoint = computed(() =>
   props.agent
@@ -246,6 +250,17 @@ async function loadKeys(): Promise<void> {
     if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
   } finally {
     if (context.isCurrent()) loading.value = false
+  }
+}
+async function loadApplicationName(): Promise<void> {
+  const binding = access.value
+  if (!binding || !canUseCapability('developer', 'read')) return
+  const context = applicationScope.replace()
+  try {
+    const application = await getApplication(binding.applicationId, context.signal)
+    if (context.isCurrent()) applicationName.value = application.applicationName
+  } catch {
+    if (context.isCurrent()) applicationName.value = '应用不可用'
   }
 }
 async function createKey(): Promise<void> {
@@ -345,6 +360,8 @@ function clearIssuedKey(): void {
 }
 function reset(): void {
   readScope.replace()
+  applicationScope.replace()
+  applicationName.value = ''
   mutationScope.replace()
   issuedKey.value = null
   revokeTarget.value = null
@@ -368,12 +385,14 @@ watch(
     if (props.modelValue) {
       keyForm.keyName = `${props.agent?.name ?? '智能体'} API`.slice(0, 80)
       void loadKeys()
+      void loadApplicationName()
     }
   },
   { immediate: true }
 )
 onBeforeUnmount(() => {
   readScope.dispose()
+  applicationScope.dispose()
   mutationScope.dispose()
   issuedKey.value = null
 })

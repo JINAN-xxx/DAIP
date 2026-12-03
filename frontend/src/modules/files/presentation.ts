@@ -92,6 +92,17 @@ export const storageStatusTagType = (value: StorageStatus) =>
   ({ normal: 'green', missing: 'red', quarantined: 'orange', invalid: 'red', unknown: 'default' })[
     value
   ]
+export const fileBusinessTypes = new Map([
+  ['chat', '对话体验附件'],
+  ['agent_chat', '智能助手附件'],
+  ['work_agent_task', '工作空间文件'],
+  ['knowledge_document', '知识库文档'],
+  ['knowledge_upload', '知识库待入库文件'],
+  ['knowledge_run', '知识检索资料']
+])
+export const fileBusinessTypeLabel = (value: string): string =>
+  fileBusinessTypes.get(value) ?? `自定义 · ${value}`
+
 const actionLabels: Record<string, string> = {
   uploaded: '上传',
   updated: '元数据修改',
@@ -100,14 +111,21 @@ const actionLabels: Record<string, string> = {
   transferred: '归属转移',
   deleted: '移入回收站',
   restored: '恢复',
+  purging: '开始永久清理',
+  expired: '文件到期',
+  business_retired: '业务文件退役',
   purged: '永久清理',
   reconcile: '存储检查',
+  reconcile_quarantine: '隔离文件',
+  reconcile_register: '登记文件',
+  reconcile_repair: '修复文件',
   expiry_extended: '保留延期',
   expired_references_released: '到期处置',
   references_released: '解除业务引用',
   parsed: '原生解析'
 }
-export const actionLabel = (value: string): string => actionLabels[value] ?? value
+export const fileAuditActions = Object.keys(actionLabels)
+export const actionLabel = (value: string): string => actionLabels[value] ?? '其他操作'
 export function localDateTime(value: string | null): string | undefined {
   if (!value) return undefined
   const date = new Date(value)

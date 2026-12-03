@@ -95,7 +95,7 @@ async def maintenance(
             action='knowledge.member.maintenance',
             resource_type='knowledge_base',
             resource_id=str(base_id),
-            message=f'成员 {user_id} 维护权限：{body.can_maintain}',
+            message=f'成员 {user_id} 维护权限：{"已开启" if body.can_maintain else "已关闭"}',
         )
     return Response(status_code=204)
 

@@ -29,7 +29,7 @@ MODULE_DEFINITIONS = (
     ('platform', 'models', '模型目录', ('read', 'config_read', 'create', 'update', 'delete', 'toggle', 'test')),
     ('platform', 'knowledge', '知识库', ('read', 'query', 'create', 'update', 'delete', 'import', 'rebuild', 'share')),
     ('platform', 'knowledge_settings', '知识库默认配置', ('read', 'update')),
-    ('platform', 'skills', '技能', ('read', 'use', 'create', 'update', 'delete', 'toggle', 'platform_publish')),
+    ('platform', 'skills', '技能', ('read', 'use', 'create', 'update', 'delete', 'toggle', 'platform_publish', 'platform_review')),
     (
         'platform',
         'developer',
@@ -52,7 +52,7 @@ MODULE_DEFINITIONS = (
     ('ai', 'credentials', '凭据管理', ('read', 'create', 'update', 'delete', 'toggle')),
     ('ai', 'rates', '模型费率', ('read', 'create')),
     ('ai', 'credits', '积分与额度管理', ('read', 'adjust', 'configure', 'reconcile')),
-    ('ai', 'storage', '存储管理', ('read', 'configure', 'maintain', 'acl', 'transfer', 'delete', 'parse')),
+    ('ai', 'storage', '存储管理', ('read', 'configure', 'inspect', 'maintain', 'acl', 'transfer', 'delete', 'parse')),
     (
         'system',
         'users',
@@ -97,7 +97,8 @@ ACTION_LABELS = {
     'publish': '启用与停用',
     'plaza_publish': '申请上架',
     'plaza_review': '上架审批',
-    'platform_publish': '平台发布',
+    'platform_publish': '申请上架',
+    'platform_review': '上架审批',
     'toggle': '启用与停用',
     'config_read': '查看配置',
     'test': '试用与连接测试',
@@ -111,6 +112,7 @@ ACTION_LABELS = {
     'configure': '配置',
     'reconcile': '用量核对',
     'maintain': '执行维护',
+    'inspect': '查看全平台存储检查',
     'parse': '解析已授权文件',
     'audit': '查看调用记录',
     'feedback': '提交消息反馈',
@@ -135,8 +137,10 @@ OPERATION_LABELS = {
     'platform:mcp:configure': '配置服务连接与同步工具',
     'platform:mcp:grant': '启停工具与管理角色授权',
     'platform:mcp:publish': '向开发应用发布工具',
+    'platform:skills:create': '上传个人技能',
     'platform:usage:read': '查看本人用量',
     'ai:credits:read': '查看全平台用户积分',
+    'ai:storage:configure': '配置保留规则',
 }
 DESCRIPTIONS = {
     'platform:mcp': '工具使用、连接配置、工具授权和调用审计分别授予。使用工具还需该工具启用并授权给角色。',
@@ -145,11 +149,13 @@ DESCRIPTIONS = {
     'platform:models': '模型目录不包含凭据权限；模型配置和连接测试分别勾选。',
     'ai:credentials': '敏感权限，独立于模型目录；已保存密钥不明文回读。',
     'platform:developer': '仅管理本人应用与 Key；API 调用还受 Scope、模型和资源授权限制。',
+    'platform:skills': '上传的技能归本人所有。技能使用、申请上架和上架审批分别授权。',
     'platform:agents': '上架审批允许处理全平台申请并设置可见范围。管理本人会话还需助手使用权限。超级管理员可紧急下架广场助手。',
     'platform:work': '查看权限允许停止本人正在执行的任务。启动任务需要使用权限。',
     'platform:usage': '查看本人的模型用量、调用记录和积分明细。',
     'ai:rates': '费率入口在模型目录中，进入页面还需「模型目录 → 查看」。',
     'ai:credits': '管理全平台用户积分。进入用户积分页面还需「用量与调用 → 查看本人用量」。',
+    'ai:storage': '全平台检查与可访问文件分别授权。开始检查和处理异常还需执行维护权限。',
     'system:notice_settings': '管理通知公告的展示开关。新增和启停用于初始化或恢复设置，删除通过管理接口执行。',
 }
 

@@ -35,6 +35,7 @@ from zhiheng.shared.time import utcnow
 
 MAX_SERVERS_PER_LIST = 100
 MAX_CALLS_PER_LIST = 50
+CONNECTION_PROBE_CONCURRENCY = 10
 
 
 class McpService:
@@ -131,16 +132,34 @@ class McpService:
         require_capability(principal, 'mcp', 'configure')
         async with self.database.sessions() as session:
             row = await self._server(session, server_id)
-            endpoint, encrypted_token, version = row.endpoint, row.encrypted_token, row.version
+        return await self._probe_connection(row)
+
+    async def refresh_connections(self) -> None:
+        if not self.transport.allowed_endpoints or not await self.connection_status.claim_refresh():
+            return
+        async with self.database.sessions() as session:
+            rows = (
+                await session.scalars(
+                    select(McpServer)
+                    .where(McpServer.enabled.is_(True), McpServer.endpoint.in_(self.transport.allowed_endpoints))
+                    .order_by(McpServer.name, McpServer.id)
+                    .limit(MAX_SERVERS_PER_LIST)
+                )
+            ).all()
+        for offset in range(0, len(rows), CONNECTION_PROBE_CONCURRENCY):
+            await asyncio.gather(
+                *(self._probe_connection(row) for row in rows[offset : offset + CONNECTION_PROBE_CONCURRENCY])
+            )
+
+    async def _probe_connection(self, row: McpServer) -> ServerConnection:
         try:
-            token = self.cipher.decrypt(encrypted_token) if encrypted_token else None
-            await self.transport.check_connection(endpoint, token)
+            await self.transport.check_connection(row.endpoint, self._token(row))
         except AppError as error:
             message = '无法读取 MCP 服务凭据' if error.code == 'credential_unavailable' else error.message
-            result = ServerConnection(version=version, checked_at=utcnow(), connected=False, message=message)
+            result = ServerConnection(version=row.version, checked_at=utcnow(), connected=False, message=message)
         else:
-            result = ServerConnection(version=version, checked_at=utcnow(), connected=True)
-        await self.connection_status.record(server_id, version, result.connected)
+            result = ServerConnection(version=row.version, checked_at=utcnow(), connected=True)
+        await self.connection_status.record(row.id, row.version, result.connected)
         return result
 
     async def sync(self, principal: Principal, server_id: UUID, version: int) -> ServerView:

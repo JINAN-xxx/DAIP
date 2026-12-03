@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref, watch } from 'vue'
 import {
   FileTextOutlined,
@@ -15,7 +16,6 @@ import {
   Breadcrumb as ABreadcrumb,
   BreadcrumbItem as ABreadcrumbItem,
   Button as AButton,
-  Dropdown as ADropdown,
   Input as AInput,
   Menu as AMenu,
   MenuItem as AMenuItem
@@ -288,7 +288,7 @@ watch(search, (value) => emit('search', value))
               @click="emit('download', record)"
               >下载</a-button
             >
-            <a-dropdown
+            <WorkspaceDropdown
               v-if="
                 owner &&
                 (canUseCapability('knowledge', 'update') || canUseCapability('knowledge', 'delete'))
@@ -326,7 +326,7 @@ watch(search, (value) => emit('search', value))
                     >移除</a-menu-item
                   ></a-menu
                 ></template
-              ></a-dropdown
+              ></WorkspaceDropdown
             ></template
           >
         </template>

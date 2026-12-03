@@ -75,7 +75,9 @@ async def my_ledger(
     page: PageNumber = 1,
     page_size: PageSize = 20,
 ) -> dict[str, object]:
-    return await container.credits.queries.ledger(session, principal, page=page, page_size=page_size)
+    return await container.credits.queries.ledger(
+        session, principal, page=page, page_size=page_size, identity=container.identity
+    )
 
 
 @router.get('/me/usage')

@@ -111,7 +111,7 @@ onBeforeUnmount(() => scope.dispose())
             <dt>当前库键数</dt>
             <dd>{{ measure(data.redis.db_keys) }}</dd>
           </dl></WorkspacePanel
-        ><WorkspacePanel title="Worker"
+        ><WorkspacePanel title="后台任务进程"
           ><template #header
             ><ATag :color="data.worker.status === 'ok' ? 'green' : 'red'">{{
               data.worker.status === 'ok' ? '正常' : '不可用'

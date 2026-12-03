@@ -1,11 +1,7 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
-import {
-  Avatar as AAvatar,
-  Dropdown as ADropdown,
-  Menu as AMenu,
-  MenuItem as AMenuItem
-} from 'ant-design-vue'
+import { Avatar as AAvatar, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import { DownOutlined } from '@ant-design/icons-vue'
 import { identity } from '../../modules/identity/public.ts'
 import { canAccessAdmin } from '../../modules/admin/public.ts'
@@ -26,7 +22,7 @@ const avatarLetter = computed(() => [...displayName.value][0]?.toUpperCase())
     <template v-if="variant === 'topbar'">
       <PlatformNotices />
     </template>
-    <ADropdown v-else :trigger="['click']" placement="topRight">
+    <WorkspaceDropdown v-else :trigger="['click']" placement="topRight">
       <button
         type="button"
         class="platform-account-menu__profile"
@@ -52,7 +48,7 @@ const avatarLetter = computed(() => [...displayName.value][0]?.toUpperCase())
           ><AMenuItem key="logout" @click="emit('logout')">退出登录</AMenuItem></AMenu
         ></template
       >
-    </ADropdown>
+    </WorkspaceDropdown>
   </div>
 </template>
 <style scoped>

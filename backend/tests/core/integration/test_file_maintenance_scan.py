@@ -13,6 +13,7 @@ from zhiheng.modules.files.orm import FileReconcileIssue, FileRecord
 from zhiheng.shared.storage import StorageInspection, StorageStat
 
 if TYPE_CHECKING:
+    import httpx
     from fastapi import FastAPI
 
     from zhiheng.bootstrap.container import Container
@@ -212,6 +213,74 @@ async def test_reconcile_and_repair_detect_same_size_corruption_without_reading_
     async with container.database.sessions() as session:
         current = await session.get(FileRecord, UUID(int=1))
         assert current is not None and current.storage_status == 'normal'
+
+
+async def test_rescan_projects_observed_size_and_closes_recovered_issues(
+    app: 'FastAPI', admin: 'httpx.AsyncClient'
+) -> None:
+    uploaded = await admin.post(
+        '/api/files?filename=scan.txt',
+        content=b'1234',
+        headers={'content-type': 'application/octet-stream'},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    file_id = uploaded.json()['id']
+    container = app.state.container
+    async with container.database.sessions() as session:
+        record = await session.get(FileRecord, UUID(file_id))
+        assert record is not None
+        key = record.storage_key
+
+    async def scan() -> dict:
+        response = await admin.post('/api/files/jobs/reconcile', json={})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    async def issues(status: str) -> list[dict]:
+        response = await admin.get('/api/files/reconcile/issues', params={'status': status})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    await overwrite_object(container, key, b'123456789')
+    initial = await scan()
+    (discovered,) = await issues('open')
+    assert discovered['file_id'] == file_id and discovered['kind'] == 'size_or_hash'
+    assert discovered['expected_size'] == 4 and discovered['actual_size'] == 9
+    assert discovered['job_id'] == initial['id']
+
+    async with container.database.sessions.begin() as session:
+        legacy = await session.get(FileReconcileIssue, UUID(discovered['id']))
+        assert legacy is not None
+        legacy.actual_size = None
+    await scan()
+    (refreshed,) = await issues('open')
+    assert refreshed['id'] == discovered['id'] and refreshed['actual_size'] == 9
+    assert refreshed['version'] == discovered['version'] + 1
+
+    await overwrite_object(container, key, b'1234')
+    recovery = await scan()
+    assert recovery['changed'] == 0
+    assert await issues('open') == []
+    (resolved,) = await issues('resolved')
+    assert resolved['id'] == discovered['id'] and resolved['job_id'] == recovery['id']
+    assert resolved['version'] == refreshed['version'] + 1 and resolved['actual_size'] == 9
+    assert (await admin.get(f'/api/files/{file_id}')).json()['storage_status'] == 'normal'
+
+    await overwrite_object(container, key, b'123456')
+    await scan()
+    (recurring,) = await issues('open')
+    assert recurring['id'] == discovered['id'] and recurring['actual_size'] == 6
+    response = await admin.post(
+        f'/api/files/reconcile/issues/{recurring["id"]}/actions',
+        json={'action': 'quarantine', 'expected_version': recurring['version']},
+    )
+    assert response.status_code == 200, response.text
+    await overwrite_object(container, key, b'1234')
+    await scan()
+    assert (await admin.get(f'/api/files/{file_id}')).json()['storage_status'] == 'quarantined'
+    (quarantined,) = await issues('quarantined')
+    assert quarantined['id'] == discovered['id']
+    assert await issues('resolved') == []
 
 
 async def test_object_storage_outage_does_not_mark_registered_files_missing(

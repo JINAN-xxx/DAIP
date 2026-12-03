@@ -138,6 +138,39 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.adjustments[0]['points'], '0.000000000000000001')
         self.assertTrue(self.adjustments[0]['client_request_id'])
 
+    async def test_department_filter_and_ledger_use_names_on_desktop_and_phone(self):
+        self.user['permissions'].append('platform:usage:department_usage')
+        record = {'run_id': 'run-scope', 'model_id': 'model-id-1', 'model_name': '制度问答模型',
+                  'input_tokens': 2, 'output_tokens': 3, 'points': '0.2', 'status': 'known',
+                  'created_at': '2026-10-29T01:00:00Z'}
+        await self.page.route('**/api/usage/department?*', lambda route: route.fulfill(json={
+            'total': 1, 'input_tokens': 2, 'output_tokens': 3, 'unknown': 0, 'points': '0.2',
+            'records': [record],
+        }))
+        await self.page.route('**/api/billing/accounts/user-1/ledger?*', lambda route: route.fulfill(json={
+            'items': [{'id': 'ledger-1', 'user_id': 'user-1', 'operator_id': 'operator-1',
+                       'operator_name': '积分维护员', 'kind': 'grant', 'amount': '1',
+                       'available_delta': '1', 'reserved_delta': '0', 'available_after': '1',
+                       'reserved_after': '0', 'run_id': None, 'reason': '',
+                       'created_at': record['created_at']}],
+            'total': 1, 'page': 1, 'page_size': 10,
+        }))
+        await self.page.goto(self.origin + '/usage')
+        await self.page.get_by_role('tab', name='部门用量', exact=True).click()
+        await expect(self.page.get_by_role('cell', name='制度问答模型', exact=True)).to_be_visible()
+        model = self.page.get_by_role('textbox', name='模型名称', exact=True)
+        await model.fill('制度')
+        async with self.page.expect_response(lambda res: 'model_search=' in res.url):
+            await model.press('Enter')
+        await self.page.get_by_role('tab', name='用户积分', exact=True).click()
+        await self.page.get_by_role('button', name='明细', exact=True).click()
+        drawer = self.page.locator('.ant-drawer-open')
+        await drawer.get_by_role('tab', name='积分流水', exact=True).click()
+        await expect(drawer.get_by_role('cell', name='积分维护员', exact=True)).to_be_visible()
+        await self.page.set_viewport_size({'width': 390, 'height': 844})
+        await expect(drawer.get_by_text('操作人 积分维护员', exact=True)).to_be_visible()
+        self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+
     async def test_account_pause_carries_current_version_and_reason(self):
         await self.page.goto(self.origin + '/usage')
         await self.page.get_by_role('tab', name='用户积分', exact=True).click()

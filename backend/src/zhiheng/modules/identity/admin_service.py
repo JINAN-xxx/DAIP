@@ -119,14 +119,18 @@ class IdentityAdminService:
         if kind == 'users':
             assignments = (
                 await session.execute(
-                    select(IdentityUserRole.role_id, IdentityRole.name)
-                    .join(IdentityRole, IdentityRole.id == IdentityUserRole.role_id)
-                    .where(IdentityUserRole.user_id == row.id)
+                    select(IdentityUserRole.role_id, IdentityRole.name, IdentityDepartment.name)
+                    .select_from(IdentityUser)
+                    .outerjoin(IdentityDepartment, IdentityDepartment.id == IdentityUser.department_id)
+                    .outerjoin(IdentityUserRole, IdentityUserRole.user_id == IdentityUser.id)
+                    .outerjoin(IdentityRole, IdentityRole.id == IdentityUserRole.role_id)
+                    .where(IdentityUser.id == row.id)
                     .order_by(IdentityUserRole.role_id)
                 )
             ).all()
-            result['role_ids'] = [role_id for role_id, _ in assignments]
-            result['role_names'] = [name for _, name in assignments]
+            result['department_name'] = assignments[0][2] if assignments else None
+            result['role_ids'] = [role_id for role_id, _, _ in assignments if role_id is not None]
+            result['role_names'] = [name for _, name, _ in assignments if name is not None]
         if kind == 'roles':
             assert isinstance(row, IdentityRole)
             result['permissions'] = without_retired_permissions(row.permissions)

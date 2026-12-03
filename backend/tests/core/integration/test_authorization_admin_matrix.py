@@ -230,6 +230,11 @@ async def test_department_manager_can_disable_members_but_not_another_manager(
                 'assign-department',
             )
             user.update(assigned.json())
+            assert user['department_name'] == department.json()['name']
+        visible = (await manager.get('/api/admin/users')).json()['items']
+        assert any(
+            row['id'] == ordinary['id'] and row['department_name'] == department.json()['name'] for row in visible
+        )
         denied = check(
             await manager.patch(
                 f'/api/admin/users/{peer["id"]}', json={'expected_version': peer['version'], 'is_active': False}

@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
   Drawer as ADrawer,
-  Dropdown as ADropdown,
   Form as AForm,
   FormItem as AFormItem,
   Input as AInput,
@@ -281,7 +281,7 @@ async function removeInput(file: WorkInput): Promise<void> {
           ><FileTextOutlined /><span>资料与成果</span
           ><span v-if="artifactCount" class="work-file-count">{{ artifactCount }}</span></AButton
         >
-        <ADropdown :trigger="['click']"
+        <WorkspaceDropdown :trigger="['click']"
           ><AButton type="text" aria-label="更多任务操作"><MoreOutlined /></AButton
           ><template #overlay
             ><AMenu
@@ -310,7 +310,7 @@ async function removeInput(file: WorkInput): Promise<void> {
                 >重新打开</AMenuItem
               ></AMenu
             ></template
-          ></ADropdown
+          ></WorkspaceDropdown
         >
       </div>
     </header>
