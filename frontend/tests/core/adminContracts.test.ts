@@ -47,7 +47,7 @@ void test('user role options retain system identity and support historical respo
     { id: 'system-role', name: '超级管理员', system_key: 'super_admin' },
     { id: 'ordinary-role', name: '运营员', system_key: null }
   ])
-  assert.deepEqual(options.departments, [{ id: 'department', name: '总部' }])
+  assert.deepEqual(options.departments, [{ id: 'department', name: '总部', parent_id: null }])
   assert.throws(() =>
     decodeUserOptions({
       departments: [],

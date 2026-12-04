@@ -22,7 +22,12 @@ from zhiheng.modules.identity.admin_permissions import (
 from zhiheng.modules.identity.builtin_roles import sync_builtin_role_membership
 from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES, invalid_dependencies, is_granted
+from zhiheng.shared.permission_policy import (
+    DEPARTMENT_USAGE_SCOPE_CODES,
+    MEMBER_SCOPE_CODES,
+    invalid_dependencies,
+    is_granted,
+)
 
 if TYPE_CHECKING:
     import builtins
@@ -186,6 +191,8 @@ class IdentityAdminService:
             raise _error('permission_dependency', '请先授予同一模块的查看权限')
         if 'system:users:read' in proposed and len(proposed.intersection(MEMBER_SCOPE_CODES)) != 1:
             raise _error('invalid_member_scope', '请选择一项用户管理范围')
+        if len(proposed.intersection(DEPARTMENT_USAGE_SCOPE_CODES)) > 1:
+            raise _error('invalid_department_usage_scope', '请选择一项部门用量查看范围')
         if not principal.is_admin and not proposed <= principal.permissions:
             raise _error('permission_escalation', '不能授予超出本人范围的权限', 403)
         return sorted(proposed)
@@ -576,34 +583,38 @@ class IdentityAdminService:
         return await self._dto(session, 'users', row)
 
     async def user_options(self, session: AsyncSession, principal: Principal) -> dict[str, Any]:
-        if not principal.has_any_permission('system:users:read'):
-            raise _error('forbidden', '需要用户管理权限', 403)
-        result: dict[str, Any] = {}
+        principal.require_permission('system:users:read')
         scope = await self.identity.managed_member_scope(session, principal)
-        for kind, model in (('departments', IdentityDepartment), ('roles', IdentityRole)):
-            query = select(model).where(model.is_active.is_(True)).order_by(model.name, model.id)
-            if scope is not None:
-                if kind == 'roles':
-                    result[kind] = []
-                    continue
-                query = query.where(model.id.in_(scope))
-            rows = await session.scalars(query)
-            result[kind] = [
-                {
-                    'id': row.id,
-                    'name': row.name,
-                    **({'system_key': row.system_key} if isinstance(row, IdentityRole) else {}),
-                }
-                for item in rows
-                for row in [cast('IdentityDepartment | IdentityRole', item)]
-                if not isinstance(row, IdentityRole)
-                or principal.is_admin
+        query = select(IdentityDepartment).where(IdentityDepartment.is_active.is_(True))
+        if scope is not None:
+            query = query.where(IdentityDepartment.id.in_(scope))
+        departments = (
+            await session.scalars(
+                query.order_by(IdentityDepartment.sort_order, IdentityDepartment.name, IdentityDepartment.id)
+            )
+        ).all()
+        visible_ids = {row.id for row in departments}
+        roles = []
+        if scope is None:
+            rows = await session.scalars(
+                select(IdentityRole).where(IdentityRole.is_active.is_(True)).order_by(IdentityRole.name, IdentityRole.id)
+            )
+            roles = [
+                {'id': row.id, 'name': row.name, 'system_key': row.system_key}
+                for row in rows
+                if principal.is_admin
                 or (
                     row.system_key is None
                     and frozenset(without_retired_permissions(row.permissions)) <= principal.permissions
                 )
             ]
-        return result
+        return {
+            'departments': [
+                {'id': row.id, 'name': row.name, 'parent_id': row.parent_id if row.parent_id in visible_ids else None}
+                for row in departments
+            ],
+            'roles': roles,
+        }
 
     async def list_sessions(
         self,

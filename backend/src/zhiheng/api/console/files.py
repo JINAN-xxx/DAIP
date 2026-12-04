@@ -12,6 +12,7 @@ from zhiheng.api.common.dependencies import (
     console_cookie,
 )
 from zhiheng.api.common.file_content import file_content_response
+from zhiheng.api.common.platform_access import authorize_console_route
 from zhiheng.application.files.inputs import ParsedFile
 from zhiheng.modules.files.public import (
     AclInfo,
@@ -229,6 +230,7 @@ async def download(
     principal = None
     try:
         principal = await container.identity.authenticate(session, request.cookies.get(COOKIE_NAME))
+        authorize_console_route(request, principal)
         info, content = await container.file_queries.read(principal, file_id)
     except AppError as error:
         async with container.database.sessions.begin() as audit_session:

@@ -68,8 +68,11 @@ export interface Option {
 export interface RoleOption extends Option {
   system_key: string | null
 }
+export interface DepartmentOption extends Option {
+  parent_id: string | null
+}
 export interface UserOptions {
-  departments: Option[]
+  departments: DepartmentOption[]
   roles: RoleOption[]
 }
 export interface Session {
@@ -198,7 +201,10 @@ export const decodeUserOptions: Decoder<UserOptions> = (value) => {
     return { id: string(r.id), name: string(r.name) }
   }
   return {
-    departments: list(option)(r.departments),
+    departments: list((value): DepartmentOption => {
+      const department = object(value)
+      return { ...option(department), parent_id: nullableString(department.parent_id ?? null) }
+    })(r.departments),
     roles: list((value): RoleOption => {
       const r = object(value)
       return {

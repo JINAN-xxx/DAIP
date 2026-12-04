@@ -176,6 +176,15 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
 }
 
 
+USAGE_READ_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    'usage': ('platform:usage:read', 'ai:credits:read'),
+    **dict.fromkeys(
+        ('department_usage', 'department_record'),
+        ('platform:usage:department_usage', 'platform:usage:department_usage_tree'),
+    ),
+}
+
+
 def route_identity(request: Request) -> tuple[str, str]:
     endpoint = getattr(request.scope.get('route'), 'endpoint', None)
     return getattr(endpoint, '__module__', '').rsplit('.', 1)[-1], getattr(endpoint, '__name__', '')
@@ -289,14 +298,8 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
         return
     if module == 'knowledge' and name in {'preparation', 'cancel_preparation'}:
         return
-    if module == 'usage' and name == 'usage':
-        principal.require_any_permission('platform:usage:read', 'ai:credits:read')
-        return
-    if module == 'usage' and name in {'department_usage', 'department_record'}:
-        principal.require_any_permission('platform:usage:department_usage', 'platform:usage:department_usage_tree')
-        return
     if module == 'usage':
-        principal.require_permission('ai:credits:reconcile')
+        principal.require_any_permission(*USAGE_READ_PERMISSIONS.get(name, ('ai:credits:reconcile',)))
         return
     if module == 'billing':
         policy = {

@@ -752,7 +752,9 @@ async def test_model_credentials_rates_and_admin_only_switches_stay_separate(
             check(await basic.get(f'/api/billing/models/{model_id}/quote'), 404, 'basic-cannot-quote-disabled-model')
         catalog = (await admin.get('/api/admin/permissions')).json()['items']
         codes = {
-            row['code'] for row in catalog if row['action'] not in {'department_members', 'department_members_tree'}
+            row['code']
+            for row in catalog
+            if row['action'] not in {'department_members', 'department_members_tree', 'department_usage'}
         }
         async with account(admin, app, *codes) as (all_permissions, _, _):
             assert not (await all_permissions.get('/api/auth/me')).json()['is_admin']

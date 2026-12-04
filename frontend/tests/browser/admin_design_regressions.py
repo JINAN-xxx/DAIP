@@ -170,8 +170,8 @@ class AdminDesignRegressions(base.AdminRegressions):
         dialog=self.page.get_by_role('dialog')
         await expect(dialog.get_by_label('岗位',exact=True)).to_have_count(0)
         await expect(dialog.get_by_label('角色',exact=True)).to_be_visible()
-        fields=await dialog.locator('[aria-label]').evaluate_all(
-            "(fields) => fields.map(field => field.getAttribute('aria-label'))"
+        fields=await dialog.locator('[aria-label], #admin-user-department').evaluate_all(
+            "(fields) => fields.map(field => field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent)"
         )
         ordered=['显示名称', '所属部门', '角色', '电子邮箱', '手机号']
         self.assertEqual([field for field in fields if field in ordered],ordered)

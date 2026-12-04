@@ -2,7 +2,7 @@
 
 ## 环境与源码运行
 
-后端包的最低 Python 版本为 3.10。核心单测、静态检查和打包在 Python 3.10 与 3.13 上运行。部署镜像及平台完整集成以 Python 3.12 为基准。前端使用 Node 24 与 npm 11，依赖按锁文件安装。
+后端包的最低 Python 版本为 3.11。核心单测、静态检查和打包在 Python 3.11 与 3.13 上运行。部署镜像及平台完整集成以 Python 3.12 为基准。前端使用 Node 24 与 npm 11，依赖按锁文件安装。
 
 ~~~bash
 python3 -m venv .venv
@@ -27,7 +27,7 @@ python ../tools/check_architecture.py src/zhiheng
 python -m pytest tests/unit -q
 ~~~
 
-CI 的 Foundation 在 Python 3.10 和 3.13 上执行全部 `tests/unit`，并校验源码发布选择、wheel 内容、全部迁移和许可；Platform 在 Python 3.12 上执行全部 `tests/core`、前端检查、真实 API E2E 和完整浏览器回归。两组检查共同构成门禁。
+CI 的 Foundation 在 Python 3.11 和 3.13 上执行全部 `tests/unit`，并校验源码发布选择、wheel 内容、全部迁移和许可；Platform 在 Python 3.12 上执行全部 `tests/core`、前端检查、真实 API E2E 和完整浏览器回归。两组检查共同构成门禁。
 
 ### 仓库门禁入口
 

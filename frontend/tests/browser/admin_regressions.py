@@ -334,17 +334,23 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
 
     async def test_department_tree_expands_and_parent_cannot_be_self_or_descendant(self):
         await self.open('departments')
-        row = self.page.get_by_role('row').filter(has_text='总部')
-        await row.locator('.ant-table-row-expand-icon').click()
-        await expect(self.page.get_by_text('研发部', exact=True)).to_be_visible()
-        await row.get_by_role('button', name='编辑', exact=True).click()
+        root = self.page.get_by_role('row').filter(has_text='总部')
+        expand = root.get_by_role('button', name='展开子部门', exact=True)
+        await expect(expand).to_have_attribute('aria-expanded', 'false')
+        await expand.click()
+        heading = self.page.get_by_text('研发部', exact=True)
+        await expect(heading).to_be_visible()
+        await expect(root.get_by_role('button', name='收起子部门', exact=True)).to_have_attribute('aria-expanded', 'true')
+        await expect(self.page.get_by_role('row').filter(has_text='研发部').locator('.department-branch--elbow')).to_have_count(1)
+        await root.get_by_role('button', name='收起子部门', exact=True).click()
+        await expect(heading).to_have_count(0)
+        await root.get_by_role('button', name='编辑', exact=True).click()
         dialog = self.page.get_by_role('dialog')
-        parent = dialog.get_by_label('上级部门', exact=True)
-        await parent.click()
-        dropdown=self.page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
-        await expect(dropdown.get_by_title('顶级部门',exact=True)).to_be_visible()
-        await expect(dropdown.get_by_title('总部',exact=True)).to_have_count(0)
-        await expect(dropdown.get_by_title('研发部',exact=True)).to_have_count(0)
+        await dialog.get_by_role('combobox', name='上级部门', exact=True).press('ArrowDown')
+        tree = self.page.get_by_role('tree')
+        await expect(tree.get_by_text('顶级部门', exact=True)).to_be_visible()
+        await expect(tree.get_by_text('总部', exact=True)).to_have_count(0)
+        await expect(tree.get_by_text('研发部', exact=True)).to_have_count(0)
         await expect(dialog.get_by_label('部门名称', exact=True)).to_have_value('总部')
 
     async def test_old_notice_settings_link_opens_notice_list(self):
@@ -352,6 +358,40 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(self.page).to_have_url(self.origin + '/admin/notices')
         await expect(self.page.get_by_text('维护安排', exact=True)).to_be_visible()
         self.assertFalse(any(path.startswith('/api/admin/configs') for _, path, _, _ in self.requests))
+
+    async def test_new_user_department_tree_distinguishes_duplicate_names(self):
+        await self.page.route('**/api/admin/users/options', lambda route: route.fulfill(json={
+            'departments': [
+                {'id': 'hq', 'name': '总部', 'parent_id': None},
+                {'id': 'hq-tech', 'name': '技术创新中心', 'parent_id': 'hq'},
+                {'id': 'branch', 'name': '分公司', 'parent_id': None},
+                {'id': 'branch-tech', 'name': '技术创新中心', 'parent_id': 'branch'},
+            ],
+            'roles': [],
+        }))
+        await self.open('users')
+        await self.page.get_by_role('button', name='新建用户', exact=True).click()
+        dialog = self.page.get_by_role('dialog')
+        department = dialog.get_by_role('combobox', name='所属部门', exact=True)
+        await expect(department).to_be_enabled()
+        await department.press('ArrowDown')
+        tree = self.page.get_by_role('tree')
+        await expect(tree).to_be_visible()
+        headquarters = tree.get_by_text('总部', exact=True)
+        innovation = tree.get_by_text('技术创新中心', exact=True)
+        await expect(headquarters).to_be_visible()
+        await expect(innovation).to_have_count(2)
+        self.assertGreater((await innovation.first.bounding_box())['x'], (await headquarters.bounding_box())['x'])
+        await department.fill('分公司 / 技术创新中心')
+        await expect(innovation).to_have_count(1)
+        await innovation.click()
+        await expect(dialog.get_by_title('分公司 / 技术创新中心', exact=True)).to_be_visible()
+        await dialog.get_by_label('用户名', exact=True).fill('branch-operator')
+        await dialog.get_by_label('初始密码', exact=True).fill('New-Password-12345')
+        await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+        await expect(dialog).to_be_hidden()
+        payload = next(body for method, path, _, body in self.requests if method == 'POST' and path == '/api/admin/users')
+        self.assertEqual(payload['department_id'], 'branch-tech')
 
     async def test_new_user_password_is_only_in_create_request(self):
         await self.open('users')

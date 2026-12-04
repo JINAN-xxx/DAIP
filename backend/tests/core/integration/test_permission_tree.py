@@ -104,7 +104,7 @@ async def test_read_dependency_and_large_complete_role_are_validated(admin: http
     explicit = {
         code
         for code in PERMISSION_CODES
-        if code.rsplit(':', 1)[1] not in {'department_members', 'department_members_tree'}
+        if code.rsplit(':', 1)[1] not in {'department_members', 'department_members_tree', 'department_usage'}
     }
     complete = await admin.post(
         '/api/admin/roles', json={'name': 'All explicit actions', 'permissions': sorted(explicit)}

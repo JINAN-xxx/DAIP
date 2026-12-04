@@ -10,7 +10,7 @@ from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.permission_support import account, grants
 from zhiheng.bootstrap.migrations import migrate
 from zhiheng.bootstrap.settings import Settings
-from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES
+from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
 
 
 async def test_role_writes_require_one_member_scope(admin: httpx.AsyncClient, app: FastAPI) -> None:
@@ -40,6 +40,12 @@ async def test_member_and_storage_directories_share_scopes(admin: httpx.AsyncCli
     own = await department('甲组')
     child = await department('甲组下级', own)
     other = await department('乙组')
+    options = (await admin.get('/api/admin/users/options')).raise_for_status().json()
+    assert {item['id']: item['parent_id'] for item in options['departments']} == {
+        own: None,
+        child: own,
+        other: None,
+    }
     department_users = set()
     for index, dept in enumerate([child, other]):
         response = await admin.post(
@@ -65,6 +71,13 @@ async def test_member_and_storage_directories_share_scopes(admin: httpx.AsyncCli
             assert user_ids == file_user_ids
             assert identity['id'] in user_ids
             assert len(user_ids.intersection(department_users)) == index
+            options = (await client.get('/api/admin/users/options')).raise_for_status().json()
+            expected_departments: dict[str, str | None] = {own: None}
+            if index > 0:
+                expected_departments[child] = own
+            if index > 1:
+                expected_departments[other] = None
+            assert {item['id']: item['parent_id'] for item in options['departments']} == expected_departments
 
 
 async def test_member_scope_migration_normalizes_existing_roles(settings: Settings) -> None:
@@ -97,6 +110,64 @@ async def test_member_scope_migration_normalizes_existing_roles(settings: Settin
             'scope-platform': ({*root, MEMBER_SCOPE_CODES[2]}, 2),
             'scope-local': ({*root, MEMBER_SCOPE_CODES[0]}, 1),
             'scope-tree': ({*root, MEMBER_SCOPE_CODES[1]}, 2),
+        }
+    finally:
+        await engine.dispose()
+
+
+async def test_usage_scope_rejects_conflicting_role_permissions(admin: httpx.AsyncClient) -> None:
+    base = grants('platform:usage')
+    own, tree = DEPARTMENT_USAGE_SCOPE_CODES
+    created = await admin.post('/api/admin/roles', json={'name': '查看用量', 'permissions': sorted(base | {own})})
+    assert created.status_code == 201, created.text
+    role = created.json()
+    rejected = await admin.patch(
+        f'/api/admin/roles/{role["id"]}',
+        json={'expected_version': role['version'], 'permissions': sorted(base | {own, tree})},
+    )
+    assert rejected.status_code == 400 and rejected.json()['error']['code'] == 'invalid_department_usage_scope'
+    assert (await admin.get(f'/api/admin/roles/{role["id"]}')).json()['permissions'] == role['permissions']
+    closed = await admin.patch(
+        f'/api/admin/roles/{role["id"]}', json={'expected_version': role['version'], 'permissions': sorted(base)}
+    )
+    assert closed.status_code == 200 and set(closed.json()['permissions']) == base
+
+
+async def test_usage_scope_migration_preserves_effective_scope(settings: Settings) -> None:
+    await _version(settings, '0058_member_scope')
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    try:
+        root = grants('platform:usage')
+        own, tree = DEPARTMENT_USAGE_SCOPE_CODES
+        before = {
+            'usage-both': root | {own, tree},
+            'usage-own': root | {own},
+            'usage-tree': root | {tree},
+            'usage-closed': root,
+            'usage-off': (root - {'platform:usage:enabled'}) | {own, tree},
+        }
+        async with engine.begin() as db:
+            for code, permissions in before.items():
+                await db.execute(
+                    text(
+                        'INSERT INTO identity_roles (id, code, name, permissions, is_active, remark, version, '
+                        'created_at, updated_at) VALUES (:id,:code,:code,CAST(:permissions AS json),true,'
+                        "'',1,now(),now())"
+                    ),
+                    {'id': uuid4(), 'code': code, 'permissions': json.dumps(sorted(permissions))},
+                )
+        await migrate(settings)
+        async with engine.connect() as db:
+            result = await db.execute(
+                text("SELECT code,permissions,version FROM identity_roles WHERE code LIKE 'usage-%'")
+            )
+            after = {code: (set(codes), version) for code, codes, version in result}
+        assert after == {
+            'usage-both': (before['usage-both'] - {own}, 2),
+            'usage-own': (before['usage-own'], 1),
+            'usage-tree': (before['usage-tree'], 1),
+            'usage-closed': (before['usage-closed'], 1),
+            'usage-off': (before['usage-off'] - {own}, 2),
         }
     finally:
         await engine.dispose()

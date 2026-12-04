@@ -60,6 +60,28 @@ class PermissionTreeRegressions(AdminRegressions):
         payload = next(body for method, path, _, body in self.requests if method == 'POST' and path == '/api/admin/roles')
         assert [code for code in payload['permissions'] if ':department_members' in code] == ['system:users:department_members']
 
+    async def test_department_usage_scope_is_single_choice_outside_select_all(self):
+        dialog = await self.new_role()
+        module = await self.choose_module(dialog, '用量与调用')
+        await module.get_by_role('switch', name='开启用量与调用', exact=True).click()
+        await module.get_by_role('checkbox', name='全选用量与调用', exact=True).check()
+        choices = module.get_by_role('group', name='部门用量查看范围', exact=True)
+        closed = choices.get_by_role('radio', name='关闭', exact=True)
+        own = choices.get_by_role('radio', name='仅本部门', exact=True)
+        descendants = choices.get_by_role('radio', name='本部门及下级', exact=True)
+        await expect(closed).to_be_checked()
+        await expect(own).not_to_be_checked()
+        await expect(descendants).not_to_be_checked()
+        await descendants.check()
+        await closed.check()
+        await expect(descendants).not_to_be_checked()
+        await descendants.check()
+        await own.check()
+        await expect(descendants).not_to_be_checked()
+        await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+        await expect(dialog).to_be_hidden()
+        self.assertEqual(set(self.roles[-1]['permissions']), set(rights('platform:usage', 'department_usage')))
+
     async def test_create_selects_read_but_never_delete_and_saves_exact_operations(self):
         dialog=await self.new_role()
         module=await self.choose_module(dialog,'知识库')

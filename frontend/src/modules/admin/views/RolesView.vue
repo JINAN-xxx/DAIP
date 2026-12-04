@@ -80,6 +80,16 @@ const memberScopes = [
   'system:users:department_members_all'
 ]
 const memberScope = computed(() => memberScopes.find((code) => form.permissions.includes(code)))
+const departmentUsageChoices = [
+  { code: '', label: '关闭' },
+  { code: 'platform:usage:department_usage', label: '仅本部门' },
+  { code: 'platform:usage:department_usage_tree', label: '本部门及下级' }
+]
+const departmentUsageScopes = departmentUsageChoices.slice(1).map((option) => option.code)
+const scopeCodes = [...memberScopes, ...departmentUsageScopes]
+const departmentUsageScope = computed(
+  () => departmentUsageScopes.find((code) => form.permissions.includes(code)) ?? ''
+)
 const nestedModules: Record<string, string> = {
   'platform:knowledge_settings': 'platform:knowledge',
   'ai:rates': 'platform:models',
@@ -134,7 +144,7 @@ const selectedOperationCount = computed(
     permissions.value.filter(
       (item) =>
         item.kind === 'action' &&
-        !memberScopes.includes(item.code) &&
+        !scopeCodes.includes(item.code) &&
         form.permissions.includes(item.code)
     ).length
 )
@@ -142,7 +152,7 @@ function enabled(module: PermissionModule): boolean {
   return form.permissions.includes(module.gate.code)
 }
 function operations(module: PermissionModule): Permission[] {
-  return module.actions.filter((item) => !memberScopes.includes(item.code))
+  return module.actions.filter((item) => !scopeCodes.includes(item.code))
 }
 function selectedCount(module: PermissionModule): number {
   return operations(module).filter((item) => form.permissions.includes(item.code)).length
@@ -151,6 +161,19 @@ function changeMemberScope(module: PermissionModule, item: Permission): void {
   if (!enabled(module) || !form.permissions.includes('system:users:read') || !grantable(item))
     return
   form.permissions = [...form.permissions.filter((code) => !memberScopes.includes(code)), item.code]
+}
+function canChangeDepartmentUsageScope(module: PermissionModule, code: string): boolean {
+  if (!enabled(module) || !canGrant.value || !form.permissions.includes('platform:usage:read'))
+    return false
+  const scope = code || departmentUsageScope.value
+  return !scope || module.actions.some((item) => item.code === scope && grantable(item))
+}
+function changeDepartmentUsageScope(module: PermissionModule, code: string): void {
+  if (!canChangeDepartmentUsageScope(module, code)) return
+  form.permissions = form.permissions.filter(
+    (permission) => !departmentUsageScopes.includes(permission)
+  )
+  if (code) form.permissions.push(code)
 }
 function grantable(item: Permission): boolean {
   return (
@@ -184,6 +207,8 @@ function selectAll(module: PermissionModule, value: boolean): void {
   const allowed = operations(module).filter(grantable)
   const codes = new Set(allowed.map((item) => item.code))
   if (!value && codes.has('system:users:read')) memberScopes.forEach((code) => codes.add(code))
+  if (!value && codes.has('platform:usage:read'))
+    departmentUsageScopes.forEach((code) => codes.add(code))
   form.permissions = form.permissions.filter((code) => !codes.has(code))
   if (value) form.permissions.push(...allowed.map((item) => item.code))
 }
@@ -506,6 +531,19 @@ const columns = [
                     @change="changeMemberScope(module, item)"
                   />
                   {{ item.label }}
+                </label>
+              </fieldset>
+              <fieldset v-if="module.id === 'platform:usage'" class="member-scope">
+                <legend>部门用量查看范围</legend>
+                <label v-for="choice in departmentUsageChoices" :key="choice.code">
+                  <input
+                    type="radio"
+                    name="department-usage-scope"
+                    :checked="departmentUsageScope === choice.code"
+                    :disabled="!canChangeDepartmentUsageScope(module, choice.code)"
+                    @change="changeDepartmentUsageScope(module, choice.code)"
+                  />
+                  {{ choice.label }}
                 </label>
               </fieldset>
               <p class="permission-module__hint">

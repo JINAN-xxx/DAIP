@@ -87,6 +87,7 @@ MEMBER_SCOPE_CODES = (
     'system:users:department_members_tree',
     'system:users:department_members_all',
 )
+DEPARTMENT_USAGE_SCOPE_CODES = ('platform:usage:department_usage', 'platform:usage:department_usage_tree')
 OPERATIONS = {f'{namespace}:{resource}': actions for namespace, resource, _, actions in MODULE_DEFINITIONS}
 PERMISSION_CODES = frozenset(
     f'{module}:{action}' for module, actions in OPERATIONS.items() for action in ('enabled', *actions)

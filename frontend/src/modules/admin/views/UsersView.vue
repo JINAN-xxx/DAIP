@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserPermissionsDialog from '../components/UserPermissionsDialog.vue'
 import AdminRowActions from '../components/AdminRowActions.vue'
-import { singleSelection, multipleSelection } from '../formValues.ts'
+import { multipleSelection } from '../formValues.ts'
 import AdminState from '../components/AdminState.vue'
 import AdminToggle from '../components/AdminToggle.vue'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
@@ -21,6 +21,7 @@ import type { AdminUser, UserPayload, UserOptions } from '../api/index.ts'
 import { adminError, useCollection } from '../composables/useCollection.ts'
 import AdminPage from '../components/AdminPage.vue'
 import AdminDialog from '../components/AdminDialog.vue'
+import DepartmentPicker from '../components/DepartmentPicker.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 
 const { rows, total, page, search, loading, error, saving, load, save, remove, find, changePage } =
@@ -405,25 +406,18 @@ const columns = [
           aria-required="true"
         /><small>密码只用于本次设置，不会再次显示。</small></label
       >
-      <label
-        >所属部门<ASelect
-          :value="form.department_id"
-          aria-label="所属部门"
-          :disabled="
-            optionsLoading ||
-            (!!editing && (departmentScoped || !hasAdminPermission(identity, 'users', 'update')))
-          "
-          show-search
-          option-filter-prop="label"
-          :options="[
-            { value: '', label: '未分配' },
-            ...withExisting(
-              options.departments,
-              form.department_id ? [form.department_id] : []
-            ).map((item) => ({ value: item.id, label: item.name }))
-          ]"
-          @update:value="form.department_id = singleSelection($event)"
-      /></label>
+      <DepartmentPicker
+        id="admin-user-department"
+        v-model:value="form.department_id"
+        label="所属部门"
+        :departments="options.departments"
+        :default-label="departmentScoped && !editing ? '本部门（默认）' : '未分配'"
+        :current-name="editing?.department_name ?? undefined"
+        :disabled="
+          optionsLoading ||
+          (!!editing && (departmentScoped || !hasAdminPermission(identity, 'users', 'update')))
+        "
+      />
       <label v-if="!departmentScoped"
         >角色<ASelect
           :value="form.role_ids"

@@ -389,7 +389,10 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     mutate((task, signal) => api.detachTaskInput(task.taskId, fileId, task.version, signal))
   function uploadTask(): WorkTask | null {
     const task = tasks.currentTask.value
-    return task?.status === 'active' && options.canRun(task) && !submissionBlocked.value
+    return task?.mode === 'agent' &&
+      task.status === 'active' &&
+      options.canRun(task) &&
+      !submissionBlocked.value
       ? task
       : null
   }

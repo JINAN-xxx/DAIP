@@ -15,6 +15,12 @@ defineProps<{
 defineSlots<{
   bodyCell(props: { column: { key?: unknown }; record: T; index: number }): unknown
   headerCell(props: { column: { key?: unknown } }): unknown
+  expandIcon(props: {
+    record: T
+    expandable: boolean
+    expanded: boolean
+    onExpand: (row: T, event: MouseEvent) => void
+  }): unknown
 }>()
 </script>
 <template>
@@ -24,15 +30,27 @@ defineSlots<{
       :data-source="rows"
       :loading="loading ? { delay: loadingDelay ?? 0 } : false"
       :pagination="pagination ?? false"
-      v-bind="
-        emptyText
+      v-bind="{
+        ...(emptyText
           ? { locale: { emptyText: loading && loadingDelay ? '正在读取…' : emptyText } }
-          : {}
-      "
+          : {}),
+        ...($slots.expandIcon ? { indentSize: 0 } : {})
+      }"
       :row-key="rowKey ?? 'id'"
       :scroll="{ x: scrollX ?? 850 }"
       size="middle"
-      ><template v-if="$slots.headerCell" #headerCell="props"
+    >
+      <template v-if="$slots.expandIcon" #expandIcon="props">
+        <slot
+          v-if="props"
+          name="expandIcon"
+          :record="props.record as T"
+          :expandable="props.expandable"
+          :expanded="props.expanded"
+          :on-expand="props.onExpand"
+        />
+      </template>
+      <template v-if="$slots.headerCell" #headerCell="props"
         ><slot name="headerCell" :column="props.column" /></template
       ><template #bodyCell="props"
         ><slot

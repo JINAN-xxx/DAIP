@@ -1,16 +1,11 @@
 <script setup lang="ts">
 import AdminRowActions from '../components/AdminRowActions.vue'
-import { singleSelection } from '../formValues.ts'
 import AdminState from '../components/AdminState.vue'
 import { numberInput } from '../formValues.ts'
 import AdminToggle from '../components/AdminToggle.vue'
 import { computed, reactive, ref } from 'vue'
-import {
-  Modal,
-  Input as AInput,
-  InputNumber as AInputNumber,
-  Select as ASelect
-} from 'ant-design-vue'
+import { Modal, Input as AInput, InputNumber as AInputNumber } from 'ant-design-vue'
+import { FileOutlined, MinusSquareOutlined, PlusSquareOutlined } from '@ant-design/icons-vue'
 import { identity } from '../../identity/public.ts'
 import { hasAdminPermission } from '../access.ts'
 import { decodeDepartment } from '../api/index.ts'
@@ -18,6 +13,8 @@ import type { Department, DepartmentPayload } from '../api/index.ts'
 import { adminError, useCollection } from '../composables/useCollection.ts'
 import AdminPage from '../components/AdminPage.vue'
 import AdminDialog from '../components/AdminDialog.vue'
+import DepartmentPicker from '../components/DepartmentPicker.vue'
+import { buildDepartmentTree } from '../departmentTree.ts'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import { validSortOrder } from '../presentation.ts'
 const { rows, total, page, search, loading, error, saving, load, save, remove, find, changePage } =
@@ -29,29 +26,11 @@ const hasRowActions = computed(() =>
     hasAdminPermission(identity.value, 'departments', action)
   )
 )
-interface DepartmentNode extends Department {
-  children?: DepartmentNode[]
-}
-function branch(parent: string | null, ancestors: string[] = []): DepartmentNode[] {
-  return rows.value
-    .filter((row) => row.parent_id === parent && !ancestors.includes(row.id))
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((row) => {
-      const children = branch(row.id, [...ancestors, row.id])
-      return { ...row, ...(children.length ? { children } : {}) }
-    })
-}
-const tree = computed(() => {
-  const roots = rows.value.filter(
-    (row) => row.parent_id === null || !rows.value.some((parent) => parent.id === row.parent_id)
-  )
-  return roots
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((row) => {
-      const children = branch(row.id, [row.id])
-      return { ...row, ...(children.length ? { children } : {}) }
-    })
-})
+const sortedDepartments = computed(() =>
+  [...rows.value].sort((a, b) => a.sort_order - b.sort_order)
+)
+const tree = computed(() => buildDepartmentTree(sortedDepartments.value))
+const branchIndent = 20
 const open = ref(false),
   editing = ref<Department | null>(null),
   formError = ref('')
@@ -75,7 +54,7 @@ function descendsFrom(row: Department, id: string): boolean {
   return row.id === id
 }
 const parentOptions = computed(() =>
-  rows.value.filter((row) => !editing.value || !descendsFrom(row, editing.value.id))
+  sortedDepartments.value.filter((row) => !editing.value || !descendsFrom(row, editing.value.id))
 )
 function edit(row: Department | null = null, parent = ''): void {
   if (row ? !canEditDepartment() : !hasAdminPermission(identity.value, 'departments', 'create'))
@@ -161,7 +140,13 @@ function confirmDelete(row: Department): void {
     })
 }
 const columns = [
-  { title: '部门名称', dataIndex: 'name', key: 'name', width: 240 },
+  {
+    title: '部门名称',
+    dataIndex: 'name',
+    key: 'name',
+    width: 240,
+    className: 'department-tree-cell'
+  },
   { title: '负责人', dataIndex: 'leader', key: 'leader', width: 120 },
   { title: '联系方式', key: 'contact', width: 200 },
   { title: '排序', dataIndex: 'sort_order', key: 'sort_order', width: 80 },
@@ -187,12 +172,45 @@ const columns = [
     @search="find"
     @page="changePage"
     ><ResourceTable
+      class="department-directory"
       :loading-delay="150"
       :columns="columns"
       :rows="tree"
       :loading="loading"
       empty-text="暂无部门"
-      ><template #bodyCell="{ column, record }"
+    >
+      <template #expandIcon="{ record, expandable, expanded, onExpand }">
+        <span
+          v-for="(continues, index) in record.parentContinues"
+          :key="index"
+          class="department-branch"
+          :class="{
+            'department-branch--through': continues,
+            'department-branch--elbow': index === record.parentContinues.length - 1,
+            'department-branch--last': record.lastSibling
+          }"
+          :style="{ insetInlineStart: 16 + index * branchIndent + 'px' }"
+          aria-hidden="true"
+        />
+        <span
+          class="department-tree-switch"
+          :style="{ marginInlineStart: record.parentContinues.length * branchIndent + 'px' }"
+        >
+          <span v-if="expandable && expanded" class="department-tree-stem" aria-hidden="true" />
+          <button
+            v-if="expandable"
+            type="button"
+            :aria-expanded="expanded"
+            :aria-label="(expanded ? '收起' : '展开') + '子部门'"
+            @click.stop="onExpand(record, $event)"
+          >
+            <MinusSquareOutlined v-if="expanded" aria-hidden="true" />
+            <PlusSquareOutlined v-else aria-hidden="true" />
+          </button>
+          <FileOutlined v-else aria-hidden="true" />
+        </span>
+      </template>
+      <template #bodyCell="{ column, record }"
         ><div v-if="column.key === 'contact'" class="admin-primary">
           <span>{{ record.phone || record.email || '—' }}</span>
           <small v-if="record.phone && record.email">{{ record.email }}</small>
@@ -239,19 +257,15 @@ const columns = [
       :error="formError"
       @close="open = false"
       @save="submit"
-      ><label
-        >上级部门<ASelect
-          :value="form.parent_id"
-          :disabled="!!editing && !hasAdminPermission(identity, 'departments', 'update')"
-          aria-label="上级部门"
-          show-search
-          option-filter-prop="label"
-          :options="[
-            { value: '', label: '顶级部门' },
-            ...parentOptions.map((item) => ({ value: item.id, label: item.name }))
-          ]"
-          @update:value="form.parent_id = singleSelection($event)" /></label
-      ><label
+    >
+      <DepartmentPicker
+        id="admin-parent-department"
+        v-model:value="form.parent_id"
+        label="上级部门"
+        :departments="parentOptions"
+        default-label="顶级部门"
+        :disabled="!!editing && !hasAdminPermission(identity, 'departments', 'update')" />
+      <label
         >部门名称<AInput
           v-model:value="form.name"
           :disabled="!!editing && !hasAdminPermission(identity, 'departments', 'update')"
@@ -296,3 +310,73 @@ const columns = [
     /></AdminDialog>
   </AdminPage>
 </template>
+
+<style scoped>
+.department-directory {
+  --department-tree-line: var(--gray-250, #d8dbe4);
+}
+.department-directory :deep(td.department-tree-cell) {
+  position: relative;
+  padding-inline-start: 16px;
+}
+.department-branch,
+.department-tree-stem {
+  position: absolute;
+  inset-block: 0;
+  width: 20px;
+  pointer-events: none;
+}
+.department-branch--through::before,
+.department-branch--elbow::before,
+.department-tree-stem::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 8px;
+  border-inline-start: 1px solid var(--department-tree-line);
+}
+.department-branch--elbow::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 8px;
+  width: 20px;
+  border-top: 1px solid var(--department-tree-line);
+}
+.department-branch--elbow.department-branch--last::before {
+  inset-block-end: 50%;
+}
+.department-tree-switch {
+  display: inline-flex;
+  width: 16px;
+  margin-inline-end: 8px;
+  justify-content: center;
+  vertical-align: middle;
+  color: var(--color-text-secondary);
+}
+.department-tree-stem {
+  inset-block-start: 50%;
+  margin-inline-start: 4px;
+}
+.department-tree-switch button {
+  position: relative;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--bg-container);
+  color: inherit;
+  cursor: pointer;
+}
+.department-tree-switch button:hover,
+.department-tree-switch button:focus-visible {
+  color: var(--main-700);
+}
+.department-tree-switch > :deep(.anticon) {
+  position: relative;
+  background: var(--bg-container);
+}
+</style>
