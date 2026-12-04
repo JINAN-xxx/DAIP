@@ -21,6 +21,12 @@ export interface UsageSummary {
   used_tokens: number
   reserved_tokens: number
   records: UsageRecord[]
+  trend: DailyTokenUsage[]
+}
+export interface DailyTokenUsage {
+  day: string
+  input_tokens: number
+  output_tokens: number
 }
 function parseRecord(value: unknown): UsageRecord {
   const data = object(value)
@@ -54,13 +60,22 @@ function parseSummary(value: unknown): UsageSummary {
     total: data.total === undefined ? list(parseRecord)(data.records).length : number(data.total),
     page: data.page === undefined ? 1 : number(data.page),
     page_size: data.page_size === undefined ? 100 : number(data.page_size),
-    records: list(parseRecord)(data.records)
+    records: list(parseRecord)(data.records),
+    trend: list((value) => {
+      const point = object(value)
+      return {
+        day: string(point.day),
+        input_tokens: number(point.input_tokens),
+        output_tokens: number(point.output_tokens)
+      }
+    })(data.trend ?? [])
   }
 }
 export const getUsage = (signal: AbortSignal, query: UsageQuery = {}) => {
   const params = new URLSearchParams({
     page: String(query.page ?? 1),
-    page_size: String(query.pageSize ?? 20)
+    page_size: String(query.pageSize ?? 20),
+    include_trend: 'true'
   })
   if (query.source) params.set('source', query.source)
   if (query.status) params.set('status', query.status)

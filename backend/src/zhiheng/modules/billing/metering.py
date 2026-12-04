@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from zhiheng.modules.billing.contracts import (
     ApplicationUsage,
+    DailyTokenUsage,
+    DepartmentUsageMember,
     DepartmentUsageRecord,
     DepartmentUsageSummary,
     MeterReservation,
@@ -19,18 +22,23 @@ from zhiheng.modules.billing.contracts import (
 )
 from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
 from zhiheng.modules.billing.pricing import reserved_cost
+from zhiheng.modules.billing.workbench import REPORT_ZONE
 from zhiheng.runtime.orm import Run
 from zhiheng.shared.errors import AppError
+from zhiheng.shared.time import utcnow
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-    from datetime import datetime
     from uuid import UUID
 
     from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.sql.elements import ColumnElement
 
     from zhiheng.modules.billing.ports import KeyMeteringPolicyPort
     from zhiheng.modules.models.public import RateInfo
+
+
+DEPARTMENT_CHART_MEMBERS = 5
 
 
 class MeteringService:
@@ -388,16 +396,19 @@ class MeteringService:
         page_size: int = 100,
         source: str | None = None,
         status: str | None = None,
+        include_trend: bool = False,
     ) -> UsageSummary:
         account = await session.get(UsageAccount, user_id)
-        query = select(Invocation).where(Invocation.user_id == user_id)
+        conditions = [Invocation.user_id == user_id]
         if source:
-            query = query.where(Invocation.source == source)
+            conditions.append(Invocation.source == source)
         if status:
-            query = query.where(Invocation.status == status)
-        total = await session.scalar(select(func.count()).select_from(query.subquery())) or 0
+            conditions.append(Invocation.status == status)
+        total = await session.scalar(select(func.count()).select_from(Invocation).where(*conditions)) or 0
         rows = await session.scalars(
-            query.order_by(Invocation.created_at.desc(), Invocation.id.desc())
+            select(Invocation)
+            .where(*conditions)
+            .order_by(Invocation.created_at.desc(), Invocation.id.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -408,7 +419,26 @@ class MeteringService:
             page=page,
             page_size=page_size,
             records=[self.record(row) for row in rows],
+            trend=await self._usage_trend(session, conditions) if include_trend else [],
         )
+
+    @staticmethod
+    async def _usage_trend(session: AsyncSession, conditions: list[ColumnElement[bool]]) -> list[DailyTokenUsage]:
+        now = utcnow()
+        first_day = now.astimezone(REPORT_ZONE).date() - timedelta(days=13)
+        since = datetime.combine(first_day, datetime.min.time(), REPORT_ZONE)
+        day = func.date(func.timezone(REPORT_ZONE.key, Invocation.created_at))
+        rows = await session.execute(
+            select(day, func.sum(Invocation.input_tokens), func.sum(Invocation.output_tokens))
+            .where(*conditions, Invocation.created_at >= since, Invocation.created_at <= now)
+            .group_by(day)
+        )
+        points = {
+            day_value: DailyTokenUsage(day=day_value, input_tokens=input_tokens or 0, output_tokens=output_tokens or 0)
+            for day_value, input_tokens, output_tokens in rows
+        }
+        days = [first_day + timedelta(days=offset) for offset in range(14)]
+        return [points.get(day_value, DailyTokenUsage(day=day_value)) for day_value in days]
 
     async def department_usage(
         self,
@@ -421,6 +451,7 @@ class MeteringService:
         until: datetime | None,
         model_id: UUID | None,
         matching_model_ids: set[UUID] | None = None,
+        member_page: int = 1,
     ) -> DepartmentUsageSummary:
         conditions = [Invocation.department_id.in_(departments)]
         if since is not None:
@@ -431,19 +462,64 @@ class MeteringService:
             conditions.append(Invocation.model_id == model_id)
         if matching_model_ids is not None:
             conditions.append(Invocation.model_id.in_(matching_model_ids))
-        total, input_tokens, output_tokens, unknown, points = (
-            await session.execute(
-                select(
-                    func.count(Invocation.id),
-                    func.coalesce(func.sum(Invocation.input_tokens), 0),
-                    func.coalesce(func.sum(Invocation.output_tokens), 0),
-                    func.count(Invocation.id).filter(Invocation.status == 'unknown'),
-                    func.coalesce(func.sum(CreditHold.charged_points), 0),
-                )
-                .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
-                .where(*conditions)
+        per_member = (
+            select(
+                Invocation.user_id,
+                func.count().label('calls'),
+                func.coalesce(func.sum(Invocation.input_tokens), 0).label('input_tokens'),
+                func.coalesce(func.sum(Invocation.output_tokens), 0).label('output_tokens'),
+                func.count().filter(Invocation.status == 'unknown').label('unknown'),
+                func.coalesce(func.sum(CreditHold.charged_points), 0).label('points'),
             )
-        ).one()
+            .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
+            .where(*conditions)
+            .group_by(Invocation.user_id)
+            .cte('department_member_usage')
+        )
+        totals = select(
+            func.count().label('members_total'),
+            func.coalesce(func.sum(per_member.c.calls), 0).label('total'),
+            func.coalesce(func.sum(per_member.c.input_tokens), 0).label('total_input'),
+            func.coalesce(func.sum(per_member.c.output_tokens), 0).label('total_output'),
+            func.coalesce(func.sum(per_member.c.unknown), 0).label('unknown'),
+            func.coalesce(func.sum(per_member.c.points), 0).label('points'),
+        ).subquery()
+        member_columns = per_member.c
+        token_total = member_columns.input_tokens + member_columns.output_tokens
+        ranking = select(
+            member_columns.user_id,
+            member_columns.calls,
+            member_columns.input_tokens,
+            member_columns.output_tokens,
+            func.row_number().over(order_by=(token_total.desc(), member_columns.user_id)).label('position'),
+        ).subquery()
+        first_position = (member_page - 1) * page_size + 1
+        last_position = first_position + page_size - 1
+        aggregates = (
+            (
+                await session.execute(
+                    select(totals, ranking)
+                    .select_from(
+                        totals.outerjoin(
+                            ranking,
+                            or_(
+                                ranking.c.position <= DEPARTMENT_CHART_MEMBERS,
+                                ranking.c.position.between(first_position, last_position),
+                            ),
+                        )
+                    )
+                    .order_by(ranking.c.position)
+                )
+            )
+            .mappings()
+            .all()
+        )
+        totals_row = aggregates[0]
+        members = [
+            (row['position'], DepartmentUsageMember.model_validate(row))
+            for row in aggregates
+            if row['position'] is not None
+        ]
         rows = await session.execute(
             select(Invocation, CreditHold.charged_points)
             .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
@@ -453,19 +529,29 @@ class MeteringService:
             .limit(page_size)
         )
         return DepartmentUsageSummary(
-            total=total,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            unknown=unknown,
-            points=points,
+            total=totals_row['total'],
+            input_tokens=totals_row['total_input'],
+            output_tokens=totals_row['total_output'],
+            unknown=totals_row['unknown'],
+            points=totals_row['points'],
             records=[self._department_usage_record(invocation, charged) for invocation, charged in rows],
+            members_total=totals_row['members_total'],
+            members=[member for position, member in members if first_position <= position <= last_position],
+            chart_members=[
+                member
+                for position, member in members
+                if position <= DEPARTMENT_CHART_MEMBERS and member.input_tokens + member.output_tokens > 0
+            ],
         )
 
     @staticmethod
     def _department_usage_record(row: Invocation, points: Decimal | None) -> DepartmentUsageRecord:
         assert row.department_id is not None
         return DepartmentUsageRecord(
-            **MeteringService.record(row).model_dump(), department_id=row.department_id, points=points
+            **MeteringService.record(row).model_dump(),
+            department_id=row.department_id,
+            user_id=row.user_id,
+            points=points,
         )
 
     async def department_record(

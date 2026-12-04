@@ -1,7 +1,7 @@
 """Public, exact-decimal contracts for platform credits."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -210,6 +210,12 @@ class UsageRecord(BaseModel):
     created_at: datetime
 
 
+class DailyTokenUsage(BaseModel):
+    day: date
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
 class UsageSummary(BaseModel):
     points_enabled: bool = False
     total: int = 0
@@ -218,12 +224,23 @@ class UsageSummary(BaseModel):
     used_tokens: int
     reserved_tokens: int
     records: list[UsageRecord]
+    trend: list[DailyTokenUsage] = Field(default_factory=list)
 
 
 class DepartmentUsageRecord(UsageRecord):
     department_id: UUID
+    user_id: UUID
+    user_name: str | None = None
     points: Decimal | None
     model_name: str | None = None
+
+
+class DepartmentUsageMember(BaseModel):
+    user_id: UUID
+    user_name: str | None = None
+    calls: int
+    input_tokens: int
+    output_tokens: int
 
 
 class DepartmentUsageSummary(BaseModel):
@@ -233,6 +250,9 @@ class DepartmentUsageSummary(BaseModel):
     unknown: int
     points: Decimal
     records: list[DepartmentUsageRecord]
+    members_total: int
+    members: list[DepartmentUsageMember]
+    chart_members: list[DepartmentUsageMember]
 
 
 class ApplicationUsage(BaseModel):

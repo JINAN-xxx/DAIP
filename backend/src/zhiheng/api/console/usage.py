@@ -28,6 +28,7 @@ async def usage(
     page_size: Annotated[int, Query(ge=1, le=100)] = 100,
     source: Annotated[str | None, Query(max_length=24)] = None,
     status: Literal['pending', 'unknown', 'known'] | None = None,
+    include_trend: bool = False,
 ) -> UsageSummary:
     target = user_id or principal.id
     if target != principal.id:
@@ -40,6 +41,7 @@ async def usage(
         page_size=page_size,
         source=source,
         status=status,
+        include_trend=include_trend,
     )
     result.points_enabled = (await container.credits.queries.state(session)).enabled
     return result
@@ -65,6 +67,7 @@ async def department_usage(
     until: datetime | None = None,
     model_id: UUID | None = None,
     model_search: Annotated[str, Query(max_length=200, pattern=r'^[^\x00]*$')] = '',
+    member_page: Annotated[int, Query(ge=1)] = 1,
 ) -> DepartmentUsageSummary:
     if any(value is not None and value.utcoffset() is None for value in (since, until)):
         raise AppError('invalid_usage_range', '用量日期必须包含时区', 422)
@@ -82,10 +85,17 @@ async def department_usage(
         until=until,
         model_id=model_id,
         matching_model_ids=model_ids,
+        member_page=member_page,
     )
     labels = await container.models.catalog.related_names(session, {record.model_id for record in summary.records})
     for record in summary.records:
         record.model_name = labels.get(record.model_id)
+    usage_entries = [*summary.records, *summary.members, *summary.chart_members]
+    names = await container.identity.related_user_names(
+        session, tuple(dict.fromkeys(entry.user_id for entry in usage_entries))
+    )
+    for entry in usage_entries:
+        entry.user_name = names.get(entry.user_id)
     return summary
 
 
@@ -97,6 +107,8 @@ async def department_record(
     record = await container.metering.department_record(session, departments, run_id)
     labels = await container.models.catalog.related_names(session, {record.model_id})
     record.model_name = labels.get(record.model_id)
+    names = await container.identity.related_user_names(session, (record.user_id,))
+    record.user_name = names.get(record.user_id)
     return record
 
 
