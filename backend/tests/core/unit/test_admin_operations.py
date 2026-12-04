@@ -64,14 +64,10 @@ def admin() -> Principal:
     return Principal(uuid4(), 'admin', True)
 
 
-async def test_configs_validate_actual_public_parameter_and_control_member_notices(
-    session: AsyncSession, admin: Principal
-) -> None:
+async def test_published_notice_visibility_follows_status(session: AsyncSession, admin: Principal) -> None:
     from zhiheng.modules.operations.public import (
-        CreateConfig,
         CreateNotice,
         OperationsService,
-        PatchConfig,
         PatchNotice,
     )
 
@@ -85,49 +81,8 @@ async def test_configs_validate_actual_public_parameter_and_control_member_notic
     assert page.total == 1 and page.items[0].id == published.id
     assert page.items[0].content == '<script>alert(1)</script>\n纯文本'
     assert page.items[0].content_format == 'plain_text'
-    config = await service.create_config(
-        session, admin, CreateConfig(key='console.notice_enabled', name='显示公告', value='false')
-    )
-    assert (await service.published_notices(session, member)).total == 0
-    config = await service.update_config(session, admin, config.id, PatchConfig(expected_version=1, value='true'))
-    assert config.version == 2
-    assert (await service.published_notices(session, member)).total == 1
     await service.update_notice(session, admin, draft.id, PatchNotice(expected_version=1, status='published'))
     assert (await service.published_notices(session, member)).total == 2
-    await service.delete_config(session, admin, config.id, expected_version=2)
-    assert (await service.published_notices(session, member)).total == 2
-
-
-@pytest.mark.parametrize(
-    'key',
-    ['DATABASE_URL', 'provider.api_key', 'console.secret', 'console.password', 'console.token', 'console.unknown'],
-)
-async def test_configs_reject_deployment_and_secret_keys(session: AsyncSession, admin: Principal, key: str) -> None:
-    from zhiheng.modules.operations.public import CreateConfig, OperationsService
-
-    with pytest.raises((AppError, ValidationError)):
-        await OperationsService().create_config(session, admin, CreateConfig(key=key, name='不能维护', value='private'))
-
-
-async def test_configs_reject_nonboolean_notice_switch_and_duplicate(session: AsyncSession, admin: Principal) -> None:
-    from zhiheng.modules.operations.public import CreateConfig, OperationsService, PatchConfig
-
-    service = OperationsService()
-    with pytest.raises((AppError, ValidationError)):
-        await service.create_config(
-            session, admin, CreateConfig(key='console.notice_enabled', name='公告', value='yes')
-        )
-    config = await service.create_config(
-        session, admin, CreateConfig(key='console.notice_enabled', name='公告', value='true')
-    )
-    with pytest.raises(AppError) as duplicate:
-        await service.create_config(
-            session, admin, CreateConfig(key='console.notice_enabled', name='重复', value='true')
-        )
-    assert duplicate.value.status_code == 409
-    with pytest.raises((AppError, ValidationError)):
-        await service.update_config(session, admin, config.id, PatchConfig(expected_version=1, value='private-key'))
-    assert (await service.get_config(session, admin, config.id)).value == 'true'
 
 
 async def test_permissions_enforced_for_every_operations_area(session: AsyncSession, admin: Principal) -> None:
@@ -136,7 +91,6 @@ async def test_permissions_enforced_for_every_operations_area(session: AsyncSess
     service = OperationsService()
     member = Principal(uuid4(), 'member', False)
     for operation in (
-        service.list_configs(session, member),
         service.list_notices(session, member),
         service.list_logs(session, member),
         service.create_notice(session, member, CreateNotice(title='越权', content='禁止')),
@@ -230,27 +184,18 @@ async def api(session: AsyncSession, admin: Principal) -> AsyncIterator[Api]:
         yield app, client
 
 
-async def test_http_published_requires_login_and_obeys_switch_without_admin_permission(api: Api) -> None:
+async def test_http_published_notices_require_login_and_old_settings_are_retired(api: Api) -> None:
     app, client = api
     notice = await client.post(
         '/api/admin/notices', json={'title': '系统公告', 'content': '<b>纯文本</b>', 'status': 'published'}
     )
     assert notice.status_code == 201, notice.text
-    config = await client.post(
-        '/api/admin/configs', json={'key': 'console.notice_enabled', 'name': '公告开关', 'value': 'false'}
-    )
-    assert config.status_code == 201, config.text
     app.state.principal = Principal(uuid4(), 'member', False)
-    assert (await client.get('/api/admin/notices/published')).json()['total'] == 0
-    for path in ('/notices', '/configs', '/logs'):
+    assert (await client.get('/api/admin/configs')).status_code == 404
+    for path in ('/notices', '/logs'):
         assert (await client.get('/api/admin' + path)).status_code == 403
-    app.state.principal = Principal(uuid4(), 'admin', True)
-    updated = await client.patch(
-        f'/api/admin/configs/{config.json()["id"]}', json={'expected_version': 1, 'value': 'true'}
-    )
-    assert updated.status_code == 200, updated.text
-    app.state.principal = Principal(uuid4(), 'member', False)
     published = (await client.get('/api/admin/notices/published')).json()
+    assert published['total'] == 1
     assert published['items'][0]['content'] == '<b>纯文本</b>'
     assert published['items'][0]['content_format'] == 'plain_text'
     app.state.principal = None
@@ -269,9 +214,7 @@ async def test_http_logs_readonly_filters_and_body_extra_rejection(api: Api) -> 
     assert (await client.post('/api/admin/logs', json={})).status_code == 405
     assert (await client.get('/api/admin/logs', params={'kind': 'unknown'})).status_code == 422
     assert (await client.get('/api/admin/logs', params={'page_size': 101})).status_code == 422
-    assert (
-        await client.post('/api/admin/configs', json={'key': 'console.secret', 'name': '秘密', 'value': 'private'})
-    ).status_code == 422
+    assert (await client.post('/api/admin/configs', json={})).status_code == 404
     assert (
         await client.post('/api/admin/notices', json={'title': '测试', 'content': '正文', 'request_body': 'private'})
     ).status_code == 422
@@ -325,16 +268,16 @@ async def test_http_notice_detail_filter_update_and_delete_cas(api: Api) -> None
 
 
 def test_patch_contracts_require_version_nonnull_and_plain_text_limits() -> None:
-    from zhiheng.modules.operations.public import CreateNotice, PatchConfig, PatchNotice
+    from zhiheng.modules.operations.public import CreateNotice, PatchNotice
 
     for body in (
-        {'name': '缺版本'},
+        {'title': '缺版本'},
         {'expected_version': 0},
         {'expected_version': True},
-        {'expected_version': 1, 'name': None},
+        {'expected_version': 1, 'title': None},
     ):
         with pytest.raises(ValidationError):
-            PatchConfig.model_validate(body)
+            PatchNotice.model_validate(body)
     with pytest.raises(ValidationError):
         CreateNotice(title=' ', content='正文')
     with pytest.raises(ValidationError):

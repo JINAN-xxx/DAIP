@@ -43,13 +43,6 @@ export interface Department extends Entity {
   email: string
   is_active: boolean
 }
-export interface Config extends Entity {
-  key: string
-  name: string
-  value: string
-  remark: string
-  is_active: boolean
-}
 export interface Notice extends Entity {
   title: string
   content: string
@@ -169,17 +162,6 @@ export const decodeDepartment: Decoder<Department> = (value) => {
     is_active: boolean(r.is_active)
   }
 }
-export const decodeConfig: Decoder<Config> = (value) => {
-  const r = object(value)
-  return {
-    ...base(r),
-    key: string(r.key),
-    name: string(r.name),
-    value: string(r.value),
-    remark: string(r.remark),
-    is_active: boolean(r.is_active)
-  }
-}
 export const decodeNotice: Decoder<Notice> = (value) => {
   const r = object(value)
   const kind = string(r.kind),
@@ -272,5 +254,4 @@ export type RolePayload = Omit<Role, keyof Entity | 'code' | 'system_key' | 'mem
   code?: string
 }
 export type DepartmentPayload = Omit<Department, keyof Entity>
-export type ConfigPayload = Omit<Config, keyof Entity>
 export type NoticePayload = Omit<Notice, keyof Entity>

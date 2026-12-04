@@ -302,7 +302,8 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         await self.open('roles')
         await self.page.get_by_role('button', name='编辑', exact=True).click()
         dialog = self.page.get_by_role('dialog')
-        await expect(dialog.get_by_label('角色编码', exact=True)).to_be_disabled()
+        await expect(dialog.get_by_label('角色编码', exact=True)).to_have_count(0)
+        await expect(dialog.get_by_label('角色名称', exact=True)).to_have_value('运营员')
         await dialog.get_by_role('checkbox', name='通知公告：编辑', exact=True).check()
         await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
         await expect(dialog).not_to_be_visible()
@@ -327,7 +328,9 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         payload = next(body for method, path, _, body in self.requests if method == 'POST' and path == '/api/admin/roles')
         self.assertNotIn('code', payload)
         self.assertEqual(set(payload['permissions']), set(granted_permissions('platform:models:create')))
-        await expect(self.page.get_by_role('row').filter(has_text='模型接入员')).to_contain_text('role_0123456789abcdef')
+        row = self.page.get_by_role('row').filter(has_text='模型接入员')
+        await expect(row).to_be_visible()
+        await expect(row).not_to_contain_text('role_0123456789abcdef')
 
     async def test_department_tree_expands_and_parent_cannot_be_self_or_descendant(self):
         await self.open('departments')
@@ -344,15 +347,11 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(dropdown.get_by_title('研发部',exact=True)).to_have_count(0)
         await expect(dialog.get_by_label('部门名称', exact=True)).to_have_value('总部')
 
-    async def test_config_updates_connected_notice_switch(self):
-        await self.open('configs')
-        switch=self.page.get_by_role('switch',name='在平台展示公告',exact=True)
-        await expect(switch).to_be_enabled()
-        await expect(switch).to_be_checked()
-        await switch.click()
-        await expect(switch).not_to_be_checked()
-        payload=next(body for method,path,_,body in self.requests if method=='PATCH' and path.endswith('/config-1'))
-        self.assertEqual((payload['value'],payload['expected_version']),('false',6))
+    async def test_old_notice_settings_link_opens_notice_list(self):
+        await self.page.goto(self.origin + '/admin/configs')
+        await expect(self.page).to_have_url(self.origin + '/admin/notices')
+        await expect(self.page.get_by_text('维护安排', exact=True)).to_be_visible()
+        self.assertFalse(any(path.startswith('/api/admin/configs') for _, path, _, _ in self.requests))
 
     async def test_new_user_password_is_only_in_create_request(self):
         await self.open('users')

@@ -101,11 +101,16 @@ async def test_read_dependency_and_large_complete_role_are_validated(admin: http
         json={'name': 'Missing base read', 'permissions': ['platform:knowledge:enabled', 'platform:knowledge:create']},
     )
     assert invalid.status_code == 400 and invalid.json()['error']['code'] == 'permission_dependency'
+    explicit = {
+        code
+        for code in PERMISSION_CODES
+        if code.rsplit(':', 1)[1] not in {'department_members', 'department_members_tree'}
+    }
     complete = await admin.post(
-        '/api/admin/roles', json={'name': 'All explicit actions', 'permissions': sorted(PERMISSION_CODES)}
+        '/api/admin/roles', json={'name': 'All explicit actions', 'permissions': sorted(explicit)}
     )
     assert complete.status_code == 201, complete.text
-    assert set(complete.json()['permissions']) == PERMISSION_CODES
+    assert set(complete.json()['permissions']) == explicit
 
 
 async def test_model_and_credential_select_all_are_independent(
@@ -136,7 +141,7 @@ async def test_model_and_credential_select_all_are_independent(
 
 
 async def test_user_create_does_not_delete_reset_or_assign_roles(admin: httpx.AsyncClient, app: FastAPI) -> None:
-    await allow(app, 'system:users', 'create')
+    await allow(app, 'system:users', 'create', 'department_members_all')
     role = (await admin.post('/api/admin/roles', json={'name': 'Empty assignment'})).json()
     async with member(app) as client:
         created = await client.post(
@@ -217,24 +222,13 @@ async def test_user_edit_and_role_edit_cannot_escalate_assignment(admin: httpx.A
         assert denied.status_code == 403, denied.text
 
 
-async def test_notice_setting_and_knowledge_defaults_are_independent(app: FastAPI) -> None:
-    await allow(app, 'system:notice_settings', 'create')
+async def test_notice_and_knowledge_defaults_are_independent(app: FastAPI) -> None:
+    await allow(app, 'system:notices', 'create')
     async with member(app) as client:
-        assert (await client.get('/api/admin/configs')).status_code == 200
-        assert (await client.get('/api/admin/notices')).status_code == 403
+        assert (await client.get('/api/admin/configs')).status_code == 404
+        assert (await client.get('/api/admin/notices')).status_code == 200
         assert (await client.get('/api/knowledge/settings')).status_code == 403
         assert (await client.patch('/api/knowledge/settings', json={})).status_code == 403
-        assert (
-            await client.post(
-                '/api/admin/configs',
-                json={
-                    'key': 'console.notice_enabled',
-                    'name': '公告展示',
-                    'value': 'false',
-                },
-            )
-        ).status_code == 201
-
     await allow(app, 'knowledge_settings', 'read')
     async with member(app) as client:
         assert (await client.get('/api/knowledge/settings')).status_code == 200
@@ -272,25 +266,18 @@ async def test_settings_permission_migration_preserves_actions_and_module_switch
         assert permissions == {
             'settings-editor': (
                 {
-                    'system:notice_settings:enabled',
-                    'system:notice_settings:read',
-                    'system:notice_settings:update',
                     'platform:knowledge_settings:enabled',
                     'platform:knowledge_settings:read',
                     'platform:knowledge_settings:update',
                     'ai:storage:read',
                 },
-                6,
+                7,
             ),
             'visibility-off': (
                 {
-                    'system:notice_settings:read',
-                    'system:notice_settings:create',
-                    'system:notice_settings:delete',
-                    'system:notice_settings:toggle',
                     'platform:knowledge_settings:read',
                 },
-                9,
+                10,
             ),
         }
     finally:

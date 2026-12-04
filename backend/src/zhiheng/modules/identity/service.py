@@ -25,7 +25,7 @@ from zhiheng.modules.identity.contracts import (
 from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
 from zhiheng.modules.identity.profile_contracts import PasswordChange, ProfileInfo, ProfilePatch
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import effective_permissions
+from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES, effective_permissions
 from zhiheng.shared.principal import Principal
 
 MIN_PASSWORD_LENGTH = 12
@@ -162,8 +162,14 @@ class IdentityService:
             names.update((user.id, user.display_name.strip() or user.username) for user in users)
         return names
 
-    async def directory(self, session: AsyncSession, *, search: str = '') -> list[IdentityInfo]:
+    async def directory(
+        self, session: AsyncSession, principal: Principal | None = None, *, search: str = ''
+    ) -> list[IdentityInfo]:
         query = select(IdentityUser).where(IdentityUser.is_active.is_(True), IdentityUser.deleted_at.is_(None))
+        if principal is not None:
+            scope = await self.managed_member_scope(session, principal)
+            if scope is not None:
+                query = query.where(IdentityUser.department_id.in_(scope), IdentityUser.is_admin.is_(False))
         if search:
             escaped = search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
             query = query.where(IdentityUser.username.ilike(f'%{escaped}%', escape='\\'))
@@ -288,6 +294,16 @@ class IdentityService:
 
     async def department_of(self, session: AsyncSession, user_id: UUID) -> UUID | None:
         return await session.scalar(select(IdentityUser.department_id).where(IdentityUser.id == user_id))
+
+    async def managed_member_scope(self, session: AsyncSession, principal: Principal) -> tuple[UUID, ...] | None:
+        own, descendants, platform = MEMBER_SCOPE_CODES
+        if principal.is_admin:
+            return None
+        if principal.has_any_permission(own, descendants):
+            return await self.department_scope(
+                session, principal, descendants=principal.has_any_permission(descendants)
+            )
+        return None if principal.has_any_permission(platform) else ()
 
     async def department_scope(
         self, session: AsyncSession, principal: Principal, *, descendants: bool

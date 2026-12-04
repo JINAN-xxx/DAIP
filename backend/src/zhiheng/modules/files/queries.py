@@ -324,7 +324,7 @@ class FileCatalog:
     async def users(self, session: AsyncSession, principal: Principal, *, search: str = '') -> list[IdentityInfo]:
         principal.require_permission('ai:storage:read')
         principal.require_permission('system:users:read')
-        return await self._identity.directory(session, search=search)
+        return await self._identity.directory(session, principal, search=search)
 
     async def jobs(self, session: AsyncSession, principal: Principal) -> list[JobInfo]:
         principal.require_permission('ai:storage:inspect')

@@ -132,7 +132,6 @@ async def test_admin_configuration_rights_do_not_enumerate_or_mutate_private_res
         assert all(ref['id'] is None and ref['path'] is None for ref in denied.json()['error']['details']['references'])
         for endpoint in (
             '/api/admin/users',
-            '/api/admin/configs',
             '/api/admin/monitor',
             '/api/files/policies',
             '/api/usage',

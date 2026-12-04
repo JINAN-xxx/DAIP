@@ -60,7 +60,6 @@ def create_fields(area: str) -> dict[str, Any]:
         'users': {'username': code, 'password': PASSWORD, 'display_name': code},
         'roles': {'code': code, 'name': code, 'permissions': []},
         'departments': {'name': code},
-        'configs': {'key': 'console.notice_enabled', 'name': code, 'value': 'true'},
         'notices': {'title': code, 'content': code},
     }[area]
 
@@ -70,7 +69,7 @@ def patch_fields(area: str) -> dict[str, Any]:
     return {field: 'changed_' + uuid4().hex, 'expected_version': 1}
 
 
-AREAS = ('users', 'roles', 'departments', 'configs', 'notices')
+AREAS = ('users', 'roles', 'departments', 'notices')
 CRUD = ('list', 'detail', 'create', 'patch', 'delete')
 
 
@@ -80,7 +79,6 @@ CRUD = ('list', 'detail', 'create', 'patch', 'delete')
 async def test_system_crud_minimum_roles_existing_targets(
     admin: httpx.AsyncClient, app: FastAPI, area: str, operation: str
 ) -> None:
-    permission_area = 'notice_settings' if area == 'configs' else area
     collection = '/api/admin/' + area
     target = None
     if operation != 'create':
@@ -94,11 +92,11 @@ async def test_system_crud_minimum_roles_existing_targets(
     case_id = f'system-{area}-{operation}'
     async with (
         member(app, admin) as basic,
-        account(admin, app, *grants(f'system:{permission_area}')) as (reader, _, _),
+        account(admin, app, *grants(f'system:{area}')) as (reader, _, _),
         account(
             admin,
             app,
-            *grants(f'system:{permission_area}', {'patch': 'update', 'delete': 'delete'}.get(operation, 'create')),
+            *grants(f'system:{area}', {'patch': 'update', 'delete': 'delete'}.get(operation, 'create')),
         ) as (writer, _, _),
     ):
         before = (await admin.get(collection)).json()
@@ -753,7 +751,10 @@ async def test_model_credentials_rates_and_admin_only_switches_stay_separate(
         async with member(app, admin) as basic:
             check(await basic.get(f'/api/billing/models/{model_id}/quote'), 404, 'basic-cannot-quote-disabled-model')
         catalog = (await admin.get('/api/admin/permissions')).json()['items']
-        async with account(admin, app, *(row['code'] for row in catalog)) as (all_permissions, _, _):
+        codes = {
+            row['code'] for row in catalog if row['action'] not in {'department_members', 'department_members_tree'}
+        }
+        async with account(admin, app, *codes) as (all_permissions, _, _):
             assert not (await all_permissions.get('/api/auth/me')).json()['is_admin']
             check(
                 await all_permissions.patch('/api/billing/state', json=mutation(enabled=False, expected_version=0)),

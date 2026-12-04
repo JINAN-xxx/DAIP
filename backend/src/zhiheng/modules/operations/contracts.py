@@ -50,22 +50,6 @@ class Patch(Contract):
         return self
 
 
-class CreateConfig(Contract):
-    key: Code
-    name: Name
-    value: Annotated[str, Field(min_length=1, max_length=1000)]
-    remark: Remark = ''
-    is_active: bool = True
-
-
-class PatchConfig(Patch):
-    key: Code | None = None
-    name: Name | None = None
-    value: Annotated[str, Field(min_length=1, max_length=1000)] | None = None
-    remark: Remark | None = None
-    is_active: bool | None = None
-
-
 class CreateNotice(Contract):
     title: Annotated[str, Field(min_length=1, max_length=200)]
     content: Annotated[str, Field(min_length=1, max_length=32000)]
@@ -99,10 +83,6 @@ class EntityInfo(Contract):
     version: int
     created_at: datetime
     updated_at: datetime
-
-
-class ConfigInfo(EntityInfo, CreateConfig):
-    pass
 
 
 class NoticeInfo(EntityInfo, CreateNotice):

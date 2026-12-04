@@ -49,17 +49,12 @@ void test('retired post grants cannot add or reorder active organization pages',
   )
 })
 
-void test('configuration-only readers keep their notice setting entry without notice authority', () => {
+void test('legacy notice settings do not add an admin group', () => {
   const groups = visibleAdminGroups({
     is_admin: false,
     permissions: grantedPermissions('system:notice_settings:read')
   })
-  assert.equal(groups[0]?.label, '通知公告')
-  assert.equal(groups[0]?.path, '/admin/configs')
-  assert.deepEqual(
-    groups[0]?.entries.map((entry) => entry.area),
-    ['notice_settings']
-  )
+  assert.deepEqual(groups, [])
 })
 
 void test('application governance is a super-admin metadata entry, never delegated by unrelated roles', () => {

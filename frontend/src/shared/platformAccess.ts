@@ -69,6 +69,7 @@ export function firstModulePath(user: PlatformIdentity | null | undefined): stri
   return user?.permissions?.some(
     (code) =>
       (code.startsWith('system:') || code.startsWith('ai:storage:')) &&
+      !code.startsWith('system:notice_settings:') &&
       code.endsWith(':read') &&
       hasPermission(user, code)
   )

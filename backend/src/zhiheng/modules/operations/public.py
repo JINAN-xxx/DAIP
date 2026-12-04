@@ -1,8 +1,6 @@
 """Credential-free operations use cases, DTOs and explicit migration inventory."""
 
 from zhiheng.modules.operations.contracts import (
-    ConfigInfo,
-    CreateConfig,
     CreateNotice,
     LogInfo,
     LogKind,
@@ -11,14 +9,11 @@ from zhiheng.modules.operations.contracts import (
     NoticeKind,
     NoticeStatus,
     Page,
-    PatchConfig,
     PatchNotice,
 )
 from zhiheng.modules.operations.service import OperationsService
 
 __all__ = [
-    'ConfigInfo',
-    'CreateConfig',
     'CreateNotice',
     'LogInfo',
     'LogKind',
@@ -28,6 +23,5 @@ __all__ = [
     'NoticeStatus',
     'OperationsService',
     'Page',
-    'PatchConfig',
     'PatchNotice',
 ]

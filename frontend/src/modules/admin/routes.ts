@@ -53,9 +53,7 @@ export const adminRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'configs',
-        name: 'admin-configs',
-        component: () => import('./views/ConfigsView.vue'),
-        meta: { title: '公告设置' }
+        redirect: '/admin/notices'
       },
       {
         path: 'knowledge-settings',

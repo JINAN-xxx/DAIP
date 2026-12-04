@@ -22,7 +22,7 @@ from zhiheng.modules.identity.admin_permissions import (
 from zhiheng.modules.identity.builtin_roles import sync_builtin_role_membership
 from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import invalid_dependencies, is_granted
+from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES, invalid_dependencies, is_granted
 
 if TYPE_CHECKING:
     import builtins
@@ -41,7 +41,6 @@ MODELS: dict[str, type[AdminRow]] = {
     'departments': IdentityDepartment,
 }
 MAX_PAGE_SIZE = 200
-DEPARTMENT_MEMBER_PERMISSIONS = ('system:users:department_members', 'system:users:department_members_tree')
 DTO_FIELDS = {
     'users': ('username', 'display_name', 'email', 'phone', 'department_id', 'is_active', 'is_admin', 'remark'),
     'roles': ('code', 'name', 'permissions', 'is_active', 'remark', 'system_key'),
@@ -61,17 +60,10 @@ class IdentityAdminService:
     def __init__(self, identity: IdentityService) -> None:
         self.identity = identity
 
-    async def _member_scope(self, session: AsyncSession, principal: Principal) -> tuple[UUID, ...] | None:
-        if principal.is_admin or not principal.has_any_permission(*DEPARTMENT_MEMBER_PERMISSIONS):
-            return None
-        return await self.identity.department_scope(
-            session, principal, descendants=principal.has_any_permission('system:users:department_members_tree')
-        )
-
     async def _require_scoped_member(
         self, session: AsyncSession, principal: Principal, user: IdentityUser
     ) -> tuple[UUID, ...] | None:
-        scope = await self._member_scope(session, principal)
+        scope = await self.identity.managed_member_scope(session, principal)
         if scope is not None and (user.department_id not in scope or user.is_admin):
             raise _error('admin_resource_not_found', '管理资源不存在', 404)
         return scope
@@ -159,7 +151,7 @@ class IdentityAdminService:
         query = select(model)
         if kind == 'users':
             query = query.where(IdentityUser.deleted_at.is_(None))
-            scope = await self._member_scope(session, principal)
+            scope = await self.identity.managed_member_scope(session, principal)
             if scope is not None:
                 query = query.where(IdentityUser.department_id.in_(scope), IdentityUser.is_admin.is_(False))
         if is_active is not None:
@@ -192,6 +184,8 @@ class IdentityAdminService:
             raise _error('unknown_permission', '包含未接通的权限代码')
         if invalid_dependencies(proposed):
             raise _error('permission_dependency', '请先授予同一模块的查看权限')
+        if 'system:users:read' in proposed and len(proposed.intersection(MEMBER_SCOPE_CODES)) != 1:
+            raise _error('invalid_member_scope', '请选择一项用户管理范围')
         if not principal.is_admin and not proposed <= principal.permissions:
             raise _error('permission_escalation', '不能授予超出本人范围的权限', 403)
         return sorted(proposed)
@@ -314,7 +308,7 @@ class IdentityAdminService:
             if (
                 department_scoped
                 and role.is_active
-                and any(is_granted(permissions, permission) for permission in DEPARTMENT_MEMBER_PERMISSIONS)
+                and any(is_granted(permissions, permission) for permission in MEMBER_SCOPE_CODES)
             ):
                 raise _error('department_manager_protected', '部门管理员账号由平台管理员管理', 403)
             self._grant_permissions(principal, permissions)
@@ -411,7 +405,7 @@ class IdentityAdminService:
                 principal.require_permission('system:roles:grant')
             values['permissions'] = self._grant_permissions(principal, values['permissions'])
         if kind == 'users':
-            scope = await self._member_scope(session, principal)
+            scope = await self.identity.managed_member_scope(session, principal)
             if scope is not None:
                 values['department_id'] = values.get('department_id') or principal.department_id
                 if values['department_id'] not in scope or values.get('role_ids') or values.get('is_admin'):
@@ -585,7 +579,7 @@ class IdentityAdminService:
         if not principal.has_any_permission('system:users:read'):
             raise _error('forbidden', '需要用户管理权限', 403)
         result: dict[str, Any] = {}
-        scope = await self._member_scope(session, principal)
+        scope = await self.identity.managed_member_scope(session, principal)
         for kind, model in (('departments', IdentityDepartment), ('roles', IdentityRole)):
             query = select(model).where(model.is_active.is_(True)).order_by(model.name, model.id)
             if scope is not None:

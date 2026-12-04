@@ -33,6 +33,33 @@ class PermissionTreeRegressions(AdminRegressions):
         await nav.get_by_role('button', name=re.compile(r'^' + re.escape(title) + r'(?:\s|$)')).click()
         return dialog.get_by_role('region', name=title, exact=True)
 
+    async def test_related_permissions_share_entries_and_member_scope_is_single_choice(self):
+        await self.open('roles')
+        await self.page.get_by_role('button', name='新建角色', exact=True).click()
+        dialog = self.page.get_by_role('dialog')
+        nav = dialog.get_by_role('navigation', name='权限模块')
+        for parent, child in [('知识库', '知识库默认配置'), ('模型目录', '模型费率'),
+                              ('用量与调用', '积分与额度管理'), ('用户管理', '部门管理'),
+                              ('系统运维', '在线会话')]:
+            await expect(nav.get_by_role('button', name=re.compile('^' + child))).to_have_count(0)
+            await nav.get_by_role('button', name=re.compile('^' + parent)).click()
+            await expect(dialog.get_by_role('region', name=child, exact=True)).to_be_visible()
+        await nav.get_by_role('button', name=re.compile('^用户管理')).click()
+        await dialog.get_by_label('角色名称', exact=True).fill('本部门负责人')
+        await dialog.get_by_role('switch', name='开启用户管理', exact=True).click()
+        await dialog.get_by_role('checkbox', name='全选用户管理', exact=True).check()
+        all_members = dialog.get_by_role('radio', name='全平台', exact=True)
+        await expect(all_members).not_to_be_checked()
+        await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+        await expect(dialog.get_by_text('请选择一项用户管理范围')).to_be_visible()
+        await dialog.get_by_role('radio', name='本部门及下级', exact=True).check()
+        await dialog.get_by_role('radio', name='本部门', exact=True).check()
+        await expect(dialog.get_by_role('radio', name='本部门及下级', exact=True)).not_to_be_checked()
+        await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+        await expect(dialog).to_be_hidden()
+        payload = next(body for method, path, _, body in self.requests if method == 'POST' and path == '/api/admin/roles')
+        assert [code for code in payload['permissions'] if ':department_members' in code] == ['system:users:department_members']
+
     async def test_create_selects_read_but_never_delete_and_saves_exact_operations(self):
         dialog=await self.new_role()
         module=await self.choose_module(dialog,'知识库')

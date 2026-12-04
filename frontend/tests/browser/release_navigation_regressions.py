@@ -11,8 +11,6 @@ from permission_tree_regressions import PermissionTreeRegressions, OperationMode
 class ReleaseKnowledgeNavigationRegressions(KnowledgeAdminV2Regressions):
     async def respond(self, route):
         path=urlparse(route.request.url).path
-        if path == '/api/admin/configs':
-            return await route.fulfill(json={'items': [], 'total': 0, 'page': 1, 'page_size': 20})
         if path in ['/api/knowledge/settings/parsing','/api/knowledge/settings/parsing/status']:
             self.requests.append({'method':route.request.method,'path':path,'body':None})
             if path.endswith('/status'):
@@ -32,11 +30,14 @@ class ReleaseKnowledgeNavigationRegressions(KnowledgeAdminV2Regressions):
                 await expect(self.page.locator('.admin-navigation a.is-active')).to_have_text('存储管理')
         self.assertFalse(any(item['path'].startswith('/api/knowledge/') for item in self.requests))
 
-    async def test_notice_setting_permission_cannot_open_knowledge_defaults(self):
-        self.user.update(is_admin=False, permissions=rights('system:notice_settings','create'))
-        await self.page.goto(self.origin+'/knowledge/settings')
-        await expect(self.page).to_have_url(self.origin+'/admin/configs')
-        self.assertFalse(any(item['path'].startswith('/api/knowledge/settings') for item in self.requests))
+    async def test_legacy_notice_setting_permission_cannot_open_knowledge_defaults(self):
+        self.user.update(is_admin=False, permissions=['system:notice_settings:enabled', 'system:notice_settings:read', 'system:notice_settings:create'])
+        await self.page.goto(self.origin + '/knowledge/settings')
+        await expect(self.page).to_have_url(re.compile(re.escape(self.origin) + r'/access(?:\?.*)?$'))
+        self.assertFalse(any(
+            item['path'].startswith(('/api/knowledge/settings', '/api/admin/configs'))
+            for item in self.requests
+        ))
 
     async def test_defaults_editor_has_an_entry_without_knowledge_or_credential_access(self):
         self.user.update(is_admin=False, permissions=rights('platform:knowledge_settings','update'))
@@ -59,26 +60,6 @@ class ReleaseAdminNavigationRegressions(PermissionTreeRegressions):
                 await self.page.goto(self.origin+path)
                 await expect(self.page).to_have_url(re.compile(re.escape(self.origin) + r'/access\?denied='))
         self.assertFalse(any(path.startswith(('/api/models','/api/developer','/api/skills','/api/agents','/api/work')) for _,path,_,_ in self.requests))
-
-    async def test_notice_setting_uses_exact_create_update_and_toggle_permissions(self):
-        original=dict(self.configs[0])
-        for actions,exists,active,allowed in [
-            (['update'],False,True,False),
-            (['create'],False,True,True),
-            (['create'],True,True,False),
-            (['update'],True,True,True),
-            (['update'],True,False,False),
-            (['update','toggle'],True,False,True),
-        ]:
-            with self.subTest(actions=actions,exists=exists,active=active):
-                self.user.update(is_admin=False,permissions=rights('system:notice_settings',*actions))
-                self.configs=[{**original,'is_active':active}] if exists else []
-                await self.page.goto(self.origin+'/admin/configs')
-                switch=self.page.get_by_role('switch',name='在平台展示公告',exact=True)
-                await expect(switch).to_be_visible()
-                await expect(self.page.locator('.notice-visibility .ant-switch-loading')).to_have_count(0)
-                if allowed: await expect(switch).to_be_enabled()
-                else: await expect(switch).to_be_disabled()
 
     async def test_retired_admin_links_land_on_authorized_role_submenu(self):
         self.user.update(is_admin=False, permissions=rights('system:roles','read'))

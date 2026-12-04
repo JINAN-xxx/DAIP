@@ -29,7 +29,12 @@ MODULE_DEFINITIONS = (
     ('platform', 'models', '模型目录', ('read', 'config_read', 'create', 'update', 'delete', 'toggle', 'test')),
     ('platform', 'knowledge', '知识库', ('read', 'query', 'create', 'update', 'delete', 'import', 'rebuild', 'share')),
     ('platform', 'knowledge_settings', '知识库默认配置', ('read', 'update')),
-    ('platform', 'skills', '技能', ('read', 'use', 'create', 'update', 'delete', 'toggle', 'platform_publish', 'platform_review')),
+    (
+        'platform',
+        'skills',
+        '技能',
+        ('read', 'use', 'create', 'update', 'delete', 'toggle', 'platform_publish', 'platform_review'),
+    ),
     (
         'platform',
         'developer',
@@ -67,15 +72,20 @@ MODULE_DEFINITIONS = (
             'assign_roles',
             'department_members',
             'department_members_tree',
+            'department_members_all',
         ),
     ),
     ('system', 'roles', '角色管理', ('read', 'create', 'update', 'delete', 'toggle', 'grant')),
     ('system', 'departments', '部门管理', ('read', 'create', 'update', 'delete', 'toggle')),
     ('system', 'notices', '通知公告', ('read', 'create', 'update', 'delete', 'publish')),
-    ('system', 'notice_settings', '公告展示设置', ('read', 'create', 'update', 'delete', 'toggle')),
     ('system', 'logs', '日志审计', ('read',)),
     ('system', 'sessions', '在线会话', ('read', 'revoke')),
     ('system', 'monitor', '运行监控', ('read',)),
+)
+MEMBER_SCOPE_CODES = (
+    'system:users:department_members',
+    'system:users:department_members_tree',
+    'system:users:department_members_all',
 )
 OPERATIONS = {f'{namespace}:{resource}': actions for namespace, resource, _, actions in MODULE_DEFINITIONS}
 PERMISSION_CODES = frozenset(
@@ -120,8 +130,9 @@ ACTION_LABELS = {
     'conversation_delete': '删除本人会话',
     'department_usage': '查看本部门用量',
     'department_usage_tree': '查看本部门及下级用量',
-    'department_members': '按本部门限制成员管理',
-    'department_members_tree': '按本部门及下级限制成员管理',
+    'department_members': '本部门',
+    'department_members_tree': '本部门及下级',
+    'department_members_all': '全平台',
     'acl': '文件授权',
     'transfer': '文件转移',
     'reset_password': '重置密码',
@@ -156,7 +167,6 @@ DESCRIPTIONS = {
     'ai:rates': '费率入口在模型目录中，进入页面还需「模型目录 → 查看」。',
     'ai:credits': '管理全平台用户积分。进入用户积分页面还需「用量与调用 → 查看本人用量」。',
     'ai:storage': '全平台检查与可访问文件分别授权。开始检查和处理异常还需执行维护权限。',
-    'system:notice_settings': '管理通知公告的展示开关。新增和启停用于初始化或恢复设置，删除通过管理接口执行。',
 }
 
 

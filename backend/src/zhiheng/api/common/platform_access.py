@@ -227,7 +227,7 @@ def _authorize_administration(request: Request, principal: Principal, module: st
     if module == 'admin_operations':
         if name == 'published_notices':
             return True
-        area = 'logs' if name == 'logs' else ('notice_settings' if 'config' in name else 'notices')
+        area = 'logs' if name == 'logs' else 'notices'
         action = (
             'read'
             if request.method == 'GET'
@@ -240,7 +240,7 @@ def _authorize_administration(request: Request, principal: Principal, module: st
         if action:
             principal.require_permission(f'system:{area}:{action}')
         else:
-            principal.require_any_permission(f'system:{area}:update', f'system:{area}:toggle', f'system:{area}:publish')
+            principal.require_any_permission(f'system:{area}:update', f'system:{area}:publish')
         return True
     if module == 'knowledge_settings':
         action = 'read' if request.method == 'GET' else 'update'
