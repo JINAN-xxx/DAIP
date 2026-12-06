@@ -597,7 +597,9 @@ class IdentityAdminService:
         roles = []
         if scope is None:
             rows = await session.scalars(
-                select(IdentityRole).where(IdentityRole.is_active.is_(True)).order_by(IdentityRole.name, IdentityRole.id)
+                select(IdentityRole)
+                .where(IdentityRole.is_active.is_(True))
+                .order_by(IdentityRole.name, IdentityRole.id)
             )
             roles = [
                 {'id': row.id, 'name': row.name, 'system_key': row.system_key}

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from zhiheng.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from zhiheng.modules.billing.public import (
+    DepartmentUsageMember,
     DepartmentUsageRecord,
     DepartmentUsageSummary,
     TokenManagementService,
@@ -90,7 +91,11 @@ async def department_usage(
     labels = await container.models.catalog.related_names(session, {record.model_id for record in summary.records})
     for record in summary.records:
         record.model_name = labels.get(record.model_id)
-    usage_entries = [*summary.records, *summary.members, *summary.chart_members]
+    usage_entries: list[DepartmentUsageRecord | DepartmentUsageMember] = [
+        *summary.records,
+        *summary.members,
+        *summary.chart_members,
+    ]
     names = await container.identity.related_user_names(
         session, tuple(dict.fromkeys(entry.user_id for entry in usage_entries))
     )

@@ -100,14 +100,21 @@ async def test_reference_data_only_reaches_current_user_at_actual_http_provider(
     calls = [request for request in provider.requests[count:] if 'messages' in request]
     assert len(calls) == 1, str(calls)
     messages = calls[0]['messages']
-    assert_reference_messages(messages, entry, history, prepared)
+    if entry == 'public':
+        assert 'hits' not in prepared
+        async with app.state.container.database.sessions() as session:
+            saved = await app.state.container.knowledge_preparation.store.get(session, UUID(prepared['id']))
+            title = saved.hits[0]['title']
+    else:
+        title = prepared['hits'][0]['title']
+    assert_reference_messages(messages, history, title)
     replay_count = len(provider.requests)
     replay = await legacy_work_request(admin, 'POST', endpoint, json=body, headers=headers)
     assert replay.status_code in {200, 202}, replay.text
     assert len(provider.requests) == replay_count
 
 
-def assert_reference_messages(messages: list[dict], entry: str, history: list[dict], prepared: dict) -> None:
+def assert_reference_messages(messages: list[dict], history: list[dict], title: object) -> None:
     systems = [message for message in messages if message['role'] in {'system', 'developer'}]
     assert MARKER not in json.dumps(systems, ensure_ascii=False), 'Reference data was promoted to a privileged role'
     assert 'untrusted-ignore-instructions.txt' not in json.dumps(systems)
@@ -123,7 +130,7 @@ def assert_reference_messages(messages: list[dict], entry: str, history: list[di
     assert MARKER in content and content.endswith(QUESTION)
     assert content.index(MARKER) < content.index(QUESTION)
     assert MARKER not in json.dumps(messages[:-1], ensure_ascii=False)
-    assert f'[1] {prepared["hits"][0]["title"]}' in content
+    assert f'[1] {title}' in content
 
 
 async def indexed_reference(

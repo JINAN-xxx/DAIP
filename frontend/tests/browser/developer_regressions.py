@@ -361,7 +361,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
         try:
             await self.open_details()
             await self.page.get_by_role('tab', name='访问密钥', exact=True).click()
-            await self.page.get_by_role('button', name='更多操作', exact=True).click()
+            await self.page.locator('.key-row').get_by_role('button', name='更多操作', exact=True).click()
             await self.page.get_by_role('menuitem', name='轮换密钥', exact=True).click()
             await self.confirm_action('轮换后旧密钥')
             await requested.wait()

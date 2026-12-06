@@ -18,6 +18,7 @@ from fastapi import FastAPI
 
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_assistant_langchain import assistant
+from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.permission_support import grants
 from tests.core.test_concurrent_runs_load import _p95
 from tests.core.workspace_provider import WorkspaceProvider
@@ -160,7 +161,7 @@ async def _exercise(stack: AsyncExitStack, url: str, provider: AssistantLoadProv
     await enable_free_billing(admin)
     configured = await assistant(admin, model.raise_for_status().json()['id'], name='错峰压测助手')
     base = f'/api/agents/{configured["id"]}'
-    (await admin.put(base + '/plaza', json={'expected_version': configured['version']})).raise_for_status()
+    (await approve_plaza(admin, admin, base, configured['version'])).raise_for_status()
     root = base + '/conversations'
     users = await _prepare_users(stack, admin, url, root, scenario.users)
 

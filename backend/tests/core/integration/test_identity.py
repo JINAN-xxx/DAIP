@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 from tests.core.permission_support import grants
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import PERMISSION_CODES
+from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES, PERMISSION_CODES
 
 
 @pytest.mark.asyncio
@@ -111,12 +111,20 @@ async def test_ai_role_changes_refresh_existing_http_sessions(admin: httpx.Async
         assert (await operator.get('/api/auth/me')).json()['permissions'] == []
 
 
-async def test_full_system_and_ai_permission_catalog_can_be_granted_over_http(admin: httpx.AsyncClient) -> None:
+@pytest.mark.parametrize('member_scope', MEMBER_SCOPE_CODES)
+@pytest.mark.parametrize('usage_scope', DEPARTMENT_USAGE_SCOPE_CODES)
+async def test_full_system_and_ai_permission_catalog_can_be_granted_over_http(
+    admin: httpx.AsyncClient, member_scope: str, usage_scope: str
+) -> None:
     response = await admin.get('/api/admin/permissions')
     assert response.status_code == 200
-    permissions = sorted(item['code'] for item in response.json()['items'])
-    assert set(permissions) == PERMISSION_CODES
-    created = await admin.post('/api/admin/roles', json={'name': 'All permissions', 'permissions': permissions})
+    assert {item['code'] for item in response.json()['items']} == PERMISSION_CODES
+    permissions = sorted(
+        PERMISSION_CODES.difference(MEMBER_SCOPE_CODES, DEPARTMENT_USAGE_SCOPE_CODES) | {member_scope, usage_scope}
+    )
+    created = await admin.post(
+        '/api/admin/roles', json={'name': 'All compatible permissions', 'permissions': permissions}
+    )
     assert created.status_code == 201, created.text
     role = created.json()
     assert role['permissions'] == permissions

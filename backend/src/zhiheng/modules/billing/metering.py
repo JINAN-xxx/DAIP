@@ -453,7 +453,7 @@ class MeteringService:
         matching_model_ids: set[UUID] | None = None,
         member_page: int = 1,
     ) -> DepartmentUsageSummary:
-        conditions = [Invocation.department_id.in_(departments)]
+        conditions: list[ColumnElement[bool]] = [Invocation.department_id.in_(departments)]
         if since is not None:
             conditions.append(Invocation.created_at >= since)
         if until is not None:

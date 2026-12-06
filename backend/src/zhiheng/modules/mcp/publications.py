@@ -148,7 +148,8 @@ class McpPublications:
             token = self.cipher.decrypt(server.encrypted_token) if server.encrypted_token else None
             definition = ToolDefinition.model_validate(row.definition)
         began = monotonic()
-        status, code = 'failed', 'mcp_interrupted'
+        status = 'failed'
+        code: str | None = 'mcp_interrupted'
         try:
             result = await self.transport.invoke(endpoint, token, definition, arguments)
             async with self.database.sessions() as session:

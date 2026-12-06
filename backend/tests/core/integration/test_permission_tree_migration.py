@@ -25,7 +25,8 @@ async def test_0034_converts_stored_grants_and_preserves_role_identity(settings:
         ),
         (
             ['system:users:write'],
-            grants('system:users', 'create', 'update', 'delete', 'toggle', 'reset_password', 'assign_roles'),
+            grants('system:users', 'create', 'update', 'delete', 'toggle', 'reset_password', 'assign_roles')
+            - {'system:users:department_members_all'},
         ),
         (
             ['ai:models:write'],

@@ -138,7 +138,7 @@ def _describe_resource(operation: dict[str, Any]) -> None:
 
 def _describe_inference(operation: dict[str, Any], path: str) -> None:
     responses = operation['responses']
-    statuses = (400, 401, 403, 404, 409, 413, 429, 500, 502, 503)
+    statuses: tuple[int, ...] = (400, 401, 403, 404, 409, 413, 429, 500, 502, 503)
     descriptions = {400: '请求字段或请求体无效。', 504: '模型执行超时或等待模型结果超时。'}
     if operation.get('x-streaming'):
         operation['description'] = (

@@ -260,7 +260,7 @@ class MessageActionsRegressions(DeveloperBoundary):
         await expect(regenerate).to_have_attribute('aria-disabled', 'true')
         await regenerate.dispatch_event('click')
         self.assertEqual(self.regenerate_calls, [])
-        await self.page.get_by_role('button', name='使用原请求重试', exact=True).click()
+        await self.page.get_by_role('button', name='确认原请求', exact=True).click()
         await expect(self.page.get_by_text('普通发送接纳未知', exact=True)).to_be_visible()
         self.assertEqual(len(requests), 2)
         self.assertEqual(requests[0], requests[1])

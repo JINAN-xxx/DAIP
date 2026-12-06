@@ -13,7 +13,7 @@ COPY pyproject.toml LICENSE THIRD_PARTY_NOTICES.md ./
 COPY src/ ./src/
 COPY migrations/ ./migrations/
 RUN python -m pip wheel --no-deps --wheel-dir /wheels . \
-    && python -m pip install --no-deps /wheels/zhiheng_platform-0.1.0-*.whl
+    && python -m pip install --no-deps /wheels/zhiheng_platform-*.whl
 
 FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH=/opt/venv/bin:$PATH \

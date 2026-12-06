@@ -109,13 +109,13 @@ async def test_empty_model_snapshot_does_not_erase_already_displayed_content() -
     context = SimpleNamespace(
         database=SimpleNamespace(sessions=sessions),
         model_executor=None,
-        runs=SimpleNamespace(snapshot=AsyncMock(return_value=SimpleNamespace(text='', status='completed'))),
+        runs=SimpleNamespace(snapshot=AsyncMock(return_value=SimpleNamespace(text='', status='completed', revision=2))),
     )
     executor = WorkAgentExecutor(SimpleNamespace(context=context))
     progress = ExecutionProgress(text='正在查询贵阳天气。')
     claim = SimpleNamespace(owner_id=uuid4())
     with patch.object(executor, '_project', AsyncMock()) as project:
-        await executor._wait_model(claim, progress, SimpleNamespace(id=uuid4()), project_text=True)
+        await executor._wait_model(claim, progress, SimpleNamespace(id=uuid4(), revision=1), project_text=True)
     assert progress.text == '正在查询贵阳天气。'
     project.assert_not_awaited()
 

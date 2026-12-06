@@ -192,11 +192,20 @@ OPERATION_DESCRIPTIONS = {
     ('post', '/v1/embeddings'): '将文本转换成向量，可提交单条文本或批量文本。',
     ('post', '/v1/rerank'): '按与查询的相关性重排候选文档，并返回原候选序号。',
     ('get', '/v1/agents/{agent_id}/conversations'): '列出指定 user 的对话，可用最后一个会话 ID 继续分页。',
-    ('get', '/v1/agents/{agent_id}/conversations/{conversation_id}'): '读取指定会话的历史问答，可用 next_before 继续读取更早回合。',
-    ('delete', '/v1/agents/{agent_id}/conversations/{conversation_id}'): '删除指定会话。先读取会话详情取得当前 version。',
+    (
+        'get',
+        '/v1/agents/{agent_id}/conversations/{conversation_id}',
+    ): '读取指定会话的历史问答，可用 next_before 继续读取更早回合。',
+    (
+        'delete',
+        '/v1/agents/{agent_id}/conversations/{conversation_id}',
+    ): '删除指定会话。先读取会话详情取得当前 version。',
     ('get', '/v1/agents/{agent_id}/preparations/{intent_id}'): '查询异步知识准备状态，使用初次提交返回的 polling_url。',
     ('post', '/v1/agents/{agent_id}/preparations/{intent_id}/cancel'): '请求停止异步知识准备，可继续查询确认最终状态。',
-    ('get', '/api/v1/knowledge-bases/{base_id}/documents/{document_id}/preview'): '提取文档正文以供预览，并返回解析器版本和文档切片数量。',
+    (
+        'get',
+        '/api/v1/knowledge-bases/{base_id}/documents/{document_id}/preview',
+    ): '提取文档正文以供预览，并返回解析器版本和文档切片数量。',
     ('post', '/api/auth/login'): '使用 DAIP 账号和密码登录。响应中的 user.id 是当前账号 UUID。',
     ('get', '/api/auth/me'): '使用登录 Cookie 查询当前账号。响应中的 id 可作为 DAIP 用户在智能体接口中的 user。',
 }

@@ -356,7 +356,7 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
             await expect(self.page.get_by_role('button', name=action, exact=True)).to_have_count(0)
         await self.page.get_by_role('tab', name='Token 用量', exact=True).click()
         await expect(self.page.get_by_role('region', name='Token 用量统计')).to_contain_text('累计使用 Token')
-        await expect(self.page.locator('.token-total strong')).to_have_text('5')
+        await expect(self.page.locator('.token-summary .usage-metric:first-child dd')).to_have_text('5')
         await expect(self.page.get_by_role('region', name='Token 额度')).to_have_count(0)
         self.assertTrue(any(path == '/api/billing/me' for _, path in self.billing_requests))
         self.assertFalse(any('/accounts' in path for _, path in self.billing_requests))

@@ -459,7 +459,7 @@ async def test_services_enforce_ai_permissions_without_http_routes(admin: httpx.
             grants('ai:credentials')
             | grants('platform:models', 'config_read')
             | grants('ai:rates')
-            | grants('ai:storage')
+            | grants('ai:storage', 'inspect')
             | grants('system:users'),
         )
         for operation in reads:

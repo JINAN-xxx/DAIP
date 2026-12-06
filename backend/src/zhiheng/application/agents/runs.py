@@ -513,7 +513,7 @@ class AgentRunService:
                 await self._api_turn(session, conversation)
             binding = await self._management.validate(session, owner(agent), config, publish=identity is not None)
             selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
-            dependencies = {
+            dependencies: dict[str, object] = {
                 'agent_version': agent.version,
                 'config': config.model_dump(mode='json'),
                 'skills_hash': dependency_fingerprint([asdict(item) for item in selection.revisions]),

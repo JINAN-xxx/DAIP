@@ -706,19 +706,19 @@ async def test_migration_publish_rechecks_permissions_after_preflight_in_another
     assert claim is not None
     prechecked, resume = asyncio.Event(), asyncio.Event()
     held_snapshots = []
-    authorize = container.knowledge_jobs.authorize_origin
+    validate = container.knowledge.migration.validate
 
-    async def stop_after_preflight(session: Any, current: Any, **kwargs: Any) -> Any:
-        result = await authorize(session, current, **kwargs)
-        # Retain both ORM objects to make stale identity-map state deterministic.
-        held_snapshots.extend(
-            [await session.get(KnowledgeBase, UUID(base['id'])), await session.get(FileRecord, UUID(source['id']))]
-        )
-        prechecked.set()
-        await resume.wait()
-        return result
+    async def stop_after_preflight(session: Any, job_id: UUID, *, lock: bool = False) -> None:
+        await validate(session, job_id, lock=lock)
+        if not lock:
+            # Keep the identities loaded while revocation commits before the publish locks are acquired.
+            held_snapshots.extend(
+                [await session.get(KnowledgeBase, UUID(base['id'])), await session.get(FileRecord, UUID(source['id']))]
+            )
+            prechecked.set()
+            await asyncio.wait_for(resume.wait(), 10)
 
-    monkeypatch.setattr(container.knowledge_jobs, 'authorize_origin', stop_after_preflight)
+    monkeypatch.setattr(container.knowledge.migration, 'validate', stop_after_preflight)
     publisher = asyncio.create_task(container.knowledge_jobs._publish(claim))
     try:
         await asyncio.wait_for(prechecked.wait(), 3)

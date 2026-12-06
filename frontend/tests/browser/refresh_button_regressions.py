@@ -44,7 +44,7 @@ class RefreshButtonRegressions(DeveloperBoundary):
             (KnowledgeUIRegressions, '/knowledge', '刷新知识库'),
             (KnowledgeUIRegressions, '/knowledge/base-1/documents', '刷新资料'),
             (GraphRegressions, '/knowledge/base-1/graph', '刷新知识图谱'),
-            (DeveloperBoundary, '/developer', '刷新应用'),
+            (DeveloperBoundary, '/developer', '刷新应用列表'),
             (DeveloperResourceRegressions, '/developer?applicationId=app-1&tab=resources', '刷新资源授权'),
             (FilesUIRegressions, '/admin/storage', '刷新文件'),
             (BillingRegressions, '/usage', '刷新积分'),

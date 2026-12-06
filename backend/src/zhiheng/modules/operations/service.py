@@ -109,12 +109,12 @@ class OperationsService:
         self,
         session: AsyncSession,
         principal: Principal,
-        model: type[Entity],
+        model: type[Notice],
         identifier: UUID,
         body: Patch,
         resource: str,
         *conditions: ColumnElement[bool],
-    ) -> Entity:
+    ) -> Notice:
         changes = body.model_dump(exclude_unset=True, exclude={'expected_version'})
         previous = await self._row(session, model, identifier, *conditions, lock=True)
         if 'status' in changes and changes['status'] != previous.status:

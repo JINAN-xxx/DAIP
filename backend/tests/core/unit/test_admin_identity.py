@@ -13,6 +13,7 @@ from zhiheng.modules.identity.admin_contracts import RoleCreate
 from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
 from zhiheng.modules.identity.schema import schema_tables
 from zhiheng.shared.errors import AppError
+from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
 from zhiheng.shared.principal import Principal
 
 USER_READ = grants('system:users')
@@ -269,7 +270,11 @@ async def test_roles_can_create_and_update_with_the_full_permission_catalog(
     context: tuple[AsyncSession, Any, Any, Principal],
 ) -> None:
     session, _, admin, root = context
-    permissions = sorted(item['code'] for item in public.permission_catalog())
+    catalog = {item['code'] for item in public.permission_catalog()}
+    permissions = sorted(
+        catalog.difference(MEMBER_SCOPE_CODES, DEPARTMENT_USAGE_SCOPE_CODES)
+        | {'system:users:department_members_all', 'platform:usage:department_usage_tree'}
+    )
     role = await admin.create(
         session, root, 'roles', {'code': 'all-permissions', 'name': 'All permissions', 'permissions': permissions}
     )

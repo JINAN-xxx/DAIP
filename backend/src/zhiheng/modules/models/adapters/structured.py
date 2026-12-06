@@ -99,7 +99,7 @@ class StructuredProvider:
         headers = {
             'Authorization': 'Bearer ' + self._key.get_secret_value(),
             'Content-Type': 'application/json',
-            'User-Agent': 'zhiheng-platform/0.1.0',
+            'User-Agent': 'zhiheng-platform/1.0.0',
         }
         try:
             async with httpx.AsyncClient(

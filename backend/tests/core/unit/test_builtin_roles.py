@@ -15,6 +15,7 @@ from zhiheng.modules.identity.admin_permissions import PERMISSION_CODES
 from zhiheng.modules.identity.builtin_roles import ensure_builtin_roles
 from zhiheng.modules.identity.schema import schema_tables
 from zhiheng.shared.errors import AppError
+from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES
 from zhiheng.shared.principal import Principal
 
 
@@ -197,7 +198,8 @@ async def test_non_admin_identity_cannot_be_granted_builtin_id(
 ) -> None:
     session, identity, admin = identities
     root, builtin = await _root_and_role(session, identity, admin)
-    actor = Principal(root.id, 'delegated', False, PERMISSION_CODES) if delegated else root
+    permissions = PERMISSION_CODES.difference(MEMBER_SCOPE_CODES) | {'system:users:department_members_all'}
+    actor = Principal(root.id, 'delegated', False, permissions) if delegated else root
     if operation == 'create':
         with pytest.raises(AppError) as forbidden:
             await admin.create(
