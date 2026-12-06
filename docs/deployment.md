@@ -29,6 +29,21 @@ PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redi
 
 升级前完成备份；更改配置文件中的数据库密码不会自动修改已初始化 PostgreSQL 用户的密码。恢复时使用匹配的应用版本、完整数据和密钥，在独立实例上验证迁移与健康状态后再开放访问。
 
+## 阿里云镜像部署
+
+Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像仓库拉取 Python、Node.js、Nginx 和 PostgreSQL、Redis、Milvus、etcd、MinIO 等依赖。镜像可匿名拉取。API 与网页在部署机器上从源码构建，后端和沙盒使用清华 PyPI 源。
+
+先按首次部署流程初始化配置。如果已有旧版配置，执行 `./deploy.sh init-redis` 补齐 Redis 密码。然后在仓库根目录运行：
+
+```bash
+./deploy.sh --acr config --quiet
+./deploy.sh --acr build
+./deploy.sh --acr up
+./deploy.sh --acr exec api python -m zhiheng create-admin --username admin
+```
+
+首次部署时创建管理员。使用独立配置文件时，每条命令都带上同一个 `--env-file /absolute/path/to/core.env`。启用工作空间沙盒时，为构建和启动命令设置 `COMPOSE_PROFILES=workspace`，阿里云配置也会为沙盒指定构建基础镜像及 execd、egress 镜像。
+
 ## 业务文件统一使用 MinIO
 
 `file-objects` 是独立的业务 MinIO 服务，数据卷为 `file-objects-data`，与 Milvus 的 `vector-objects` 分别维护。`file-objects-init` 是运行后退出的初始化容器：创建私有业务桶、关闭匿名访问，并为 API / Worker 配置桶范围的读写账号。

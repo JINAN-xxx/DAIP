@@ -1,0 +1,46 @@
+x-daip-backend-build: &daip-backend-build
+  build:
+    args:
+      PYTHON_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:python-3.12-slim
+      PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+  environment:
+    ZHIHENG_SANDBOX_PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+
+services:
+  api: *daip-backend-build
+  worker: *daip-backend-build
+  migrator: *daip-backend-build
+  web:
+    build:
+      args:
+        NODE_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:node-24-alpine
+        NGINX_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:nginx-1.28-alpine
+
+  postgres:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:postgres-16-alpine
+  redis:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:redis-7-alpine
+  milvus:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:milvus-2.6.25
+  vector-etcd:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:etcd-3.5.25
+  vector-objects:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:minio-2024-12-18
+  file-objects:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:minio-2024-12-18
+  file-objects-init:
+    image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:minio-2024-12-18
+
+  sandbox-runtime:
+    build:
+      args:
+        PYTHON_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:python-3.12-slim-sandbox
+        PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+  sandbox-manager:
+    build:
+      args:
+        PYTHON_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:python-3.12-slim
+        PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
+    environment:
+      ZHIHENG_SANDBOX_EXECD_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:opensandbox-execd-1.2.1
+      ZHIHENG_SANDBOX_EGRESS_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:opensandbox-egress-1.2.1

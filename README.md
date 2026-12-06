@@ -51,7 +51,7 @@ DAIP 面向希望自行部署、统一管理模型和知识，并为成员提供
 
 ### 前置条件
 
-- Git、Docker Engine 和 Docker Compose v2.20.3+。
+- Git、Docker Engine 和 Docker Compose v2.23.1+。
 - Python 3，用于初始化部署配置。
 - 可用的模型服务；知识库还需要 Embedding 与 Rerank 模型。
 - Windows 建议在 WSL 2 的 Linux 环境中执行以下命令。
@@ -62,7 +62,7 @@ DAIP 面向希望自行部署、统一管理模型和知识，并为成员提供
 git clone https://gitee.com/cyhja/DAIP.git
 cd DAIP
 
-# 生成本实例独立配置和随机密钥；不会覆盖已有配置
+# 创建独立配置并生成 PostgreSQL 与 Redis 随机密码
 ./deploy.sh init
 
 # 构建并启动服务，等待依赖、迁移和健康检查完成
@@ -72,6 +72,10 @@ cd DAIP
 # 创建管理员，按提示输入密码，没有固定默认口令
 ./deploy.sh exec api python -m zhiheng create-admin --username admin
 ~~~
+
+如果已用旧版初始化配置，先拉取最新代码并运行 `./deploy.sh init-redis`，再继续构建和启动。该命令只在缺少 Redis 密码时补齐。
+
+Linux x86_64 可以通过 `./deploy.sh --acr build` 和 `./deploy.sh --acr up` 使用阿里云公开镜像和清华 PyPI 源。[阿里云镜像部署](docs/deployment.md#阿里云镜像部署)
 
 使用刚创建的管理员登录本机平台。[打开 DAIP](http://127.0.0.1:19080)
 

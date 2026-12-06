@@ -6,7 +6,7 @@ CORE_CONFIG="${CORE_ENV_FILE:-$CORE_ROOT/deploy/core/.env.core}"
 
 usage() {
   cat <<'USAGE'
-Usage: ./deploy.sh [--env-file NEW_CORE_FILE] COMMAND [COMPOSE_ARGS...]
+Usage: ./deploy.sh [--env-file NEW_CORE_FILE] [--acr] COMMAND [COMPOSE_ARGS...]
 
   init       Create fresh local HTTP configuration; never overwrite a file
   init-minio Add independent business MinIO credentials to an existing env file
@@ -19,18 +19,31 @@ Usage: ./deploy.sh [--env-file NEW_CORE_FILE] COMMAND [COMPOSE_ARGS...]
              Forward to the isolated new Compose project
 
 The default configuration is deploy/core/.env.core. Root .env is never loaded.
+Use --acr to pull Linux x86_64 dependencies from Alibaba Cloud and build with the Tsinghua PyPI mirror.
 Create an administrator explicitly: ./deploy.sh exec api python -m zhiheng create-admin --username admin
 USAGE
 }
 
-if [[ "${1:-}" == '--env-file' ]]; then
-  if [[ $# -lt 3 || -z "$2" ]]; then
-    usage >&2
-    exit 2
-  fi
-  CORE_CONFIG="$2"
-  shift 2
-fi
+CORE_ACR=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env-file)
+      if [[ $# -lt 3 || -z "$2" || "$2" == --* ]]; then
+        usage >&2
+        exit 2
+      fi
+      CORE_CONFIG="$2"
+      shift 2
+      ;;
+    --acr)
+      CORE_ACR=true
+      shift
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
 
 CORE_COMMAND="${1:-help}"
 if [[ $# -gt 0 ]]; then
@@ -124,7 +137,12 @@ CORE_ENV_FILE="$(cd -- "$(dirname -- "$CORE_CONFIG")" && pwd)/$(basename -- "$CO
 export CORE_ENV_FILE
 export COMPOSE_DISABLE_ENV_FILE=1
 
-if [[ "$CORE_COMMAND" == up ]]; then
-  exec docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml" --project-name zhiheng-core up --detach --wait "$@"
+CORE_COMPOSE=(docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml" --project-name zhiheng-core)
+if [[ "$CORE_ACR" == true ]]; then
+  CORE_COMPOSE+=(--file "$CORE_ROOT/compose.acr.yaml")
 fi
-exec docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml" --project-name zhiheng-core "$CORE_COMMAND" "$@"
+
+if [[ "$CORE_COMMAND" == up ]]; then
+  exec "${CORE_COMPOSE[@]}" up --detach --wait "$@"
+fi
+exec "${CORE_COMPOSE[@]}" "$CORE_COMMAND" "$@"
