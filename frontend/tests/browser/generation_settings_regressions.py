@@ -117,7 +117,7 @@ class GenerationSettingsRegressions(DeveloperBoundary):
         self.assertEqual({key: self.run_calls[0][key] for key in ('system_prompt', 'temperature', 'max_output_tokens')},
                          {'system_prompt': '新的提示词', 'temperature': 0.7, 'max_output_tokens': 128})
         await self.save_settings('修改后的提示词', '1.2', '256')
-        await self.page.get_by_role('button', name='使用原请求重试', exact=True).click()
+        await self.page.get_by_role('button', name='确认原请求', exact=True).click()
         await expect(self.page.get_by_text('接纳结果待确认', exact=True)).to_be_visible()
         self.assertEqual(len(self.run_calls), 2)
         self.assertEqual(self.run_calls[0], self.run_calls[1])

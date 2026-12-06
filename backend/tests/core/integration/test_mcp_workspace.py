@@ -43,6 +43,14 @@ class McpHandler(BaseHTTPRequestHandler):
             self.send_response(202)
             self.end_headers()
             return
+        rejected = {
+            'initialize': self.server.initialize_error,
+            'tools/list': self.server.list_error,
+        }.get(name)
+        if rejected:
+            self.send_response(rejected)
+            self.end_headers()
+            return
         if name == 'initialize':
             result = {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {}}}
         elif name == 'tools/list':
@@ -79,6 +87,8 @@ class TestServer(ThreadingHTTPServer):
     daemon_threads = True
     description = '查询已公开的制度'
     read_only_hint: bool | None = True
+    initialize_error: int | None = None
+    list_error: int | None = None
     result = {'content': [{'type': 'text', 'text': f'制度查询结果 {TOKEN}'}]}
 
     def __init__(self) -> None:
@@ -145,6 +155,45 @@ async def test_mcp_console_works_with_no_servers_configured(admin: httpx.AsyncCl
         assert response.json() == []
 
 
+@pytest.mark.parametrize(
+    ('stage', 'http_status', 'message', 'error_code'),
+    [
+        ('initialize_error', 503, '连接失败', 'mcp_unreachable'),
+        ('initialize_error', 401, 'Bearer Token', 'mcp_auth_failed'),
+        ('initialize_error', 404, 'Streamable HTTP', 'mcp_endpoint_not_found'),
+        ('list_error', 503, '读取 MCP 工具清单失败', 'mcp_unreachable'),
+    ],
+)
+async def test_mcp_connection_failure_preserves_registered_service(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    mcp_endpoint: TestServer,
+    stage: str,
+    http_status: int,
+    message: str,
+    error_code: str,
+) -> None:
+    path, _ = await register_endpoint(admin, app, mcp_endpoint)
+    before = (await admin.get('/api/mcp/servers')).json()
+    setattr(mcp_endpoint, stage, http_status)
+    response = await admin.get(path + '/connection')
+    assert response.status_code == 200, response.text
+    connection = response.json()
+    assert connection['connected'] is False and connection['version'] == before[0]['version']
+    assert connection['checked_at'] and message in connection['message']
+    failed_sync = await admin.post(path + '/sync', json={'expected_version': before[0]['version']})
+    assert failed_sync.status_code == 502 and failed_sync.json()['error']['code'] == error_code, failed_sync.text
+    assert TOKEN not in response.text and mcp_endpoint.calls == []
+    assert (await admin.get('/api/mcp/servers')).json() == [{**before[0], 'connected': False}]
+    catalog = (await admin.get('/api/mcp/tools')).json()
+    assert len(catalog) == 1 and catalog[0]['connected'] is False
+
+    setattr(mcp_endpoint, stage, None)
+    assert (await admin.get(path + '/connection')).json()['connected'] is True
+    catalog = (await admin.get('/api/mcp/tools')).json()
+    assert catalog[0]['connected'] is True
+
+
 @pytest.mark.parametrize('operation', ['configure', 'grant', 'audit'])
 async def test_mcp_management_roles_have_independent_rights(
     admin: httpx.AsyncClient, app: FastAPI, mcp_endpoint: TestServer, operation: str
@@ -166,6 +215,11 @@ async def test_mcp_management_roles_have_independent_rights(
             assert server['tools'][0]['role_ids']
         else:
             assert server['tools'] == []
+        probe = await client.get(path + '/connection')
+        assert probe.status_code == (200 if operation == 'configure' else 403), probe.text
+        if operation == 'configure':
+            assert probe.headers['Cache-Control'] == 'no-store'
+            assert probe.json()['connected'] is True and probe.json()['version'] == server['version']
         assert (await client.get(path + '/calls')).status_code == (200 if operation == 'audit' else 403)
         assert (await client.get('/api/mcp/roles')).status_code == (200 if operation == 'grant' else 403)
         response = await client.post(path + '/sync', json={'expected_version': server['version']})
@@ -189,6 +243,31 @@ async def test_mcp_management_roles_have_independent_rights(
         assert response.status_code == (200 if operation == 'configure' else 403), response.text
         response = await client.post('/api/mcp/servers', json={'name': '另一个服务', 'endpoint': endpoint})
         assert response.status_code == (201 if operation == 'configure' else 403), response.text
+
+
+async def test_member_sees_background_connection_status_without_management_access(
+    admin: httpx.AsyncClient, app: FastAPI, mcp_endpoint: TestServer
+) -> None:
+    await grant(app, *grants('platform:mcp', 'use'))
+    path, _ = await register_endpoint(admin, app, mcp_endpoint)
+    mcp = app.state.container.mcp
+    mcp_endpoint.list_error = 503
+    await mcp.refresh_connections()
+    async with member(app) as client:
+        assert (await client.get(path + '/connection')).status_code == 403
+        response = await client.get('/api/mcp/tools')
+        assert response.status_code == 200, response.text
+        (tool,) = response.json()
+        assert tool['name'] == 'policy_lookup' and tool['connected'] is False
+        assert 'endpoint' not in tool and 'message' not in tool and TOKEN not in response.text
+
+        mcp_endpoint.list_error = None
+        await mcp.refresh_connections()
+        assert (await client.get('/api/mcp/tools')).json()[0]['connected'] is False
+        await mcp.connection_status.redis.delete(f'{mcp.connection_status.namespace}:mcp:connection:refresh')
+        await mcp.refresh_connections()
+        assert (await client.get('/api/mcp/tools')).json()[0]['connected'] is True
+    assert not mcp_endpoint.calls
 
 
 async def test_workspace_rejects_mcp_selection_and_ignores_legacy_payload(

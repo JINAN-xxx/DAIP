@@ -77,3 +77,11 @@ class DocumentPage(BaseModel):
     items: list[DocumentInfo]
     next_cursor: str | None
     has_more: bool
+
+
+class DocumentPreview(BaseModel):
+    document_id: UUID
+    file_id: UUID
+    text: str = Field(description='由文档解析器提取的可预览正文。')
+    parser_version: str
+    chunk_count: int

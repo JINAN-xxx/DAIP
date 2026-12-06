@@ -97,7 +97,8 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
             body = []
         elif path == '/api/usage':
             body = {'used_tokens': 5, 'reserved_tokens': 0,
-                    'points_enabled': self.state['enabled'], 'records': []}
+                    'points_enabled': self.state['enabled'], 'records': [],
+                    'trend': [{'day': '2026-10-29', 'input_tokens': 2, 'output_tokens': 3}]}
         else:
             return await DeveloperBoundary.respond(self, route)
         await route.fulfill(status=200, content_type='application/json', body=json.dumps(body))
@@ -114,6 +115,8 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
         await self.save_evidence('my-credits-mobile.png')
         await self.page.get_by_role('tab', name='Token 用量', exact=True).click()
         await expect(self.page.get_by_role('region', name='Token 用量统计')).to_contain_text('累计使用 Token')
+        await expect(self.page.get_by_role('img', name=re.compile('每日 Token 用量'))).to_be_visible()
+        self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
 
     async def save_evidence(self, name):
         directory = os.environ.get('BILLING_EVIDENCE_DIR')
@@ -137,6 +140,89 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.adjustments[0], self.adjustments[1])
         self.assertEqual(self.adjustments[0]['points'], '0.000000000000000001')
         self.assertTrue(self.adjustments[0]['client_request_id'])
+
+    async def test_department_filter_and_ledger_use_names_on_desktop_and_phone(self):
+        await self.page.emulate_media(reduced_motion='reduce')
+        self.user['permissions'].append('platform:usage:department_usage')
+        record = {'run_id': 'run-scope', 'model_id': 'model-id-1', 'model_name': '制度问答模型',
+                  'user_id': 'member-1', 'user_name': '成员甲',
+                  'input_tokens': 2, 'output_tokens': 3, 'points': '0.2', 'status': 'known',
+                  'created_at': '2026-10-29T01:00:00Z'}
+        leading_member = {'user_id': 'member-1', 'user_name': '成员甲', 'calls': 1,
+                          'input_tokens': 6, 'output_tokens': 2}
+        await self.page.route('**/api/usage/department?*', lambda route: route.fulfill(json={
+            'total': 2, 'input_tokens': 8, 'output_tokens': 2, 'unknown': 0, 'points': '0.2',
+            'records': [record],
+            'members_total': 2,
+            'chart_members': [leading_member],
+            'members': [
+                leading_member,
+                {'user_id': 'member-2', 'user_name': '成员乙', 'calls': 1, 'input_tokens': 2, 'output_tokens': 0},
+            ],
+        }))
+        await self.page.route('**/api/usage/department/run-scope', lambda route: route.fulfill(json=record))
+        await self.page.route('**/api/billing/accounts/user-1/ledger?*', lambda route: route.fulfill(json={
+            'items': [{'id': 'ledger-1', 'user_id': 'user-1', 'operator_id': 'operator-1',
+                       'operator_name': '积分维护员', 'kind': 'grant', 'amount': '1',
+                       'available_delta': '1', 'reserved_delta': '0', 'available_after': '1',
+                       'reserved_after': '0', 'run_id': None, 'reason': '',
+                       'created_at': record['created_at']}],
+            'total': 1, 'page': 1, 'page_size': 10,
+        }))
+        await self.page.goto(self.origin + '/usage')
+        await self.page.get_by_role('tab', name='部门用量', exact=True).click()
+        ranking = self.page.get_by_role('list', name='成员 Token 占比', exact=True)
+        legend = self.page.get_by_role('list', name='成员占比分布', exact=True)
+        await expect(legend.get_by_role('listitem').filter(has_text='成员甲')).to_contain_text('80%')
+        await expect(legend.get_by_role('listitem').filter(has_text='其他成员')).to_contain_text('20%')
+        chart = self.page.locator('.department-ring')
+        canvas = chart.locator('canvas').first
+        await expect(canvas).to_be_visible()
+        member_slice = legend.get_by_role('button').filter(has_text='成员甲')
+        center = chart.locator('[aria-live]')
+        await expect(center).to_contain_text('总 Token')
+        await expect(center.locator('strong')).to_have_text('10')
+        bounds = await canvas.bounding_box()
+        assert bounds is not None
+        await canvas.click(position={'x': bounds['width'] * .87, 'y': bounds['height'] / 2})
+        await expect(member_slice).to_have_attribute('aria-pressed', 'true')
+        await expect(member_slice).to_contain_text('8 Token')
+        await expect(center.locator('strong')).to_have_text('10')
+        await member_slice.click()
+        await expect(member_slice).to_have_attribute('aria-pressed', 'false')
+        await expect(center.locator('strong')).to_have_text('10')
+        await expect(ranking.get_by_role('listitem').filter(has_text='成员甲')).to_contain_text('80%')
+        await expect(ranking.get_by_role('listitem').filter(has_text='成员乙')).to_contain_text('20%')
+        await self.page.set_viewport_size({'width': 390, 'height': 844})
+        await expect(ranking).to_be_visible()
+        other_slice = legend.get_by_role('button').filter(has_text='其他成员')
+        await other_slice.focus()
+        await self.page.keyboard.press('Enter')
+        await expect(other_slice).to_have_attribute('aria-pressed', 'true')
+        await expect(other_slice).to_contain_text('2 Token')
+        await expect(center.locator('strong')).to_have_text('10')
+        self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        await self.page.set_viewport_size({'width': 1440, 'height': 900})
+        await self.page.get_by_text('调用明细', exact=True).click()
+        await expect(self.page.get_by_role('cell', name='制度问答模型', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('cell', name='成员甲', exact=True)).to_be_visible()
+        await self.page.get_by_role('button', name='调用详情', exact=True).click()
+        details = self.page.get_by_role('dialog', name='部门调用详情', exact=True)
+        await expect(details.get_by_text('成员甲', exact=True)).to_be_visible()
+        await details.locator('.ant-modal-close').click()
+        await expect(details).to_be_hidden()
+        model = self.page.get_by_role('textbox', name='模型名称', exact=True)
+        await model.fill('制度')
+        async with self.page.expect_response(lambda res: 'model_search=' in res.url):
+            await model.press('Enter')
+        await self.page.get_by_role('tab', name='用户积分', exact=True).click()
+        await self.page.get_by_role('button', name='明细', exact=True).click()
+        drawer = self.page.locator('.ant-drawer-open')
+        await drawer.get_by_role('tab', name='积分流水', exact=True).click()
+        await expect(drawer.get_by_role('cell', name='积分维护员', exact=True)).to_be_visible()
+        await self.page.set_viewport_size({'width': 390, 'height': 844})
+        await expect(drawer.get_by_text('操作人 积分维护员', exact=True)).to_be_visible()
+        self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
 
     async def test_account_pause_carries_current_version_and_reason(self):
         await self.page.goto(self.origin + '/usage')
@@ -270,7 +356,7 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
             await expect(self.page.get_by_role('button', name=action, exact=True)).to_have_count(0)
         await self.page.get_by_role('tab', name='Token 用量', exact=True).click()
         await expect(self.page.get_by_role('region', name='Token 用量统计')).to_contain_text('累计使用 Token')
-        await expect(self.page.locator('.token-total strong')).to_have_text('5')
+        await expect(self.page.locator('.token-summary .usage-metric:first-child dd')).to_have_text('5')
         await expect(self.page.get_by_role('region', name='Token 额度')).to_have_count(0)
         self.assertTrue(any(path == '/api/billing/me' for _, path in self.billing_requests))
         self.assertFalse(any('/accounts' in path for _, path in self.billing_requests))

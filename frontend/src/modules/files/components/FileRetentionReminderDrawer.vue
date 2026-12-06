@@ -1,6 +1,6 @@
 <!-- Adapted from original FileRetentionReminderDrawer, MIT licensed. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
@@ -14,19 +14,13 @@ import {
   Select as ASelect,
   Space as ASpace,
   Tag as ATag,
-  Textarea as ATextarea,
-  Tooltip as ATooltip
+  Textarea as ATextarea
 } from 'ant-design-vue'
 import type { TableColumnsType } from 'ant-design-vue'
-import {
-  CheckOutlined,
-  ClockCircleOutlined,
-  DeleteOutlined,
-  ReloadOutlined,
-  SearchOutlined
-} from '@ant-design/icons-vue'
+import { CheckOutlined } from '@ant-design/icons-vue'
 import ResourceDrawer from '../../../shared/components/ResourceDrawer.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
+import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import {
@@ -35,12 +29,12 @@ import {
   getFile,
   getFileReferences,
   getFileReminders,
-  markFileReminderRead,
-  runFileJob
+  markFileReminderRead
 } from '../api/index.ts'
-import type { FileReminder, FileUser, ManagedFile } from '../api/index.ts'
+import type { FileReminder, ManagedFile } from '../api/index.ts'
+import { identity } from '../../identity/public.ts'
+import { canFileAction } from '../access.ts'
 import { formatTime, isoDateTime } from '../presentation.ts'
-const props = defineProps<{ users: FileUser[]; canRunJobs: boolean }>()
 const emit = defineEmits<{ refresh: [] }>()
 const visible = ref(false),
   loading = ref(false),
@@ -65,7 +59,7 @@ const scope = new RequestScope(),
 const filtered = computed(() =>
   reminders.value.filter(
     (row) =>
-      row.originalName.includes(query.name) &&
+      row.originalName.toLocaleLowerCase().includes(query.name.trim().toLocaleLowerCase()) &&
       (!query.kind || row.kind === query.kind) &&
       (!query.status || (query.status === 'read') === row.isRead)
   )
@@ -77,21 +71,27 @@ const selectable = computed(() => rows.value.filter((row) => !row.isRead))
 const allSelected = computed(
   () => selectable.value.length > 0 && selectable.value.every((row) => ids.value.includes(row.id))
 )
-const columns: TableColumnsType<FileReminder> = [
+const canExtend = (row: FileReminder) =>
+  canFileAction(identity.value, { ownerUserId: row.ownerId }, 'maintain')
+const canDispose = (row: FileReminder) =>
+  row.kind === 'expired' && canFileAction(identity.value, { ownerUserId: row.ownerId }, 'delete')
+const columns = computed<TableColumnsType<FileReminder>>(() => [
   { title: '', key: 'selection', width: 48 },
-  { title: '文件名称', dataIndex: 'originalName', key: 'name', width: 180 },
-  { title: '所有者', key: 'owner', width: 120 },
-  { title: '提醒类型', key: 'kind', width: 110 },
-  { title: '到期时间', key: 'expiresAt', width: 180 },
+  { title: '文件名称', dataIndex: 'originalName', key: 'name', width: 220, ellipsis: true },
+  { title: '到期时间', key: 'expiresAt', width: 175 },
   { title: '状态', key: 'status', width: 90 },
   { title: '业务引用', dataIndex: 'referenceCount', key: 'refs', width: 90 },
-  { title: '提醒时间', key: 'createdAt', width: 180 },
-  { title: '读取人', key: 'readBy', width: 110 },
-  { title: '操作', key: 'actions', width: 100 }
-]
-function label(id: string | null): string {
-  return id ? (props.users.find((user) => user.id === id)?.username ?? id) : '—'
-}
+  ...(rows.value.some((row) => canExtend(row) || canDispose(row))
+    ? [{ title: '操作', key: 'actions', width: 132 }]
+    : [])
+])
+watch(
+  () => [query.name, query.kind, query.status],
+  () => {
+    query.page = 1
+    ids.value = []
+  }
+)
 function close(): void {
   scope.replace()
   writes.replace()
@@ -113,6 +113,7 @@ function open(): void {
 async function load(): Promise<void> {
   const context = scope.replace()
   loading.value = true
+  error.value = ''
   try {
     const values = await getFileReminders(context.signal)
     if (context.isCurrent() && visible.value) {
@@ -124,9 +125,6 @@ async function load(): Promise<void> {
   } finally {
     if (context.isCurrent()) loading.value = false
   }
-}
-function reset(): void {
-  Object.assign(query, { name: '', kind: undefined, status: undefined, page: 1 })
 }
 function select(row: FileReminder, checked: boolean): void {
   if (row.isRead || busy.value) return
@@ -151,13 +149,6 @@ async function command(action: (signal: AbortSignal) => Promise<void>): Promise<
     if (context.isCurrent()) busy.value = false
   }
 }
-async function scan(): Promise<void> {
-  if (!props.canRunJobs) return
-  await command(async (signal) => {
-    const job = await runFileJob('reminders', signal)
-    if (job.status === 'failed') throw new Error(job.errors.join('；') || '扫描失败')
-  })
-}
 async function read(): Promise<void> {
   const selected = [...ids.value]
   await command(async (signal) => {
@@ -165,6 +156,7 @@ async function read(): Promise<void> {
   })
 }
 async function extend(row: FileReminder): Promise<void> {
+  if (!canExtend(row) || busy.value) return
   await command(async (signal) => {
     const file = await getFile(row.fileId, signal)
     signal.throwIfAborted()
@@ -195,6 +187,7 @@ async function submitExtend(): Promise<void> {
   })
 }
 async function dispose(row: FileReminder): Promise<void> {
+  if (!canDispose(row)) return
   await command(async (signal) => {
     const [file, refs] = await Promise.all([
       getFile(row.fileId, signal),
@@ -215,59 +208,55 @@ onBeforeUnmount(() => {
 defineExpose({ open })
 </script>
 <template>
-  <ResourceDrawer :open="visible" title="文件保留提醒" width="88%" @close="close">
+  <ResourceDrawer :open="visible" title="文件到期提醒" :width="880" @close="close">
     <a-alert v-if="error" :message="error" type="error" show-icon class="mb8" />
-    <a-alert
-      message="显示最近100条提醒，可在下表筛选。到期处置前会重新检查业务引用。"
-      type="info"
-      show-icon
-      class="mb8"
-    />
-    <a-form :model="query" layout="inline" class="query-form">
-      <a-form-item label="文件名称"
-        ><a-input
+    <div class="reminder-toolbar">
+      <div class="reminder-filters">
+        <a-input
           v-model:value="query.name"
           allow-clear
-          placeholder="请输入文件名称"
-          @press-enter="query.page = 1"
-      /></a-form-item>
-      <a-form-item label="提醒类型"
-        ><a-select
+          aria-label="搜索提醒中的文件"
+          placeholder="搜索文件名称"
+        />
+        <a-select
           :value="query.kind"
           allow-clear
-          placeholder="请选择提醒类型"
+          aria-label="提醒类型"
+          placeholder="全部类型"
           :options="[
             { label: '即将到期', value: 'expiring' },
             { label: '已到期', value: 'expired' }
           ]"
           @update:value="(value) => (query.kind = typeof value === 'string' ? value : undefined)"
-      /></a-form-item>
-      <a-form-item label="提醒状态"
-        ><a-select
+        />
+        <a-select
           :value="query.status"
           allow-clear
-          placeholder="请选择提醒状态"
+          aria-label="提醒状态"
+          placeholder="全部状态"
           :options="[
             { label: '未读', value: 'unread' },
             { label: '已读', value: 'read' }
           ]"
           @update:value="(value) => (query.status = typeof value === 'string' ? value : undefined)"
-      /></a-form-item>
-      <a-form-item
-        ><a-space
-          ><a-button type="primary" @click="query.page = 1"><SearchOutlined />搜索</a-button
-          ><a-button @click="reset"><ReloadOutlined />重置</a-button></a-space
-        ></a-form-item
-      >
-    </a-form>
-    <a-space class="mb8"
-      ><a-button v-if="canRunJobs" type="primary" :loading="busy" @click="scan"
-        ><ReloadOutlined />扫描</a-button
-      ><a-button :disabled="busy || !ids.length" @click="read"
-        ><CheckOutlined />已读</a-button
-      ></a-space
+        />
+      </div>
+      <RefreshButton label="刷新到期提醒" :loading="loading" :disabled="busy" @click="load" />
+    </div>
+    <div v-if="ids.length" class="reminder-selection">
+      <span>已选 {{ ids.length }} 条</span>
+      <a-button type="link" size="small" :disabled="busy" @click="read">
+        <CheckOutlined aria-hidden="true" />标为已读
+      </a-button>
+    </div>
+    <ResourceTable
+      :columns="columns"
+      :rows="rows"
+      :loading="loading"
+      row-key="id"
+      :scroll-x="730"
+      :empty-text="reminders.length ? '没有符合条件的提醒' : '暂无到期提醒'"
     >
-    <ResourceTable :columns="columns" :rows="rows" :loading="loading" row-key="id" :scroll-x="1200">
       <template #headerCell="{ column }"
         ><a-checkbox
           v-if="column.key === 'selection'"
@@ -284,33 +273,38 @@ defineExpose({ open })
           v-if="column.key === 'selection'"
           :checked="ids.includes(row.id)"
           :disabled="row.isRead || busy"
+          :aria-label="`选择提醒：${row.originalName}`"
           @change="(event) => select(row, event.target.checked ?? false)"
         />
-        <template v-else-if="column.key === 'owner'">{{ label(row.ownerId) }}</template>
-        <a-tag
-          v-else-if="column.key === 'kind'"
-          :color="row.kind === 'expired' ? 'red' : 'orange'"
-          >{{ row.kind === 'expired' ? '已到期' : '即将到期' }}</a-tag
-        >
-        <template v-else-if="column.key === 'expiresAt'">{{ formatTime(row.expireTime) }}</template>
+        <div v-else-if="column.key === 'expiresAt'" class="reminder-expiry">
+          <span>{{ formatTime(row.expireTime) }}</span>
+          <a-tag :color="row.kind === 'expired' ? 'red' : 'orange'">{{
+            row.kind === 'expired' ? '已到期' : '即将到期'
+          }}</a-tag>
+        </div>
         <a-tag v-else-if="column.key === 'status'" :color="row.isRead ? 'green' : 'orange'">{{
           row.isRead ? '已读' : '未读'
         }}</a-tag>
-        <template v-else-if="column.key === 'createdAt'">{{ formatTime(row.createdAt) }}</template
-        ><template v-else-if="column.key === 'readBy'">{{ label(row.readBy) }}</template>
-        <a-space v-else-if="column.key === 'actions'"
-          ><a-tooltip title="延长保留期限"
-            ><a-button type="link" :disabled="busy" aria-label="延长保留期限" @click="extend(row)"
-              ><ClockCircleOutlined /></a-button></a-tooltip
-          ><a-tooltip v-if="row.kind === 'expired'" title="到期处置"
-            ><a-button
-              type="link"
-              danger
-              :disabled="busy"
-              aria-label="到期处置"
-              @click="dispose(row)"
-              ><DeleteOutlined /></a-button></a-tooltip
-        ></a-space>
+        <a-space v-else-if="column.key === 'actions'" :size="0">
+          <a-button
+            v-if="canExtend(row)"
+            type="link"
+            size="small"
+            :disabled="busy"
+            @click="extend(row)"
+          >
+            延期
+          </a-button>
+          <a-button
+            v-if="canDispose(row)"
+            type="link"
+            size="small"
+            danger
+            :disabled="busy"
+            @click="dispose(row)"
+            >移入回收站</a-button
+          >
+        </a-space>
       </template>
     </ResourceTable>
     <a-pagination
@@ -349,9 +343,32 @@ defineExpose({ open })
   </a-modal>
 </template>
 <style scoped>
-.query-form {
+.reminder-toolbar,
+.reminder-filters,
+.reminder-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.reminder-toolbar {
+  justify-content: space-between;
   margin-bottom: 16px;
-  row-gap: 8px;
+}
+.reminder-filters :deep(.ant-input-affix-wrapper) {
+  width: min(100%, 200px);
+}
+.reminder-filters :deep(.ant-select) {
+  width: 112px;
+}
+.reminder-selection {
+  margin-bottom: 8px;
+  color: var(--workspace-text-secondary);
+}
+.reminder-expiry {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 :deep(.ant-pagination) {
   margin-top: 16px;

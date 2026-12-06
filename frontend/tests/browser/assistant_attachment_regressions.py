@@ -14,6 +14,7 @@ class AssistantAttachmentRegressions(AssistantConversationRegressions):
         self.upload_contents={}
         self.upload_requests=[]
         self.reject_upload=False
+        self.upload_unavailable=False
         await super().asyncSetUp()
 
     async def respond(self,route):
@@ -24,6 +25,8 @@ class AssistantAttachmentRegressions(AssistantConversationRegressions):
             self.upload_requests.append(request.url)
             if self.reject_upload:
                 return await route.fulfill(status=422,json={'error':{'code':'unsupported_capability','message':'当前助手模型不支持图片'}})
+            if self.upload_unavailable:
+                return await route.fulfill(status=503,json={'error':{'code':'unavailable','message':'受控上传失败'}})
             from urllib.parse import parse_qs
             name=parse_qs(urlparse(request.url).query)['filename'][0]
             fid='file-'+str(len(self.uploads)+1)
@@ -104,10 +107,42 @@ class AssistantAttachmentRegressions(AssistantConversationRegressions):
         await expect(picture).to_be_visible()
         await expect(picture).to_have_js_property('naturalWidth',1)
 
-    async def test_failed_upload_blocks_send_and_can_be_removed(self):
+    async def test_unsupported_picture_uses_warning_and_keeps_draft(self):
         self.reject_upload=True;await self.open_chat()
+        composer=self.page.get_by_role('textbox',name='发送给助手的消息',exact=True)
+        await composer.fill('保留草稿')
         await self.page.locator('input[type=file]').set_input_files({'name':'photo.png','mimeType':'image/png','buffer':b'fake'})
-        await expect(self.page.locator('.assistant-file-queue')).to_contain_text('当前助手模型不支持图片')
+        warning=self.page.locator('.platform-feedback').filter(has_text='当前助手模型不支持图片')
+        await expect(warning.locator('.anticon-exclamation-circle')).to_be_visible()
+        await expect(composer).to_have_value('保留草稿')
+        await expect(self.page.locator('.assistant-file-queue')).to_have_count(0)
+        await expect(self.page.get_by_role('button',name='发送',exact=True)).to_be_enabled()
+        self.assertEqual(self.submissions,[])
+
+    async def test_rejected_submission_preserves_text_and_uploaded_file(self):
+        await self.open_chat()
+        await self.attach()
+        composer = self.page.get_by_role('textbox', name='发送给助手的消息')
+        await composer.fill('这段草稿不应丢失')
+        pattern = '**/api/agents/assistant-1/conversations/*/runs'
+        await self.page.route(pattern, lambda route: route.fulfill(
+            status=422, json={'error': {'code': 'invalid_request', 'message': '请调整输入内容'}}
+        ))
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.locator('.composer')).to_contain_text('请调整输入内容')
+        await expect(composer).to_have_value('这段草稿不应丢失')
+        await expect(self.page.locator('.assistant-file-queue')).to_contain_text('table.csv')
+        await self.page.unroute(pattern)
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.locator('.assistant-chat__reply')).to_contain_text('制度答复')
+        self.assertEqual(self.submissions[0]['file_ids'], ['file-1'])
+        self.assertEqual(len(self.upload_requests), 1)
+
+    async def test_failed_upload_blocks_send_and_can_be_removed(self):
+        self.upload_unavailable=True;await self.open_chat()
+        await self.page.locator('input[type=file]').set_input_files({'name':'photo.png','mimeType':'image/png','buffer':b'fake'})
+        await expect(self.page.locator('.assistant-file-queue')).to_contain_text('受控上传失败')
+        await expect(self.page.get_by_role('button',name='重新上传',exact=True)).to_be_enabled()
         await expect(self.page.get_by_role('button',name='发送',exact=True)).to_be_disabled()
         await self.page.get_by_role('button',name='移除附件：photo.png',exact=True).click()
         await expect(self.page.locator('.assistant-file-queue')).to_have_count(0)

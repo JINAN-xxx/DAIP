@@ -48,17 +48,26 @@ class ConversationVersion(BaseModel):
     expected_version: int = Field(strict=True, ge=1)
 
 
-class ConversationRename(ConversationVersion):
-    title: str = Field(min_length=1, max_length=100)
+class ConversationUpdate(ConversationVersion):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    archived: bool | None = Field(default=None, strict=True)
 
     @field_validator('title')
     @classmethod
-    def safe_title(cls, value: str) -> str:
+    def safe_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         value = value.strip()
         value.encode('utf-8')
         if not value or '\x00' in value:
             raise ValueError('A nonempty UTF-8 title is required')
         return value
+
+    @model_validator(mode='after')
+    def has_change(self) -> 'ConversationUpdate':
+        if self.title is None and self.archived is None:
+            raise ValueError('Title or archived is required')
+        return self
 
 
 @router.post('/attachments', status_code=201, openapi_extra={'x-transport-policy': 'binary_file'})
@@ -97,8 +106,9 @@ async def list_conversations(
     principal: PrincipalDependency,
     before: UUID | None = None,
     plaza: bool = False,
+    archived: bool = False,
 ) -> list[AssistantConversationInfo]:
-    return await container.assistant_conversations.list(principal, agent_id, before, plaza=plaza)
+    return await container.assistant_conversations.list(principal, agent_id, before, plaza=plaza, archived=archived)
 
 
 @router.post('', status_code=201)
@@ -163,15 +173,15 @@ async def send_message(
 
 
 @router.patch('/{conversation_id}')
-async def rename_conversation(
+async def update_conversation(
     agent_id: UUID,
     conversation_id: UUID,
-    body: ConversationRename,
+    body: ConversationUpdate,
     container: ContainerDependency,
     principal: PrincipalDependency,
 ) -> AssistantConversationInfo:
     return await container.assistant_conversations.change(
-        principal, agent_id, conversation_id, body.expected_version, title=body.title
+        principal, agent_id, conversation_id, body.expected_version, title=body.title, archived=body.archived
     )
 
 

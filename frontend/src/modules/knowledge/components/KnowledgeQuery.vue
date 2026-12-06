@@ -194,7 +194,6 @@ import {
 } from 'ant-design-vue'
 import { computed, ref, watch } from 'vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
-import { identity } from '../../identity/public.ts'
 import type { KnowledgeBase, KnowledgeHit, RetrievalDiagnostics } from '../api/index.ts'
 import type { GraphQueryResult, GraphSource } from '../api/graph.ts'
 import type { GraphQueryMode } from '../composables/useGraphQuery.ts'
@@ -220,9 +219,7 @@ const emit = defineEmits<{
   recover: []
   source: [hit: KnowledgeHit]
 }>()
-const canDiagnose = computed(
-  () => props.database.can_manage && props.database.owner_id === identity.value?.id
-)
+const canDiagnose = computed(() => props.database.can_manage)
 const diagnostics = computed(
   () => props.graphResult?.diagnostics ?? props.result?.diagnostics ?? null
 )

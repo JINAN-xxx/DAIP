@@ -39,6 +39,26 @@ class Agent(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PlazaApplication(Base):
+    __tablename__ = 'assistant_plaza_applications'
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','approved','rejected','withdrawn')"),
+        Index('uq_plaza_pending_agent', 'agent_id', unique=True, postgresql_where=text("status = 'pending'")),
+        Index('ix_plaza_application_history', 'owner_id', 'created_at'),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    agent_id: Mapped[UUID] = mapped_column(ForeignKey('agents.id'))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'))
+    config: Mapped[dict[str, object]] = mapped_column(JSONB)
+    agent_version: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(12), default='pending')
+    reviewer_id: Mapped[UUID | None] = mapped_column(ForeignKey('identity_users.id'))
+    review_note: Mapped[str] = mapped_column(String(500), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AgentRunAudit(Base):
     __tablename__ = 'agent_run_audits'
     run_id: Mapped[UUID] = mapped_column(ForeignKey('runtime_runs.id'), primary_key=True)
@@ -81,6 +101,7 @@ class AssistantConversation(Base):
     memory_run_id: Mapped[UUID | None] = mapped_column(Uuid)
     checkpoint_cleanup_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     title: Mapped[str] = mapped_column(String(100), default='新对话')
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false')
     version: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

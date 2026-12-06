@@ -397,13 +397,21 @@ export const admitTurn = (
   signal: AbortSignal
 ) =>
   http.request(`${taskPath(id)}/runs`, { method: 'POST', body, signal, decode: parseRunSnapshot })
-export const uploadTaskFile = (taskId: string, file: File, signal: AbortSignal) =>
-  http.request(`${taskPath(taskId)}/files?${new URLSearchParams({ filename: file.name })}`, {
-    method: 'POST',
-    body: file,
-    signal,
-    decode: parseTask
-  })
+export const uploadTaskFile = (
+  taskId: string,
+  file: File,
+  requestId: string,
+  signal: AbortSignal
+) =>
+  http.request(
+    `${taskPath(taskId)}/files?${new URLSearchParams({ filename: file.name, request_id: requestId })}`,
+    {
+      method: 'POST',
+      body: file,
+      signal,
+      decode: parseTask
+    }
+  )
 export const detachTaskInput = (
   taskId: string,
   fileId: string,

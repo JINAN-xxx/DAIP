@@ -1,4 +1,4 @@
-import { errorMessage } from './http.ts'
+import { errorMessage, isDefiniteRejection } from './http.ts'
 const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 const DOCUMENTS = new Set(['pdf', 'docx', 'xlsx', 'txt', 'md', 'csv', 'json', 'html', 'htm'])
 export const CHAT_FILE_ACCEPT =
@@ -37,6 +37,7 @@ export async function imagePreviewBlob(blob: Blob): Promise<Blob> {
 export function createAttachmentQueue(options: {
   upload: (file: File, signal: AbortSignal) => Promise<{ fileId: string; originalName: string }>
   onChange?: (files: QueuedFile[]) => void
+  onValidationError?: (message: string) => void
   createObjectURL?: (file: Blob) => string
   revokeObjectURL?: (url: string) => void
 }) {
@@ -81,8 +82,23 @@ export function createAttachmentQueue(options: {
       }
     } catch (reason) {
       if (!current(entry, controller)) return
+      if (isDefiniteRejection(reason)) {
+        if (
+          entry.kind === 'image' &&
+          reason.code === 'unsupported_capability' &&
+          options.onValidationError
+        ) {
+          entries = entries.filter((item) => item !== entry)
+          release(entry)
+          publish()
+          options.onValidationError(reason.message)
+          return
+        }
+        entry.error = reason.message
+      } else {
+        entry.error = `${errorMessage(reason)}；重新上传前请核对文件列表，可能已经上传成功。`
+      }
       entry.status = 'failed'
-      entry.error = `${errorMessage(reason)}；重新上传前请核对文件列表，可能已经上传成功。`
     } finally {
       if (current(entry, controller)) publish()
     }
@@ -137,6 +153,8 @@ export function createAttachmentQueue(options: {
         accepted.push(entry)
       }
       publish()
+      if (rejected.length)
+        options.onValidationError?.([...new Set(rejected.map((item) => item.error))].join('；'))
       return { rejected, uploads: Promise.all(accepted.map(start)) }
     },
     retry(id: string): Promise<void> {

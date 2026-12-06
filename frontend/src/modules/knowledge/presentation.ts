@@ -11,7 +11,7 @@ export const documentStatus = (status: string): string =>
     processing: '处理中',
     failed: '处理失败',
     deleting: '正在删除'
-  })[status] ?? status
+  })[status] ?? '状态未知'
 export const jobStatus = (status: string): string =>
   ({
     pending: '等待处理',
@@ -25,7 +25,7 @@ export const jobStatus = (status: string): string =>
     cancel_requested: '正在取消',
     cancelled: '已取消',
     interrupted: '已中断'
-  })[status] ?? status
+  })[status] ?? '状态未知'
 export function folderTrail(
   folders: readonly KnowledgeFolder[],
   id: string | null

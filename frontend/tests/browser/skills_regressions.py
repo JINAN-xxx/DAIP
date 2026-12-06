@@ -258,7 +258,7 @@ class SkillsUIRegressions(DeveloperBoundary):
             await dialog.locator('input[type=file]').set_input_files({'name': 'SKILL.md', 'mimeType': 'text/markdown', 'buffer': b'fixture skill'})
             await dialog.get_by_role('button', name='解析技能', exact=True).click()
             await asyncio.wait_for(requested.wait(), timeout=5)
-            await dialog.get_by_title('Remove file', exact=True).click()
+            await dialog.locator('.ant-upload-list-item-actions button').click()
             release.set()
             await expect(dialog.get_by_role('button', name=re.compile(r'^取\s*消$'))).to_be_enabled()
             await expect(dialog.get_by_role('button', name='确认安装', exact=True)).to_have_count(0)

@@ -566,6 +566,7 @@ function queueUploadFile(file: File): boolean {
       cancel-text="取消"
       :title="deletion.kind === 'rebuild' ? '重新处理全部资料' : '确认删除'"
       centered
+      wrap-class-name="workspace-scroll-dialog"
       :confirm-loading="actionBusy"
       :closable="!actionBusy && !uncertain"
       :mask-closable="false"
@@ -596,7 +597,11 @@ function queueUploadFile(file: File): boolean {
         <p v-if="deletion.loadingReferences">正在核对关联影响…</p>
         <template v-else-if="deletion.references?.total">
           <p>删除后，以下智能体或应用引用会失效，后续使用将提示知识库不可用。</p>
-          <ul>
+          <ul
+            class="reference-impact-list workspace-scroll-area"
+            aria-label="受影响的引用"
+            tabindex="0"
+          >
             <li v-for="(item, index) in deletion.references.items" :key="index">
               <RouterLink v-if="item.path" :to="item.path" @click="deletion.open = false">{{
                 item.name
@@ -635,6 +640,7 @@ function queueUploadFile(file: File): boolean {
       cancel-text="取消"
       title="添加资料"
       centered
+      wrap-class-name="workspace-scroll-dialog"
       width="min(640px, calc(100vw - 32px))"
       :closable="!uploading && !uncertain"
       :mask-closable="false"
@@ -687,7 +693,11 @@ function queueUploadFile(file: File): boolean {
         ><p class="ant-upload-drag-icon"><InboxOutlined /></p>
         <p>点击选择或拖拽文档到此处</p></a-upload-dragger
       >
-      <div class="upload-results" aria-live="polite">
+      <div
+        class="upload-results workspace-scroll-area"
+        aria-live="polite"
+        :tabindex="uploadItems.length ? 0 : undefined"
+      >
         <div v-for="item in uploadItems" :key="item.id" class="upload-result">
           <div>
             <span class="upload-name">{{ item.name }}</span
@@ -806,10 +816,14 @@ function queueUploadFile(file: File): boolean {
   line-height: 1.8;
   color: var(--color-text);
 }
+.reference-impact-list,
+.upload-results {
+  max-block-size: min(12rem, 28dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 .upload-results {
   margin-top: 14px;
-  max-height: 35dvh;
-  overflow: auto;
 }
 .upload-result {
   padding: 10px 0;

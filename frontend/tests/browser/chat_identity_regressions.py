@@ -61,7 +61,7 @@ class ChatIdentityRegressions(DeveloperBoundary):
         draft = self.page.get_by_role('textbox', name='消息内容', exact=True)
         await draft.fill('A账号的私有待确认问题')
         await self.page.get_by_role('button', name='发送消息', exact=True).click()
-        retry = self.page.get_by_role('button', name='使用原请求重试', exact=True)
+        retry = self.page.get_by_role('button', name='确认原请求', exact=True)
         await expect(retry).to_be_visible()
         await expect(draft).to_have_value('')
         await expect(self.page.locator('.message-row.user').get_by_text('A账号的私有待确认问题', exact=True)).to_be_visible()

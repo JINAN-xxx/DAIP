@@ -33,6 +33,7 @@ class FilesUIRegressions(DeveloperBoundary):
         self.file_queries = []
         self.state_writes = []
         self.file_jobs = []
+        self.lifecycle_policy = {'retention_days': 30, 'reminder_days': 7, 'version': 1}
         self.reconcile_issues = []
         await super().asyncSetUp()
         self.console_errors, self.request_failures = [], []
@@ -90,6 +91,16 @@ class FilesUIRegressions(DeveloperBoundary):
             row['status'] = {'delete': 'deleted', 'restore': 'active', 'purge': 'purged'}[path.split('/')[-1]]
             row['version'] += 1
             await route.fulfill(json=row)
+        elif path == '/api/files/policy':
+            if route.request.method == 'PATCH':
+                body = route.request.post_data_json
+                self.file_writes.append(body)
+                self.lifecycle_policy = {
+                    'retention_days': body['retention_days'],
+                    'reminder_days': body['reminder_days'],
+                    'version': body['expected_version'] + 1,
+                }
+            await route.fulfill(json=self.lifecycle_policy)
         elif path == '/api/files/policies':
             await route.fulfill(json=[])
         elif path == '/api/files/reminders':
@@ -130,7 +141,6 @@ class FilesUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_role('heading', name='存储管理', exact=True)).to_be_visible()
         navigation = self.page.get_by_role('navigation', name='主导航', exact=True)
         await expect(navigation.get_by_role('link', name='文件管理', exact=True)).to_have_count(0)
-        await expect(self.page.get_by_text('管理可访问文件与平台保留规则', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('region', name='当前查询概览', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('button', name='高级管理', exact=True)).to_be_visible()
         await expect(self.page.locator('input[type="file"]')).to_have_count(0)
@@ -206,21 +216,140 @@ class FilesUIRegressions(DeveloperBoundary):
 
     async def test_policies_reminders_and_reconcile_are_live_drawers(self):
         await self.page.goto(self.origin + '/files')
-        await self.advanced('保留策略')
-        await expect(self.page.get_by_text('文件保留策略', exact=True)).to_be_visible()
+        await self.advanced('保留规则')
+        await expect(self.page.locator('.ant-drawer-open .ant-drawer-title').filter(has_text=re.compile('^保留规则$'))).to_be_visible()
         await self.page.get_by_role('button', name='Close', exact=True).click()
-        await self.advanced('保留提醒')
-        await expect(self.page.get_by_text('文件保留提醒', exact=True)).to_be_visible()
+        await self.page.get_by_role('button', name='到期提醒', exact=True).click()
+        await expect(self.page.get_by_text('文件到期提醒', exact=True)).to_be_visible()
         await self.page.get_by_role('button', name='Close', exact=True).click()
         await self.advanced('存储检查')
         await expect(self.page.get_by_text('检查记录', exact=True)).to_be_visible()
         await expect(self.page.get_by_text('暂无检查记录', exact=True)).to_be_visible()
         await expect(self.page.get_by_text('暂无待处理的异常记录', exact=True)).to_be_visible()
 
+    async def test_advanced_menu_closes_on_page_scroll_and_can_reopen(self):
+        self.file_rows.extend([
+            {**FILE, 'id': f'file-{index}', 'display_name': f'文件 {index}'}
+            for index in range(2, 21)
+        ])
+        await self.page.goto(self.origin + '/files')
+        button = self.page.get_by_role('button', name='高级管理', exact=True)
+        item = self.page.get_by_role('menuitem', name='保留规则', exact=True)
+        await button.click()
+        await expect(item).to_be_visible()
+        table = self.page.get_by_role('region', name='文件资源', exact=True).get_by_role('table')
+        await table.hover(position={'x': 100, 'y': 40})
+        await self.page.mouse.wheel(0, 450)
+        await expect(button).to_have_attribute('aria-expanded', 'false')
+        await expect(item).to_be_hidden()
+        scroller = self.page.locator('.platform-page')
+        self.assertGreater(await scroller.evaluate('(el) => el.scrollTop'), 0)
+        await scroller.evaluate("(el) => el.scrollTo({top: 0, behavior: 'instant'})")
+        await expect(button).to_be_in_viewport()
+        await self.advanced('保留规则')
+        await expect(self.page.locator('.ant-drawer-open .ant-drawer-title').filter(has_text=re.compile('^保留规则$'))).to_be_visible()
+        await expect(button).to_have_attribute('aria-expanded', 'false')
+
+    async def test_retention_rules_edit_global_terms_and_offer_live_business_types(self):
+        policies = [{
+            'resource_type': 'custom_source', 'retention_days': 1, 'enabled': True,
+            'remark': '', 'version': 1, 'updated_at': FILE['created_at'],
+        }]
+
+        async def route_policy(route):
+            if route.request.method == 'POST':
+                policy = {**route.request.post_data_json, 'version': 1, 'updated_at': FILE['created_at']}
+                policies.append(policy)
+                return await route.fulfill(status=201, json=policy)
+            await route.fulfill(json=policies)
+
+        await self.page.route('**/api/files/policies', route_policy)
+        await self.page.set_viewport_size({'width': 390, 'height': 844})
+        await self.page.goto(self.origin + '/files')
+        await expect(self.page.get_by_role('button', name='高级管理', exact=True)).to_be_visible(timeout=25000)
+        await self.advanced('保留规则')
+        drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
+        await expect(drawer.get_by_text('30 天', exact=True)).to_be_visible()
+        await expect(drawer.get_by_text('提前 7 天', exact=True)).to_be_visible()
+        await expect(drawer.get_by_text('自定义 · custom_source', exact=True)).to_have_count(0)
+        await drawer.get_by_role('button', name='修改期限', exact=True).click()
+        lifecycle = self.page.get_by_role('dialog', name='修改文件期限', exact=True)
+        await lifecycle.locator('#file-recycle-days').fill('45')
+        await lifecycle.locator('#file-reminder-days').fill('5')
+        await lifecycle.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+        await expect(lifecycle).to_be_hidden()
+        await expect(drawer.get_by_text('45 天', exact=True)).to_be_visible()
+        await expect(drawer.get_by_text('提前 5 天', exact=True)).to_be_visible()
+        self.assertEqual(self.file_writes[-1], {'expected_version': 1, 'retention_days': 45, 'reminder_days': 5})
+        for value, label in [('chat', '对话体验附件'), ('agent_chat', '智能助手附件')]:
+            await drawer.get_by_role('button', name='新增策略', exact=True).click()
+            dialog = self.page.get_by_role('dialog', name='新增文件保留策略')
+            await dialog.locator('.ant-select-selector').click()
+            await expect(self.page.locator('.ant-select-item-option[title="知识库文档"]')).to_have_count(0)
+            await self.page.locator('.ant-select-item-option').filter(has_text=label).click()
+            await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+            await expect(dialog).to_be_hidden()
+            self.assertEqual(policies[-1]['resource_type'], value)
+        await expect(drawer.get_by_role('cell', name='对话体验附件', exact=True)).to_be_visible()
+        self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+
+    async def test_reminders_filter_live_and_hide_unavailable_actions(self):
+        await self.page.route('**/api/auth/me', lambda route: route.fulfill(json={
+            'id': 'user-1', 'username': 'member', 'is_admin': False,
+            'permissions': granted_permissions('ai:storage:read'),
+        }))
+        await self.page.route('**/api/files/reminders', lambda route: route.fulfill(json=[{
+            'id': 'reminder-1', 'file_id': 'file-1', 'original_filename': 'Report.TXT',
+            'owner_id': 'user-1', 'is_read': False, 'kind': 'expired',
+            'expires_at': FILE['created_at'], 'created_at': FILE['created_at'],
+            'reference_count': 0, 'read_by': None, 'read_at': None,
+        }]))
+        await self.page.goto(self.origin + '/files')
+        await self.page.get_by_role('button', name='高级管理', exact=True).click()
+        await expect(self.page.get_by_role('menuitem', name='保留规则', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('menuitem', name='存储检查', exact=True)).to_have_count(0)
+        await self.page.get_by_role('button', name='到期提醒', exact=True).click()
+        self.assertNotIn('/api/files/jobs', self.file_requests)
+        drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
+        await expect(drawer.get_by_role('button', name='扫描提醒', exact=True)).to_have_count(0)
+        row = drawer.get_by_role('row').filter(has_text='Report.TXT')
+        await expect(row).to_be_visible()
+        await expect(drawer.get_by_role('columnheader', name='操作', exact=True)).to_have_count(0)
+        await expect(drawer.get_by_role('button', name='标为已读', exact=True)).to_have_count(0)
+        await row.get_by_role('checkbox', name='选择提醒：Report.TXT').check()
+        await expect(drawer.get_by_role('button', name='标为已读', exact=True)).to_be_visible()
+        search = drawer.get_by_role('textbox', name='搜索提醒中的文件', exact=True)
+        await search.fill('missing')
+        await expect(row).to_have_count(0)
+        await expect(drawer.get_by_role('button', name='标为已读', exact=True)).to_have_count(0)
+        await search.fill('REPORT')
+        await expect(row).to_be_visible()
+
+    async def test_file_references_and_storage_issues_show_compact_rows(self):
+        self.reconcile_issues = [{
+            'id': 'issue-1', 'job_id': 'job-1', 'file_id': 'file-1', 'file_name': '业务报告',
+            'kind': 'missing', 'status': 'open', 'version': 1, 'size': 12, 'detail': '',
+            'expected_size': 12, 'actual_size': None,
+            'created_at': FILE['created_at'], 'updated_at': FILE['created_at'],
+        }]
+        await self.page.route('**/api/files/file-1/references', lambda route: route.fulfill(json=[{
+            'id': 'ref-1', 'resource_id': 'conversation-1', 'resource_type': 'chat',
+            'version': 1, 'created_at': FILE['created_at'], 'retain_until': None,
+        }]))
+        await self.page.goto(self.origin + '/files')
+        await (await self.more('业务引用')).click()
+        drawer = self.page.locator('.ant-drawer-open')
+        await expect(drawer.get_by_text('conversation-1', exact=True)).to_be_visible()
+        await expect(drawer.get_by_role('columnheader', name='来源', exact=True)).to_have_count(0)
+        await drawer.get_by_role('button', name='Close', exact=True).click()
+        await self.advanced('存储检查')
+        await expect(drawer.get_by_text('业务报告', exact=True)).to_have_attribute('title', 'file-1')
+        await expect(drawer.get_by_text('file-1', exact=True)).to_have_count(0)
+
     async def test_tablet_numeric_drawer_width_keeps_close_control_on_screen(self):
         await self.page.set_viewport_size({'width':768,'height':900})
         await self.page.goto(self.origin+'/files')
-        await self.advanced('保留策略')
+        await self.advanced('保留规则')
         close=self.page.get_by_role('button',name='Close',exact=True)
         await expect(close).to_be_visible()
         await self.page.wait_for_timeout(400)
@@ -228,7 +357,7 @@ class FilesUIRegressions(DeveloperBoundary):
         self.assertGreaterEqual(box['x'],0)
         self.assertLessEqual(box['x']+box['width'],768)
         await close.click()
-        await expect(self.page.get_by_text('文件保留策略',exact=True)).not_to_be_visible()
+        await expect(self.page.locator('.ant-drawer-open .ant-drawer-title').filter(has_text=re.compile('^保留规则$'))).not_to_be_visible()
 
     async def test_default_storage_focuses_on_search_files_and_common_actions(self):
         await self.page.goto(self.origin + '/files')
@@ -249,7 +378,7 @@ class FilesUIRegressions(DeveloperBoundary):
             await expect(self.page.get_by_role('columnheader', name=label, exact=True)).to_have_count(0)
         for label in ['查看文件：业务报告', '下载文件：业务报告', '删除文件：业务报告', '更多操作：业务报告']:
             await expect(self.page.get_by_role('button', name=label, exact=True)).to_be_enabled()
-        for label in ['保留策略', '保留提醒', '存储检查', '授权', '转移', '恢复', '清理']:
+        for label in ['保留规则', '扫描提醒', '存储检查', '授权', '转移', '恢复', '清理']:
             await expect(self.page.get_by_role('button', name=label, exact=True)).to_have_count(0)
         async with self.page.expect_download() as pending:
             await self.page.get_by_role('button', name='下载文件：业务报告', exact=True).click()

@@ -14,8 +14,10 @@ from zhiheng.modules.agents.public import (
     AgentSummary,
     AgentUpdate,
     AssistantConversationInfo,
+    PlazaApplicationInfo,
     PlazaAssistant,
     PlazaAssistantPage,
+    PlazaDecision,
     PlazaDepartment,
     PlazaPublishRequest,
     PreviewRequest,
@@ -65,6 +67,7 @@ async def plaza_list(
 async def plaza_departments(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[PlazaDepartment]:
+    principal.require_any_permission('platform:agents:plaza_publish', 'platform:agents:plaza_review')
     return [
         PlazaDepartment(id=identifier, name=name)
         for identifier, name in await container.identity.active_departments(session)
@@ -76,6 +79,75 @@ async def plaza_history(
     container: ContainerDependency, principal: PrincipalDependency, before: UUID | None = None
 ) -> list[AssistantConversationInfo]:
     return await container.assistant_conversations.plaza_history(principal, before=before)
+
+
+@router.get('/plaza/applications')
+async def plaza_applications(
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    review: bool = False,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[PlazaApplicationInfo]:
+    applications = await container.agents.plaza_applications(
+        session, principal, review=review, offset=offset, limit=limit
+    )
+    if review:
+        model_names = await container.models.catalog.related_names(
+            session, {item.config.model_id for item in applications}
+        )
+        knowledge_names = await container.knowledge.related_owned_names(
+            session, {(item.owner_id, base_id) for item in applications for base_id in item.config.knowledge_base_ids}
+        )
+        for item in applications:
+            item.model_name = model_names.get(item.config.model_id)
+            item.knowledge_base_names = {
+                base_id: knowledge_names[item.owner_id, base_id]
+                for base_id in item.config.knowledge_base_ids
+                if (item.owner_id, base_id) in knowledge_names
+            }
+    return applications
+
+
+@router.post('/plaza/applications/{application_id}/review')
+async def plaza_review(
+    application_id: UUID,
+    body: PlazaDecision,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> PlazaApplicationInfo:
+    async with session.begin():
+        result = await container.agent_management.review_plaza(session, principal, application_id, body)
+        await container.operations.record(
+            session,
+            principal=principal,
+            action='agent.plaza.' + result.status,
+            resource_type='agent',
+            resource_id=str(result.agent_id),
+        )
+        return result
+
+
+@router.post('/plaza/applications/{application_id}/withdraw')
+async def plaza_withdraw(
+    application_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    _body: EmptyRequest | None = None,
+) -> PlazaApplicationInfo:
+    async with session.begin():
+        result = await container.agents.finish_plaza_application(session, principal, application_id, status='withdrawn')
+        await container.operations.record(
+            session,
+            principal=principal,
+            action='agent.plaza.application_withdraw',
+            resource_type='agent',
+            resource_id=str(result.agent_id),
+        )
+        return result
 
 
 @router.get('/plaza/{agent_id}')
@@ -92,11 +164,11 @@ async def plaza_publish(
     container: ContainerDependency,
     principal: PrincipalDependency,
     session: SessionDependency,
-) -> AgentInfo:
+) -> PlazaApplicationInfo:
     async with session.begin():
         result = await container.agent_management.publish_plaza(session, principal, agent_id, body)
         await container.operations.record(
-            session, principal=principal, action='agent.plaza.publish', resource_type='agent', resource_id=str(agent_id)
+            session, principal=principal, action='agent.plaza.apply', resource_type='agent', resource_id=str(agent_id)
         )
         return result
 

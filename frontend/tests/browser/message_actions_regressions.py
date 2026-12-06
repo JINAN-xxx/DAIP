@@ -260,7 +260,7 @@ class MessageActionsRegressions(DeveloperBoundary):
         await expect(regenerate).to_have_attribute('aria-disabled', 'true')
         await regenerate.dispatch_event('click')
         self.assertEqual(self.regenerate_calls, [])
-        await self.page.get_by_role('button', name='使用原请求重试', exact=True).click()
+        await self.page.get_by_role('button', name='确认原请求', exact=True).click()
         await expect(self.page.get_by_text('普通发送接纳未知', exact=True)).to_be_visible()
         self.assertEqual(len(requests), 2)
         self.assertEqual(requests[0], requests[1])
@@ -271,6 +271,25 @@ class MessageActionsRegressions(DeveloperBoundary):
         await self.select_conversation('操作会话')
         await expect(self.page.get_by_text('新回复', exact=True)).to_be_visible()
         self.assertEqual(self.regenerate_calls, [])
+
+    async def test_long_share_history_scrolls_without_extending_the_dialog(self):
+        await self.page.set_viewport_size({'width': 390, 'height': 760})
+        self.shares = [
+            {'id': f'share-{index}', 'message_id': 'a1', 'created_at': STAMP,
+             'expires_at': '2027-01-01T00:00:00Z', 'revoked_at': None}
+            for index in range(30)
+        ]
+        await self.open_chat()
+        await self.page.get_by_role('button', name='分享', exact=True).click()
+        dialog = self.page.get_by_role('dialog', name='分享回复', exact=True)
+        history = dialog.get_by_role('region', name='分享记录', exact=True)
+        actions = history.get_by_role('button', name='撤销分享', exact=True)
+        await expect(actions).to_have_count(30)
+        self.assertTrue(await history.evaluate('(list) => list.scrollHeight > list.clientHeight'))
+        self.assertEqual(await history.evaluate('(list) => getComputedStyle(list).scrollbarWidth'), 'none')
+        await actions.last.scroll_into_view_if_needed()
+        await expect(actions.last).to_be_in_viewport()
+        await expect(dialog.get_by_role('button', name='Close', exact=True)).to_be_in_viewport()
 
     async def test_share_preview_requires_explicit_create_uses_hash_and_can_copy_revoke(self):
         await self.open_chat()

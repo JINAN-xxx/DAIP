@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
@@ -16,8 +17,14 @@ from zhiheng.shared.errors import AppError
 from zhiheng.shared.principal import Principal
 from zhiheng.shared.time import utcnow
 
+if TYPE_CHECKING:
+    from zhiheng.modules.identity.public import IdentityService
+
 
 class ApplicationService:
+    def __init__(self, identity: 'IdentityService') -> None:
+        self.identity = identity
+
     async def require(
         self, session: AsyncSession, principal: Principal, application_id: UUID, *, lock: bool = False
     ) -> DeveloperApplication:
@@ -122,7 +129,9 @@ class ApplicationService:
             raise AppError('application_not_found', '应用不存在', 404)
         return row
 
-    async def governance_info(self, session: AsyncSession, row: DeveloperApplication) -> ApplicationGovernanceInfo:
+    async def governance_info(
+        self, session: AsyncSession, row: DeveloperApplication, *, owner_name: str | None
+    ) -> ApplicationGovernanceInfo:
         count, size = (
             await session.execute(
                 select(func.count(), func.coalesce(func.sum(SourceEnrollment.size), 0)).where(
@@ -134,6 +143,7 @@ class ApplicationService:
             id=row.id,
             name=row.name,
             owner_id=row.owner_id,
+            owner_name=owner_name,
             owner_enabled=row.status == 'active',
             platform_enabled=row.platform_enabled,
             version=row.version,
@@ -144,20 +154,37 @@ class ApplicationService:
         )
 
     async def governance_list(
-        self, session: AsyncSession, principal: Principal, *, owner_id: UUID | None, page: int, page_size: int
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        owner_id: UUID | None,
+        page: int,
+        page_size: int,
+        owner_search: str = '',
     ) -> ApplicationGovernancePage:
         principal.require_admin()
         query = select(DeveloperApplication).where(DeveloperApplication.deleted_at.is_(None))
         if owner_id is not None:
             query = query.where(DeveloperApplication.owner_id == owner_id)
+        if owner_search:
+            owners = await self.identity.matching_user_ids(session, search=owner_search, include_display_name=True)
+            query = query.where(DeveloperApplication.owner_id.in_(owners))
         total = await session.scalar(select(func.count()).select_from(query.subquery()))
         rows = await session.scalars(
             query.order_by(DeveloperApplication.created_at.desc(), DeveloperApplication.id)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
+        applications = rows.all()
+        owner_names = await self.identity.related_user_names(
+            session, tuple(dict.fromkeys(row.owner_id for row in applications))
+        )
         return ApplicationGovernancePage(
-            items=[await self.governance_info(session, row) for row in rows],
+            items=[
+                await self.governance_info(session, row, owner_name=owner_names.get(row.owner_id))
+                for row in applications
+            ],
             total=total or 0,
             page=page,
             page_size=page_size,
@@ -173,7 +200,8 @@ class ApplicationService:
         row.version += 1
         row.updated_at = utcnow()
         await session.flush()
-        return await self.governance_info(session, row)
+        owner_names = await self.identity.related_user_names(session, (row.owner_id,))
+        return await self.governance_info(session, row, owner_name=owner_names.get(row.owner_id))
 
     @staticmethod
     def info(row: DeveloperApplication) -> ApplicationInfo:

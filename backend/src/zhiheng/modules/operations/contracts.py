@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-from zhiheng.modules.operations.log_labels import action_label, resource_label
+from zhiheng.modules.operations.log_labels import action_label, log_message_label, resource_label
 
 Version = Annotated[StrictInt, Field(ge=1)]
 NoticeKind = Literal['notice', 'announcement']
@@ -50,22 +50,6 @@ class Patch(Contract):
         return self
 
 
-class CreateConfig(Contract):
-    key: Code
-    name: Name
-    value: Annotated[str, Field(min_length=1, max_length=1000)]
-    remark: Remark = ''
-    is_active: bool = True
-
-
-class PatchConfig(Patch):
-    key: Code | None = None
-    name: Name | None = None
-    value: Annotated[str, Field(min_length=1, max_length=1000)] | None = None
-    remark: Remark | None = None
-    is_active: bool | None = None
-
-
 class CreateNotice(Contract):
     title: Annotated[str, Field(min_length=1, max_length=200)]
     content: Annotated[str, Field(min_length=1, max_length=32000)]
@@ -101,10 +85,6 @@ class EntityInfo(Contract):
     updated_at: datetime
 
 
-class ConfigInfo(EntityInfo, CreateConfig):
-    pass
-
-
 class NoticeInfo(EntityInfo, CreateNotice):
     # Consumers must render content using text interpolation, never as HTML.
     content_format: Literal['plain_text'] = 'plain_text'
@@ -127,6 +107,7 @@ class LogInfo(Contract):
     def describe(self) -> 'LogInfo':
         self.action_label = action_label(self.action)
         self.resource_label = resource_label(self.resource_type)
+        self.message = log_message_label(self.action, self.message)
         return self
 
 

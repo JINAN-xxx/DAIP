@@ -324,10 +324,10 @@ class FileCatalog:
     async def users(self, session: AsyncSession, principal: Principal, *, search: str = '') -> list[IdentityInfo]:
         principal.require_permission('ai:storage:read')
         principal.require_permission('system:users:read')
-        return await self._identity.directory(session, search=search)
+        return await self._identity.directory(session, principal, search=search)
 
     async def jobs(self, session: AsyncSession, principal: Principal) -> list[JobInfo]:
-        principal.require_permission('ai:storage:read')
+        principal.require_permission('ai:storage:inspect')
         return [
             JobInfo.model_validate(r)
             for r in await session.scalars(select(FileJob).order_by(FileJob.started_at.desc()).limit(50))
@@ -336,19 +336,18 @@ class FileCatalog:
     async def issues(
         self, session: AsyncSession, principal: Principal, *, status: str = 'open'
     ) -> list[ReconcileIssueInfo]:
-        principal.require_permission('ai:storage:read')
-        return [
-            ReconcileIssueInfo.model_validate(r)
-            for r in await session.scalars(
-                select(FileReconcileIssue)
-                .where(FileReconcileIssue.status == status)
-                .order_by(FileReconcileIssue.created_at.desc())
-                .limit(100)
-            )
-        ]
+        principal.require_permission('ai:storage:inspect')
+        rows = await session.execute(
+            select(FileReconcileIssue, FileRecord.display_name)
+            .outerjoin(FileRecord, FileRecord.id == FileReconcileIssue.file_id)
+            .where(FileReconcileIssue.status == status)
+            .order_by(FileReconcileIssue.created_at.desc())
+            .limit(100)
+        )
+        return [ReconcileIssueInfo.model_validate(issue).model_copy(update={'file_name': name}) for issue, name in rows]
 
     async def issue_stats(self, session: AsyncSession, principal: Principal) -> dict[str, int]:
-        principal.require_permission('ai:storage:read')
+        principal.require_permission('ai:storage:inspect')
         rows = await session.execute(
             select(FileReconcileIssue.status, func.count()).group_by(FileReconcileIssue.status)
         )

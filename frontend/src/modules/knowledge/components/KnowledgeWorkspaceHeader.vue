@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
 import {
   ArrowLeftOutlined,
@@ -8,12 +9,7 @@ import {
   SettingOutlined,
   TeamOutlined
 } from '@ant-design/icons-vue'
-import {
-  Button as AButton,
-  Dropdown as ADropdown,
-  Menu as AMenu,
-  MenuItem as AMenuItem
-} from 'ant-design-vue'
+import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { identity, canUseCapability } from '../../identity/public.ts'
 import type { KnowledgeBase } from '../api/index.ts'
@@ -67,7 +63,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
           @click="emit('refresh')"
         />
         <AButton
-          v-if="owner && canUseCapability('knowledge', 'update')"
+          v-if="database.can_manage && canUseCapability('knowledge', 'update')"
           type="text"
           :disabled="busy"
           aria-label="知识库设置"
@@ -87,16 +83,16 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
           ><TeamOutlined /><span>共享</span></AButton
         >
         <AButton
-          v-if="owner && canUseCapability('knowledge', 'import')"
+          v-if="database.can_manage && canUseCapability('knowledge', 'import')"
           type="primary"
           :disabled="busy"
           aria-label="添加资料"
           @click="emit('upload')"
           ><PlusOutlined />添加资料</AButton
         >
-        <ADropdown
+        <WorkspaceDropdown
           v-if="
-            owner &&
+            database.can_manage &&
             (canUseCapability('knowledge', 'update') ||
               canUseCapability('knowledge', 'rebuild') ||
               canUseCapability('knowledge', 'delete'))
@@ -124,7 +120,9 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
               >
               <AMenuItem
                 v-if="
-                  canUseCapability('knowledge', 'update') && database.document_policy !== 'library'
+                  owner &&
+                  canUseCapability('knowledge', 'update') &&
+                  database.document_policy !== 'library'
                 "
                 key="migration"
                 :disabled="busy"
@@ -132,7 +130,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
                 >迁移资料与共享</AMenuItem
               >
               <AMenuItem
-                v-if="canUseCapability('knowledge', 'delete')"
+                v-if="owner && canUseCapability('knowledge', 'delete')"
                 key="delete"
                 :disabled="busy"
                 danger
@@ -141,7 +139,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
               >
             </AMenu></template
           >
-        </ADropdown>
+        </WorkspaceDropdown>
       </div>
     </div>
   </header>

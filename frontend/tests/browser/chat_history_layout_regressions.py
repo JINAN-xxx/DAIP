@@ -45,6 +45,27 @@ class ChatHistoryLayoutRegressions(DeveloperBoundary):
         await expect(toolbar.get_by_role('button', name='新建对话', exact=True)).to_be_visible()
         self.assertIsNone(await self.page.evaluate("localStorage.getItem('zhiheng-chat-history-expanded')"))
 
+    async def test_history_menu_closes_before_dialog_and_when_dialog_is_closed(self):
+        await self.open_chat()
+        dialog = await self.open_history()
+        trigger = dialog.locator('.recent-session').first.get_by_role('button', name='更多操作', exact=True)
+        menu = self.page.get_by_role('menuitem', name='重命名', exact=True)
+        await trigger.click()
+        await expect(menu).to_be_visible()
+        await self.page.keyboard.press('Escape')
+        await expect(menu).to_be_hidden()
+        await expect(dialog).to_be_visible()
+        await expect(trigger).to_be_focused()
+
+        await trigger.click()
+        await expect(menu).to_be_visible()
+        await self.close_history()
+        await expect(menu).to_be_hidden()
+        await self.open_history()
+        await expect(menu).to_be_hidden()
+        await self.page.keyboard.press('Escape')
+        await expect(dialog).to_be_hidden()
+
     async def test_interrupted_reply_remains_visible_as_an_older_version(self):
         async def history(route):
             await route.fulfill(json=[

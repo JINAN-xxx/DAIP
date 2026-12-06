@@ -3,11 +3,18 @@ from urllib.parse import unquote_to_bytes
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from zhiheng.api.common.contracts import EmptyRequest
 from zhiheng.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
-from zhiheng.modules.skills.public import DraftInfo, SkillCatalog, SkillInfo, SkillPage, SkillStatus
+from zhiheng.modules.skills.public import (
+    DraftInfo,
+    SkillApplicationInfo,
+    SkillCatalog,
+    SkillInfo,
+    SkillPage,
+    SkillStatus,
+)
 from zhiheng.shared.errors import AppError
 
 router = APIRouter(prefix='/api/skills', tags=['skills'])
@@ -28,9 +35,24 @@ class PlatformSkillDetail(ContentInfo):
     skill: SkillInfo
 
 
-class PublishRequest(BaseModel):
+class ApplyRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     expected_version: int = Field(strict=True, ge=1)
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r'^[^\x00]+$')
+    ]
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    approve: bool = Field(strict=True)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r'^[^\x00]*$')] = ''
+
+    @model_validator(mode='after')
+    def rejection_reason(self) -> 'ReviewRequest':
+        if not self.approve and not self.note:
+            raise ValueError('请填写驳回原因')
+        return self
 
 
 class WithdrawRequest(BaseModel):
@@ -95,6 +117,88 @@ async def confirm(
         return await container.skills.confirm(session, principal, draft_id)
 
 
+@router.get('/platform/applications')
+async def platform_applications(
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    review: bool = False,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[SkillApplicationInfo]:
+    applications = await container.skills.platform_applications(
+        session, principal, review=review, offset=offset, limit=limit
+    )
+    if review:
+        names = await container.identity.related_user_names(session, tuple({item.owner_id for item in applications}))
+        for application in applications:
+            application.owner_name = names.get(application.owner_id, '')
+    return applications
+
+
+@router.get('/platform/applications/{application_id}/content')
+async def platform_application_content(
+    application_id: UUID,
+    response: Response,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    review: bool = False,
+) -> ContentInfo:
+    text = await container.skills.platform_application_content(session, principal, application_id, review=review)
+    response.headers['Cache-Control'] = 'no-store'
+    return ContentInfo(content=text)
+
+
+@router.post('/platform/applications/{application_id}/review')
+async def review_application(
+    application_id: UUID,
+    body: ReviewRequest,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> SkillApplicationInfo:
+    async with session.begin():
+        result = await container.skills.finish_platform_application(
+            session,
+            principal,
+            application_id,
+            status='approved' if body.approve else 'rejected',
+            note=body.note,
+            load_applicant=container.identity.principal_for_user,
+        )
+        await container.operations.record(
+            session,
+            principal=principal,
+            action='skill.platform.' + result.status,
+            resource_type='skill',
+            resource_id=str(result.skill_id),
+        )
+        return result
+
+
+@router.post('/platform/applications/{application_id}/withdraw')
+async def withdraw_application(
+    application_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    _body: EmptyRequest | None = None,
+) -> SkillApplicationInfo:
+    async with session.begin():
+        result = await container.skills.finish_platform_application(
+            session, principal, application_id, status='withdrawn'
+        )
+        await container.operations.record(
+            session,
+            principal=principal,
+            action='skill.platform.application_withdraw',
+            resource_type='skill',
+            resource_id=str(result.skill_id),
+        )
+        return result
+
+
 @router.get('/platform/{skill_id}')
 async def platform_detail(
     skill_id: UUID,
@@ -130,19 +234,19 @@ async def list_references(
 
 
 @router.put('/{skill_id}/platform')
-async def publish_platform(
+async def apply_platform(
     skill_id: UUID,
-    body: PublishRequest,
+    body: ApplyRequest,
     container: ContainerDependency,
     principal: PrincipalDependency,
     session: SessionDependency,
-) -> SkillInfo:
+) -> SkillApplicationInfo:
     async with session.begin():
-        result = await container.skills.publish_platform(session, principal, skill_id, body.expected_version)
+        result = await container.skills.apply_platform(session, principal, skill_id, body.expected_version, body.reason)
         await container.operations.record(
             session,
             principal=principal,
-            action='skill.platform.publish',
+            action='skill.platform.apply',
             resource_type='skill',
             resource_id=str(skill_id),
         )

@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
-import { ApiError, errorMessage, isAborted } from '../../../shared/http.ts'
+import { ApiError, errorMessage, isAborted, isDefiniteRejection } from '../../../shared/http.ts'
 import type { ContextTicket, RequestScope } from '../../../shared/http.ts'
 import { createRequestId } from '../../../shared/requestId.ts'
 import { identity } from '../../identity/public.ts'
@@ -75,6 +75,7 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
     scroll
   } = options
   const draft = ref('')
+  const submitError = ref('')
   const sending = ref(false)
   const pending = ref<AssistantSubmission | null>(null)
   const pendingInput = ref<AssistantInput | null>(null)
@@ -267,6 +268,10 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
     runs.reset()
     sending.value = true
     error.value = ''
+    submitError.value = ''
+    const submittedDraft = draft.value
+    draft.value = ''
+    let admitted = false
     showOutgoing(
       intent.requestId,
       input.message,
@@ -274,8 +279,6 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
       'submitting',
       input.attachments
     )
-    options.clearFiles()
-    draft.value = ''
     void scroll()
     try {
       if (!intent.conversationId) {
@@ -302,7 +305,10 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
         input.attachments.map((file) => file.file_id)
       )
       if (!context.isCurrent()) return
+      admitted = true
       clearPending()
+      options.clearFiles()
+      draft.value = ''
       sending.value = false
       void refreshList()
       if (isPreparation(result)) {
@@ -319,9 +325,13 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
       }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) {
-        const definitive =
-          reason instanceof ApiError && reason.status < 500 && reason.status !== 408
-        if (definitive && !saved) clearPending()
+        if (!admitted && !saved && isDefiniteRejection(reason)) {
+          clearPending()
+          outgoing.value = null
+          draft.value = submittedDraft
+          submitError.value = errorMessage(reason)
+          return
+        }
         if (saved && reason instanceof ApiError && reason.code === 'idempotency_conflict') {
           pendingInput.value = null
           outgoing.value = null
@@ -340,6 +350,7 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
   function resetConversation(): void {
     outgoing.value = null
     draft.value = ''
+    submitError.value = ''
     options.clearFiles()
     sending.value = false
     retryInput.value = false
@@ -355,6 +366,7 @@ export function useAssistantCommands(options: AssistantCommandsOptions) {
 
   return {
     draft,
+    submitError,
     sending,
     pending,
     confirmationNeeded,

@@ -104,7 +104,7 @@ function close() {
   write.replace()
 }
 async function open(base: KnowledgeBase) {
-  if (!identity.value || base.owner_id !== identity.value.id || !base.can_manage) return
+  if (!identity.value || !base.can_manage) return
   current.value = base
   visible.value = true
   loading.value = true

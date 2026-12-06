@@ -177,10 +177,10 @@ class AdminSwitchingRegressions(base.AdminRegressions):
 
     async def test_log_filters_restore_independently_between_login_and_operation(self):
         await self.open('login-logs')
-        await expect(self.page.get_by_text('用户已更新',exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('登录成功',exact=True)).to_be_visible()
         async with self.page.expect_response(lambda response:'/api/admin/logs?' in response.url and 'outcome=failed' in response.url):
             await self.select_value(self.page.locator('.admin-filter'),'失败')
-        await expect(self.page.get_by_role('row').filter(has_text='用户已更新')).to_be_visible()
+        await expect(self.page.get_by_role('row').filter(has_text='登录验证失败')).to_be_visible()
         before=self.count('/api/admin/logs')
         tabs=self.page.get_by_role('navigation',name='系统运维子页面',exact=True)
         await tabs.get_by_role('link',name='操作日志',exact=True).click()

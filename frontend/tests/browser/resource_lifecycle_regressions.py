@@ -362,7 +362,8 @@ class LifecycleApplications(DeveloperBoundary):
             ),
         )
         await self.open_details()
-        await self.page.get_by_role('button', name=re.compile('重新启用')).click()
+        await self.page.locator('.detail-actions').get_by_role('button',name='更多操作', exact=True).click()
+        await self.page.get_by_role('menuitem',name='重新启用', exact=True).click()
         await accept(self.page)
         await expect(self.page.get_by_text('有效密钥引用的模型已移除，请先更新授权', exact=True)).to_be_visible()
         await expect(
@@ -387,7 +388,8 @@ class LifecycleApplications(DeveloperBoundary):
 
     async def test_active_application_deletes_and_explains_keys_and_audit(self):
         await self.open_details()
-        remove = self.page.get_by_role('button', name=re.compile('删除应用'))
+        await self.page.locator('.detail-actions').get_by_role('button',name='更多操作', exact=True).click()
+        remove = self.page.get_by_role('menuitem',name='删除应用', exact=True)
         await expect(remove).to_be_visible()
         await remove.click()
         await expect(self.page.get_by_role('dialog')).to_contain_text('密钥')

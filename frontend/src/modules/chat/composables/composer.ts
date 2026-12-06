@@ -41,7 +41,8 @@ export function useChatComposer(options: ComposerOptions) {
 
   const queue = createChatFileQueue({
     upload: uploadChatAttachment,
-    onChange: (files) => (queuedFiles.value = files)
+    onChange: (files) => (queuedFiles.value = files),
+    onValidationError: (content) => void toast.warning({ key: 'attachment-validation', content })
   })
 
   const supportsVision = computed(
@@ -54,13 +55,7 @@ export function useChatComposer(options: ComposerOptions) {
 
   function addFiles(files: Iterable<File>): void {
     if (!canUseCapability('chat', 'use') || sending.value || running.value || readOnly.value) return
-    const result = queue.add(files, supportsVision.value)
-    if (result.rejected.length)
-      void toast.warning({
-        key: 'chat-file-validation',
-        content: [...new Set(result.rejected.map((item) => item.error))].join('；'),
-        duration: 3
-      })
+    queue.add(files, supportsVision.value)
   }
 
   function removeFile(id: string): void {

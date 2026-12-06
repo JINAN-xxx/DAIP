@@ -2,13 +2,14 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
 from zhiheng.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from zhiheng.modules.mcp.public import (
     CallView,
     CatalogTool,
+    ServerConnection,
     ServerCreate,
     ServerUpdate,
     ServerVersion,
@@ -91,6 +92,14 @@ async def update(
 ) -> ServerView:
     async with session.begin():
         return await container.mcp.update(session, principal, server_id, body)
+
+
+@router.get('/servers/{server_id}/connection')
+async def check_connection(
+    server_id: UUID, container: ContainerDependency, principal: PrincipalDependency, response: Response
+) -> ServerConnection:
+    response.headers['Cache-Control'] = 'no-store'
+    return await container.mcp.check_connection(principal, server_id)
 
 
 @router.post('/servers/{server_id}/sync')

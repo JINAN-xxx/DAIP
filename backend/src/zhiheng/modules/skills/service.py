@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, and_, delete, func, literal, or_, select, text
+from sqlalchemy import DateTime, and_, delete, func, literal, or_, select, text, update
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Load
@@ -16,6 +16,8 @@ from zhiheng.modules.skills.contracts import (
     RevisionContent,
     RevisionInfo,
     SkillAccess,
+    SkillApplicationInfo,
+    SkillApplicationStatus,
     SkillCatalog,
     SkillConfirmation,
     SkillImportAction,
@@ -25,11 +27,11 @@ from zhiheng.modules.skills.contracts import (
     SkillSelection,
     SkillStatus,
 )
-from zhiheng.modules.skills.orm import Skill, SkillDraft, SkillLegacyBinding, SkillRevision
+from zhiheng.modules.skills.orm import Skill, SkillApplication, SkillDraft, SkillLegacyBinding, SkillRevision
 from zhiheng.modules.skills.package import ParsedSkillPackage, SkillPackageParser
 from zhiheng.modules.skills.validation import is_valid_slug, platform_skill_id, platform_skill_slug, validate_search
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.platform_permissions import require_capability
+from zhiheng.shared.platform_permissions import has_capability, require_capability
 from zhiheng.shared.principal import Principal
 from zhiheng.shared.time import utcnow
 
@@ -437,22 +439,146 @@ class SkillService:
         skill, revision = row
         return self._catalog_info(skill, revision), revision.content
 
-    async def publish_platform(
-        self, session: AsyncSession, principal: Principal, skill_id: UUID, expected_version: int
-    ) -> SkillInfo:
+    async def apply_platform(
+        self, session: AsyncSession, principal: Principal, skill_id: UUID, expected_version: int, reason: str
+    ) -> SkillApplicationInfo:
         require_capability(principal, 'skills', 'platform_publish')
         skill, revision = await self._row(session, principal.id, skill_id, lock=True, content=True)
         if skill.version != expected_version:
             raise AppError('skill_version_conflict', '技能已更新，请刷新后重试', 409)
+        self._require_publishable(skill, revision)
+        if skill.platform_revision_id == revision.id:
+            raise AppError('skill_already_published', '当前版本已上架', 409)
+        existing = await session.scalar(
+            select(SkillApplication).where(SkillApplication.skill_id == skill_id, SkillApplication.status == 'pending')
+        )
+        if existing is not None:
+            if existing.revision_id == revision.id and existing.reason == reason:
+                return self._application_info(existing, revision)
+            raise AppError('skill_application_pending', '已有待审批申请，请在「我的上架申请」中撤回后重新提交', 409)
+        application = SkillApplication(skill_id=skill_id, owner_id=principal.id, revision_id=revision.id, reason=reason)
+        session.add(application)
+        await session.flush()
+        return self._application_info(application, revision)
+
+    async def platform_applications(
+        self, session: AsyncSession, actor: Principal, *, review: bool, offset: int, limit: int
+    ) -> list[SkillApplicationInfo]:
+        query = (
+            select(SkillApplication, SkillRevision)
+            .join(SkillRevision, SkillRevision.id == SkillApplication.revision_id)
+            .options(revision_columns())
+        )
+        if review:
+            require_capability(actor, 'skills', 'platform_review')
+            query = query.order_by((SkillApplication.status == 'pending').desc())
+        else:
+            require_capability(actor, 'skills', 'read')
+            query = query.where(SkillApplication.owner_id == actor.id)
+        rows = await session.execute(
+            query.order_by(SkillApplication.created_at.desc(), SkillApplication.id).offset(offset).limit(limit)
+        )
+        return [self._application_info(row, revision) for row, revision in rows]
+
+    async def platform_application_content(
+        self, session: AsyncSession, actor: Principal, application_id: UUID, *, review: bool
+    ) -> str:
+        application = await self._market_application(session, actor, application_id, review=review)
+        revision = await self._application_revision(session, application, content=True)
+        return revision.content
+
+    async def finish_platform_application(
+        self,
+        session: AsyncSession,
+        actor: Principal,
+        application_id: UUID,
+        *,
+        status: Literal['approved', 'rejected', 'withdrawn'],
+        note: str = '',
+        load_applicant: Callable[[AsyncSession, UUID], Awaitable[Principal]] | None = None,
+    ) -> SkillApplicationInfo:
+        application = await self._market_application(session, actor, application_id, review=status != 'withdrawn')
+        # Submit, review and lifecycle changes all serialize on the skill row first.
+        skill = await session.get(Skill, application.skill_id, with_for_update=True, populate_existing=True)
+        await session.refresh(application, with_for_update=True)
+        if application.status != 'pending':
+            raise AppError('skill_application_closed', '该申请已经处理', 409)
+        revision = await self._application_revision(session, application, content=status == 'approved')
+        if status == 'approved':
+            if skill is None or skill.deleted_at is not None or skill.owner_id != application.owner_id:
+                raise AppError('skill_unavailable', '技能已删除或归属已变化', 409)
+            self._require_publishable(skill, revision)
+            assert load_applicant is not None
+            try:
+                applicant = await load_applicant(session, application.owner_id)
+            except AppError as error:
+                if error.code != 'work_owner_unavailable':
+                    raise
+                raise AppError('skill_applicant_unavailable', '申请人账号已停用或删除', 409) from None
+            if not has_capability(applicant, 'skills', 'platform_publish'):
+                raise AppError('skill_applicant_forbidden', '申请人已失去技能上架权限', 409)
+            skill.platform_revision_id = revision.id
+            skill.version += 1
+            skill.updated_at = utcnow()
+        application.status, application.review_note = status, note
+        application.reviewer_id, application.reviewed_at = actor.id, utcnow()
+        await session.flush()
+        return self._application_info(application, revision)
+
+    @staticmethod
+    def _require_publishable(skill: Skill, revision: SkillRevision) -> None:
         if skill.source != 'upload' or skill.status != 'enabled' or revision.file_count != 1:
-            raise AppError('platform_skill_package', '只能发布已启用且仅包含 SKILL.md 的个人技能', 422)
+            raise AppError('platform_skill_package', '只能上架已启用且仅包含 SKILL.md 的个人技能', 422)
         if len(revision.content.encode()) > MAX_SELECTION_BYTES:
             raise AppError('skill_context_too_long', '技能主文件超过32KiB', 422)
-        skill.platform_revision_id = revision.id
-        skill.version += 1
-        skill.updated_at = utcnow()
-        await session.flush()
-        return self._info(skill, revision)
+
+    @staticmethod
+    async def _market_application(
+        session: AsyncSession, actor: Principal, application_id: UUID, *, review: bool
+    ) -> SkillApplication:
+        require_capability(actor, 'skills', 'platform_review' if review else 'read')
+        query = select(SkillApplication).where(SkillApplication.id == application_id)
+        if not review:
+            query = query.where(SkillApplication.owner_id == actor.id)
+        application = await session.scalar(query)
+        if application is None:
+            raise AppError('skill_application_not_found', '上架申请不存在', 404)
+        return application
+
+    @staticmethod
+    async def _application_revision(
+        session: AsyncSession, application: SkillApplication, *, content: bool
+    ) -> SkillRevision:
+        revision = await session.get(
+            SkillRevision, application.revision_id, options=(revision_columns(content=content),)
+        )
+        if revision is None or revision.skill_id != application.skill_id:
+            raise AppError('skill_revision_not_found', '技能修订不存在', 404)
+        return revision
+
+    @staticmethod
+    def _application_info(application: SkillApplication, revision: SkillRevision) -> SkillApplicationInfo:
+        return SkillApplicationInfo(
+            id=application.id,
+            skill_id=application.skill_id,
+            owner_id=application.owner_id,
+            revision_id=revision.id,
+            name=revision.name,
+            package_version=revision.package_version,
+            reason=application.reason,
+            status=cast('SkillApplicationStatus', application.status),
+            review_note=application.review_note,
+            created_at=application.created_at,
+            reviewed_at=application.reviewed_at,
+        )
+
+    @staticmethod
+    async def _withdraw_pending_applications(session: AsyncSession, actor_id: UUID, skill_id: UUID, note: str) -> None:
+        await session.execute(
+            update(SkillApplication)
+            .where(SkillApplication.skill_id == skill_id, SkillApplication.status == 'pending')
+            .values(status='withdrawn', reviewer_id=actor_id, reviewed_at=utcnow(), review_note=note)
+        )
 
     async def withdraw_platform(
         self, session: AsyncSession, principal: Principal, skill_id: UUID, expected_revision_id: UUID
@@ -471,6 +597,7 @@ class SkillService:
         skill.platform_revision_id = None
         skill.version += 1
         skill.updated_at = utcnow()
+        await self._withdraw_pending_applications(session, principal.id, skill.id, '技能已下架')
 
     async def _row(
         self,
@@ -685,8 +812,10 @@ class SkillService:
         skill, revision = await self._row(session, principal.id, skill_id, lock=True)
         if skill.version != expected_version:
             raise AppError('skill_version_conflict', '技能已更新，请刷新后重试', 409)
-        if status == 'disabled' and skill.status != status and before_disable is not None:
-            await before_disable(session, skill.slug)
+        if status == 'disabled' and skill.status != status:
+            if before_disable is not None:
+                await before_disable(session, skill.slug)
+            await self._withdraw_pending_applications(session, principal.id, skill.id, '技能已停用')
         skill.status, skill.version, skill.updated_at = status, skill.version + 1, utcnow()
         await session.flush()
         return self._info(skill, revision)
@@ -706,6 +835,7 @@ class SkillService:
             raise AppError('platform_skill_published', '请先下架平台技能', 409)
         if await reference_check(session, skill.slug):
             raise AppError('skill_referenced', '技能仍有有效引用或进行中的调用', 409)
+        await self._withdraw_pending_applications(session, principal.id, skill.id, '技能已删除')
         skill.deleted_at = skill.updated_at = utcnow()
         skill.version += 1
         await session.flush()

@@ -120,7 +120,7 @@ class DeveloperKeyDeletionRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('密钥列表暂时不可用', exact=False)).to_be_visible()
         await expect(self.row('active')).to_be_visible()
         self.assertEqual(len(self.deletes), 1)
-        await self.page.get_by_role('button', name='刷新应用', exact=True).click()
+        await self.page.get_by_role('button', name='刷新访问密钥', exact=True).click()
         await expect(self.row('active')).to_have_count(0)
         await expect(self.page.locator('.key-row')).to_have_count(3)
         await expect(self.page.get_by_text('密钥列表暂时不可用', exact=False)).to_have_count(0)

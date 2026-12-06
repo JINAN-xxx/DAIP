@@ -15,7 +15,7 @@ defineProps({
 const workspaceStateLabel = (status: string) =>
   ({ ready: '就绪', active: '已启用', disabled: '已停用', failed: '失败', warning: '待核对' })[
     status
-  ] ?? status
+  ] ?? '状态未知'
 </script>
 
 <style scoped lang="scss">

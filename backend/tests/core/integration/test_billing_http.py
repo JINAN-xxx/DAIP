@@ -13,6 +13,7 @@ from sqlalchemy import event, text
 from tests.core.permission_support import account, grants
 from zhiheng.application.billing.management import BillingManagementService
 from zhiheng.shared.errors import AppError
+from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
 
 
 def mutation(**fields: Any) -> dict[str, Any]:
@@ -65,10 +66,11 @@ async def test_credit_roles_load_from_catalog_and_revoke_existing_session(
     assert not any(code.startswith(('system:posts:', 'system:menus:', 'system:dictionaries:')) for code in codes)
     assert grants('ai:credits', 'adjust', 'configure', 'reconcile') <= set(codes)
     assert 'ai:credits:write' not in codes
-    all_permissions = [item['code'] for item in catalog.json()['items']]
-    async with account(admin, app, *all_permissions) as (full_role, _, _):
+    permissions = set(codes).difference(MEMBER_SCOPE_CODES, DEPARTMENT_USAGE_SCOPE_CODES)
+    permissions.update(('system:users:department_members_all', 'platform:usage:department_usage_tree'))
+    async with account(admin, app, *permissions) as (full_role, _, _):
         actual = (await full_role.get('/api/auth/me')).json()
-        assert not actual['is_admin'] and set(actual['permissions']) == set(all_permissions)
+        assert not actual['is_admin'] and set(actual['permissions']) == permissions
     async with account(admin, app, *grants('ai:credits')) as (reader, _, user):
         assert (await reader.get('/api/billing/accounts')).status_code == 200
         assert (await reader.get(f'/api/billing/accounts/{user["id"]}/ledger')).status_code == 200

@@ -9,7 +9,7 @@ from zhiheng.shared.principal import Principal
 ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
     'mcp': {
         'catalog': 'mcp:read',
-        **dict.fromkeys(('create', 'update', 'sync'), 'mcp:configure'),
+        **dict.fromkeys(('create', 'update', 'sync', 'check_connection'), 'mcp:configure'),
         **dict.fromkeys(('roles', 'grant'), 'mcp:grant'),
         'calls': 'mcp:audit',
         'publication_sources': 'mcp:publish',
@@ -27,17 +27,18 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         ),
         'upload_attachment': 'agents:use',
         **dict.fromkeys(('create_conversation', 'send_message'), 'agents:use'),
-        'rename_conversation': 'agents:conversation_update',
+        'update_conversation': 'agents:conversation_update',
         'delete_conversation': 'agents:conversation_delete',
     },
     'agents': {
         'list_agents': 'agents:read',
         'plaza_list': 'agents:read',
-        'plaza_departments': 'agents:plaza_publish',
         'plaza_history': 'agents:read',
+        **dict.fromkeys(('plaza_applications', 'plaza_departments', 'plaza_withdraw'), 'agents:read'),
+        'plaza_review': 'agents:plaza_review',
         'plaza_get': 'agents:read',
         'plaza_publish': 'agents:plaza_publish',
-        'plaza_unpublish': 'agents:plaza_publish',
+        'plaza_unpublish': 'agents:read',
         'get': 'agents:read',
         'knowledge_policy': 'agents:read',
         'create': 'agents:create',
@@ -77,7 +78,11 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         'platform_detail': 'skills:read',
         'list_references': 'skills:read',
         'remove': 'skills:delete',
-        'publish_platform': 'skills:platform_publish',
+        **dict.fromkeys(
+            ('platform_applications', 'platform_application_content', 'withdraw_application'), 'skills:read'
+        ),
+        'apply_platform': 'skills:platform_publish',
+        'review_application': 'skills:platform_review',
         'withdraw_platform': 'skills:platform_publish',
     },
     'developer': {
@@ -143,7 +148,16 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
     'knowledge_sharing': {
         **dict.fromkeys(('preview', 'accept'), 'knowledge:read'),
         **dict.fromkeys(
-            ('create', 'invitations', 'revoke', 'invitation_link', 'members', 'remove', 'cleanup_legacy'),
+            (
+                'create',
+                'invitations',
+                'revoke',
+                'invitation_link',
+                'members',
+                'maintenance',
+                'remove',
+                'cleanup_legacy',
+            ),
             'knowledge:share',
         ),
     },
@@ -159,6 +173,15 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
         'conversation_feedback': 'chat:read',
         **dict.fromkeys(('share_preview', 'create_share', 'list_shares', 'revoke_share'), 'chat:share'),
     },
+}
+
+
+USAGE_READ_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    'usage': ('platform:usage:read', 'ai:credits:read'),
+    **dict.fromkeys(
+        ('department_usage', 'department_record'),
+        ('platform:usage:department_usage', 'platform:usage:department_usage_tree'),
+    ),
 }
 
 
@@ -213,7 +236,7 @@ def _authorize_administration(request: Request, principal: Principal, module: st
     if module == 'admin_operations':
         if name == 'published_notices':
             return True
-        area = 'logs' if name == 'logs' else ('notice_settings' if 'config' in name else 'notices')
+        area = 'logs' if name == 'logs' else 'notices'
         action = (
             'read'
             if request.method == 'GET'
@@ -226,7 +249,7 @@ def _authorize_administration(request: Request, principal: Principal, module: st
         if action:
             principal.require_permission(f'system:{area}:{action}')
         else:
-            principal.require_any_permission(f'system:{area}:update', f'system:{area}:toggle', f'system:{area}:publish')
+            principal.require_any_permission(f'system:{area}:update', f'system:{area}:publish')
         return True
     if module == 'knowledge_settings':
         action = 'read' if request.method == 'GET' else 'update'
@@ -260,7 +283,7 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
     if module == 'mcp' and name == 'servers':
         principal.require_any_permission('platform:mcp:configure', 'platform:mcp:grant', 'platform:mcp:audit')
         return
-    if module == 'assistant_conversations' and name in {'rename_conversation', 'delete_conversation'}:
+    if module == 'assistant_conversations' and name in {'update_conversation', 'delete_conversation'}:
         require_capability(principal, 'agents', 'use')
     if module == 'skills' and name in {'status', 'prepare', 'confirm'}:
         require_capability(principal, 'skills', 'read')
@@ -275,11 +298,8 @@ def authorize_console_route(request: Request, principal: Principal) -> None:  # 
         return
     if module == 'knowledge' and name in {'preparation', 'cancel_preparation'}:
         return
-    if module == 'usage' and name == 'usage':
-        principal.require_any_permission('platform:usage:read', 'ai:credits:read')
-        return
     if module == 'usage':
-        principal.require_permission('ai:credits:reconcile')
+        principal.require_any_permission(*USAGE_READ_PERMISSIONS.get(name, ('ai:credits:reconcile',)))
         return
     if module == 'billing':
         policy = {

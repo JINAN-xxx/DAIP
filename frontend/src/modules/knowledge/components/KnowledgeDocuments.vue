@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref, watch } from 'vue'
 import {
   FileTextOutlined,
@@ -15,13 +16,12 @@ import {
   Breadcrumb as ABreadcrumb,
   BreadcrumbItem as ABreadcrumbItem,
   Button as AButton,
-  Dropdown as ADropdown,
   Input as AInput,
   Menu as AMenu,
   MenuItem as AMenuItem
 } from 'ant-design-vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
-import { identity, canUseCapability } from '../../identity/public.ts'
+import { canUseCapability } from '../../identity/public.ts'
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeFolder } from '../api/index.ts'
 import { folderTrail as getTrail, formatSize, formatTime, documentStatus } from '../presentation.ts'
 const props = defineProps<{
@@ -62,9 +62,7 @@ const emit = defineEmits<{
   migration: []
 }>()
 const search = ref('')
-const owner = computed(
-  () => props.database.can_manage && props.database.owner_id === identity.value?.id
-)
+const owner = computed(() => props.database.can_manage)
 const folderTrail = computed(() => getTrail(props.folders, props.folderId))
 const visibleFolders = computed(() =>
   props.folders.filter(
@@ -290,7 +288,7 @@ watch(search, (value) => emit('search', value))
               @click="emit('download', record)"
               >下载</a-button
             >
-            <a-dropdown
+            <WorkspaceDropdown
               v-if="
                 owner &&
                 (canUseCapability('knowledge', 'update') || canUseCapability('knowledge', 'delete'))
@@ -328,7 +326,7 @@ watch(search, (value) => emit('search', value))
                     >移除</a-menu-item
                   ></a-menu
                 ></template
-              ></a-dropdown
+              ></WorkspaceDropdown
             ></template
           >
         </template>

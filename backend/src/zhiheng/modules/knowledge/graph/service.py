@@ -72,7 +72,7 @@ class GraphService:
             available=available,
             active_revision=row.active_revision if row else None,
             requires_rebuild=stale or bool(row and not row.active_revision),
-            can_manage=self.knowledge.manages(principal, base),
+            can_manage=await self.knowledge.can_maintain(session, principal, base),
             supported_reasoning_strategies=strategies,
         )
 

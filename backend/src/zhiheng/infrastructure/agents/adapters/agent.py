@@ -504,7 +504,7 @@ class AgentProvider:
         self.completed_checkpoint_id, self.model_checkpoint_id = checkpoint_id, model_checkpoint_id
         self.context_reservation_tokens = checkpoint_reservation_tokens(messages)
         self.context_image_bytes = context_image_bytes(_native_messages(messages))
-        model_input = model_call.request_messages(model_messages)
+        model_input = model_call.request_messages(model_call.input_messages)
         self.model_image_bytes = context_image_bytes(_native_messages(model_input))
         self.model_reservation_tokens = checkpoint_reservation_tokens(model_input)
         self.context_estimated_tokens = context_input_tokens(messages)

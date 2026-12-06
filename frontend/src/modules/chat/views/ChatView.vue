@@ -24,6 +24,7 @@ import ChatHistoryDialog from '../components/ChatHistoryDialog.vue'
 import ChatGenerationSettingsDialog from '../components/ChatGenerationSettingsDialog.vue'
 import MessageActions from '../../../shared/components/MessageActions.vue'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
 import { SkillIdentityIcon, SkillPicker } from '../../skills/public.ts'
 import { formatFileSize } from '../../files/public.ts'
 import AiMessage from '../components/AiMessage.vue'
@@ -219,15 +220,20 @@ onBeforeUnmount(() => {
         v-if="error || listError || canRetry || canRecover || canRetryRegeneration"
         class="chat-alert"
       >
-        <AAlert v-if="error" :message="error" type="error" show-icon /><AAlert
+        <PendingSubmissionNotice
+          v-if="canRetry"
+          :detail="error"
+          :busy="sending"
+          :can-confirm="canUseChat"
+          @confirm="send(true)"
+        />
+        <AAlert v-else-if="error" :message="error" type="error" show-icon /><AAlert
           v-if="listError"
           :message="listError"
           type="error"
           show-icon
         />
-        <AButton v-if="canUseChat && canRetry" size="small" @click="send(true)"
-          >使用原请求重试</AButton
-        ><AButton v-if="canUseChat && canRetryRegeneration" size="small" @click="retryRegeneration"
+        <AButton v-if="canUseChat && canRetryRegeneration" size="small" @click="retryRegeneration"
           >使用原重新生成请求重试</AButton
         ><AButton v-if="canRecover" size="small" @click="reconnect">恢复查看</AButton>
       </div>

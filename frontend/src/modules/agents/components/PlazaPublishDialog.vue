@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Modal as AModal,
+  Textarea as ATextarea,
   Select as ASelect,
   Checkbox as ACheckbox,
   Alert as AAlert
@@ -19,11 +20,12 @@ const department = ref('')
 const departmentOptions = ref<{ value: string; label: string }[]>([])
 const titles = ref<string[]>([])
 const consent = ref(false)
+const reason = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const ready = ref(false)
-const title = computed(() => (props.agent?.plazaVersion ? '更新广场版本' : '上架广场'))
+const title = computed(() => (props.agent?.plazaVersion ? '申请更新' : '申请上架'))
 const hasPersonalSkills = computed(
   () => props.agent?.skillSlugs.some((slug) => !/^platform-[a-f0-9]{32}$/.test(slug)) ?? false
 )
@@ -35,6 +37,7 @@ async function load(): Promise<void> {
   titles.value = []
   departmentOptions.value = []
   error.value = ''
+  reason.value = ''
   if (!agent) return
   loading.value = true
   department.value = agent.plazaDepartmentId ?? ''
@@ -75,6 +78,7 @@ async function publish(): Promise<void> {
   if (
     !agent ||
     !ready.value ||
+    !reason.value.trim() ||
     saving.value ||
     (titles.value.length > 0 && !consent.value) ||
     !canUseCapability('agents', 'plaza_publish') ||
@@ -87,7 +91,11 @@ async function publish(): Promise<void> {
   try {
     await publishAssistant(
       agent,
-      { department_id: department.value || null, allow_knowledge: consent.value },
+      {
+        department_id: department.value || null,
+        allow_knowledge: consent.value,
+        reason: reason.value.trim()
+      },
       context.signal
     )
     if (context.isCurrent()) emit('published')
@@ -110,7 +118,7 @@ onBeforeUnmount(() => scope.dispose())
     :ok-text="title"
     cancel-text="取消"
     :confirm-loading="saving"
-    :ok-button-props="{ disabled: !ready || (titles.length > 0 && !consent) }"
+    :ok-button-props="{ disabled: !ready || !reason.trim() || (titles.length > 0 && !consent) }"
     @ok="publish"
     @cancel="emit('close')"
   >
@@ -121,7 +129,7 @@ onBeforeUnmount(() => scope.dispose())
         show-icon
         message="绑定的个人技能仅通过此助手使用，技能详情和文件仍为个人资源。"
       />
-      <label for="plaza-department">使用范围</label>
+      <label for="plaza-department">建议可见范围</label>
       <a-select
         id="plaza-department"
         :value="department"
@@ -135,6 +143,8 @@ onBeforeUnmount(() => scope.dispose())
           }
         "
       />
+      <label for="plaza-application-reason">申请理由</label>
+      <a-textarea id="plaza-application-reason" v-model:value="reason" :maxlength="500" :rows="3" />
       <template v-if="titles.length">
         <span>允许检索的知识库</span>
         <ul>

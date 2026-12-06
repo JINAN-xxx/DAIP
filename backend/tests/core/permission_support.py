@@ -11,6 +11,8 @@ from fastapi import FastAPI
 
 
 def grants(module: str, *actions: str) -> frozenset[str]:
+    if module == 'system:users' and not any(action.startswith('department_members') for action in actions):
+        actions = (*actions, 'department_members_all')
     return frozenset({f'{module}:enabled', f'{module}:read', *(f'{module}:{action}' for action in actions)})
 
 

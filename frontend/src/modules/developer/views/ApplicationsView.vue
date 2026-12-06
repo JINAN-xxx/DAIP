@@ -4,17 +4,14 @@
     <ApplicationApiDocs v-if="showDocs" @close="closeApiDocs" />
     <template v-else>
       <WorkspaceToolbar
+        v-if="showApplicationList"
         class="developer-toolbar"
         page
         title="开发接入"
-        :subtitle="showApplicationList ? '管理应用、访问密钥与接口调用权限' : ''"
+        subtitle="管理应用、访问密钥与接口调用权限"
       >
         <template #actions>
-          <RefreshButton
-            label="刷新应用"
-            :loading="loading || detailLoading || keyLoading || modelLoading || usageLoading"
-            @click="refreshCurrentView"
-          />
+          <RefreshButton label="刷新应用列表" :loading="loading" @click="refreshCurrentView" />
           <a-button type="text" aria-label="API 说明" @click="openApiDocs"
             ><template #icon><FileTextOutlined /></template>API 说明</a-button
           >
@@ -102,6 +99,50 @@
         </div>
 
         <section v-else class="application-detail">
+          <header class="application-context-bar">
+            <a-button
+              class="application-back"
+              type="text"
+              aria-label="应用列表"
+              @click="backToApplicationList"
+            >
+              <LeftOutlined />应用列表
+            </a-button>
+            <div v-if="selectedApplication" class="detail-identity">
+              <h1 :title="selectedApplication.applicationName">
+                {{ selectedApplication.applicationName }}
+              </h1>
+              <WorkspaceStatus
+                :status="selectedApplication.status"
+                :label="
+                  applicationStatusLabel(
+                    selectedApplication.status,
+                    selectedApplication.platformEnabled
+                  )
+                "
+                :show-dot="false"
+              />
+            </div>
+            <div class="detail-actions">
+              <a-button type="text" aria-label="API 说明" @click="openApiDocs">
+                <template #icon><FileTextOutlined /></template>API 说明
+              </a-button>
+              <a-button
+                v-if="selectedApplication && canUseCapability('developer', 'update')"
+                type="text"
+                aria-label="编辑"
+                @click="openApplicationForm(selectedApplication)"
+              >
+                <template #icon><EditOutlined /></template>编辑
+              </a-button>
+              <WorkspaceMoreMenu
+                v-if="applicationActions.length"
+                :items="applicationActions"
+                compact
+                @command="handleApplicationAction"
+              />
+            </div>
+          </header>
           <a-alert v-if="error && selectedApplication" :message="error" type="error" show-icon />
           <ResourceReferences :details="errorDetails" />
           <WorkspaceState v-if="detailLoading" kind="loading" />
@@ -123,67 +164,9 @@
               message="此应用已被平台停用，请联系管理员。"
               show-icon
             />
-            <header class="application-context-bar">
-              <a-button class="application-back" type="text" @click="backToApplicationList"
-                ><LeftOutlined />应用列表</a-button
-              >
-              <div class="detail-identity">
-                <div>
-                  <h2>{{ selectedApplication.applicationName }}</h2>
-                </div>
-                <WorkspaceStatus
-                  :status="selectedApplication.status"
-                  :label="
-                    applicationStatusLabel(
-                      selectedApplication.status,
-                      selectedApplication.platformEnabled
-                    )
-                  "
-                  :show-dot="false"
-                />
-              </div>
-              <div class="detail-actions">
-                <a-button
-                  v-if="canUseCapability('developer', 'update')"
-                  type="text"
-                  @click="openApplicationForm(selectedApplication)"
-                  ><EditOutlined />编辑</a-button
-                >
-                <a-button
-                  v-if="
-                    canUseCapability('developer', 'toggle') &&
-                    selectedApplication.status === 'active'
-                  "
-                  type="text"
-                  danger
-                  @click="disableSelectedApplication"
-                  ><StopOutlined />停用</a-button
-                >
-                <a-button
-                  v-if="
-                    canUseCapability('developer', 'toggle') &&
-                    selectedApplication.status === 'disabled' &&
-                    selectedApplication.platformEnabled !== false
-                  "
-                  type="primary"
-                  ghost
-                  @click="enableSelectedApplication"
-                  ><PlayCircleOutlined />重新启用</a-button
-                >
-                <a-button
-                  v-if="canUseCapability('developer', 'delete')"
-                  type="text"
-                  danger
-                  @click="deleteSelectedApplication"
-                  ><DeleteOutlined />删除应用</a-button
-                >
-              </div>
-            </header>
-
             <a-tabs class="detail-tabs" :active-key="activeTab" @change="changeTab">
               <a-tab-pane key="overview" tab="概览" />
               <a-tab-pane key="keys" tab="访问密钥" />
-              <a-tab-pane key="models" tab="模型直调授权" />
               <a-tab-pane key="resources" tab="资源授权" />
               <a-tab-pane v-if="mcpAvailable" key="mcp" tab="MCP 工具" />
               <a-tab-pane key="usage" tab="调用记录" />
@@ -215,15 +198,6 @@
                 @create="openKeyForm"
                 @retry="loadKeys"
                 @command="handleKeyAction"
-              />
-              <ApplicationModelsPanel
-                v-else-if="activeTab === 'models'"
-                :keys="keys"
-                :models="models"
-                :loading="keyLoading || modelLoading"
-                :error="keyError || modelError"
-                :can-view="canViewModelAuthorizations"
-                @retry="loadModelAuthorizations"
               />
               <ApplicationResourcesPanel
                 v-else-if="activeTab === 'resources'"
@@ -498,6 +472,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { canUseCapability } from '../../identity/public.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import {
@@ -532,11 +507,11 @@ import {
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import WorkspaceStatus from '../../../shared/components/WorkspaceStatus.vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
+import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import { applicationStatusLabel } from '../presentation.ts'
 import { useApplications } from '../composables/applications.ts'
 import ResourceReferences from '../../../shared/components/ResourceReferences.vue'
 import ApplicationKeysPanel from '../components/ApplicationKeysPanel.vue'
-import ApplicationModelsPanel from '../components/ApplicationModelsPanel.vue'
 import ApplicationOverviewPanel from '../components/ApplicationOverviewPanel.vue'
 import ApplicationUsagePanel from '../components/ApplicationUsagePanel.vue'
 import ApplicationRequestLogs from '../components/ApplicationRequestLogs.vue'
@@ -587,7 +562,6 @@ const {
   detailEpoch,
   canListKeys,
   canCreateKey,
-  canViewModelAuthorizations,
   canQueryUsage,
   keyActions,
   modelOptions,
@@ -608,7 +582,6 @@ const {
   loadApplications,
   searchApplications,
   loadKeys,
-  loadModelAuthorizations,
   loadUsage,
   selectApplication,
   backToApplicationList,
@@ -635,6 +608,35 @@ const {
   setExpiry,
   closeDocs: closeApiDocs
 } = useApplications()
+
+const applicationActions = computed(() => {
+  const application = selectedApplication.value
+  if (!application) return []
+  const actions = []
+  if (canUseCapability('developer', 'toggle')) {
+    if (application.status === 'active') {
+      actions.push({ command: 'disable', label: '停用', icon: StopOutlined, danger: true })
+    } else if (application.status === 'disabled' && application.platformEnabled !== false) {
+      actions.push({ command: 'enable', label: '重新启用', icon: PlayCircleOutlined })
+    }
+  }
+  if (canUseCapability('developer', 'delete')) {
+    actions.push({
+      command: 'delete',
+      label: '删除应用',
+      icon: DeleteOutlined,
+      danger: true,
+      divided: true
+    })
+  }
+  return actions
+})
+
+function handleApplicationAction(command: string): void {
+  if (command === 'disable') void disableSelectedApplication()
+  else if (command === 'enable') void enableSelectedApplication()
+  else if (command === 'delete') void deleteSelectedApplication()
+}
 </script>
 
 <style scoped lang="scss">
@@ -691,6 +693,7 @@ const {
 
 .developer-grid.is-detail {
   overflow: hidden;
+  padding: 0 var(--workspace-space-6) var(--workspace-space-6);
 }
 
 .application-list-view {
@@ -770,14 +773,9 @@ const {
   background: var(--gray-25);
 }
 
-.application-row__main,
-.detail-identity > div {
+.application-row__main {
   display: grid;
   min-width: 0;
-  gap: 4px;
-}
-
-.application-row__main {
   flex: 1;
   gap: 6px;
 }
@@ -808,14 +806,9 @@ const {
   background: transparent;
 }
 
-.application-context-bar {
-  flex-wrap: wrap;
-  background: transparent;
-}
-
 .application-back {
-  order: -1;
-  margin-right: 4px;
+  flex-shrink: 0;
+  padding-inline: 0 8px;
   color: var(--color-text-secondary);
 }
 
@@ -828,13 +821,15 @@ const {
 .application-detail > :deep(.keys-panel),
 .application-detail > :deep(.models-panel),
 .application-detail > :deep(.resources-panel),
-.application-detail > :deep(.usage-panel) {
+.application-detail > :deep(.usage-panel),
+.application-detail > :deep(.request-panel),
+.application-detail > :deep(.mcp-publications) {
   min-height: 0;
   flex: 0 1 auto;
   overflow: auto;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
   border: 1px solid var(--gray-150);
-  border-radius: 12px;
+  border-radius: var(--workspace-radius-md);
   background: var(--bg-container);
 }
 
@@ -847,11 +842,9 @@ const {
 
 .application-context-bar {
   flex: 0 0 auto;
-  min-height: 76px;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 18px;
-  border-bottom: 0;
+  min-height: 58px;
+  gap: 12px;
+  padding: 8px 0;
 }
 
 .detail-identity,
@@ -866,26 +859,32 @@ const {
   flex-shrink: 0;
 }
 .detail-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  gap: 4px;
 }
 
-.detail-identity h2 {
+.detail-actions :deep(.ant-btn) {
+  padding-inline: 8px;
+}
+
+.detail-identity h1 {
+  overflow: hidden;
   margin: 0;
-  font-size: 18px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
+  font-size: var(--workspace-font-size-title);
+  font-weight: var(--workspace-font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.detail-identity code,
 .issued-key code {
   font-family: var(--workspace-font-mono);
 }
 
 .detail-tabs {
   flex: 0 0 auto;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--gray-150);
+  min-width: 0;
+  margin-bottom: 12px;
 }
 
 .detail-tabs :deep(.ant-tabs-nav) {
@@ -934,30 +933,23 @@ const {
   white-space: nowrap;
 }
 
-@media (min-width: 992px) {
-  .developer-grid.is-detail {
-    padding: 0 var(--workspace-space-6) var(--workspace-space-6);
-  }
-}
-
 @media (max-width: 640px) {
   .developer-grid,
-  .developer-grid.is-list {
+  .developer-grid.is-list,
+  .developer-grid.is-detail {
     padding: 0 16px 16px;
   }
   .application-context-bar {
-    gap: 12px;
-    padding: 0 0 14px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
   .detail-identity {
-    min-width: 0;
-    flex: 1 1 100%;
+    gap: 6px;
   }
   .detail-actions {
-    width: 100%;
+    max-width: 100%;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 6px;
   }
   .detail-tabs :deep(.ant-tabs-tab) {
     margin: 0;
@@ -966,9 +958,6 @@ const {
   }
   .detail-tabs :deep(.ant-tabs-tab + .ant-tabs-tab) {
     margin-left: 8px;
-  }
-  .detail-tabs {
-    margin-bottom: 16px;
   }
   .application-list-view :deep(.ant-pagination) {
     flex-wrap: wrap;
@@ -994,11 +983,5 @@ const {
 .application-row:focus-visible {
   outline: 2px solid var(--main-400);
   outline-offset: 2px;
-}
-.application-back {
-  padding-left: 0;
-}
-.detail-identity {
-  margin-right: auto;
 }
 </style>

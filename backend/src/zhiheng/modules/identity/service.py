@@ -25,7 +25,7 @@ from zhiheng.modules.identity.contracts import (
 from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
 from zhiheng.modules.identity.profile_contracts import PasswordChange, ProfileInfo, ProfilePatch
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import effective_permissions
+from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES, effective_permissions
 from zhiheng.shared.principal import Principal
 
 MIN_PASSWORD_LENGTH = 12
@@ -155,8 +155,21 @@ class IdentityService:
         )
         return [IdentityDirectoryEntry.model_validate(row, from_attributes=True) for row in rows]
 
-    async def directory(self, session: AsyncSession, *, search: str = '') -> list[IdentityInfo]:
+    async def related_user_names(self, session: AsyncSession, user_ids: tuple[UUID, ...]) -> dict[UUID, str]:
+        names: dict[UUID, str] = {}
+        for offset in range(0, len(user_ids), MAX_RELATED_USERS):
+            users = await self.related_users(session, user_ids[offset : offset + MAX_RELATED_USERS])
+            names.update((user.id, user.display_name.strip() or user.username) for user in users)
+        return names
+
+    async def directory(
+        self, session: AsyncSession, principal: Principal | None = None, *, search: str = ''
+    ) -> list[IdentityInfo]:
         query = select(IdentityUser).where(IdentityUser.is_active.is_(True), IdentityUser.deleted_at.is_(None))
+        if principal is not None:
+            scope = await self.managed_member_scope(session, principal)
+            if scope is not None:
+                query = query.where(IdentityUser.department_id.in_(scope), IdentityUser.is_admin.is_(False))
         if search:
             escaped = search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
             query = query.where(IdentityUser.username.ilike(f'%{escaped}%', escape='\\'))
@@ -221,16 +234,17 @@ class IdentityService:
             raise AppError('credit_user_inactive', '用户已停用，不能继续发放积分', 409)
         return IdentityDirectoryEntry.model_validate(user, from_attributes=True)
 
-    async def matching_user_ids(self, session: AsyncSession, *, search: str) -> tuple[UUID, ...]:
+    async def matching_user_ids(
+        self, session: AsyncSession, *, search: str, include_display_name: bool = False
+    ) -> tuple[UUID, ...]:
         """Complete identity name matches for business filtering, including inactive historical owners."""
         escaped = search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        return tuple(
-            await session.scalars(
-                select(IdentityUser.id)
-                .where(IdentityUser.username.ilike(f'%{escaped}%', escape='\\'))
-                .order_by(IdentityUser.id)
-            )
+        pattern = f'%{escaped}%'
+        fields = (
+            (IdentityUser.username, IdentityUser.display_name) if include_display_name else (IdentityUser.username,)
         )
+        matches = or_(*(field.ilike(pattern, escape='\\') for field in fields))
+        return tuple(await session.scalars(select(IdentityUser.id).where(matches).order_by(IdentityUser.id)))
 
     async def resource_owner(self, session: AsyncSession, user_id: UUID, *, lock: bool = False) -> ResourceOwnerInfo:
         """Internal relationship metadata; this does not grant directory access or execution rights."""
@@ -277,6 +291,42 @@ class IdentityService:
                 )
             )
         return Principal(user.id, user.username, user.is_admin, granted, department, display_name=user.display_name)
+
+    async def department_of(self, session: AsyncSession, user_id: UUID) -> UUID | None:
+        return await session.scalar(select(IdentityUser.department_id).where(IdentityUser.id == user_id))
+
+    async def managed_member_scope(self, session: AsyncSession, principal: Principal) -> tuple[UUID, ...] | None:
+        own, descendants, platform = MEMBER_SCOPE_CODES
+        if principal.is_admin:
+            return None
+        if principal.has_any_permission(own, descendants):
+            return await self.department_scope(
+                session, principal, descendants=principal.has_any_permission(descendants)
+            )
+        return None if principal.has_any_permission(platform) else ()
+
+    async def department_scope(
+        self, session: AsyncSession, principal: Principal, *, descendants: bool
+    ) -> tuple[UUID, ...]:
+        root = principal.department_id
+        if root is None:
+            return ()
+        if not descendants:
+            return (root,)
+        children: dict[UUID, list[UUID]] = {}
+        for identifier, parent in await session.execute(
+            select(IdentityDepartment.id, IdentityDepartment.parent_id).where(IdentityDepartment.is_active)
+        ):
+            if parent is not None:
+                children.setdefault(parent, []).append(identifier)
+        result = {root}
+        pending = [root]
+        while pending:
+            for child in children.get(pending.pop(), []):
+                if child not in result:
+                    result.add(child)
+                    pending.append(child)
+        return tuple(sorted(result))
 
     async def active_departments(self, session: AsyncSession) -> list[tuple[UUID, str]]:
         rows = await session.execute(

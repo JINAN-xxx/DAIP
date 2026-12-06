@@ -118,7 +118,12 @@ async def completed_public_knowledge(
     assert first.status_code == 202, first.text
     intent = await finish_preparation(admin, app, first.json(), headers)
     assert intent['run']['status'] == 'completed', str(intent)
+    assert 'hits' not in intent
+    async with app.state.container.database.sessions() as session:
+        saved = await app.state.container.knowledge_preparation.store.get(session, UUID(intent['id']))
+        assert saved.hits and saved.hits[0]['content']
     return {
+        'hits': saved.hits,
         'agent': agent,
         'key': key,
         'headers': headers,
@@ -138,6 +143,8 @@ async def test_public_accepted_replay_uses_original_authorization_not_model_live
     completed_public_knowledge: dict[str, Any],
     change: str,
 ) -> None:
+    from uuid import UUID
+
     from sqlalchemy import func, select
 
     from zhiheng.modules.knowledge.orm import RetrievalIntent
@@ -177,7 +184,10 @@ async def test_public_accepted_replay_uses_original_authorization_not_model_live
         assert cancelled.status_code == 200, cancelled.text
         assert cancelled.json()['run']['id'] == context['intent']['run']['id']
         assert cancelled.json()['run']['status'] == 'completed'
-        assert cancelled.json()['hits'] == context['intent']['hits']
+        assert 'hits' not in cancelled.json()
+        async with app.state.container.database.sessions() as session:
+            saved = await app.state.container.knowledge_preparation.store.get(session, UUID(context['intent']['id']))
+            assert saved.hits == context['hits']
     if change != 'binding_changed':
         container = app.state.container
         async with container.database.sessions() as session:
@@ -211,7 +221,7 @@ async def test_public_accepted_replay_still_requires_current_authorization(
     status: int,
 ) -> None:
     context = completed_public_knowledge
-    assert context['intent']['run']['text'] and context['intent']['hits'][0]['content']
+    assert context['intent']['run']['text'] and context['hits'][0]['content']
     application = context['agent']['application_id']
     key_url = f'/api/developer/applications/{application}/keys/{context["key"]["id"]}'
     if revoke == 'key':
@@ -320,7 +330,7 @@ async def cancel_failed_preparation_after_library_delete(
     await app.state.container.knowledge_preparation.tick(UUID(intent['id']))
     failed = (await admin.get(intent['polling_url'], headers=context['headers'])).json()
     assert failed['status'] == 'failed', str(failed)
-    base_id = context['intent']['hits'][0]['knowledge_base_id']
+    base_id = context['hits'][0]['knowledge_base_id']
     base = (await admin.get('/api/knowledge/bases/' + base_id)).json()
     removed = await admin.request(
         'DELETE',
@@ -341,6 +351,7 @@ async def test_public_cancel_preserves_authorized_stop_and_terminal_idempotency(
     import asyncio
     from uuid import UUID
 
+    from zhiheng.runtime.orm import Run
     from zhiheng.worker.execution import execute_run
 
     context = completed_public_knowledge
@@ -368,13 +379,21 @@ async def test_public_cancel_preserves_authorized_stop_and_terminal_idempotency(
         elif stage in {'pending', 'running'}:
             intent = await pending_public_run(admin, app, intent, context['headers'])
             if stage == 'running':
-                execution = asyncio.create_task(execute_run(container, UUID(intent['run']['id'])))
+                run_id = UUID(intent['run']['id'])
+                execution = asyncio.create_task(execute_run(container, run_id))
                 for _ in range(100):
-                    intent = (await admin.get(intent['polling_url'], headers=context['headers'])).json()
-                    if intent['run']['reasoning']:
+                    async with container.database.sessions() as session:
+                        running = await session.get(Run, run_id)
+                    if running is not None and running.reasoning:
                         break
                     await asyncio.sleep(0.02)
-                assert intent['run']['reasoning'] == '先思考', str(intent)
+                assert running is not None and running.reasoning == '先思考'
+                assert (
+                    'reasoning'
+                    not in (await admin.get(intent['polling_url'], headers=context['headers']))
+                    .raise_for_status()
+                    .json()['run']
+                )
         count = len(provider.requests)
         first = await legacy_work_request(
             admin, 'POST', intent['polling_url'] + '/cancel', headers=context['headers'], json={}
@@ -420,7 +439,7 @@ async def test_public_cancel_filters_sources_using_original_owner_acl(
         | grants('platform:knowledge', 'query'),
     )
     context = completed_public_knowledge
-    hit = context['intent']['hits'][0]
+    hit = context['hits'][0]
     async with member_client(app) as member:
         member_id = (await member.get('/api/auth/me')).json()['id']
         base_id = hit['knowledge_base_id']
@@ -452,7 +471,6 @@ async def test_public_cancel_filters_sources_using_original_owner_acl(
         container = app.state.container
         if admission == 'admitted':
             intent = await finish_preparation(member, app, response.json(), headers)
-            assert intent['hits'][0]['file_id'] == file_id
         else:
 
             async def stop_before_admission(*args: Any) -> None:
@@ -462,12 +480,13 @@ async def test_public_cancel_filters_sources_using_original_owner_acl(
             with patch.object(container.knowledge_preparation, 'finalize', stop_before_admission):
                 intent = response.json()
                 await pending_public_run_until_ready(member, app, intent, headers, admission)
-            async with container.database.sessions() as session:
-                saved = await container.knowledge_preparation.store.get(session, UUID(intent['id']))
-                assert saved.hits[0]['file_id'] == file_id and saved.main_run_id is None
+        async with container.database.sessions() as session:
+            saved = await container.knowledge_preparation.store.get(session, UUID(intent['id']))
+            assert saved.hits[0]['file_id'] == file_id
+            assert (saved.main_run_id is not None) == (admission == 'admitted')
         visible = await legacy_work_request(member, 'POST', intent['polling_url'] + '/cancel', headers=headers, json={})
         assert visible.status_code == 200, visible.text
-        assert visible.json()['hits'] == (intent['hits'] if admission == 'admitted' else [])
+        assert 'hits' not in visible.json()
         file = (await admin.get('/api/files/' + file_id)).json()
         assert (
             await admin.patch(
@@ -484,7 +503,7 @@ async def test_public_cancel_filters_sources_using_original_owner_acl(
             assert filtered.json()['run']['id'] == intent['run']['id']
         else:
             assert filtered.json()['run'] is None
-        assert filtered.json()['hits'] == []
+        assert 'hits' not in filtered.json()
         assert len(provider.requests) == count
 
 

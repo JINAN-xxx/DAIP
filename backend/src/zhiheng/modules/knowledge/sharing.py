@@ -12,9 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zhiheng.modules.files.public import AclEntry
 from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.knowledge.contracts import BaseAcl, BaseAclInfo
+from zhiheng.modules.knowledge.contracts import BaseAclInfo
 from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant, KnowledgeInvitation
 from zhiheng.modules.knowledge.service import KnowledgeService
 from zhiheng.shared.errors import AppError
@@ -52,6 +51,7 @@ class SharingMember(BaseModel):
     id: UUID
     name: str
     active: bool
+    can_maintain: bool = False
 
 
 class InvitationPreview(BaseModel):
@@ -72,15 +72,16 @@ class MemberRemoval(BaseModel):
     expected_acl_version: int = Field(strict=True, ge=1)
 
 
+class MemberMaintenance(MemberRemoval):
+    can_maintain: bool = Field(strict=True)
+
+
 class KnowledgeSharing:
     def __init__(self, knowledge: KnowledgeService, identity: IdentityService, token_key: bytes) -> None:
         self.knowledge, self.identity, self._token_key = knowledge, identity, token_key
 
     async def _owner(self, session: AsyncSession, principal: Principal, base_id: UUID) -> KnowledgeBase:
-        base = await self.knowledge.require(session, principal, base_id, manage=True, lock=True)
-        if base.owner_id != principal.id:
-            raise AppError('knowledge_not_found', '知识库不存在', 404)
-        return base
+        return await self.knowledge.require(session, principal, base_id, owner_only=True, lock=True)
 
     def _token(self, base_id: UUID, owner_id: UUID, request_id: UUID) -> str:
         value = hmac.digest(
@@ -183,23 +184,19 @@ class KnowledgeSharing:
         if not any(grant.effect == 'deny' or grant.expires_at is not None for grant in grants):
             return await self.knowledge.acl(session, principal, base_id)
         # Cleanup only removes old restrictions/temporary memberships; it never creates a grant.
-        kept = [
-            AclEntry(user_id=grant.user_id, effect='allow')
-            for grant in grants
-            if grant.effect == 'allow' and grant.expires_at is None
-        ]
-        return await self.knowledge.set_acl(
-            session,
-            principal,
-            base_id,
-            BaseAcl(expected_version=body.expected_acl_version, access='private', entries=kept),
-        )
+        for grant in grants:
+            if grant.effect != 'allow' or grant.expires_at is not None:
+                await session.delete(grant)
+        base.acl_version += 1
+        base.updated_at = utcnow()
+        await session.flush()
+        return await self.knowledge.acl(session, principal, base_id)
 
     async def members(self, session: AsyncSession, principal: Principal, base_id: UUID) -> list[SharingMember]:
         base = await self._owner(session, principal, base_id)
-        identifiers = tuple(
+        grants = tuple(
             await session.scalars(
-                select(KnowledgeGrant.user_id)
+                select(KnowledgeGrant)
                 .where(
                     KnowledgeGrant.base_id == base_id,
                     KnowledgeGrant.effect == 'allow',
@@ -208,17 +205,36 @@ class KnowledgeSharing:
                 .limit(MAX_SHARING_MEMBERS)
             )
         )
+        identifiers = tuple(grant.user_id for grant in grants)
         labels = {user.id: user for user in await self.identity.related_users(session, identifiers)}
         return [
             SharingMember(
-                id=identifier,
-                name=(labels[identifier].display_name or labels[identifier].username)
-                if identifier in labels
+                id=grant.user_id,
+                name=(labels[grant.user_id].display_name or labels[grant.user_id].username)
+                if grant.user_id in labels
                 else '已注销成员',
-                active=identifier in labels and labels[identifier].is_active,
+                active=grant.user_id in labels and labels[grant.user_id].is_active,
+                can_maintain=grant.can_maintain,
             )
-            for identifier in identifiers
+            for grant in grants
         ]
+
+    async def set_maintenance(
+        self, session: AsyncSession, principal: Principal, base_id: UUID, user_id: UUID, body: MemberMaintenance
+    ) -> None:
+        base = await self._owner(session, principal, base_id)
+        self.knowledge.version(base.acl_version, body.expected_acl_version)
+        grant = await session.get(KnowledgeGrant, (base_id, user_id), populate_existing=True)
+        if user_id == base.owner_id or grant is None or grant.effect != 'allow':
+            raise AppError('knowledge_member_not_found', '知识库成员不存在', 404)
+        if body.can_maintain:
+            if grant.expires_at is not None and grant.expires_at <= utcnow():
+                raise AppError('knowledge_member_expired', '成员授权已到期', 409)
+            await self.identity.principal_for_user(session, user_id)
+        if grant.can_maintain != body.can_maintain:
+            grant.can_maintain = body.can_maintain
+            base.acl_version += 1
+            base.updated_at = utcnow()
 
     async def remove_member(
         self, session: AsyncSession, principal: Principal, base_id: UUID, user_id: UUID, body: MemberRemoval

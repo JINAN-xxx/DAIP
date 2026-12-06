@@ -4,6 +4,7 @@ import asyncio
 from time import monotonic
 from uuid import UUID, uuid4
 
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +16,7 @@ from zhiheng.modules.mcp.contracts import (
     CallView,
     CatalogTool,
     ManagedTool,
+    ServerConnection,
     ServerCreate,
     ServerUpdate,
     ServerView,
@@ -22,6 +24,7 @@ from zhiheng.modules.mcp.contracts import (
     ToolGrant,
     ToolSelection,
 )
+from zhiheng.modules.mcp.health import McpConnectionStatus
 from zhiheng.modules.mcp.orm import McpCall, McpServer
 from zhiheng.modules.mcp.publications import McpPublications
 from zhiheng.modules.mcp.transport import McpTransport
@@ -32,6 +35,7 @@ from zhiheng.shared.time import utcnow
 
 MAX_SERVERS_PER_LIST = 100
 MAX_CALLS_PER_LIST = 50
+CONNECTION_PROBE_CONCURRENCY = 10
 
 
 class McpService:
@@ -41,18 +45,24 @@ class McpService:
         identity: IdentityService,
         cipher: CredentialCipher,
         allowed_endpoints: tuple[str, ...],
+        *,
+        redis: Redis,
+        namespace: str,
     ) -> None:
         self.database = database
         self.identity = identity
         self.cipher = cipher
         self.transport = McpTransport(allowed_endpoints)
-        self.publications = McpPublications(database, cipher, self.transport)
+        self.connection_status = McpConnectionStatus(redis, namespace)
+        self.publications = McpPublications(database, cipher, self.transport, self.connection_status)
 
     async def servers(self, session: AsyncSession, principal: Principal) -> list[ServerView]:
         rows = await session.scalars(
             select(McpServer).order_by(McpServer.name, McpServer.id).limit(MAX_SERVERS_PER_LIST)
         )
-        return [self._view(row, principal) for row in rows]
+        servers = list(rows)
+        connections = await self.connection_status.read(servers)
+        return [self._view(row, principal, connected=connections.get(row.id)) for row in servers]
 
     async def catalog(self, session: AsyncSession, principal: Principal) -> list[CatalogTool]:
         if not has_capability(principal, 'mcp', 'use'):
@@ -64,14 +74,23 @@ class McpService:
             .order_by(McpServer.name, McpServer.id)
             .limit(MAX_SERVERS_PER_LIST)
         )
-        return [
-            CatalogTool.model_validate(
-                {**tool.model_dump(), 'server_id': row.id, 'server_name': row.name, 'version': row.version}
-            )
+        entries = [
+            (row, tool)
             for row in rows
             if row.endpoint in self.transport.allowed_endpoints
             for tool in self._tools(row)
             if self._granted(principal, tool, roles)
+        ]
+        connections = await self.connection_status.read([row for row, _ in entries])
+        return [
+            CatalogTool(
+                **tool.model_dump(exclude={'enabled', 'role_ids'}),
+                server_id=row.id,
+                server_name=row.name,
+                version=row.version,
+                connected=connections.get(row.id),
+            )
+            for row, tool in entries
         ]
 
     async def create(self, session: AsyncSession, principal: Principal, body: ServerCreate) -> ServerView:
@@ -109,6 +128,40 @@ class McpService:
         row.version += 1
         return self._view(row, principal)
 
+    async def check_connection(self, principal: Principal, server_id: UUID) -> ServerConnection:
+        require_capability(principal, 'mcp', 'configure')
+        async with self.database.sessions() as session:
+            row = await self._server(session, server_id)
+        return await self._probe_connection(row)
+
+    async def refresh_connections(self) -> None:
+        if not self.transport.allowed_endpoints or not await self.connection_status.claim_refresh():
+            return
+        async with self.database.sessions() as session:
+            rows = (
+                await session.scalars(
+                    select(McpServer)
+                    .where(McpServer.enabled.is_(True), McpServer.endpoint.in_(self.transport.allowed_endpoints))
+                    .order_by(McpServer.name, McpServer.id)
+                    .limit(MAX_SERVERS_PER_LIST)
+                )
+            ).all()
+        for offset in range(0, len(rows), CONNECTION_PROBE_CONCURRENCY):
+            await asyncio.gather(
+                *(self._probe_connection(row) for row in rows[offset : offset + CONNECTION_PROBE_CONCURRENCY])
+            )
+
+    async def _probe_connection(self, row: McpServer) -> ServerConnection:
+        try:
+            await self.transport.check_connection(row.endpoint, self._token(row))
+        except AppError as error:
+            message = '无法读取 MCP 服务凭据' if error.code == 'credential_unavailable' else error.message
+            result = ServerConnection(version=row.version, checked_at=utcnow(), connected=False, message=message)
+        else:
+            result = ServerConnection(version=row.version, checked_at=utcnow(), connected=True)
+        await self.connection_status.record(row.id, row.version, result.connected)
+        return result
+
     async def sync(self, principal: Principal, server_id: UUID, version: int) -> ServerView:
         async with self.database.sessions() as session:
             current = await self.identity.principal_for_user(session, principal.id)
@@ -116,7 +169,11 @@ class McpService:
             row = await self._server(session, server_id)
             self._version(row, version)
             endpoint, token = row.endpoint, self._token(row)
-        tools = await self.transport.discover(endpoint, token)
+        try:
+            tools = await self.transport.discover(endpoint, token)
+        except AppError:
+            await self.connection_status.record(server_id, version, False)
+            raise
         async with self.database.sessions.begin() as session:
             current = await self.identity.principal_for_user(session, principal.id)
             require_capability(current, 'mcp', 'configure')
@@ -131,7 +188,9 @@ class McpService:
             row.tools = [tool.model_dump(mode='json') for tool in synced]
             row.synced_at = utcnow()
             row.version += 1
-            return self._view(row, current)
+            result = self._view(row, current, connected=True)
+        await self.connection_status.record(server_id, result.version, True)
+        return result
 
     async def grant(
         self, session: AsyncSession, principal: Principal, server_id: UUID, name: str, body: ToolGrant
@@ -224,7 +283,7 @@ class McpService:
         return [ManagedTool.model_validate(item) for item in row.tools]
 
     @classmethod
-    def _view(cls, row: McpServer, principal: Principal) -> ServerView:
+    def _view(cls, row: McpServer, principal: Principal, *, connected: bool | None = None) -> ServerView:
         can_configure = has_capability(principal, 'mcp', 'configure')
         can_grant = has_capability(principal, 'mcp', 'grant')
         can_review = can_configure or can_grant or has_capability(principal, 'mcp', 'publish')
@@ -241,6 +300,7 @@ class McpService:
             version=row.version,
             synced_at=row.synced_at,
             tools=tools,
+            connected=connected,
         )
 
     @staticmethod

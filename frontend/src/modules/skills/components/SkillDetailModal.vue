@@ -75,7 +75,7 @@
         "
         class="detail-footer"
       >
-        <a-dropdown :trigger="['click']" :disabled="operationsDisabled">
+        <WorkspaceDropdown :trigger="['click']" :disabled="operationsDisabled">
           <a-button
             type="text"
             class="detail-more"
@@ -105,19 +105,19 @@
               </a-menu-item>
             </a-menu>
           </template>
-        </a-dropdown>
+        </WorkspaceDropdown>
       </div>
     </template>
   </a-modal>
 </template>
 
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { copyMarkdownCode } from '../../../shared/markdownClipboard.ts'
 import { computed } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Menu as AMenu,
   MenuItem as AMenuItem,
   Modal as AModal,

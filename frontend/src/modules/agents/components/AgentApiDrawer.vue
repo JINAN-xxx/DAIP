@@ -14,7 +14,8 @@
     <WorkspaceState v-if="!access" kind="empty" title="暂无已启用配置" />
     <template v-else>
       <div class="api-published">
-        <a-tag color="green">已启用</a-tag><span>应用 {{ access.applicationId }}</span>
+        <a-tag color="green">已启用</a-tag>
+        <span v-if="applicationName">{{ applicationName }}</span>
       </div>
       <section class="api-section">
         <div class="api-section__heading">
@@ -126,28 +127,46 @@
               ><code>{{ item.maskedKey }}</code
               ><span>{{ developerKeyStatusLabel(item.status) }} · {{ agentGrantLabel(item) }}</span>
             </div>
-            <a-popconfirm
+            <a-tooltip
               v-if="
                 canUseCapability('developer', 'key_revoke') &&
                 ['active', 'retiring'].includes(item.status)
               "
-              title="撤销后，该密钥在整个应用中立即失效。继续？"
-              ok-text="撤销"
-              cancel-text="取消"
-              @confirm="revoke(item)"
-              ><a-tooltip title="撤销密钥"
-                ><a-button
-                  type="text"
-                  danger
-                  :loading="revokingId === item.keyId"
-                  aria-label="撤销密钥"
-                  ><template #icon><DeleteOutlined /></template></a-button></a-tooltip
-            ></a-popconfirm>
+              title="撤销密钥"
+            >
+              <a-button
+                type="text"
+                danger
+                :loading="revokingId === item.keyId"
+                :disabled="creating || !!revokingId"
+                aria-label="撤销密钥"
+                @click="revokeTarget = item"
+              >
+                <template #icon><DeleteOutlined /></template>
+              </a-button>
+            </a-tooltip>
           </article>
         </div>
       </section>
     </template>
   </a-drawer>
+  <a-modal
+    :open="modelValue && !!revokeTarget"
+    title="撤销密钥"
+    centered
+    width="min(420px, calc(100vw - 32px))"
+    ok-text="撤销"
+    cancel-text="取消"
+    :ok-button-props="{ danger: true }"
+    :mask-closable="false"
+    @ok="confirmRevoke"
+    @cancel="revokeTarget = null"
+  >
+    <p class="revoke-description">
+      撤销「<strong>{{ revokeTarget?.keyName }}</strong
+      >」后，该密钥会在整个应用中立即失效。
+    </p>
+  </a-modal>
 </template>
 
 <script setup lang="ts">
@@ -164,7 +183,7 @@ import {
   Form as AForm,
   FormItem as AFormItem,
   Input as AInput,
-  Popconfirm as APopconfirm,
+  Modal as AModal,
   Tag as ATag,
   Tooltip as ATooltip
 } from 'ant-design-vue'
@@ -175,6 +194,7 @@ import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import {
   createDeveloperKey,
   defaultInferenceKeyLimits,
+  getApplication,
   listDeveloperKeys,
   revokeDeveloperKey,
   developerKeyStatusLabel
@@ -185,6 +205,8 @@ import { getAgentAccess } from '../presentation.ts'
 const props = defineProps<{ modelValue: boolean; agent: Agent | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const access = computed(() => getAgentAccess(props.agent))
+const applicationName = ref('')
+const applicationScope = new RequestScope()
 const knowledgeIds = computed(() => props.agent?.knowledgeBaseIds ?? [])
 const endpoint = computed(() =>
   props.agent
@@ -205,6 +227,7 @@ const keyForm = reactive({ keyName: '', monthlyPointsLimit: '' }),
   keys = ref<DeveloperKey[]>([]),
   loading = ref(false),
   creating = ref(false),
+  revokeTarget = ref<DeveloperKey | null>(null),
   revokingId = ref(''),
   issuedKey = ref<IssuedKey | null>(null),
   error = ref('')
@@ -227,6 +250,17 @@ async function loadKeys(): Promise<void> {
     if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
   } finally {
     if (context.isCurrent()) loading.value = false
+  }
+}
+async function loadApplicationName(): Promise<void> {
+  const binding = access.value
+  if (!binding || !canUseCapability('developer', 'read')) return
+  const context = applicationScope.replace()
+  try {
+    const application = await getApplication(binding.applicationId, context.signal)
+    if (context.isCurrent()) applicationName.value = application.applicationName
+  } catch {
+    if (context.isCurrent()) applicationName.value = '应用不可用'
   }
 }
 async function createKey(): Promise<void> {
@@ -283,9 +317,21 @@ async function createKey(): Promise<void> {
     if (context.isCurrent()) creating.value = false
   }
 }
-async function revoke(item: DeveloperKey): Promise<void> {
+async function confirmRevoke(): Promise<void> {
+  const keyId = revokeTarget.value?.keyId
+  revokeTarget.value = null
+  const item = keys.value.find((key) => key.keyId === keyId)
   const binding = access.value
-  if (!binding || revokingId.value || creating.value) return
+  if (
+    !props.modelValue ||
+    !binding ||
+    !item ||
+    !canUseCapability('developer', 'key_revoke') ||
+    revokingId.value ||
+    creating.value ||
+    !['active', 'retiring'].includes(item.status)
+  )
+    return
   const context = mutationScope.replace()
   revokingId.value = item.keyId
   error.value = ''
@@ -314,8 +360,11 @@ function clearIssuedKey(): void {
 }
 function reset(): void {
   readScope.replace()
+  applicationScope.replace()
+  applicationName.value = ''
   mutationScope.replace()
   issuedKey.value = null
+  revokeTarget.value = null
   keys.value = []
   keyForm.keyName = ''
   keyForm.monthlyPointsLimit = ''
@@ -336,18 +385,24 @@ watch(
     if (props.modelValue) {
       keyForm.keyName = `${props.agent?.name ?? '智能体'} API`.slice(0, 80)
       void loadKeys()
+      void loadApplicationName()
     }
   },
   { immediate: true }
 )
 onBeforeUnmount(() => {
   readScope.dispose()
+  applicationScope.dispose()
   mutationScope.dispose()
   issuedKey.value = null
 })
 </script>
 
 <style scoped>
+.revoke-description {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .agent-drawer-title {
   display: block;
   overflow-wrap: anywhere;

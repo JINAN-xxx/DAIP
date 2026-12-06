@@ -158,10 +158,18 @@ class KnowledgeBuildAdmission:
         chunk_size, chunk_overlap = selection.chunk_size, selection.chunk_overlap
         existing = await self.existing_job(session, principal, request_id, value)
         if existing is not None:
-            await self.catalog.require(session, principal, base_id, manage=True, include_deleted=True)
+            await self.catalog.require(
+                session, principal, base_id, manage=True, owner_only=operation == 'delete_base', include_deleted=True
+            )
             return existing
         base = await self.catalog.require(
-            session, principal, base_id, manage=True, lock=True, include_deleted=operation == 'delete_base'
+            session,
+            principal,
+            base_id,
+            manage=True,
+            owner_only=operation == 'delete_base',
+            lock=True,
+            include_deleted=operation == 'delete_base',
         )
         self.catalog.idle(base)
         await self.materials.validate_import_policy(session, base, file_ids or [])

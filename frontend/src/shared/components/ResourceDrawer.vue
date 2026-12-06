@@ -1,8 +1,9 @@
 <!-- Adapted from original ResourceDrawer, MIT licensed. -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide, toRef } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { Drawer as ADrawer } from 'ant-design-vue'
+import { popupHostOpen } from '../composables/usePopupDismissal.ts'
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -12,6 +13,7 @@ const props = withDefaults(
   }>(),
   { width: 640, destroyOnClose: false }
 )
+provide(popupHostOpen, toRef(props, 'open'))
 const emit = defineEmits<{ close: [] }>()
 const { width: viewportWidth } = useWindowSize()
 const drawerWidth = computed(() =>

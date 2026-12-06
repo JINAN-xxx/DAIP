@@ -6,6 +6,7 @@ import httpx
 from fastapi import FastAPI
 
 from tests.core.integration.test_platform_module_permissions import grant, member
+from tests.core.integration.test_platform_skills import apply_skill, approve_skill
 from tests.core.permission_support import grants
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_skill_package import markdown
@@ -144,7 +145,10 @@ async def test_skill_use_can_list_published_skills_but_cannot_upload_or_manage_t
 ) -> None:
     seeded = (await admin.get('/api/skills', params={'source': 'upload'})).json()['items'][0]
     path = f'/api/skills/{seeded["id"]}'
-    assert (await admin.put(f'{path}/platform', json={'expected_version': seeded['version']})).status_code == 200
+    submitted = await apply_skill(admin, seeded)
+    assert submitted.status_code == 200, submitted.text
+    approved = await approve_skill(admin, submitted.json())
+    assert approved.status_code == 200, approved.text
     await grant(app, *grants('platform:skills', 'use'))
     async with member(app) as client:
         listing = await client.get('/api/skills', params={'source': 'platform'})

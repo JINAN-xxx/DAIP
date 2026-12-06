@@ -200,12 +200,20 @@ async def test_final_limit_reaches_ranker_and_bounds_the_combined_library_result
         intent = await session.get(RetrievalIntent, UUID(response.json()['id']))
         assert intent.request['top_k'] == limit
     result = await finish_preparation(admin, app, response.json(), headers)
-    assert len(result['hits']) == limit, result
+    if entry == 'public':
+        assert 'hits' not in result
+        async with container.database.sessions() as session:
+            intent = await session.get(RetrievalIntent, UUID(result['id']))
+            assert intent is not None
+            hits = intent.hits
+    else:
+        hits = result['hits']
+    assert len(hits) == limit, result
     calls = [row for row in provider.requests if row['model'] == 'rerank']
     assert calls and all(call['top_n'] == limit for call in calls)
     assert all(len(call['documents']) > limit for call in calls), 'The candidate pool must stay larger than final hits'
     if limit == 15:
-        assert {hit['knowledge_base_id'] for hit in result['hits']} == set(base_ids)
+        assert {hit['knowledge_base_id'] for hit in hits} == set(base_ids)
 
 
 async def test_legacy_draft_and_publication_default_to_eight(

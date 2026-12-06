@@ -63,7 +63,7 @@ async def validate_catalog(*, base_url: str, api_key: str, model: str, timeout_s
     headers = {
         'Authorization': 'Bearer ' + api_key,
         'Accept': 'application/json',
-        'User-Agent': 'zhiheng-platform/0.1.0',
+        'User-Agent': 'zhiheng-platform/1.0.0',
     }
 
     async def check() -> str:

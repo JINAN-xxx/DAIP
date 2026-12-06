@@ -1,5 +1,6 @@
 """Read-only credit state, account, ledger and reservation queries."""
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -19,6 +20,9 @@ from zhiheng.modules.billing.orm import (
 from zhiheng.modules.billing.projections import ZERO, account_summary, reservation_info
 from zhiheng.shared.errors import AppError
 from zhiheng.shared.principal import Principal
+
+if TYPE_CHECKING:
+    from zhiheng.modules.identity.public import IdentityService
 
 MAX_PAGE_SIZE = 200
 
@@ -72,21 +76,29 @@ class CreditQueries:
         user_id: UUID | None = None,
         page: int = 1,
         page_size: int = 20,
+        identity: 'IdentityService | None' = None,
     ) -> dict[str, object]:
         user_id = actor.id if user_id is None else user_id
         self._read_account(actor, user_id)
         self._page(page, page_size)
         query = select(CreditLedger).where(CreditLedger.user_id == user_id)
         total = await session.scalar(select(func.count()).select_from(query.subquery()))
-        rows = await session.scalars(
-            query.order_by(CreditLedger.created_at.desc(), CreditLedger.id)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
+        rows = list(
+            await session.scalars(
+                query.order_by(CreditLedger.created_at.desc(), CreditLedger.id)
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
         )
+        ids = tuple(dict.fromkeys(row.operator_id for row in rows if row.operator_id is not None))
+        names = await identity.related_user_names(session, ids) if identity else {}
+        entries = []
+        for row in rows:
+            entry = CreditLedgerEntry.model_validate(row, from_attributes=True)
+            entry.operator_name = names.get(row.operator_id) if row.operator_id is not None else None
+            entries.append(entry.model_dump(mode='json'))
         return {
-            'items': [
-                CreditLedgerEntry.model_validate(row, from_attributes=True).model_dump(mode='json') for row in rows
-            ],
+            'items': entries,
             'total': total or 0,
             'page': page,
             'page_size': page_size,

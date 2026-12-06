@@ -14,12 +14,13 @@ from zhiheng.modules.agents.contracts import (
     AgentInfo,
     AgentPage,
     AgentSummary,
+    PlazaApplicationInfo,
     PlazaAssistant,
     PlazaAssistantPage,
     PlazaConfig,
     safe_text,
 )
-from zhiheng.modules.agents.orm import Agent, AgentRunAudit, AssistantConversation, AssistantSummary
+from zhiheng.modules.agents.orm import Agent, AgentRunAudit, AssistantConversation, AssistantSummary, PlazaApplication
 from zhiheng.runtime.contracts import TERMINAL_STATUSES, ClaimedRun
 from zhiheng.runtime.orm import Run
 from zhiheng.runtime.runs import ACTIVE_STATUSES
@@ -143,29 +144,106 @@ class AgentService:
         rows = await session.scalars(query.order_by(name, Agent.id).offset((page - 1) * page_size).limit(page_size))
         return PlazaAssistantPage(items=[self._plaza_info(row, principal) for row in rows], total=total or 0)
 
-    async def publish_plaza(
+    async def apply_plaza(
         self,
         session: AsyncSession,
         principal: Principal,
         agent_id: UUID,
         expected_version: int,
         config: PlazaConfig,
-    ) -> AgentInfo:
+        reason: str,
+    ) -> PlazaApplicationInfo:
         principal.require_permission('platform:agents:plaza_publish')
         row = await self._row(session, principal, agent_id, lock=True)
         if row.version != expected_version:
             raise AppError('agent_version_conflict', '智能体已更新，请刷新后重试', 409)
-        row.version += 1
-        row.updated_at = utcnow()
-        row.plaza_version = row.version
-        row.plaza_config = config.model_dump(mode='json')
+        existing = await session.scalar(
+            select(PlazaApplication).where(PlazaApplication.agent_id == agent_id, PlazaApplication.status == 'pending')
+        )
+        if existing is not None:
+            if (
+                existing.agent_version == expected_version
+                and existing.config == config.model_dump(mode='json')
+                and existing.reason == reason
+            ):
+                return PlazaApplicationInfo.model_validate(existing)
+            raise AppError('plaza_application_pending', '已有待审批申请，请先撤回', 409)
+        application = PlazaApplication(
+            agent_id=agent_id,
+            owner_id=principal.id,
+            agent_version=expected_version,
+            config=config.model_dump(mode='json'),
+            reason=reason,
+        )
+        session.add(application)
         await session.flush()
-        return await self.get(session, principal, agent_id)
+        return PlazaApplicationInfo.model_validate(application)
+
+    async def plaza_applications(
+        self, session: AsyncSession, actor: Principal, *, review: bool, offset: int, limit: int
+    ) -> list[PlazaApplicationInfo]:
+        query = select(PlazaApplication)
+        if review:
+            actor.require_permission('platform:agents:plaza_review')
+            query = query.order_by((PlazaApplication.status == 'pending').desc())
+        else:
+            query = query.where(PlazaApplication.owner_id == actor.id)
+        rows = await session.scalars(
+            query.order_by(PlazaApplication.created_at.desc(), PlazaApplication.id).offset(offset).limit(limit)
+        )
+        return [PlazaApplicationInfo.model_validate(row) for row in rows]
+
+    async def plaza_application(
+        self, session: AsyncSession, actor: Principal, application_id: UUID
+    ) -> PlazaApplicationInfo:
+        actor.require_permission('platform:agents:plaza_review')
+        row = await session.get(PlazaApplication, application_id)
+        if row is None:
+            raise AppError('plaza_application_not_found', '上架申请不存在', 404)
+        return PlazaApplicationInfo.model_validate(row)
+
+    async def finish_plaza_application(
+        self,
+        session: AsyncSession,
+        actor: Principal,
+        application_id: UUID,
+        *,
+        status: Literal['approved', 'rejected', 'withdrawn'],
+        note: str = '',
+        config: PlazaConfig | None = None,
+    ) -> PlazaApplicationInfo:
+        if status != 'withdrawn':
+            actor.require_permission('platform:agents:plaza_review')
+        reference = select(PlazaApplication.agent_id).where(PlazaApplication.id == application_id)
+        if status == 'withdrawn':
+            reference = reference.where(PlazaApplication.owner_id == actor.id)
+        agent_id = await session.scalar(reference)
+        if agent_id is None:
+            raise AppError('plaza_application_not_found', '上架申请不存在', 404)
+        agent = await session.scalar(
+            select(Agent).where(Agent.id == agent_id).with_for_update().execution_options(populate_existing=True)
+        )
+        row = await session.get(PlazaApplication, application_id, with_for_update=True, populate_existing=True)
+        assert row is not None
+        if row.status != 'pending':
+            raise AppError('plaza_application_closed', '该申请已经处理', 409)
+        if status == 'approved':
+            if agent is None or not agent.enabled or agent.deleted_at is not None or agent.owner_id != row.owner_id:
+                raise AppError('assistant_disabled', '该助手已停用、删除或归属已变化', 409)
+            assert config is not None
+            agent.version += 1
+            agent.updated_at = utcnow()
+            agent.plaza_version = agent.version
+            agent.plaza_config = config.model_dump(mode='json')
+            row.config = config.model_dump(mode='json')
+        row.status, row.review_note = status, note
+        row.reviewer_id, row.reviewed_at = actor.id, utcnow()
+        await session.flush()
+        return PlazaApplicationInfo.model_validate(row)
 
     async def unpublish_plaza(
         self, session: AsyncSession, principal: Principal, agent_id: UUID, expected_version: int
     ) -> None:
-        principal.require_permission('platform:agents:plaza_publish')
         query = self._published_rows().where(Agent.id == agent_id)
         if not principal.is_admin:
             query = query.where(Agent.owner_id == principal.id)
@@ -177,6 +255,15 @@ class AgentService:
         row.plaza_config = row.plaza_version = None
         row.version += 1
         row.updated_at = utcnow()
+        await self._withdraw_pending_applications(session, principal.id, agent_id, '助手已下架')
+
+    @staticmethod
+    async def _withdraw_pending_applications(session: AsyncSession, actor_id: UUID, agent_id: UUID, note: str) -> None:
+        await session.execute(
+            update(PlazaApplication)
+            .where(PlazaApplication.agent_id == agent_id, PlazaApplication.status == 'pending')
+            .values(status='withdrawn', reviewer_id=actor_id, reviewed_at=utcnow(), review_note=note)
+        )
 
     async def require_enabled_application(
         self, session: AsyncSession, principal: Principal, agent_id: UUID, application_id: UUID, *, lock: bool = False
@@ -252,6 +339,7 @@ class AgentService:
         row.enabled = False
         row.plaza_config = row.plaza_version = None
         row.version += 1
+        await self._withdraw_pending_applications(session, principal.id, agent_id, '助手已删除')
         return info.model_copy(
             update={
                 'version': row.version,

@@ -158,7 +158,7 @@ async def streamable_http(  # noqa: PLR0911, PLR0912 - explicit MCP transport an
         version = params.get('protocolVersion')
         if not isinstance(version, str):
             return failure(request, request_id, -32602, 'protocolVersion is required', 'mcp_invalid_params')
-        result = {
+        result: dict[str, object] = {
             'protocolVersion': version if version in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             'capabilities': {'tools': {}},
             'serverInfo': {'name': 'DAIP MCP', 'version': '1.0'},

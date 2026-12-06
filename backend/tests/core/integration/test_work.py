@@ -56,17 +56,25 @@ async def test_upload_first_draft_reads_files_without_code_execution(admin: http
     task = created.json()
     assert task['goal'] == '' and task['messages'] == []
     endpoint = '/api/work/tasks/' + task['id']
+    query = {'filename': '金额.csv', 'request_id': str(uuid4())}
+    content = '部门,金额\n研发,120\n'.encode()
+    headers = {'Content-Type': 'application/octet-stream'}
     uploaded = await admin.post(
         endpoint + '/files',
-        params={'filename': '金额.csv'},
-        content='部门,金额\n研发,120\n'.encode(),
-        headers={'Content-Type': 'application/octet-stream'},
+        params=query,
+        content=content,
+        headers=headers,
     )
     assert uploaded.status_code == 201, uploaded.text
     current = uploaded.json()
     assert current['version'] == 2 and len(current['inputs']) == 1
     assert set(current['configuration']) == {'model_id', 'skill_slugs'}
     file_id = current['inputs'][0]['file_id']
+    replay = await admin.post(endpoint + '/files', params=query, content=content, headers=headers)
+    assert replay.status_code == 201 and replay.json()['version'] == 2
+    assert [item['file_id'] for item in replay.json()['inputs']] == [file_id]
+    changed = await admin.post(endpoint + '/files', params=query, content=b'other', headers=headers)
+    assert changed.status_code == 409 and changed.json()['error']['code'] == 'idempotency_conflict'
     download = await admin.get(endpoint + '/inputs/' + file_id + '/download')
     assert download.status_code == 200 and download.content == '部门,金额\n研发,120\n'.encode()
 

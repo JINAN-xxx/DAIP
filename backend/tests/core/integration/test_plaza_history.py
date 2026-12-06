@@ -4,6 +4,7 @@ import httpx
 from fastapi import FastAPI
 
 from tests.core.integration.test_assistant_langchain import assistant
+from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.permission_support import account, grants
 
 
@@ -12,7 +13,7 @@ async def test_plaza_history_paginates_owned_conversations_after_unpublishing(
 ) -> None:
     agent = await assistant(admin, model_id)
     base = f'/api/agents/{agent["id"]}'
-    published = await admin.put(f'{base}/plaza', json={'expected_version': agent['version']})
+    published = await approve_plaza(admin, admin, base, agent['version'])
     assert published.status_code == 200, published.text
 
     endpoints = f'{base}/conversations'

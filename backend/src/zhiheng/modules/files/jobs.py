@@ -18,6 +18,7 @@ from zhiheng.shared.time import utcnow
 
 BATCH_SIZE = 100
 LOCK_ID = 784246993
+FILE_INTEGRITY_ISSUES = ('missing', 'invalidkey', 'size_or_hash')
 
 
 class FileJobs:
@@ -94,6 +95,10 @@ class FileJobs:
 
     async def run(self, principal: Principal, kind: JobKind) -> JobInfo:
         principal.require_permission('ai:storage:maintain')
+        if kind == 'reconcile':
+            principal.require_permission('ai:storage:inspect')
+        if kind in {'expiry', 'purge'}:
+            principal.require_permission('ai:storage:delete')
         job_id = uuid4()
         async with self._sessions() as guard:
             connection = await guard.connection()
@@ -276,12 +281,21 @@ class FileJobs:
         return 1
 
     async def _issue(
-        self, session: AsyncSession, job_id: UUID, *, key: str, kind: str, file_id: UUID | None, size: int | None
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+        *,
+        key: str,
+        kind: str,
+        file_id: UUID | None,
+        expected_size: int | None = None,
+        actual_size: int | None = None,
     ) -> None:
         identity = f'{kind}:{file_id or key}'
         issue = await session.scalar(
             select(FileReconcileIssue).where(FileReconcileIssue.identity_key == identity).with_for_update()
         )
+        size = expected_size if file_id else actual_size
         if issue is None:
             session.add(
                 FileReconcileIssue(
@@ -292,12 +306,15 @@ class FileJobs:
                     kind=kind,
                     size=size,
                     detail=kind,
-                    expected_size=size if file_id else None,
-                    actual_size=size if not file_id else None,
+                    expected_size=expected_size,
+                    actual_size=actual_size,
                 )
             )
-        elif issue.status == 'resolved':
-            issue.status = 'open'
+            return
+        if issue.status == 'resolved' or (issue.expected_size, issue.actual_size) != (expected_size, actual_size):
+            if issue.status == 'resolved':
+                issue.status = 'open'
+            issue.size, issue.expected_size, issue.actual_size = size, expected_size, actual_size
             issue.version += 1
             issue.updated_at = utcnow()
             issue.job_id = job_id
@@ -346,7 +363,9 @@ class FileJobs:
                 # Registration can commit after the page query; recheck after IO before reporting an orphan.
                 exists = await session.scalar(select(FileRecord.id).where(FileRecord.storage_key == entry.key))
                 if exists is None:
-                    await self._issue(session, job_id, key=entry.key, kind='orphan', file_id=None, size=stored.size)
+                    await self._issue(
+                        session, job_id, key=entry.key, kind='orphan', file_id=None, actual_size=stored.size
+                    )
                     changed += 1
         next_file = str(candidates[-1][0]) if len(candidates) == BATCH_SIZE else ''
         next_object = entries[-1].key if len(entries) == BATCH_SIZE else ''
@@ -361,9 +380,11 @@ class FileJobs:
                 await self.after_purge(file_id)
             return 0
         kind = None
+        actual_size = None
         try:
             stored = await self._files.storage.inspect(key)
-            if stored.size != size or stored.sha256 != sha:
+            actual_size = stored.size
+            if actual_size != size or stored.sha256 != sha:
                 kind = 'size_or_hash'
         except AppError as error:
             if error.code == 'file_storage_unavailable':
@@ -374,16 +395,39 @@ class FileJobs:
             if row is None or row.status in {'purging', 'purged'}:
                 return 0
             if kind is not None:
-                await self._issue(session, job_id, key=key, kind=kind, file_id=file_id, size=size)
+                await self._issue(
+                    session,
+                    job_id,
+                    key=key,
+                    kind=kind,
+                    file_id=file_id,
+                    expected_size=size,
+                    actual_size=actual_size,
+                )
                 if row.storage_status != 'quarantined':
                     row.storage_status = 'missing' if kind == 'missing' else 'invalid'
                 return 1
             if row.storage_status != 'quarantined':
                 row.storage_status = 'normal'
+                await session.execute(
+                    update(FileReconcileIssue)
+                    .where(
+                        FileReconcileIssue.identity_key.in_([f'{kind}:{file_id}' for kind in FILE_INTEGRITY_ISSUES]),
+                        FileReconcileIssue.storage_key == key,
+                        FileReconcileIssue.status == 'open',
+                    )
+                    .values(
+                        status='resolved',
+                        version=FileReconcileIssue.version + 1,
+                        updated_at=utcnow(),
+                        job_id=job_id,
+                    )
+                )
         return 0
 
     async def issue_action(self, principal: Principal, issue_id: UUID, body: IssueAction) -> ReconcileIssueInfo:
         principal.require_permission('ai:storage:maintain')
+        principal.require_permission('ai:storage:inspect')
         async with self._transaction() as session:
             await self._lock_issue_maintenance(session)
             issue = await session.scalar(

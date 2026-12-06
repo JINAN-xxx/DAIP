@@ -43,7 +43,7 @@ x-core-environment: &core-environment
   ZHIHENG_SANDBOX_PIP_INDEX_URL: ${CORE_SANDBOX_PIP_INDEX_URL:-https://pypi.org/simple}
 
 x-core-backend: &core-backend
-  image: ${CORE_BACKEND_IMAGE:-zhiheng-core-api:0.1.0}
+  image: ${CORE_BACKEND_IMAGE:-zhiheng-core-api:1.0.0}
   build:
     context: ../../backend
     dockerfile: Dockerfile.core
@@ -297,7 +297,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${CORE_FRONTEND_IMAGE:-zhiheng-core-web:0.1.0}
+    image: ${CORE_FRONTEND_IMAGE:-zhiheng-core-web:1.0.0}
     build:
       context: ../../frontend
       dockerfile: Dockerfile.core

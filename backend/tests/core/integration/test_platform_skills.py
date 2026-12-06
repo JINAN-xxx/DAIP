@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from tests.core.integration.test_assistant_langchain import assistant, execute, send
+from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.integration.test_skills import install
 from tests.core.permission_support import account, grants
@@ -19,6 +20,19 @@ from zhiheng.modules.skills.orm import Skill, SkillRevision
 from zhiheng.modules.skills.public import SkillService, require_frozen_available, resolve_selection
 from zhiheng.runtime.orm import Run
 from zhiheng.shared.errors import AppError
+
+APPLICATIONS = '/api/skills/platform/applications'
+
+
+async def apply_skill(client: httpx.AsyncClient, skill: dict) -> httpx.Response:
+    return await client.put(
+        f'/api/skills/{skill["id"]}/platform',
+        json={'expected_version': skill['version'], 'reason': 'Share instructions with the team'},
+    )
+
+
+async def approve_skill(reviewer: httpx.AsyncClient, application: dict) -> httpx.Response:
+    return await reviewer.post(f'{APPLICATIONS}/{application["id"]}/review', json={'approve': True})
 
 
 async def test_upgrade_moves_only_admin_presets_into_a_private_library(settings: Settings) -> None:
@@ -59,21 +73,29 @@ async def test_upgrade_moves_only_admin_presets_into_a_private_library(settings:
                 assert (row.deleted_at is not None) == (row.owner_id == other.id)
                 assert revision is not None and revision.package_bytes
             selected = next(item for item in library.items if item.status == 'enabled')
-            await skills.publish_platform(session, root, selected.id, selected.version)
+            application = await skills.apply_platform(
+                session, root, selected.id, selected.version, 'Share instructions'
+            )
+            await skills.finish_platform_application(
+                session, root, application.id, status='approved', load_applicant=identity.principal_for_user
+            )
             assert (await skills.list_skills(session, other.id, source='platform')).total == 1
     finally:
         await engine.dispose()
 
 
-async def test_platform_publication_uses_latest_release_and_preserves_frozen_execution(
+async def test_platform_publication_uses_latest_release_and_preserves_frozen_execution(  # noqa: PLR0915 - verify one continuous publication lifecycle
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:
     old = await install(admin, 'manual', 'Original instruction')
     path = f'/api/skills/{old["id"]}/platform'
     detail_path = f'/api/skills/platform/{old["id"]}'
     assert (await admin.get(detail_path)).status_code == 404
-    release = await admin.put(path, json={'expected_version': old['version']})
-    assert release.status_code == 200, release.text
+    release = await apply_skill(admin, old)
+    assert release.status_code == 200 and release.json()['status'] == 'pending', release.text
+    assert (await admin.get(detail_path)).status_code == 404
+    approved = await approve_skill(admin, release.json())
+    assert approved.status_code == 200 and approved.json()['status'] == 'approved', approved.text
     async with account(admin, app, *grants('platform:skills', 'use', 'update')) as (user, _, account_info):
         owner = UUID(account_info['id'])
         visible = (await user.get('/api/skills', params={'source': 'platform'})).json()['items']
@@ -85,7 +107,7 @@ async def test_platform_publication_uses_latest_release_and_preserves_frozen_exe
         assert detail.json()['skill'] == published
         assert detail.json()['content'].endswith('Original instruction')
         assert (await user.get(f'/api/skills/{old["id"]}/content')).status_code == 404
-        assert (await user.put(path, json={'expected_version': release.json()['version']})).status_code == 403
+        assert (await apply_skill(user, old)).status_code == 403
         available = (await user.get('/api/skills/available')).json()
         key = next(item['slug'] for item in available if item['source'] == 'platform')
         database = app.state.container.database
@@ -98,7 +120,14 @@ async def test_platform_publication_uses_latest_release_and_preserves_frozen_exe
         async with database.sessions.begin() as session:
             still_old = await resolve_selection(session, owner, [key])
         assert still_old == original
-        republished = await admin.put(path, json={'expected_version': updated['version']})
+        application = await apply_skill(admin, updated)
+        assert application.status_code == 200, application.text
+        assert (await user.get(detail_path)).json()['content'].endswith('Original instruction')
+        latest_personal = await install(admin, 'manual', 'Private iteration')
+        content_path = f'{APPLICATIONS}/{application.json()["id"]}/content'
+        assert (await admin.get(content_path)).json()['content'].endswith('Updated instruction')
+        assert (await user.get(content_path)).status_code == 404
+        republished = await approve_skill(admin, application.json())
         assert republished.status_code == 200, republished.text
         refreshed = (await user.get(detail_path)).json()
         assert refreshed['skill']['revision_id'] == updated['revision_id']
@@ -110,8 +139,12 @@ async def test_platform_publication_uses_latest_release_and_preserves_frozen_exe
         assert 'Updated instruction' in latest.revisions[0].content
         assert 'Original instruction' in package.content
 
+        latest_personal = (await admin.get(f'/api/skills/{latest_personal["id"]}')).json()
+        pending = await apply_skill(admin, latest_personal)
+        assert pending.status_code == 200, pending.text
         hide = await admin.request('DELETE', path, json={'expected_revision_id': updated['revision_id']})
         assert hide.status_code == 204, hide.text
+        assert (await approve_skill(admin, pending.json())).status_code == 409
         assert (await user.get(detail_path)).status_code == 404
         assert key not in {item['slug'] for item in (await user.get('/api/skills/available')).json()}
         async with database.sessions.begin() as session:
@@ -119,59 +152,58 @@ async def test_platform_publication_uses_latest_release_and_preserves_frozen_exe
                 await resolve_selection(session, owner, [key])
 
 
-async def test_role_delegates_skill_publication_only_for_owned_skills(admin: httpx.AsyncClient, app: FastAPI) -> None:
-    permission = 'platform:skills:platform_publish'
+async def test_skill_applicant_and_review_permissions_are_independent(admin: httpx.AsyncClient, app: FastAPI) -> None:
     catalog = await admin.get('/api/admin/permissions')
     assert catalog.status_code == 200, catalog.text
-    assert next(item for item in catalog.json()['items'] if item['code'] == permission)['label'] == '平台发布'
+    labels = {item['code']: item['label'] for item in catalog.json()['items']}
+    assert labels['platform:skills:platform_publish'] == '申请上架'
+    assert labels['platform:skills:platform_review'] == '上架审批'
     other = await install(admin, 'other-skill')
-    other_path = f'/api/skills/{other["id"]}/platform'
-    other_release = await admin.put(other_path, json={'expected_version': other['version']})
-    assert other_release.status_code == 200, other_release.text
-
     initial = grants('platform:skills', 'create', 'update')
     async with account(admin, app, *initial) as (publisher, role, _):
         skill = await install(publisher, 'owned-skill')
-        path = f'/api/skills/{skill["id"]}/platform'
+        assert (await apply_skill(publisher, skill)).status_code == 403
         role_path = f'/api/admin/roles/{role["id"]}'
-        assert (await publisher.put(path, json={'expected_version': skill['version']})).status_code == 403
-
         authorized = await admin.patch(
-            role_path, json={'permissions': sorted(initial | {permission}), 'expected_version': role['version']}
+            role_path,
+            json={
+                'permissions': sorted(initial | {'platform:skills:platform_publish'}),
+                'expected_version': role['version'],
+            },
         )
         assert authorized.status_code == 200, authorized.text
-        published = await publisher.put(path, json={'expected_version': skill['version']})
-        assert published.status_code == 200, published.text
-        assert (
-            await publisher.put(other_path, json={'expected_version': other_release.json()['version']})
-        ).status_code == 404
-        assert (
-            await publisher.request('DELETE', other_path, json={'expected_revision_id': other['revision_id']})
-        ).status_code == 404
+        assert (await apply_skill(publisher, other)).status_code == 404
+        application = await apply_skill(publisher, skill)
+        assert application.status_code == 200, application.text
+        info = application.json()
+        assert (await publisher.get(APPLICATIONS)).json()[0]['id'] == info['id']
+        assert (await publisher.get(APPLICATIONS, params={'review': True})).status_code == 403
+        assert (await approve_skill(publisher, info)).status_code == 403
+        assert (await admin.post(f'{APPLICATIONS}/{info["id"]}/withdraw', json={})).status_code == 404
 
-        draft = await install(publisher, 'owned-skill', 'Updated instructions')
-        updated = await publisher.put(path, json={'expected_version': draft['version']})
-        assert updated.status_code == 200, updated.text
-        assert updated.json()['platform_revision_id'] == draft['revision_id']
-        withdrawal = {'expected_revision_id': draft['revision_id']}
-        assert (await publisher.request('DELETE', path, json=withdrawal)).status_code == 204
-        personal = (await publisher.get(f'/api/skills/{skill["id"]}')).json()
-        assert personal['platform_revision_id'] is None
-        assert (await publisher.put(path, json={'expected_version': personal['version']})).status_code == 200
+        async with account(admin, app, *grants('platform:skills', 'platform_review')) as (reviewer, _, _):
+            assert (await apply_skill(reviewer, skill)).status_code == 403
+            queue = (await reviewer.get(APPLICATIONS, params={'review': True})).json()
+            assert queue[0]['id'] == info['id'] and queue[0]['owner_name']
+            path = f'{APPLICATIONS}/{info["id"]}/review'
+            assert (await reviewer.post(path, json={'approve': False, 'note': '  '})).status_code == 422
+            failed = await reviewer.post(path, json={'approve': False, 'note': '请补充使用说明'})
+            assert failed.status_code == 200 and failed.json()['status'] == 'rejected', failed.text
+            assert (await publisher.get(APPLICATIONS)).json()[0]['review_note'] == '请补充使用说明'
 
+        pending = (await apply_skill(publisher, skill)).json()
+        withdrawn = await publisher.post(f'{APPLICATIONS}/{pending["id"]}/withdraw', json={})
+        assert withdrawn.status_code == 200 and withdrawn.json()['status'] == 'withdrawn', withdrawn.text
+        assert (await approve_skill(admin, pending)).status_code == 409
+
+        pending = (await apply_skill(publisher, skill)).json()
         revoked = await admin.patch(
             role_path, json={'permissions': sorted(initial), 'expected_version': authorized.json()['version']}
         )
         assert revoked.status_code == 200, revoked.text
-        assert (await publisher.request('DELETE', path, json=withdrawal)).status_code == 403
-        assert (await admin.request('DELETE', path, json=withdrawal)).status_code == 204
-        remaining = (await admin.get('/api/skills', params={'source': 'platform'})).json()['items']
-        assert [item['id'] for item in remaining] == [other['id']]
-        logs = (await admin.get('/api/admin/logs', params={'kind': 'operation', 'search': '平台技能'})).json()['items']
-        owned = [row for row in logs if row['resource_id'] == skill['id']]
-        assert sum(row['action'] == 'skill.platform.publish' for row in owned) == 3
-        assert sum(row['action'] == 'skill.platform.withdraw' for row in owned) == 2
-        assert owned[0]['username'] == 'admin'
+        approval = await approve_skill(admin, pending)
+        assert approval.status_code == 409 and approval.json()['error']['code'] == 'skill_applicant_forbidden'
+        assert (await admin.get(f'/api/skills/platform/{skill["id"]}')).status_code == 404
 
 
 async def test_platform_skill_is_selectable_in_work_and_runs_in_plaza_assistant(
@@ -179,13 +211,15 @@ async def test_platform_skill_is_selectable_in_work_and_runs_in_plaza_assistant(
 ) -> None:
     instruction = 'PLATFORM SKILL TEST INSTRUCTION'
     skill = await install(admin, 'reference-workflow', instruction)
-    published = await admin.put(f'/api/skills/{skill["id"]}/platform', json={'expected_version': skill['version']})
+    application = await apply_skill(admin, skill)
+    assert application.status_code == 200, application.text
+    published = await approve_skill(admin, application.json())
     assert published.status_code == 200, published.text
     available = (await admin.get('/api/skills/available')).json()
     slug = next(item['slug'] for item in available if item['source'] == 'platform' and item['id'] == skill['id'])
     agent = await assistant(admin, model_id, skill_slugs=[slug])
     base = f'/api/agents/{agent["id"]}'
-    promoted = await admin.put(f'{base}/plaza', json={'expected_version': agent['version']})
+    promoted = await approve_plaza(admin, admin, base, agent['version'])
     assert promoted.status_code == 200, promoted.text
 
     async with account(admin, app, *grants('platform:agents', 'use')) as (member, _, _):
@@ -229,7 +263,7 @@ async def test_private_skill_is_used_only_through_its_published_assistant(
     skill = await install(admin, 'private-assistant-workflow', marker)
     agent = await assistant(admin, model_id, skill_slugs=[skill['slug']])
     base = f'/api/agents/{agent["id"]}'
-    published = await admin.put(f'{base}/plaza', json={'expected_version': agent['version']})
+    published = await approve_plaza(admin, admin, base, agent['version'])
     assert published.status_code == 200, published.text
 
     async with account(admin, app, *grants('platform:agents', 'use'), *grants('platform:skills')) as (visitor, _, _):
@@ -281,7 +315,7 @@ async def test_private_skill_is_used_only_through_its_published_assistant(
         assert removed.status_code == 409
         assert removed.json()['error']['details']['references'] == refs
 
-        republished = await admin.put(f'{base}/plaza', json={'expected_version': updated.json()['version']})
+        republished = await approve_plaza(admin, admin, base, updated.json()['version'])
         assert republished.status_code == 200, republished.text
         disabled = await admin.patch(
             f'{skill_path}/status', json={'status': 'disabled', 'expected_version': skill['version']}

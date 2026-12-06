@@ -20,6 +20,7 @@ from tests.core.integration.test_skills import install, prepare
 from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_turn as turn
 from tests.core.legacy_work import legacy_work_request, published
+from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
 from zhiheng.modules.knowledge.orm import RetrievalIntent
 from zhiheng.runtime.orm import Run
@@ -344,6 +345,40 @@ async def test_file_lists_stats_filters_and_explicit_share(admin: httpx.AsyncCli
         )
         assert revoked.status_code == 200, revoked.text
         assert (await stranger.get(f'/api/files/{private["id"]}/download')).status_code == 404
+
+
+async def test_file_download_requires_current_module_and_file_access(admin: httpx.AsyncClient, app: FastAPI) -> None:
+    file = await source(admin, 'module-permissions.txt', b'An explicitly shared file')
+    path = f'/api/files/{file["id"]}'
+    permissions = grants('platform:knowledge')
+    async with account(admin, app, *permissions) as (member, role, user):
+        shared = await admin.patch(
+            f'{path}/acl',
+            json={
+                'expected_version': file['acl_version'],
+                'access': 'private',
+                'entries': [{'user_id': user['id'], 'effect': 'allow'}],
+            },
+        )
+        assert shared.status_code == 200, shared.text
+        allowed = await member.get(f'{path}/download')
+        assert allowed.status_code == 200 and allowed.content == b'An explicitly shared file', allowed.text
+
+        role_path = f'/api/admin/roles/{role["id"]}'
+        disabled = await admin.patch(
+            role_path,
+            json={'expected_version': role['version'], 'permissions': []},
+        )
+        assert disabled.status_code == 200, disabled.text
+        assert (await member.get('/api/files')).status_code == 403
+        assert (await member.get(f'{path}/download')).status_code == 403
+
+        enabled = await admin.patch(
+            role_path,
+            json={'expected_version': disabled.json()['version'], 'permissions': sorted(permissions)},
+        )
+        assert enabled.status_code == 200, enabled.text
+        assert (await member.get(f'{path}/download')).status_code == 200
 
 
 async def test_file_admin_delegation_preserves_explicit_personal_skill_boundary(
@@ -818,10 +853,10 @@ async def test_storage_governance_permissions_do_not_grant_private_file_access(
         assert denied.status_code == 403, denied.text
     async with account(admin, app, *grants('ai:storage')) as (reader, _, _):
         response = await legacy_work_request(reader, method, endpoint, json=body)
-        expected = 200 if method == 'GET' and operation != 'users' else 403
+        expected = 200 if operation in {'policy', 'policies'} else 403
         assert response.status_code == expected, response.text
         assert (await reader.get('/api/files/' + file['id'])).status_code == 404
-    async with account(admin, app, *grants('ai:storage', 'configure', 'maintain')) as (writer, _, _):
+    async with account(admin, app, *grants('ai:storage', 'configure', 'inspect', 'maintain')) as (writer, _, _):
         allowed = await legacy_work_request(writer, method, endpoint, json=body)
         assert allowed.status_code in ({403} if operation == 'users' else {200, 201, 204}), allowed.text
         assert (await writer.get('/api/files/' + file['id'] + '/download')).status_code == 404

@@ -1,6 +1,12 @@
 <!-- Adapted from the original platform UI, MIT licensed. -->
 <template>
   <section class="usage-panel">
+    <ApplicationPanelToolbar v-if="canQuery">
+      <span v-if="!loading || rows.length">共 {{ total }} 条调用</span>
+      <template #actions>
+        <RefreshButton label="刷新调用记录" :loading="loading" @click="$emit('retry')" />
+      </template>
+    </ApplicationPanelToolbar>
     <WorkspaceState
       v-if="!canQuery"
       kind="forbidden"
@@ -21,7 +27,7 @@
       message="公开接口调用完成后会在此展示。"
     />
     <div v-else class="usage-list">
-      <div v-if="error" class="stale-notice">刷新失败，当前用量数据可能已过期。</div>
+      <ListRefreshWarning v-if="error" :error="error" />
       <div class="usage-mobile-list">
         <article v-for="row in rows" :key="usageRowKey(row)" class="usage-mobile-item">
           <strong>{{ formatTime(row.startedAt) }}</strong>
@@ -99,8 +105,11 @@
 
 <script setup lang="ts">
 import { Pagination as APagination, Tag as ATag } from 'ant-design-vue'
+import ApplicationPanelToolbar from './ApplicationPanelToolbar.vue'
+import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
+import ListRefreshWarning from '../../../shared/components/ListRefreshWarning.vue'
 import type { ApplicationUsage } from '../api/index.ts'
 withDefaults(
   defineProps<{
@@ -117,16 +126,16 @@ withDefaults(
 defineEmits<{ retry: []; 'page-change': [page: number, size: number] }>()
 const columns = [
   { title: '开始时间', dataIndex: 'startedAt', key: 'startedAt', width: 150 },
-  { title: '类型', key: 'operationType', width: 100 },
   { title: '模型', dataIndex: 'modelCode', key: 'modelCode', width: 150, ellipsis: true },
+  { title: '类型', key: 'operationType', width: 100 },
+  { title: '运行状态', key: 'status', width: 90 },
   { title: '输入 / 输出 Token', key: 'tokens', width: 160 },
   { title: '检索单元', key: 'searchUnits', width: 110 },
   { title: '计费 / 成本', key: 'billableCost', width: 130 },
-  { title: '运行状态', key: 'status', width: 90 },
   { title: '核算状态', key: 'usageStatus', width: 100 }
 ]
 const operationTypeLabel = (value: string) =>
-  ({ chat: '对话', embedding: '向量', rerank: '排序' })[value] ?? value
+  ({ chat: '对话', embedding: '向量', rerank: '重排序' })[value] ?? '其他调用'
 const statusLabel = (value: string) =>
   ({
     completed: '成功',
@@ -136,9 +145,9 @@ const statusLabel = (value: string) =>
     running: '运行中',
     pending: '待执行',
     cancel_requested: '正在停止'
-  })[value] ?? value
+  })[value] ?? '状态未知'
 const usageStatusLabel = (value: string) =>
-  ({ known: '已核算', unknown: '待核对', pending: '待核算' })[value] ?? value
+  ({ known: '已核算', unknown: '待核对', pending: '待核算' })[value] ?? '状态未知'
 const usageRowKey = (row: ApplicationUsage) => row.id
 const formatTime = (value: string) => new Date(value).toLocaleString('zh-CN')
 const formatCost = (value: string | null) => (value === null ? '待核对' : value)
@@ -150,22 +159,9 @@ const costLabel = (row: ApplicationUsage): string => {
 </script>
 
 <style scoped lang="scss">
-.usage-list {
-  display: grid;
-  gap: 12px;
-  padding-bottom: 14px;
-}
-
 .usage-list > :deep(.ant-pagination) {
-  padding: 0 14px;
+  margin: 12px 16px;
   justify-content: flex-end;
-}
-
-.stale-notice {
-  padding: 8px 14px;
-  color: var(--color-warning-900);
-  background: var(--color-warning-50);
-  font-size: 12px;
 }
 
 .usage-mobile-list {

@@ -87,6 +87,7 @@ class KnowledgeGrant(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'), primary_key=True)
     effect: Mapped[str] = mapped_column(String(8))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    can_maintain: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false')
 
 
 class KnowledgeInvitation(Base):

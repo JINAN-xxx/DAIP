@@ -21,7 +21,7 @@
 
 调试客户端提交请求历史。API 调用方传入本轮消息，后续使用响应中的 `conversation_id` 续聊。Worker 复用正式会话的记忆和摘要，校验 API 会话归属及原 Key 权限。
 
-外部 API 继续检查应用、原 Key、`agents:invoke`、对象授权与当前权限。助手启停沿用 `agents:publish`，广场管理使用 `agents:plaza_publish` 并检查助手所有权。跨所有者只允许超级管理员下架。
+外部 API 检查应用、原 Key、`agents:invoke`、对象授权与当前权限。助手启停使用 `agents:publish`。申请上架使用 `agents:plaza_publish` 并检查助手所有权。审批使用独立的 `agents:plaza_review`。已上架助手可由所有者主动下架，超级管理员可紧急下架。
 
 ## 公共执行机制
 

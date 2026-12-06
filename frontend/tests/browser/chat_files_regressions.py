@@ -92,7 +92,7 @@ class ChatFilesUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('受控提交失败',exact=True)).to_be_visible()
         self.assertEqual(self.changes[0]['file_ids'],['upload-1'])
         self.assertEqual(self.changes[0]['message'],'请分析上传的文件。')
-        await self.page.get_by_role('button',name='使用原请求重试',exact=True).click()
+        await self.page.get_by_role('button',name='确认原请求',exact=True).click()
         await self.page.wait_for_timeout(200)
         self.assertEqual(self.changes[0],self.changes[1])
 
@@ -175,7 +175,7 @@ class ChatFilesUIRegressions(DeveloperBoundary):
         await expect(self.page.locator('.composer .attachment-card')).to_have_count(1)
         await expect(self.page.locator('.message-row.user')).to_have_count(0)
         await expect(draft).to_have_value('阅读这份附件')
-        await expect(self.page.get_by_role('button', name='使用原请求重试', exact=True)).to_have_count(0)
+        await expect(self.page.get_by_role('button', name='确认原请求', exact=True)).to_have_count(0)
         await expect(self.page.locator('.chat-alert')).to_have_count(0)
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))

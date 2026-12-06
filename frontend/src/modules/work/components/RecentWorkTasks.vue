@@ -12,7 +12,7 @@
         <a-radio-button value="archived">已归档</a-radio-button>
       </a-radio-group>
       <div class="recent-work__heading-actions">
-        <a-dropdown
+        <WorkspaceDropdown
           v-if="status !== 'archived'"
           :trigger="['click']"
           placement="bottomRight"
@@ -37,7 +37,7 @@
               <a-menu-item key="completed">已完成</a-menu-item>
             </a-menu>
           </template>
-        </a-dropdown>
+        </WorkspaceDropdown>
         <RefreshButton label="刷新工作列表" :loading="loading" @click="emitFilters" />
       </div>
     </div>
@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import {
   DeleteOutlined,
@@ -126,7 +127,6 @@ import {
   SearchOutlined
 } from '@ant-design/icons-vue'
 import {
-  Dropdown as ADropdown,
   Empty as AEmpty,
   Input as AInput,
   Menu as AMenu,

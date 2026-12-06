@@ -22,7 +22,12 @@ from zhiheng.modules.identity.admin_permissions import (
 from zhiheng.modules.identity.builtin_roles import sync_builtin_role_membership
 from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
 from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import invalid_dependencies, is_granted
+from zhiheng.shared.permission_policy import (
+    DEPARTMENT_USAGE_SCOPE_CODES,
+    MEMBER_SCOPE_CODES,
+    invalid_dependencies,
+    is_granted,
+)
 
 if TYPE_CHECKING:
     import builtins
@@ -59,6 +64,14 @@ def _page(items: builtins.list[dict[str, Any]], total: int, page: int, page_size
 class IdentityAdminService:
     def __init__(self, identity: IdentityService) -> None:
         self.identity = identity
+
+    async def _require_scoped_member(
+        self, session: AsyncSession, principal: Principal, user: IdentityUser
+    ) -> tuple[UUID, ...] | None:
+        scope = await self.identity.managed_member_scope(session, principal)
+        if scope is not None and (user.department_id not in scope or user.is_admin):
+            raise _error('admin_resource_not_found', '管理资源不存在', 404)
+        return scope
 
     @staticmethod
     def _model(kind: str) -> type[AdminRow]:
@@ -103,14 +116,18 @@ class IdentityAdminService:
         if kind == 'users':
             assignments = (
                 await session.execute(
-                    select(IdentityUserRole.role_id, IdentityRole.name)
-                    .join(IdentityRole, IdentityRole.id == IdentityUserRole.role_id)
-                    .where(IdentityUserRole.user_id == row.id)
+                    select(IdentityUserRole.role_id, IdentityRole.name, IdentityDepartment.name)
+                    .select_from(IdentityUser)
+                    .outerjoin(IdentityDepartment, IdentityDepartment.id == IdentityUser.department_id)
+                    .outerjoin(IdentityUserRole, IdentityUserRole.user_id == IdentityUser.id)
+                    .outerjoin(IdentityRole, IdentityRole.id == IdentityUserRole.role_id)
+                    .where(IdentityUser.id == row.id)
                     .order_by(IdentityUserRole.role_id)
                 )
             ).all()
-            result['role_ids'] = [role_id for role_id, _ in assignments]
-            result['role_names'] = [name for _, name in assignments]
+            result['department_name'] = assignments[0][2] if assignments else None
+            result['role_ids'] = [role_id for role_id, _, _ in assignments if role_id is not None]
+            result['role_names'] = [name for _, name, _ in assignments if name is not None]
         if kind == 'roles':
             assert isinstance(row, IdentityRole)
             result['permissions'] = without_retired_permissions(row.permissions)
@@ -139,6 +156,9 @@ class IdentityAdminService:
         query = select(model)
         if kind == 'users':
             query = query.where(IdentityUser.deleted_at.is_(None))
+            scope = await self.identity.managed_member_scope(session, principal)
+            if scope is not None:
+                query = query.where(IdentityUser.department_id.in_(scope), IdentityUser.is_admin.is_(False))
         if is_active is not None:
             query = query.where(model.__table__.c.is_active.is_(is_active))
         if search:
@@ -157,7 +177,10 @@ class IdentityAdminService:
     async def get(self, session: AsyncSession, principal: Principal, kind: str, identifier: UUID) -> dict[str, Any]:
         self._model(kind)
         principal.require_permission(f'system:{kind}:read')
-        return await self._dto(session, kind, await self._row(session, kind, identifier))
+        row = await self._row(session, kind, identifier)
+        if isinstance(row, IdentityUser):
+            await self._require_scoped_member(session, principal, row)
+        return await self._dto(session, kind, row)
 
     @staticmethod
     def _grant_permissions(principal: Principal, permissions: builtins.list[str]) -> builtins.list[str]:
@@ -166,6 +189,10 @@ class IdentityAdminService:
             raise _error('unknown_permission', '包含未接通的权限代码')
         if invalid_dependencies(proposed):
             raise _error('permission_dependency', '请先授予同一模块的查看权限')
+        if 'system:users:read' in proposed and len(proposed.intersection(MEMBER_SCOPE_CODES)) != 1:
+            raise _error('invalid_member_scope', '请选择一项用户管理范围')
+        if len(proposed.intersection(DEPARTMENT_USAGE_SCOPE_CODES)) > 1:
+            raise _error('invalid_department_usage_scope', '请选择一项部门用量查看范围')
         if not principal.is_admin and not proposed <= principal.permissions:
             raise _error('permission_escalation', '不能授予超出本人范围的权限', 403)
         return sorted(proposed)
@@ -275,14 +302,23 @@ class IdentityAdminService:
             )
         )
 
-    async def _manage_user_roles(self, session: AsyncSession, principal: Principal, user_id: UUID) -> None:
+    async def _manage_user_roles(
+        self, session: AsyncSession, principal: Principal, user_id: UUID, *, department_scoped: bool = False
+    ) -> None:
         if principal.is_admin:
             return
         roles = await session.scalars(
             select(IdentityRole).join(IdentityUserRole).where(IdentityUserRole.user_id == user_id)
         )
         for role in roles:
-            self._grant_permissions(principal, without_retired_permissions(role.permissions))
+            permissions = without_retired_permissions(role.permissions)
+            if (
+                department_scoped
+                and role.is_active
+                and any(is_granted(permissions, permission) for permission in MEMBER_SCOPE_CODES)
+            ):
+                raise _error('department_manager_protected', '部门管理员账号由平台管理员管理', 403)
+            self._grant_permissions(principal, permissions)
 
     async def _cas(
         self,
@@ -310,6 +346,7 @@ class IdentityAdminService:
         principal.require_permission('system:users:read')
         user = await self._row(session, 'users', user_id)
         assert isinstance(user, IdentityUser)
+        await self._require_scoped_member(session, principal, user)
         roles = list(
             await session.scalars(
                 select(IdentityRole)
@@ -375,6 +412,11 @@ class IdentityAdminService:
                 principal.require_permission('system:roles:grant')
             values['permissions'] = self._grant_permissions(principal, values['permissions'])
         if kind == 'users':
+            scope = await self.identity.managed_member_scope(session, principal)
+            if scope is not None:
+                values['department_id'] = values.get('department_id') or principal.department_id
+                if values['department_id'] not in scope or values.get('role_ids') or values.get('is_admin'):
+                    raise _error('department_member_forbidden', '只能在授权部门新增普通成员', 403)
             if values.get('role_ids'):
                 principal.require_permission('system:users:assign_roles')
             self._manage_user(principal, None, values)
@@ -425,8 +467,14 @@ class IdentityAdminService:
         await self._authorize_changes(session, principal, kind, row, values)
         revoke_sessions = False
         if isinstance(row, IdentityUser):
+            scope = await self._require_scoped_member(session, principal, row)
+            if scope is not None and any(
+                field in values and (field == 'role_ids' or values[field] != getattr(row, field))
+                for field in ('department_id', 'is_admin', 'role_ids')
+            ):
+                raise _error('department_member_forbidden', '角色与部门调动由平台管理员处理', 403)
             self._manage_user(principal, row, values)
-            await self._manage_user_roles(session, principal, row.id)
+            await self._manage_user_roles(session, principal, row.id, department_scoped=scope is not None)
             revoke_sessions = values.get('is_active') is False or (
                 'is_admin' in values and values['is_admin'] != row.is_admin
             )
@@ -474,6 +522,8 @@ class IdentityAdminService:
         if row.version != expected_version:
             raise _error('version_conflict', '记录已被其他操作修改，请刷新后重试', 409)
         if isinstance(row, IdentityUser):
+            if await self._require_scoped_member(session, principal, row) is not None:
+                raise _error('department_member_forbidden', '部门成员管理支持停用账号', 403)
             self._manage_user(principal, row, {})
             await self._manage_user_roles(session, principal, row.id)
             if row.id == principal.id:
@@ -490,9 +540,12 @@ class IdentityAdminService:
             self._grant_permissions(principal, without_retired_permissions(row.permissions))
         checks = []
         if kind == 'departments':
-            checks.append(select(model.id).where(model.__table__.c.parent_id == identifier).limit(1))
-        if kind == 'departments':
-            checks.append(select(IdentityUser.id).where(IdentityUser.department_id == identifier).limit(1))
+            checks.extend(
+                [
+                    select(model.id).where(model.__table__.c.parent_id == identifier).limit(1),
+                    select(IdentityUser.id).where(IdentityUser.department_id == identifier).limit(1),
+                ]
+            )
         if kind == 'roles':
             checks.append(select(IdentityUserRole.user_id).where(IdentityUserRole.role_id == identifier).limit(1))
         for query in checks:
@@ -520,6 +573,8 @@ class IdentityAdminService:
             raise _error('invalid_password', '密码长度须为 12 到 1024 个字符', 422) from exc
         row = await self._row(session, 'users', identifier, lock=True)
         assert isinstance(row, IdentityUser)
+        if await self._require_scoped_member(session, principal, row) is not None:
+            raise _error('department_member_forbidden', '重置密码由平台管理员处理', 403)
         self._manage_user(principal, row, {})
         await self._manage_user_roles(session, principal, row.id)
         password_hash = await self.identity.hash_password(password)
@@ -528,27 +583,40 @@ class IdentityAdminService:
         return await self._dto(session, 'users', row)
 
     async def user_options(self, session: AsyncSession, principal: Principal) -> dict[str, Any]:
-        if not principal.has_any_permission('system:users:read'):
-            raise _error('forbidden', '需要用户管理权限', 403)
-        result: dict[str, Any] = {}
-        for kind, model in (('departments', IdentityDepartment), ('roles', IdentityRole)):
-            rows = await session.scalars(select(model).where(model.is_active.is_(True)).order_by(model.name, model.id))
-            result[kind] = [
-                {
-                    'id': row.id,
-                    'name': row.name,
-                    **({'system_key': row.system_key} if isinstance(row, IdentityRole) else {}),
-                }
-                for item in rows
-                for row in [cast('IdentityDepartment | IdentityRole', item)]
-                if not isinstance(row, IdentityRole)
-                or principal.is_admin
+        principal.require_permission('system:users:read')
+        scope = await self.identity.managed_member_scope(session, principal)
+        query = select(IdentityDepartment).where(IdentityDepartment.is_active.is_(True))
+        if scope is not None:
+            query = query.where(IdentityDepartment.id.in_(scope))
+        departments = (
+            await session.scalars(
+                query.order_by(IdentityDepartment.sort_order, IdentityDepartment.name, IdentityDepartment.id)
+            )
+        ).all()
+        visible_ids = {row.id for row in departments}
+        roles = []
+        if scope is None:
+            rows = await session.scalars(
+                select(IdentityRole)
+                .where(IdentityRole.is_active.is_(True))
+                .order_by(IdentityRole.name, IdentityRole.id)
+            )
+            roles = [
+                {'id': row.id, 'name': row.name, 'system_key': row.system_key}
+                for row in rows
+                if principal.is_admin
                 or (
                     row.system_key is None
                     and frozenset(without_retired_permissions(row.permissions)) <= principal.permissions
                 )
             ]
-        return result
+        return {
+            'departments': [
+                {'id': row.id, 'name': row.name, 'parent_id': row.parent_id if row.parent_id in visible_ids else None}
+                for row in departments
+            ],
+            'roles': roles,
+        }
 
     async def list_sessions(
         self,

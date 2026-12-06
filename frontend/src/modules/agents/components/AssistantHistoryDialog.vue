@@ -6,9 +6,11 @@ import {
   Empty as AEmpty,
   Input as AInput,
   Modal as AModal,
+  RadioButton as ARadioButton,
+  RadioGroup as ARadioGroup,
   Spin as ASpin
 } from 'ant-design-vue'
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons-vue'
+import { DeleteOutlined, EditOutlined, InboxOutlined } from '@ant-design/icons-vue'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import HistoryDialog from '../../../shared/components/HistoryDialog.vue'
 import HistoryRecord from '../../../shared/components/HistoryRecord.vue'
@@ -16,7 +18,7 @@ import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { canUseCapability } from '../../identity/public.ts'
-import { deleteAssistantConversation, renameAssistantConversation } from '../api/conversations.ts'
+import { deleteAssistantConversation, updateAssistantConversation } from '../api/conversations.ts'
 import type { AssistantConversation } from '../api/conversations.ts'
 
 const props = defineProps<{
@@ -29,12 +31,14 @@ const props = defineProps<{
   loading: boolean
   error: string
   more: boolean
+  archived: boolean
 }>()
 const emit = defineEmits<{
   'update:open': [value: boolean]
   select: [id: string]
   refresh: []
   more: []
+  filter: [archived: boolean]
   changed: [conversation: AssistantConversation]
   removed: [id: string]
 }>()
@@ -47,8 +51,13 @@ const renameTarget = ref<AssistantConversation | null>(null),
   renameError = ref('')
 const canRename = computed(() => canUseCapability('agents', 'conversation_update'))
 const canDelete = computed(() => canUseCapability('agents', 'conversation_delete'))
-const items = computed(() => [
-  ...(canRename.value ? [{ command: 'rename', label: '重命名', icon: EditOutlined }] : []),
+const items = (item: AssistantConversation) => [
+  ...(canRename.value
+    ? [
+        { command: 'rename', label: '重命名', icon: EditOutlined },
+        { command: 'archive', label: item.archived ? '取消归档' : '归档', icon: InboxOutlined }
+      ]
+    : []),
   ...(canDelete.value
     ? [
         {
@@ -60,7 +69,7 @@ const items = computed(() => [
         }
       ]
     : [])
-])
+]
 function locked(item: AssistantConversation): boolean {
   return (
     item.id === props.lockedId ||
@@ -78,6 +87,10 @@ async function command(value: string, item: AssistantConversation): Promise<void
     renameTarget.value = target
     title.value = target.title
     renameError.value = ''
+    return
+  }
+  if (value === 'archive' && canRename.value) {
+    await update(target, { archived: !target.archived })
     return
   }
   if (
@@ -109,18 +122,25 @@ async function rename(): Promise<void> {
     renameError.value = '标题需为1–100字'
     return
   }
+  await update(target, { title: value })
+}
+async function update(
+  target: AssistantConversation,
+  changes: { title?: string; archived?: boolean }
+): Promise<void> {
   const ticket = scope.replace()
   mutation.value = target.id
   renameError.value = ''
   try {
-    const result = await renameAssistantConversation(props.agentId, target, value, ticket.signal)
+    const result = await updateAssistantConversation(props.agentId, target, changes, ticket.signal)
     if (ticket.isCurrent()) {
       emit('changed', result)
       renameTarget.value = null
     }
   } catch (error) {
     if (ticket.isCurrent() && !isAborted(error)) {
-      renameError.value = errorMessage(error)
+      if (changes.title !== undefined) renameError.value = errorMessage(error)
+      else failure.value = errorMessage(error)
       emit('refresh')
     }
   } finally {
@@ -143,7 +163,14 @@ onBeforeUnmount(() => scope.dispose())
   >
     <section class="history-list" aria-label="助手历史对话">
       <div class="history-list__heading">
-        <span>最近会话</span>
+        <ARadioGroup
+          size="small"
+          :value="archived ? 'archived' : 'recent'"
+          @update:value="emit('filter', $event === 'archived')"
+        >
+          <ARadioButton value="recent">最近会话</ARadioButton>
+          <ARadioButton value="archived">已归档</ARadioButton>
+        </ARadioGroup>
         <RefreshButton label="刷新会话" :loading="loading" @click="emit('refresh')" />
       </div>
       <p v-if="error || failure" class="history-list__error" role="alert">{{ failure || error }}</p>
@@ -159,9 +186,9 @@ onBeforeUnmount(() => scope.dispose())
         >
           <template #actions>
             <WorkspaceMoreMenu
-              v-if="items.length && !locked(item)"
+              v-if="(canRename || canDelete) && !locked(item)"
               compact
-              :items="items"
+              :items="items(item)"
               @command="(value) => command(value, item)"
             />
             <ASpin v-else-if="mutation === item.id" size="small" />
@@ -170,7 +197,7 @@ onBeforeUnmount(() => scope.dispose())
         </HistoryRecord>
         <AEmpty
           v-if="!loading && !conversations.length"
-          description="暂无会话"
+          :description="archived ? '暂无已归档会话' : '暂无会话'"
           :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
         />
       </ASpin>

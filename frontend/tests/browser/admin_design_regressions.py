@@ -25,15 +25,12 @@ class AdminDesignRegressions(base.AdminRegressions):
         await expect(nav.get_by_role('link',name='用户管理',exact=True)).to_have_class(re.compile('is-active'))
         await expect(self.page.locator('.admin-section-navigation').get_by_role('link',name='岗位',exact=True)).to_have_count(0)
 
-    async def test_notice_display_switch_and_content_are_in_one_place(self):
+    async def test_notice_page_lists_content_without_display_switch(self):
         await self.open('notices')
-        await expect(self.page.get_by_role('heading',name='通知公告',exact=True)).to_be_visible()
-        await expect(self.page.get_by_text('维护安排',exact=True)).to_be_visible()
-        switch=self.page.get_by_role('switch',name='在平台展示公告',exact=True)
-        await expect(switch).to_be_enabled()
-        await switch.click()
-        await expect(switch).not_to_be_checked()
-        await expect(self.page.get_by_role('navigation',name='后台管理导航').get_by_role('link',name='参数管理',exact=True)).to_have_count(0)
+        await expect(self.page.get_by_role('heading', name='通知公告', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('维护安排', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('switch', name='在平台展示公告', exact=True)).to_have_count(0)
+        self.assertFalse(any(path.startswith('/api/admin/configs') for _, path, _, _ in self.requests))
 
     async def test_notice_reader_never_fetches_or_changes_configuration(self):
         self.user={'id':'self','username':'notice-reader','is_admin':False,'permissions':base.granted_permissions('system:notices:read')}
@@ -42,13 +39,14 @@ class AdminDesignRegressions(base.AdminRegressions):
         await expect(self.page.get_by_role('switch',name='在平台展示公告')).to_have_count(0)
         self.assertFalse(any(path.startswith('/api/admin/configs') for _,path,_,_ in self.requests))
 
-    async def test_configuration_only_reader_uses_notice_group_without_notice_requests(self):
-        self.user={'id':'self','username':'config-reader','is_admin':False,'permissions':base.granted_permissions('system:notice_settings:read')}
-        await self.page.goto(self.origin+'/admin')
-        await expect(self.page).to_have_url(self.origin+'/admin/configs')
-        await expect(self.page.get_by_role('navigation',name='后台管理导航').get_by_role('link')).to_have_count(1)
-        await expect(self.page.get_by_role('switch',name='在平台展示公告')).to_be_disabled()
-        self.assertFalse(any(path=='/api/admin/notices' for _,path,_,_ in self.requests))
+    async def test_legacy_notice_config_role_does_not_receive_notice_manage_access(self):
+        self.user = {
+            'id': 'self', 'username': 'config-reader', 'is_admin': False,
+            'permissions': ['system:notice_settings:enabled', 'system:notice_settings:read'],
+        }
+        await self.page.goto(self.origin + '/admin/configs')
+        await expect(self.page).to_have_url(re.compile(re.escape(self.origin) + r'/access(?:\?.*)?$'))
+        self.assertFalse(any(path in ['/api/admin/configs', '/api/admin/notices'] for _, path, _, _ in self.requests))
 
     async def test_user_options_loading_can_be_cancelled_without_a_write(self):
         started,release=asyncio.Event(),asyncio.Event()
@@ -78,19 +76,6 @@ class AdminDesignRegressions(base.AdminRegressions):
         await expect(self.page.get_by_role('heading',name='在线会话',exact=True)).to_be_visible()
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
 
-    async def test_notice_update_conflict_keeps_the_authoritative_value(self):
-        async def conflict(route):
-            self.configs[0].update(value='true',version=7)
-            await route.fulfill(status=409,json={'error':{'code':'version_conflict','message':'设置已更新'}})
-        await self.page.route('**/api/admin/configs/config-1',conflict)
-        await self.open('notices')
-        switch=self.page.get_by_role('switch',name='在平台展示公告')
-        await expect(switch).to_be_enabled()
-        await switch.click()
-        await expect(self.page.get_by_text('设置已更新',exact=False)).to_be_visible()
-        await expect(switch).to_be_checked()
-
-
     async def test_permission_selection_preserves_existing_codes_outside_the_catalog(self):
         self.roles[0]['permissions']=['historical:permission', *base.granted_permissions('system:notices:read')]
         await self.open('roles')
@@ -111,34 +96,6 @@ class AdminDesignRegressions(base.AdminRegressions):
         await dialog.get_by_role('button',name=re.compile(r'^保\s*存$')).click()
         await expect(dialog.get_by_text('排序必须为 0 至 1000000 之间的整数',exact=True)).to_be_visible()
         self.assertFalse(any(method=='POST' for method,_,_,_ in self.requests))
-
-    async def test_notice_unknown_save_is_confirmed_by_reading_the_current_value(self):
-        attempts=[]
-        async def lost(route):
-            attempts.append(route.request.post_data_json)
-            self.configs[0].update(value='false',version=7)
-            await route.fulfill(status=503,json={'error':{'code':'unavailable','message':'保存响应丢失'}})
-        await self.page.route('**/api/admin/configs/config-1',lost)
-        await self.open('notices')
-        switch=self.page.get_by_role('switch',name='在平台展示公告')
-        await expect(switch).to_be_enabled()
-        await switch.click()
-        await expect(self.page.get_by_text(re.compile('保存结果待确认'))).to_be_visible()
-        await expect(switch).to_be_disabled()
-        await self.page.get_by_role('button',name='刷新状态',exact=True).click()
-        await expect(switch).to_be_enabled()
-        await expect(switch).not_to_be_checked()
-        self.assertEqual(len(attempts),1)
-
-    async def test_notice_toggle_preserves_existing_setting_name_and_remark(self):
-        self.configs[0].update(name='企业公告展示',remark='保留原有业务说明')
-        await self.open('notices')
-        switch=self.page.get_by_role('switch',name='在平台展示公告')
-        await expect(switch).to_be_enabled()
-        await switch.click()
-        await expect(switch).not_to_be_checked()
-        body=next(body for method,path,_,body in self.requests if method=='PATCH' and path.endswith('/config-1'))
-        self.assertEqual((body['name'],body['remark']),('企业公告展示','保留原有业务说明'))
 
     async def test_navigation_does_not_depend_on_retired_menu_service(self):
         await self.page.route('**/api/admin/menus**', lambda route:route.abort())
@@ -204,11 +161,20 @@ class AdminDesignRegressions(base.AdminRegressions):
 
     async def test_editing_user_omits_post_field_and_preserves_historical_memberships(self):
         self.users[1]['post_ids']=['historical-post']
+        self.users[1].update(department_id='department-2', department_name='研发部', role_names=['运营员'], email='alice@example.test')
         await self.open('users')
-        await self.page.get_by_role('row').filter(has_text='小艾').get_by_role('button',name='编辑',exact=True).click()
+        await expect(self.page.get_by_role('columnheader')).to_have_text(['姓名', '部门', '角色', '联系方式', '状态', '操作'])
+        row=self.page.get_by_role('row').filter(has_text='小艾')
+        await expect(row.get_by_role('cell')).to_contain_text(['小艾', '研发部', '运营员', 'alice@example.test'])
+        await row.get_by_role('button',name='编辑',exact=True).click()
         dialog=self.page.get_by_role('dialog')
         await expect(dialog.get_by_label('岗位',exact=True)).to_have_count(0)
         await expect(dialog.get_by_label('角色',exact=True)).to_be_visible()
+        fields=await dialog.locator('[aria-label], #admin-user-department').evaluate_all(
+            "(fields) => fields.map(field => field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent)"
+        )
+        ordered=['显示名称', '所属部门', '角色', '电子邮箱', '手机号']
+        self.assertEqual([field for field in fields if field in ordered],ordered)
         await dialog.get_by_label('显示名称',exact=True).fill('更新成员')
         await dialog.get_by_role('button',name=re.compile(r'^保\s*存$')).click()
         await expect(dialog).to_be_hidden()

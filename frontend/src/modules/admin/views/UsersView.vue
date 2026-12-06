@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserPermissionsDialog from '../components/UserPermissionsDialog.vue'
 import AdminRowActions from '../components/AdminRowActions.vue'
-import { singleSelection, multipleSelection } from '../formValues.ts'
+import { multipleSelection } from '../formValues.ts'
 import AdminState from '../components/AdminState.vue'
 import AdminToggle from '../components/AdminToggle.vue'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
@@ -21,6 +21,7 @@ import type { AdminUser, UserPayload, UserOptions } from '../api/index.ts'
 import { adminError, useCollection } from '../composables/useCollection.ts'
 import AdminPage from '../components/AdminPage.vue'
 import AdminDialog from '../components/AdminDialog.vue'
+import DepartmentPicker from '../components/DepartmentPicker.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 
 const { rows, total, page, search, loading, error, saving, load, save, remove, find, changePage } =
@@ -54,6 +55,12 @@ const form = reactive({
 })
 let optionsController: AbortController | null = null
 const canManage = (user: AdminUser): boolean => Boolean(identity.value?.is_admin || !user.is_admin)
+const departmentScoped = computed(
+  () =>
+    !identity.value?.is_admin &&
+    (hasAdminPermission(identity.value, 'users', 'department_members') ||
+      hasAdminPermission(identity.value, 'users', 'department_members_tree'))
+)
 const ownAccount = computed(() => editing.value?.id === identity.value?.id)
 const protectedAdmin = (user: AdminUser): boolean =>
   user.is_admin &&
@@ -167,7 +174,9 @@ async function submit(): Promise<void> {
   )
     return
   try {
-    if (await save(user, body)) {
+    const payload: UserPayload = { ...body }
+    if (departmentScoped.value) delete payload.role_ids
+    if (await save(user, payload)) {
       open.value = false
       form.password = ''
       message.success('用户已保存')
@@ -177,7 +186,7 @@ async function submit(): Promise<void> {
   }
 }
 function confirmDelete(user: AdminUser): void {
-  if (!hasAdminPermission(identity.value, 'users', 'delete')) return
+  if (departmentScoped.value || !hasAdminPermission(identity.value, 'users', 'delete')) return
   if (saving.value || !canManage(user) || user.id === identity.value?.id || protectedAdmin(user))
     return
   Modal.confirm({
@@ -208,7 +217,12 @@ function closePassword(): void {
   passwordError.value = ''
 }
 function openPassword(user: AdminUser): void {
-  if (!canManage(user) || !hasAdminPermission(identity.value, 'users', 'reset_password')) return
+  if (
+    departmentScoped.value ||
+    !canManage(user) ||
+    !hasAdminPermission(identity.value, 'users', 'reset_password')
+  )
+    return
   passwordUser.value = user
   password.value = ''
   passwordError.value = ''
@@ -248,11 +262,11 @@ function roleLabel(user: AdminUser): string {
   return [...new Set(names)].join('、') || '未分配'
 }
 const columns = [
-  { title: '用户', key: 'user', width: 170 },
-  { title: '联系方式', key: 'contact', width: 200 },
+  { title: '姓名', key: 'user', width: 170 },
+  { title: '部门', key: 'department', width: 135 },
   { title: '角色', key: 'roles', width: 165 },
+  { title: '联系方式', key: 'contact', width: 200 },
   { title: '状态', key: 'status', width: 80 },
-  { title: '备注', dataIndex: 'remark', key: 'remark', width: 145 },
   { title: '操作', key: 'actions', width: 90 }
 ]
 </script>
@@ -287,13 +301,19 @@ const columns = [
           }}</strong>
           <small v-if="record.id === identity?.id">（本人）</small>
         </div>
-        <div v-else-if="column.key === 'contact'" class="admin-primary user-contact">
-          <span>{{ record.email || record.phone || '—' }}</span>
-          <small v-if="record.email && record.phone">{{ record.phone }}</small>
-        </div>
+        <span
+          v-else-if="column.key === 'department'"
+          class="user-department"
+          :title="record.department_name ?? undefined"
+          >{{ record.department_name || '未分配' }}</span
+        >
         <div v-else-if="column.key === 'roles'" class="user-roles" :title="roleLabel(record)">
           <ATag v-if="record.is_admin" color="purple">{{ roleLabel(record) }}</ATag>
           <span v-else>{{ roleLabel(record) }}</span>
+        </div>
+        <div v-else-if="column.key === 'contact'" class="admin-primary user-contact">
+          <span>{{ record.email || record.phone || '—' }}</span>
+          <small v-if="record.email && record.phone">{{ record.phone }}</small>
         </div>
         <AdminState v-else-if="column.key === 'status'" :value="record.is_active" />
         <AdminRowActions
@@ -313,7 +333,9 @@ const columns = [
               key: 'password',
               label: '重置密码',
               disabled:
-                !canManage(record) || !hasAdminPermission(identity, 'users', 'reset_password')
+                departmentScoped ||
+                !canManage(record) ||
+                !hasAdminPermission(identity, 'users', 'reset_password')
             },
             {
               key: 'delete',
@@ -321,6 +343,7 @@ const columns = [
               danger: true,
               disabled:
                 !canManage(record) ||
+                departmentScoped ||
                 !hasAdminPermission(identity, 'users', 'delete') ||
                 record.id === identity?.id ||
                 protectedAdmin(record)
@@ -383,41 +406,19 @@ const columns = [
           aria-required="true"
         /><small>密码只用于本次设置，不会再次显示。</small></label
       >
-      <div class="admin-form__grid">
-        <label
-          >电子邮箱<AInput
-            v-model:value="form.email"
-            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
-            aria-label="电子邮箱"
-            type="email"
-            :maxlength="254" /></label
-        ><label
-          >手机号<AInput
-            v-model:value="form.phone"
-            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
-            aria-label="手机号"
-            :maxlength="30"
-        /></label>
-      </div>
-      <label
-        >所属部门<ASelect
-          :value="form.department_id"
-          aria-label="所属部门"
-          :disabled="
-            optionsLoading || (!!editing && !hasAdminPermission(identity, 'users', 'update'))
-          "
-          show-search
-          option-filter-prop="label"
-          :options="[
-            { value: '', label: '未分配' },
-            ...withExisting(
-              options.departments,
-              form.department_id ? [form.department_id] : []
-            ).map((item) => ({ value: item.id, label: item.name }))
-          ]"
-          @update:value="form.department_id = singleSelection($event)"
-      /></label>
-      <label
+      <DepartmentPicker
+        id="admin-user-department"
+        v-model:value="form.department_id"
+        label="所属部门"
+        :departments="options.departments"
+        :default-label="departmentScoped && !editing ? '本部门（默认）' : '未分配'"
+        :current-name="editing?.department_name ?? undefined"
+        :disabled="
+          optionsLoading ||
+          (!!editing && (departmentScoped || !hasAdminPermission(identity, 'users', 'update')))
+        "
+      />
+      <label v-if="!departmentScoped"
         >角色<ASelect
           :value="form.role_ids"
           aria-label="角色"
@@ -436,6 +437,22 @@ const columns = [
           @update:value="form.role_ids = multipleSelection($event)"
         /><small>系统内置角色由“超级管理员”开关管理。</small></label
       >
+      <div class="admin-form__grid">
+        <label
+          >电子邮箱<AInput
+            v-model:value="form.email"
+            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
+            aria-label="电子邮箱"
+            type="email"
+            :maxlength="254" /></label
+        ><label
+          >手机号<AInput
+            v-model:value="form.phone"
+            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
+            aria-label="手机号"
+            :maxlength="30"
+        /></label>
+      </div>
       <div class="admin-form__grid">
         <AdminToggle
           v-model="form.is_active"
@@ -491,11 +508,15 @@ const columns = [
   white-space: nowrap;
 }
 .user-name strong,
+.user-department,
 .user-roles,
 .user-roles :deep(.ant-tag) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.user-department {
+  display: block;
 }
 .user-name strong {
   min-width: 0;

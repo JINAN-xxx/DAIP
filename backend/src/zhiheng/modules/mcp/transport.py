@@ -4,6 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager, suppress
+from http import HTTPStatus
 from typing import TypeVar
 from urllib.parse import urlsplit
 
@@ -44,6 +45,15 @@ def canonical_endpoint(value: str) -> str:
 
 def protocol_error() -> AppError:
     return AppError('mcp_protocol_error', 'MCP 服务返回了无效或不支持的协议消息', 502)
+
+
+def upstream_http_error(error: httpx.HTTPStatusError) -> AppError:
+    status = error.response.status_code
+    if status in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}:
+        return AppError('mcp_auth_failed', 'MCP 服务拒绝访问，请检查 Bearer Token 和上游权限', 502)
+    if status == HTTPStatus.NOT_FOUND:
+        return AppError('mcp_endpoint_not_found', 'MCP 服务地址不存在（HTTP 404），请检查 Streamable HTTP 路径', 502)
+    return AppError('mcp_unreachable', f'MCP 服务连接失败（HTTP {status}）', 502)
 
 
 class _Session:
@@ -167,17 +177,34 @@ class McpTransport:
             try:
                 await connection.initialize()
                 yield connection
-            except (httpx.HTTPError, ValueError) as error:
-                raise AppError('mcp_unreachable', 'MCP 服务连接失败，请检查地址和凭据', 502) from error
+            except httpx.HTTPStatusError as error:
+                raise upstream_http_error(error) from None
+            except httpx.TimeoutException:
+                raise AppError('mcp_timeout', 'MCP 服务连接超时', 504) from None
+            except (httpx.HTTPError, ValueError):
+                raise AppError('mcp_unreachable', 'MCP 服务连接失败，请检查地址和网络', 502) from None
             finally:
                 await connection.close()
+
+    async def check_connection(self, endpoint: str, token: str | None) -> None:
+        try:
+            async with asyncio.timeout(5):
+                await self._discover(endpoint, token)
+        except TimeoutError:
+            raise AppError('mcp_timeout', 'MCP 服务连接超时', 504) from None
 
     async def discover(self, endpoint: str, token: str | None) -> list[ToolDefinition]:
         return await self._bounded(self._discover(endpoint, token))
 
     async def _discover(self, endpoint: str, token: str | None) -> list[ToolDefinition]:
         async with self.session(endpoint, token) as client:
-            tools = list((await self._list_tools(client)).values())
+            try:
+                tools = list((await self._list_tools(client)).values())
+            except httpx.HTTPStatusError as error:
+                failure = upstream_http_error(error)
+                raise AppError(failure.code, '读取 MCP 工具清单失败。' + failure.message, failure.status_code) from None
+            except AppError as error:
+                raise AppError(error.code, '读取 MCP 工具清单失败。' + error.message, error.status_code) from None
         if token and any(token in tool.model_dump_json() for tool in tools):
             raise protocol_error()
         return tools

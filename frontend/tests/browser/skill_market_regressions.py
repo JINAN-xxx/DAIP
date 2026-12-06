@@ -22,6 +22,7 @@ class SkillMarketRegressions(DeveloperBoundary):
         self.member_permissions = None
         self.reads, self.uploads = [], []
         self.publication_requests = []
+        self.applications = []
         self.confirms = 0
 
     async def respond(self, route):
@@ -48,19 +49,41 @@ class SkillMarketRegressions(DeveloperBoundary):
             await route.fulfill(status=201, json=self.personal)
         elif path == '/api/skills/personal-1/platform':
             self.publication_requests.append((request.method, request.post_data_json))
-            self.items = [
-                item for item in self.items
-                if (item['source'], item['id']) != ('platform', self.personal['id'])
-            ]
-            self.personal['version'] += 1
             if request.method == 'PUT':
-                revision = self.personal['revision_id']
-                self.personal['platform_revision_id'] = revision
-                self.items.append({**self.personal, 'source': 'platform', 'slug': 'platform.personal-1'})
-                await route.fulfill(json=self.personal)
+                application = {
+                    'id': f'application-{len(self.applications) + 1}',
+                    'name': self.personal['name'], 'owner_name': '测试用户',
+                    'package_version': self.personal['package_version'], 'reason': request.post_data_json['reason'],
+                    'revision_id': self.personal['revision_id'], 'status': 'pending', 'review_note': '',
+                }
+                self.applications.insert(0, application)
+                await route.fulfill(json=application)
             else:
-                self.personal['platform_revision_id'] = None
+                self.items = [
+                    item for item in self.items
+                    if (item['source'], item['id']) != ('platform', self.personal['id'])
+                ]
+                self.personal.update(platform_revision_id=None, version=self.personal['version'] + 1)
                 await route.fulfill(status=204)
+        elif path == '/api/skills/platform/applications':
+            await route.fulfill(json=self.applications)
+        elif path.startswith('/api/skills/platform/applications/'):
+            identifier, action = path.split('/')[-2:]
+            application = next(item for item in self.applications if item['id'] == identifier)
+            if action == 'content':
+                await route.fulfill(json={'content': '# 送审技能说明'})
+            else:
+                if action == 'review' and request.post_data_json['approve']:
+                    application['status'] = 'approved'
+                    self.personal.update(
+                        platform_revision_id=application['revision_id'], version=self.personal['version'] + 1
+                    )
+                    self.items.append({**self.personal, 'source': 'platform', 'slug': 'platform.personal-1'})
+                elif action == 'review':
+                    application.update(status='rejected', review_note=request.post_data_json['note'])
+                else:
+                    application['status'] = 'withdrawn'
+                await route.fulfill(json=application)
         elif path.startswith('/api/skills/platform/'):
             identifier = path.rsplit('/', 1)[1]
             published = next(item for item in self.items if item['source'] == 'platform' and item['id'] == identifier)
@@ -119,7 +142,7 @@ class SkillMarketRegressions(DeveloperBoundary):
         self.items = [self.personal]
         await self.page.goto(self.origin + '/skills')
         await expect(self.page.get_by_text('暂无平台技能', exact=True)).to_be_visible()
-        await self.page.goto(self.origin + '/skills?tab=mine')
+        await self.page.get_by_role('tab', name='我的技能', exact=True).click()
         market = self.page.get_by_role('tab', name='平台技能', exact=True)
         mine = self.page.get_by_role('tab', name='我的技能', exact=True)
         card = self.page.locator('.skill-item').filter(has_text='团队笔记')
@@ -128,9 +151,27 @@ class SkillMarketRegressions(DeveloperBoundary):
         confirm = confirmation.get_by_role('button', name=re.compile(r'^确\s*定$'))
 
         await actions.click()
-        await self.page.get_by_role('menuitem', name='上架平台技能', exact=True).click()
-        await expect(confirmation).to_contain_text('确认上架平台技能「团队笔记」？')
-        await confirm.click()
+        await self.page.get_by_role('menuitem', name='申请上架', exact=True).click()
+        dialog = self.page.get_by_role('dialog', name='申请上架', exact=True)
+        submit = dialog.get_by_role('button', name='提交申请', exact=True)
+        await expect(submit).to_be_disabled()
+        await dialog.get_by_label('申请理由').fill('团队共用')
+        await submit.click()
+        history = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('我的上架申请', exact=True))
+        await expect(history).to_be_visible()
+        await expect(history.get_by_role('button', name=re.compile('团队笔记.*待审批'))).to_be_visible()
+        await history.get_by_role('button', name='Close', exact=True).click()
+        await expect(card).not_to_contain_text('已上架')
+
+        await self.page.get_by_role('button', name='上架管理', exact=True).click()
+        await self.page.get_by_role('menuitem', name='上架审批', exact=True).click()
+        review = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('上架审批', exact=True))
+        await review.get_by_role('button', name=re.compile('团队笔记.*待审批')).click()
+        await expect(review.get_by_label('送审技能正文')).to_have_text('# 送审技能说明')
+        await expect(review.get_by_role('button', name=re.compile(r'^驳\s*回$'))).to_be_disabled()
+        await review.get_by_role('button', name='批准上架', exact=True).click()
+        await expect(review.get_by_role('button', name=re.compile('团队笔记.*已通过'))).to_be_visible()
+        await review.get_by_role('button', name='Close', exact=True).click()
         await expect(card).to_contain_text('已上架')
         await market.click()
         await actions.click()
@@ -139,13 +180,13 @@ class SkillMarketRegressions(DeveloperBoundary):
         self.personal.update(revision_id='revision-2', version=3)
         await mine.click()
         await actions.click()
-        await expect(self.page.get_by_role('menuitem', name='更新上架版本', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('menuitem', name='申请更新上架版本', exact=True)).to_be_visible()
         await self.page.get_by_role('menuitem', name='下架平台技能', exact=True).click()
         await expect(confirmation).to_contain_text('确认下架平台技能「团队笔记」？')
         await confirm.click()
         await expect(card).not_to_contain_text('已上架')
         self.assertEqual(self.publication_requests, [
-            ('PUT', {'expected_version': 1}),
+            ('PUT', {'expected_version': 1, 'reason': '团队共用'}),
             ('DELETE', {'expected_revision_id': 'revision-1'}),
         ])
         await market.click()
@@ -157,7 +198,7 @@ class SkillMarketRegressions(DeveloperBoundary):
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await self.page.goto(self.origin + '/skills?tab=mine')
         await self.page.get_by_role('button', name='更多操作', exact=True).click()
-        publish = self.page.get_by_role('menuitem', name=re.compile('^上架平台技能'))
+        publish = self.page.get_by_role('menuitem', name=re.compile('^申请上架'))
         await expect(publish).to_be_visible()
         await expect(publish).to_be_disabled()
         await expect(publish).to_contain_text('技能包须仅包含 SKILL.md')
@@ -166,7 +207,7 @@ class SkillMarketRegressions(DeveloperBoundary):
 
         await self.page.get_by_role('button', name='团队笔记', exact=True).click()
         dialog = self.page.get_by_role('dialog')
-        await expect(dialog.get_by_role('button', name='上架平台技能', exact=True)).to_be_disabled()
+        await expect(dialog.get_by_role('button', name='申请上架', exact=True)).to_be_disabled()
         await expect(dialog.get_by_text('技能包须仅包含 SKILL.md', exact=True)).to_be_visible()
         self.assertEqual(self.publication_requests, [])
 
@@ -181,11 +222,16 @@ class SkillMarketRegressions(DeveloperBoundary):
         self.member_permissions.append('platform:skills:platform_publish')
         await self.page.reload()
         await actions.click()
-        await self.page.get_by_role('menuitem', name='上架平台技能', exact=True).click()
-        await self.page.locator('.ant-modal-confirm').get_by_role('button', name=re.compile(r'^确\s*定$')).click()
-        await expect(card).to_contain_text('已上架')
-        await actions.click()
-        await expect(self.page.get_by_role('menuitem', name='下架平台技能', exact=True)).to_be_visible()
+        await self.page.get_by_role('menuitem', name='申请上架', exact=True).click()
+        dialog = self.page.get_by_role('dialog', name='申请上架', exact=True)
+        await dialog.get_by_label('申请理由').fill('共享资料')
+        await dialog.get_by_role('button', name='提交申请', exact=True).click()
+        history = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('我的上架申请', exact=True))
+        await history.get_by_role('button', name=re.compile('团队笔记.*待审批')).click()
+        await history.get_by_role('button', name='撤回申请', exact=True).click()
+        await expect(history.get_by_role('button', name=re.compile('团队笔记.*已撤回'))).to_be_visible()
+        await history.get_by_role('button', name='Close', exact=True).click()
+        await expect(self.page.get_by_role('button', name='上架审批', exact=True)).to_have_count(0)
 
         await self.page.get_by_role('tab', name='平台技能', exact=True).click()
         await expect(self.page.get_by_role('button', name='深度研究', exact=True)).to_be_visible()

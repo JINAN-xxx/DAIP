@@ -5,7 +5,7 @@ from http import HTTPStatus
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zhiheng.modules.files.public import AclEntry, BuiltinPermission, FileService
@@ -45,6 +45,19 @@ from zhiheng.shared.time import utcnow
 
 
 class KnowledgeService:
+    async def related_owned_names(
+        self, session: AsyncSession, references: set[tuple[UUID, UUID]]
+    ) -> dict[tuple[UUID, UUID], str]:
+        """Read names for authorized application references by owner and base."""
+        if not references:
+            return {}
+        rows = await session.execute(
+            select(KnowledgeBase.owner_id, KnowledgeBase.id, KnowledgeBase.name).where(
+                KnowledgeBase.deleted_at.is_(None), tuple_(KnowledgeBase.owner_id, KnowledgeBase.id).in_(references)
+            )
+        )
+        return {(owner_id, base_id): name for owner_id, base_id, name in rows}
+
     def __init__(
         self,
         files: FileService,
@@ -132,6 +145,20 @@ class KnowledgeService:
     def manages(principal: Principal, base: KnowledgeBase) -> bool:
         return principal.id == base.owner_id
 
+    async def member_grant(
+        self, session: AsyncSession, principal: Principal, base: KnowledgeBase, *, fresh: bool = False
+    ) -> KnowledgeGrant | None:
+        grant = await session.get(KnowledgeGrant, (base.id, principal.id), populate_existing=fresh)
+        if grant and grant.effect == 'allow' and (grant.expires_at is None or grant.expires_at > utcnow()):
+            return grant
+        return None
+
+    async def can_maintain(self, session: AsyncSession, principal: Principal, base: KnowledgeBase) -> bool:
+        if self.manages(principal, base):
+            return True
+        grant = await self.member_grant(session, principal, base)
+        return bool(grant and grant.can_maintain)
+
     async def _related_base(
         self,
         session: AsyncSession,
@@ -139,6 +166,7 @@ class KnowledgeService:
         base_id: UUID,
         *,
         manage: bool = False,
+        owner_only: bool = False,
         lock: bool = False,
         include_deleted: bool = False,
     ) -> KnowledgeBase:
@@ -149,10 +177,9 @@ class KnowledgeService:
         if base is None or (base.deleted_at is not None and not include_deleted):
             raise AppError('knowledge_not_found', '知识库不存在', 404)
         allowed = self.manages(principal, base)
-        if not allowed and not manage:
-            grant = await session.get(KnowledgeGrant, (base.id, principal.id), populate_existing=lock)
-            effective = grant is not None and (grant.expires_at is None or grant.expires_at > utcnow())
-            allowed = bool(effective and grant and grant.effect == 'allow')
+        if not allowed and not owner_only:
+            grant = await self.member_grant(session, principal, base, fresh=lock)
+            allowed = bool(grant and (not manage or grant.can_maintain))
         if not allowed:
             raise AppError('knowledge_not_found', '知识库不存在', 404)
         return base
@@ -164,11 +191,18 @@ class KnowledgeService:
         base_id: UUID,
         *,
         manage: bool = False,
+        owner_only: bool = False,
         lock: bool = False,
         include_deleted: bool = False,
     ) -> KnowledgeBase:
         base = await self._related_base(
-            session, principal, base_id, manage=manage, lock=lock, include_deleted=include_deleted
+            session,
+            principal,
+            base_id,
+            manage=manage,
+            owner_only=owner_only,
+            lock=lock,
+            include_deleted=include_deleted,
         )
         owner = await self.identity.resource_owner(session, base.owner_id, lock=lock)
         if owner.state != 'active':
@@ -187,11 +221,18 @@ class KnowledgeService:
         base_id: UUID,
         *,
         manage: bool = False,
+        owner_only: bool = False,
         lock: bool = False,
         include_deleted: bool = False,
     ) -> BaseAccess:
         base = await self.require(
-            session, principal, base_id, manage=manage, lock=lock, include_deleted=include_deleted
+            session,
+            principal,
+            base_id,
+            manage=manage,
+            owner_only=owner_only,
+            lock=lock,
+            include_deleted=include_deleted,
         )
         return BaseAccess(base.id, base.owner_id, base.embed_model_id, base.version, base.active_job_id)
 
@@ -329,7 +370,7 @@ class KnowledgeService:
             graph_status=cast("Literal['disabled','pending','ready','building','stale','failed']", graph_status),
             created_at=base.created_at,
             updated_at=base.updated_at,
-            can_manage=self.manages(principal, base),
+            can_manage=await self.can_maintain(session, principal, base),
         )
 
     async def list_bases(
@@ -430,7 +471,7 @@ class KnowledgeService:
         return await self.info(session, principal, row)
 
     async def acl(self, session: AsyncSession, principal: Principal, base_id: UUID) -> BaseAclInfo:
-        row = await self.require(session, principal, base_id, manage=True)
+        row = await self.require(session, principal, base_id, owner_only=True)
         entries = [
             AclEntry(user_id=g.user_id, effect=cast("Literal['allow','deny']", g.effect), expires_at=g.expires_at)
             for g in await session.scalars(select(KnowledgeGrant).where(KnowledgeGrant.base_id == row.id))
@@ -444,7 +485,7 @@ class KnowledgeService:
         )
 
     async def set_acl(self, session: AsyncSession, principal: Principal, base_id: UUID, body: BaseAcl) -> BaseAclInfo:
-        row = await self.require(session, principal, base_id, manage=True, lock=True)
+        row = await self.require(session, principal, base_id, owner_only=True, lock=True)
         self.version(row.acl_version, body.expected_version)
         if row.document_policy == 'library' and any(
             entry.effect != 'allow' or entry.expires_at is not None for entry in body.entries

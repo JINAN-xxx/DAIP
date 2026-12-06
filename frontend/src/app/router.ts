@@ -54,8 +54,8 @@ export const router = createRouter({
       component: () => import('./views/NoAccessView.vue'),
       meta: { title: '功能访问' }
     },
-    { path: '/', redirect: () => firstModulePath(identity.value) },
-    { path: '/:pathMatch(.*)*', redirect: () => firstModulePath(identity.value) }
+    { path: '/', name: 'platform-entry', redirect: { name: 'access' } },
+    { path: '/:pathMatch(.*)*', name: 'platform-unmatched', redirect: { name: 'access' } }
   ]
 })
 router.beforeEach(async (to) => {
@@ -68,6 +68,12 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { reason: errorMessage(error) } }
   }
   if (!user) return '/login'
+  const entry = to.redirectedFrom?.name
+  if (to.name === 'access' && (entry === 'platform-entry' || entry === 'platform-unmatched')) {
+    // Route redirects are resolved before the first identity check.
+    const destination = firstModulePath(user)
+    if (destination !== to.path) return { path: destination, replace: true }
+  }
   return accessRedirect(to, user) ?? true
 })
 router.afterEach((to) => {

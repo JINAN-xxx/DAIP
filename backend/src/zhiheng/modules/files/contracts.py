@@ -233,6 +233,7 @@ class ReconcileIssueInfo(BaseModel):
     id: UUID
     job_id: UUID
     file_id: UUID | None
+    file_name: str | None = None
     kind: Literal['missing', 'orphan', 'size_or_hash', 'invalidkey']
     status: Literal['open', 'resolved', 'ignored', 'quarantined']
     version: int

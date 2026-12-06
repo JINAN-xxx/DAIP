@@ -49,7 +49,6 @@ watch(
     </WorkspaceToolbar>
     <div class="admin-page__body">
       <AAlert v-if="error" :message="error" type="error" show-icon />
-      <slot name="before-list" />
       <div class="admin-tools">
         <AInputSearch
           v-if="!hideSearch"

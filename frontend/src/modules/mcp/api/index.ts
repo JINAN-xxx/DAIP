@@ -21,7 +21,8 @@ const tool = (value: unknown) => {
     ...definition(row),
     serverId: string(row.server_id),
     serverName: string(row.server_name),
-    version: number(row.version)
+    version: number(row.version),
+    connected: typeof row.connected === 'boolean' ? row.connected : null
   }
 }
 const managedTool = (value: unknown) => {
@@ -38,7 +39,17 @@ const server = (value: unknown) => {
     hasToken: row.has_token === null ? null : boolean(row.has_token),
     version: number(row.version),
     syncedAt: row.synced_at === null ? null : string(row.synced_at),
+    connected: typeof row.connected === 'boolean' ? row.connected : null,
     tools: list(managedTool)(row.tools)
+  }
+}
+const connection = (value: unknown) => {
+  const row = object(value)
+  return {
+    version: number(row.version),
+    checkedAt: string(row.checked_at),
+    connected: boolean(row.connected),
+    message: row.message === null ? null : string(row.message)
   }
 }
 const role = (value: unknown) => {
@@ -60,6 +71,7 @@ const call = (value: unknown) => {
 export type CatalogTool = ReturnType<typeof tool>
 export type ManagedTool = ReturnType<typeof managedTool>
 export type McpServer = ReturnType<typeof server>
+export type McpServerConnection = ReturnType<typeof connection>
 type ServerBody = { name: string; endpoint: string; token?: string }
 
 const path = (id: string) => '/mcp/servers/' + encodeURIComponent(id)
@@ -67,6 +79,28 @@ export const listMcpTools = (signal: AbortSignal) =>
   http.request('/mcp/tools', { signal, decode: list(tool) })
 export const listMcpServers = (signal: AbortSignal) =>
   http.request('/mcp/servers', { signal, decode: list(server) })
+export const checkMcpConnection = (id: string, signal: AbortSignal) =>
+  http.request(path(id) + '/connection', { signal, decode: connection })
+export async function checkMcpConnections(
+  servers: { id: string; version: number }[],
+  signal: AbortSignal,
+  onResult: (id: string, connection: McpServerConnection | null) => void
+): Promise<void> {
+  for (let offset = 0; offset < servers.length && !signal.aborted; offset += 4) {
+    await Promise.all(
+      servers.slice(offset, offset + 4).map(async ({ id, version }) => {
+        let connection: McpServerConnection | null = null
+        try {
+          const result = await checkMcpConnection(id, signal)
+          if (result.version === version) connection = result
+        } catch {
+          // Leave the connection unknown if the platform could not run the check.
+        }
+        if (!signal.aborted) onResult(id, connection)
+      })
+    )
+  }
+}
 export const listMcpRoles = (signal: AbortSignal) =>
   http.request('/mcp/roles', { signal, decode: list(role) })
 export const listMcpCalls = (id: string, signal: AbortSignal) =>

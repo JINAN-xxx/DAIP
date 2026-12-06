@@ -35,13 +35,26 @@ if (-not $platformKeeperRunning) {
       -RedirectStandardError (Join-Path $platformLogDirectory 'stderr.log')
     Write-Output "Platform background host started (Windows PID $($platformProcess.Id))."
 }
+$platformBindingsJson = & $platformWsl --distribution $Distribution --exec docker inspect `
+    --format '{{json .HostConfig.PortBindings}}' zhiheng-core-web-1
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the platform web container.' }
+$platformBindings = $platformBindingsJson | ConvertFrom-Json
+$platformTlsBinding = $platformBindings.'443/tcp' | Select-Object -First 1
+$platformHttpBinding = $platformBindings.'80/tcp' | Select-Object -First 1
+if ($platformTlsBinding) {
+    $platformOrigin = "https://127.0.0.1:$($platformTlsBinding.HostPort)"
+} elseif ($platformHttpBinding) {
+    $platformOrigin = "http://127.0.0.1:$($platformHttpBinding.HostPort)"
+} else {
+    throw 'The platform web container has no published port.'
+}
 for ($platformAttempt = 0; $platformAttempt -lt 30; $platformAttempt++) {
     try {
-        $platformHealth = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:19080/health/ready' -TimeoutSec 3
+        $platformHealth = Invoke-WebRequest -UseBasicParsing -Uri "$platformOrigin/health/ready" -TimeoutSec 3
         if ($platformHealth.StatusCode -eq 200) {
             & $platformWsl --distribution $Distribution --exec bash $platformKeeper status | Out-Null
             if ($LASTEXITCODE -eq 0) {
-                Write-Output 'Platform ready: http://127.0.0.1:19080'
+                Write-Output "Platform ready: $platformOrigin"
                 exit 0
             }
         }

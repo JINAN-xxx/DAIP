@@ -16,16 +16,61 @@ export interface ApiDocument {
   scopes: string[]
   scopeMode: string
   fields: ApiField[]
-  responseFields: ApiField[]
+  responseFields: { status: string; fields: ApiField[] }[]
   curlExample: string
   requestExample: string
   responses: string
 }
+const typeLabels: Record<string, string> = {
+  string: '字符串',
+  integer: '整数',
+  number: '数字',
+  boolean: '布尔值',
+  object: '对象',
+  array: '数组',
+  null: '空值'
+}
+const parameterLocations: Record<string, string> = {
+  path: '路径',
+  query: '查询参数',
+  header: '请求头',
+  cookie: 'Cookie'
+}
+const constraintLabels: Record<string, string> = {
+  minimum: '最小值',
+  maximum: '最大值',
+  exclusiveMinimum: '必须大于',
+  minLength: '最短长度',
+  maxLength: '最长长度',
+  minItems: '最少项数',
+  maxItems: '最多项数',
+  default: '默认值',
+  enum: '可选值',
+  const: '固定值'
+}
+function alternatives(schema: Record<string, unknown>): Record<string, unknown>[] {
+  return [schema.anyOf, schema.oneOf, schema.allOf].flatMap((option) =>
+    Array.isArray(option) ? option.map(object) : []
+  )
+}
 function schemaType(schema: Record<string, unknown>): string {
-  if (typeof schema.$ref === 'string') return schema.$ref.split('/').at(-1) ?? 'object'
-  if (Array.isArray(schema.anyOf))
-    return schema.anyOf.map((value) => schemaType(object(value))).join(' | ')
-  return typeof schema.type === 'string' ? schema.type : 'object'
+  const options = alternatives(schema)
+  if (options.length) return [...new Set(options.map(schemaType))].join(' / ')
+  if (schema.format === 'binary') return '二进制文件'
+  if (schema.format === 'uuid') return 'UUID'
+  if (schema.format === 'date-time') return '日期时间'
+  if (schema.const !== undefined && schema.type === undefined)
+    return typeLabels[typeof schema.const] ?? '对象'
+  if (schema.type === 'array' && schema.items) return `数组（${schemaType(object(schema.items))}）`
+  return typeLabels[String(schema.type)] ?? '对象'
+}
+function describeField(schema: Record<string, unknown>): string {
+  const limits = Object.entries(constraintLabels)
+    .filter(([key]) => schema[key] !== undefined)
+    .map(([key, label]) => `${label} ${JSON.stringify(schema[key])}`)
+  const description =
+    typeof schema.description === 'string' ? schema.description.replace(/。$/, '') : ''
+  return [description, ...limits].filter(Boolean).join('。')
 }
 export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
   const document = object(value)
@@ -39,23 +84,34 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
       ? object(schemas[schema.$ref.split('/').at(-1) ?? ''])
       : schema
   }
-  function fields(value: unknown): ApiField[] {
+  function fields(value: unknown, parent = '', ancestors: readonly string[] = []): ApiField[] {
     if (!value) return []
-    const schema = resolve(value),
-      required = Array.isArray(schema.required) ? schema.required : []
-    return Object.entries(schema.properties ? object(schema.properties) : {}).map(
-      ([name, value]) => {
+    const reference = object(value).$ref
+    if (typeof reference === 'string' && ancestors.includes(reference)) return []
+    const nextAncestors = typeof reference === 'string' ? [...ancestors, reference] : ancestors
+    const schema = resolve(value)
+    if (schema.type === 'array') return fields(schema.items, `${parent}[]`, nextAncestors)
+    const options = alternatives(schema)
+    if (options.length) {
+      const rows = new Map<string, ApiField>()
+      for (const option of options)
+        for (const field of fields(option, parent, nextAncestors)) rows.set(field.name, field)
+      return [...rows.values()]
+    }
+    const required = Array.isArray(schema.required) ? schema.required : []
+    return Object.entries(schema.properties ? object(schema.properties) : {}).flatMap(
+      ([key, value]) => {
         const property = object(value)
-        const limits = ['minimum', 'maximum', 'minLength', 'maxLength', 'default', 'enum']
-          .filter((key) => property[key] !== undefined)
-          .map((key) => `${key}: ${JSON.stringify(property[key])}`)
-          .join('；')
-        return {
-          name,
-          type: schemaType(property),
-          required: required.includes(name),
-          description: [property.description, limits].filter(Boolean).join('；')
-        }
+        const name = parent ? `${parent}.${key}` : key
+        return [
+          {
+            name,
+            type: schemaType(property),
+            required: required.includes(key),
+            description: describeField(property)
+          },
+          ...fields(property, name, nextAncestors)
+        ]
       }
     )
   }
@@ -69,16 +125,21 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
       const content = request.content ? object(request.content) : {}
       const media = Object.values(content)[0],
         body = media ? object(media) : {}
-      const response = Object.entries(responses).find(([status]) => status.startsWith('2'))?.[1]
-      const responseContent =
-        response && object(response).content ? object(object(response).content) : {}
-      const responseMedia = Object.values(responseContent)[0]
+      const responseFields = Object.entries(responses)
+        .filter(([status]) => status.startsWith('2'))
+        .map(([status, value]) => {
+          const response = object(value)
+          const content = response.content ? object(response.content) : {}
+          const media = content['application/json']
+          return { status, fields: media ? fields(object(media).schema) : [] }
+        })
+        .filter((response) => response.fields.length)
       const parameters = operation.parameters
         ? list(object)(operation.parameters).map((item) => ({
             name: string(item.name),
-            type: `${String(item.in)} · ${schemaType(object(item.schema))}`,
+            type: `${parameterLocations[String(item.in)] ?? '参数'} · ${schemaType(object(item.schema))}`,
             required: item.required === true,
-            description: typeof item.description === 'string' ? item.description : ''
+            description: describeField({ ...object(item.schema), description: item.description })
           }))
         : []
       const samples = list(object)(operation['x-codeSamples'])
@@ -104,7 +165,7 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
             ? JSON.stringify(operation['x-required-scopes-by-kind'])
             : '',
         fields: [...parameters, ...fields(body.schema)],
-        responseFields: responseMedia ? fields(object(responseMedia).schema) : [],
+        responseFields,
         requestExample: body.example ? JSON.stringify(body.example, null, 2) : '',
         curlExample: sample.source,
         responses: Object.entries(responses)

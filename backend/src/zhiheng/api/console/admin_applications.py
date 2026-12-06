@@ -22,11 +22,12 @@ async def applications(
     principal: PrincipalDependency,
     session: SessionDependency,
     owner_id: UUID | None = None,
+    owner_search: Annotated[str, Query(max_length=200, pattern=r'^[^\x00]*$')] = '',
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ApplicationGovernancePage:
     return await container.applications.governance_list(
-        session, principal, owner_id=owner_id, page=page, page_size=page_size
+        session, principal, owner_id=owner_id, page=page, page_size=page_size, owner_search=owner_search.strip()
     )
 
 

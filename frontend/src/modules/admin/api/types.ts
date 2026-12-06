@@ -18,6 +18,7 @@ export interface AdminUser extends Entity {
   email: string
   phone: string
   department_id: string | null
+  department_name: string | null
   role_ids: string[]
   role_names: string[]
   is_active: boolean
@@ -40,13 +41,6 @@ export interface Department extends Entity {
   leader: string
   phone: string
   email: string
-  is_active: boolean
-}
-export interface Config extends Entity {
-  key: string
-  name: string
-  value: string
-  remark: string
   is_active: boolean
 }
 export interface Notice extends Entity {
@@ -74,8 +68,11 @@ export interface Option {
 export interface RoleOption extends Option {
   system_key: string | null
 }
+export interface DepartmentOption extends Option {
+  parent_id: string | null
+}
 export interface UserOptions {
-  departments: Option[]
+  departments: DepartmentOption[]
   roles: RoleOption[]
 }
 export interface Session {
@@ -134,6 +131,7 @@ export const decodeUser: Decoder<AdminUser> = (value) => {
     email: string(r.email),
     phone: string(r.phone),
     department_id: nullableString(r.department_id),
+    department_name: nullableString(r.department_name ?? null),
     role_ids: list(string)(r.role_ids),
     role_names: r.role_names === undefined ? [] : list(string)(r.role_names),
     is_active: boolean(r.is_active),
@@ -164,17 +162,6 @@ export const decodeDepartment: Decoder<Department> = (value) => {
     leader: string(r.leader),
     phone: string(r.phone),
     email: string(r.email),
-    is_active: boolean(r.is_active)
-  }
-}
-export const decodeConfig: Decoder<Config> = (value) => {
-  const r = object(value)
-  return {
-    ...base(r),
-    key: string(r.key),
-    name: string(r.name),
-    value: string(r.value),
-    remark: string(r.remark),
     is_active: boolean(r.is_active)
   }
 }
@@ -214,7 +201,10 @@ export const decodeUserOptions: Decoder<UserOptions> = (value) => {
     return { id: string(r.id), name: string(r.name) }
   }
   return {
-    departments: list(option)(r.departments),
+    departments: list((value): DepartmentOption => {
+      const department = object(value)
+      return { ...option(department), parent_id: nullableString(department.parent_id ?? null) }
+    })(r.departments),
     roles: list((value): RoleOption => {
       const r = object(value)
       return {
@@ -257,7 +247,11 @@ export const decodeLog: Decoder<AdminLog> = (value) => {
   }
 }
 
-export type UserPayload = Omit<AdminUser, keyof Entity | 'username' | 'is_admin' | 'role_names'> & {
+export type UserPayload = Omit<
+  AdminUser,
+  keyof Entity | 'username' | 'is_admin' | 'department_name' | 'role_names' | 'role_ids'
+> & {
+  role_ids?: string[]
   username?: string
   password?: string
   is_admin?: boolean
@@ -266,5 +260,4 @@ export type RolePayload = Omit<Role, keyof Entity | 'code' | 'system_key' | 'mem
   code?: string
 }
 export type DepartmentPayload = Omit<Department, keyof Entity>
-export type ConfigPayload = Omit<Config, keyof Entity>
 export type NoticePayload = Omit<Notice, keyof Entity>

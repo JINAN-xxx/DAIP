@@ -71,7 +71,7 @@ async def test_login_failures_are_audited_without_passwords(admin: httpx.AsyncCl
     assert secret not in logs.text
 
 
-async def test_published_announcements_are_live_and_configured(admin: httpx.AsyncClient, app: FastAPI) -> None:
+async def test_published_announcements_follow_notice_status(admin: httpx.AsyncClient, app: FastAPI) -> None:
     draft = await admin.post('/api/admin/notices', json={'title': '维护', 'content': '维护安排'})
     assert draft.status_code == 201, draft.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
@@ -87,15 +87,11 @@ async def test_published_announcements_are_live_and_configured(admin: httpx.Asyn
         )
         assert published.status_code == 200
         assert (await member.get('/api/admin/notices/published')).json()['total'] == 1
-        setting = await admin.post(
-            '/api/admin/configs',
-            json={
-                'key': 'console.notice_enabled',
-                'name': '公告展示',
-                'value': 'false',
-            },
+        draft_again = await admin.patch(
+            '/api/admin/notices/' + draft.json()['id'],
+            json={'status': 'draft', 'expected_version': published.json()['version']},
         )
-        assert setting.status_code == 201
+        assert draft_again.status_code == 200, draft_again.text
         assert (await member.get('/api/admin/notices/published')).json()['total'] == 0
 
 

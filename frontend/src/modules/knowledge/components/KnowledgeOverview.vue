@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref } from 'vue'
 import {
   DatabaseOutlined,
@@ -13,7 +14,6 @@ import {
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Input as AInput,
   Menu as AMenu,
   MenuItem as AMenuItem,
@@ -96,7 +96,7 @@ function sharing(base: KnowledgeBase): string {
           @click="emit('create')"
           ><PlusOutlined aria-hidden="true" />新建知识库</a-button
         >
-        <a-dropdown v-if="defaultsAccess" :trigger="['click']" placement="bottomRight">
+        <WorkspaceDropdown v-if="defaultsAccess" :trigger="['click']" placement="bottomRight">
           <a-button type="text" aria-label="知识库更多操作"
             ><MoreOutlined aria-hidden="true"
           /></a-button>
@@ -107,7 +107,7 @@ function sharing(base: KnowledgeBase): string {
               >
             </a-menu>
           </template>
-        </a-dropdown>
+        </WorkspaceDropdown>
       </template>
     </WorkspaceToolbar>
     <div class="knowledge-overview__content">
@@ -218,7 +218,7 @@ function sharing(base: KnowledgeBase): string {
                   </span>
                 </div>
               </button>
-              <a-dropdown
+              <WorkspaceDropdown
                 v-if="
                   base.can_manage &&
                   base.owner_id === identity?.id &&
@@ -258,7 +258,7 @@ function sharing(base: KnowledgeBase): string {
                     >
                   </a-menu></template
                 >
-              </a-dropdown>
+              </WorkspaceDropdown>
             </template>
           </article>
         </div>

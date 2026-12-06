@@ -66,7 +66,8 @@ void test('retired feature permissions do not grant a console entry and retired 
     false
   )
   const paths = visibleAdminNavigation({ is_admin: true }).map((entry) => entry.path)
-  assert.equal(paths.length, 11)
+  assert.equal(paths.length, 10)
+  assert.equal(paths.includes('/admin/configs'), false)
   assert.equal(paths.includes('/admin/menus'), false)
   assert.equal(paths.includes('/admin/dictionaries'), false)
   assert.equal(paths.includes('/admin/posts'), false)
@@ -81,5 +82,4 @@ void test('storage operators enter the admin console through their existing AI p
     visibleAdminNavigation(user).map((entry) => entry.path),
     ['/admin/storage']
   )
-  assert.equal(hasAdminPermission(user, 'notice_settings'), false)
 })

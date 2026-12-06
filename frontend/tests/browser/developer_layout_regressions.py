@@ -4,10 +4,50 @@ import unittest
 
 from playwright.async_api import expect
 
+from browser_clipboard import read_clipboard
 from developer_resources_regressions import DeveloperResourceRegressions
 
 
 class DeveloperLayoutRegressions(DeveloperResourceRegressions):
+    async def test_key_grants_and_limits_expand_on_the_current_row(self):
+        self.keys = [{
+            'id': 'key-1', 'application_id': 'app-1', 'name': '应用接入密钥',
+            'prefix': 'sk-zh_fixture…', 'status': 'active', 'scopes': ['models:invoke'],
+            'model_ids': ['model-1'], 'rpm_limit': 30, 'resource_rpm_limit': 120,
+            'tpm_limit': None, 'concurrency_limit': None,
+            'created_at': '2026-11-10T00:00:00Z', 'expires_at': None, 'last_used_at': None,
+        }]
+        await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=keys')
+        row = self.page.locator('.key-row').filter(has_text='应用接入密钥')
+        await expect(row.get_by_text('最近使用 从未')).to_be_visible()
+        quota = row.get_by_text('推理每分钟请求数')
+        await expect(quota).to_be_hidden()
+        await row.get_by_text('授权与限额', exact=True).click()
+        await expect(quota).to_be_visible()
+        await expect(row.get_by_text('直接调用的模型：', exact=False)).to_contain_text('日常助手')
+        self.assertEqual(self.posts, [])
+
+    async def test_request_diagnostics_has_one_refresh_and_copies_full_request_id(self):
+        request_id = 'fe20b7c8-a0b7-485d-8776-fb0258f7d080'
+        rows = [{
+            'id': request_id, 'method': 'POST', 'route': '/v1/agents/{agent_id}/chat/completions',
+            'status': 409, 'error_code': 'idempotency_conflict', 'created_at': '2026-11-26T07:28:37Z',
+        }]
+        await self.page.route('**/api/developer/applications/app-1/request-logs?*',
+                              lambda route: route.fulfill(json={'items': rows, 'total': 1}))
+        await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=requests')
+        panel = self.page.get_by_role('region', name='请求诊断', exact=True)
+        await expect(panel.get_by_text('共 1 条请求')).to_be_visible()
+        await expect(panel.get_by_text('请求编号冲突', exact=True)).to_be_visible()
+        await expect(panel.get_by_text('idempotency_conflict', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('button', name='新建应用', exact=True)).to_have_count(0)
+        await expect(self.page.get_by_role('button', name='刷新应用列表', exact=True)).to_have_count(0)
+        async with self.page.expect_response(lambda response: '/request-logs?' in response.url):
+            await panel.get_by_role('button', name='刷新请求记录', exact=True).click()
+        await panel.get_by_role('button', name='复制请求编号', exact=True).click()
+        self.assertEqual(await read_clipboard(self.page), request_id)
+        self.assertEqual(self.posts, [])
+
     async def test_usage_without_currency_distinguishes_statistics_from_points(self):
         rows = [{
             'id': 'usage-' + str(index), 'model_id': 'model-1', 'operation': 'chat',
@@ -43,7 +83,7 @@ class DeveloperLayoutRegressions(DeveloperResourceRegressions):
     async def test_all_detail_tabs_can_be_clicked_on_a_small_phone(self):
         await self.page.set_viewport_size({'width': 320, 'height': 844})
         await self.open_details()
-        for label in ['访问密钥', '模型直调授权', '资源授权', '调用记录', '请求诊断', '概览']:
+        for label in ['访问密钥', '资源授权', '调用记录', '请求诊断', '概览']:
             tab = self.page.get_by_role('tab', name=label, exact=True)
             try:
                 await expect(tab).to_be_in_viewport(timeout=500)

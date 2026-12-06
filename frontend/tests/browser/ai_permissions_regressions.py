@@ -42,6 +42,8 @@ class AIPermissionsRegressions(DeveloperBoundary):
             return await route.fulfill(json=[])
         if path == '/api/knowledge/capabilities':
             return await route.fulfill(json={'milvus_configured': True, 'milvus_available': True, 'native_formats': ['txt'], 'graph_available': False, 'mineru_available': False})
+        if path == '/api/files/policy':
+            return await route.fulfill(json={'retention_days': 30, 'reminder_days': 7, 'version': 1})
         if path in ['/api/files/policies', '/api/files/reconcile/issues', '/api/files/jobs', '/api/files/users', '/api/files/reminders']:
             return await route.fulfill(json=[])
         if path == '/api/files/reconcile/stats':
@@ -142,18 +144,26 @@ class AIPermissionsRegressions(DeveloperBoundary):
         await expect(self.page.get_by_role('button', name='测试模型', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('menuitem', name='费率配置', exact=True)).to_have_count(0)
 
-    async def test_storage_reader_sees_policy_and_reconcile_without_write_controls(self):
+    async def test_storage_reader_sees_rules_without_global_inspection_or_write_controls(self):
         self.permissions = granted_permissions('ai:storage:read')
         await self.page.goto(self.origin + '/admin/storage')
         await expect(self.page.get_by_role('heading', name='存储管理', exact=True)).to_be_visible()
         await self.page.get_by_role('button', name='用户菜单', exact=True).click()
         await expect(self.page.get_by_role('link', name='后台管理', exact=True)).to_be_visible()
         await self.page.keyboard.press('Escape')
-        await self.open_storage_tool('保留策略')
-        drawer = self.page.locator('.ant-drawer-open .ant-drawer-content').filter(has_text='文件保留策略')
+        await self.open_storage_tool('保留规则')
+        drawer = self.page.locator('.ant-drawer-open .ant-drawer-content').filter(has_text='业务引用保留')
         await expect(drawer).to_be_visible()
         await expect(drawer.get_by_role('button', name='新增策略', exact=True)).to_have_count(0)
+        await expect(drawer.get_by_role('button', name='修改期限', exact=True)).to_have_count(0)
         await drawer.get_by_role('button', name='Close', exact=True).click()
+        await self.page.get_by_role('button', name='高级管理', exact=True).click()
+        await expect(self.page.get_by_role('menuitem', name='存储检查', exact=True)).to_have_count(0)
+        self.assertFalse(any('/reconcile/' in path or path.endswith('/jobs') for _, path, _ in self.requests))
+
+    async def test_storage_inspection_reader_can_view_checks_without_running_them(self):
+        self.permissions = granted_permissions('ai:storage:inspect')
+        await self.page.goto(self.origin + '/admin/storage')
         await self.open_storage_tool('存储检查')
         drawer = self.page.locator('.ant-drawer-open .ant-drawer-content').filter(has_text='存储检查')
         await expect(drawer).to_be_visible()
@@ -211,7 +221,7 @@ class AIPermissionsRegressions(DeveloperBoundary):
         self.assertTrue(any(method == 'PATCH' and path.endswith('/status') for method, path, _ in self.requests))
 
     async def test_storage_writer_can_open_new_and_legacy_paths_without_system_admin_access(self):
-        self.permissions = granted_permissions('ai:storage:configure', 'ai:storage:maintain', 'ai:storage:acl', 'ai:storage:transfer', 'ai:storage:delete')
+        self.permissions = granted_permissions('ai:storage:configure', 'ai:storage:inspect', 'ai:storage:maintain', 'ai:storage:acl', 'ai:storage:transfer', 'ai:storage:delete')
         for path in ['/knowledge/storage', '/files', '/system/file']:
             with self.subTest(path=path):
                 await self.page.goto(self.origin + path)

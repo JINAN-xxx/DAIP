@@ -61,7 +61,13 @@ class NativeKnowledgeCommands:
         child_id: UUID | None,
     ) -> BuildSelection:
         base = await self.knowledge.authorize_base(
-            session, principal, base_id, manage=True, lock=True, include_deleted=operation == 'delete_base'
+            session,
+            principal,
+            base_id,
+            manage=True,
+            owner_only=operation == 'delete_base',
+            lock=True,
+            include_deleted=operation == 'delete_base',
         )
         self.knowledge.idle(base)
         if operation == 'delete_base':
@@ -143,7 +149,12 @@ class NativeKnowledgeCommands:
     ) -> JobInfo:
         await lock_billing_admission(session)
         base = await self.knowledge.authorize_base(
-            session, principal, base_id, manage=True, include_deleted=operation == 'delete_base'
+            session,
+            principal,
+            base_id,
+            manage=True,
+            owner_only=operation == 'delete_base',
+            include_deleted=operation == 'delete_base',
         )
         parts: list[object] = [operation, str(base_id)]
         if child_id is not None:

@@ -12,7 +12,7 @@ import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import { errorMessage, RequestScope } from '../../../shared/http.ts'
 import { canUseCapability } from '../../identity/public.ts'
-import { listMcpServers, listMcpTools } from '../api/index.ts'
+import { checkMcpConnections, listMcpServers, listMcpTools } from '../api/index.ts'
 import type { CatalogTool } from '../api/index.ts'
 import McpPage from '../components/McpPage.vue'
 
@@ -22,9 +22,8 @@ const selected = ref<CatalogTool | null>(null)
 const error = ref('')
 const loading = ref(false)
 const filter = ref('')
-const canReview = computed(
-  () => canUseCapability('mcp', 'configure') || canUseCapability('mcp', 'grant')
-)
+const canConfigure = computed(() => canUseCapability('mcp', 'configure'))
+const canReview = computed(() => canConfigure.value || canUseCapability('mcp', 'grant'))
 const filteredTools = computed(() => {
   const query = filter.value.trim().toLowerCase()
   return rows.value.filter((row) => (row.name + ' ' + row.serverName).toLowerCase().includes(query))
@@ -40,20 +39,37 @@ async function reload() {
   error.value = ''
   loading.value = true
   try {
-    const tools = canReview.value
-      ? (await listMcpServers(ticket.signal)).flatMap((server) =>
-          server.tools.map(({ name, description, inputSchema, readOnly }) => ({
-            name,
-            description,
-            inputSchema,
-            readOnly,
-            serverId: server.id,
-            serverName: server.name,
-            version: server.version
-          }))
-        )
-      : await listMcpTools(ticket.signal)
-    if (ticket.isCurrent()) rows.value = tools
+    if (!canReview.value) {
+      const tools = await listMcpTools(ticket.signal)
+      if (ticket.isCurrent()) rows.value = tools
+      return
+    }
+
+    const servers = await listMcpServers(ticket.signal)
+    if (!ticket.isCurrent()) return
+    rows.value = servers.flatMap((server) =>
+      server.tools.map(({ name, description, inputSchema, readOnly }) => ({
+        name,
+        description,
+        inputSchema,
+        readOnly,
+        serverId: server.id,
+        serverName: server.name,
+        version: server.version,
+        connected: server.connected
+      }))
+    )
+    if (canConfigure.value) {
+      void checkMcpConnections(
+        servers.filter((server) => server.enabled && server.tools.length),
+        ticket.signal,
+        (id, connection) => {
+          if (!connection) return
+          for (const tool of rows.value)
+            if (tool.serverId === id) tool.connected = connection.connected
+        }
+      )
+    }
   } catch (failure) {
     if (ticket.isCurrent()) error.value = errorMessage(failure)
   } finally {
@@ -61,7 +77,7 @@ async function reload() {
   }
 }
 watch(
-  canReview,
+  [canReview, canConfigure],
   () => {
     rows.value = []
     selected.value = null
@@ -96,8 +112,12 @@ onBeforeUnmount(() => scope.dispose())
       :empty-text="rows.length ? '暂无匹配工具' : canReview ? '暂无同步工具' : '暂无可用工具'"
     >
       <template #bodyCell="{ column, record }">
+        <span v-if="column.key === 'name'">
+          {{ record.name }}
+          <small v-if="record.connected === false" class="tool-connection-error">连接异常</small>
+        </span>
         <AButton
-          v-if="column.key === 'parameters'"
+          v-else-if="column.key === 'parameters'"
           type="link"
           size="small"
           @click="selected = record"
@@ -120,6 +140,10 @@ onBeforeUnmount(() => scope.dispose())
 .catalog-search {
   max-width: 320px;
   margin: 12px 0;
+}
+.tool-connection-error {
+  display: block;
+  color: var(--color-error-700);
 }
 .schema-preview {
   max-height: 55vh;

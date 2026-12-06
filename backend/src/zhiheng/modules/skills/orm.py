@@ -6,12 +6,14 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -68,6 +70,26 @@ class SkillRevision(Base):
     filename: Mapped[str] = mapped_column(String(255))
     file_count: Mapped[int] = mapped_column(Integer)
     total_bytes: Mapped[int] = mapped_column(Integer)
+
+
+class SkillApplication(Base):
+    __tablename__ = 'skill_market_applications'
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','approved','rejected','withdrawn')"),
+        Index('uq_skill_market_pending', 'skill_id', unique=True, postgresql_where=text("status = 'pending'")),
+        Index('ix_skill_market_application_history', 'owner_id', 'created_at'),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    skill_id: Mapped[UUID] = mapped_column(ForeignKey('skills.id'))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'))
+    revision_id: Mapped[UUID] = mapped_column(ForeignKey('skill_revisions.id'))
+    reason: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(12), default='pending')
+    reviewer_id: Mapped[UUID | None] = mapped_column(ForeignKey('identity_users.id'))
+    review_note: Mapped[str] = mapped_column(String(500), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SkillDraft(Base):

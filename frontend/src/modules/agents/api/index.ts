@@ -157,14 +157,67 @@ export const listPlazaDepartments = (signal: AbortSignal) =>
   })
 export const publishAssistant = (
   agent: Agent,
-  scope: { department_id: string | null; allow_knowledge: boolean },
+  scope: { department_id: string | null; allow_knowledge: boolean; reason: string },
   signal: AbortSignal
 ) =>
   http.request(`${path(agent.agentId)}/plaza`, {
     method: 'PUT',
     body: { expected_version: agent.version, ...scope },
     signal,
-    decode: parseAgent
+    decode: parsePlazaApplication
+  })
+export interface PlazaApplication {
+  id: string
+  agentId: string
+  agentVersion: number
+  config: AgentConfig
+  allowKnowledge: boolean
+  departmentId: string | null
+  status: string
+  reason: string
+  reviewNote: string
+  createdAt: string
+  modelName: string | null
+  knowledgeBaseNames: string[]
+}
+function parsePlazaApplication(value: unknown): PlazaApplication {
+  const data = object(value)
+  const config = object(data.config)
+  const settings = parseConfig(config)
+  const knowledgeNames = data.knowledge_base_names == null ? {} : object(data.knowledge_base_names)
+  return {
+    id: string(data.id),
+    agentId: string(data.agent_id),
+    agentVersion: number(data.agent_version),
+    config: settings,
+    allowKnowledge: config.allow_knowledge === true,
+    departmentId: config.department_id == null ? null : string(config.department_id),
+    status: string(data.status),
+    reason: string(data.reason),
+    reviewNote: string(data.review_note),
+    createdAt: string(data.created_at),
+    modelName: typeof data.model_name === 'string' ? data.model_name : null,
+    knowledgeBaseNames: settings.knowledgeBaseIds.map((id) =>
+      typeof knowledgeNames[id] === 'string' ? knowledgeNames[id] : '知识库不可用'
+    )
+  }
+}
+export const listPlazaApplications = (review: boolean, offset: number, signal: AbortSignal) =>
+  http.request(`/agents/plaza/applications?review=${review}&offset=${offset}`, {
+    signal,
+    decode: list(parsePlazaApplication)
+  })
+export const resolvePlazaApplication = (
+  id: string,
+  action: 'review' | 'withdraw',
+  body: { approve: boolean; department_id: string | null; note: string } | null,
+  signal: AbortSignal
+) =>
+  http.request(`/agents/plaza/applications/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST',
+    body: body ?? {},
+    signal,
+    decode: parsePlazaApplication
   })
 export const unpublishAssistant = (agentId: string, version: number, signal: AbortSignal) =>
   http.request(`${path(agentId)}/plaza`, {

@@ -94,7 +94,9 @@ class DeveloperResourceRegressions(DeveloperBoundary):
         self.assertEqual(self.posts[-1]['resource_grants'], [{'kind':'file','resource_id':'file-1','actions':['read']}])
         self.assertEqual(self.posts[-1]['resource_rpm_limit'], 120)
         await issued.get_by_role('button', name='我已保存', exact=True).click()
-        await expect(self.page.get_by_text('操作能力：读取文件（签发后固定）', exact=True)).to_be_visible()
+        key = self.page.locator('article').filter(has_text='文件接入')
+        await key.get_by_text('授权与限额', exact=True).click()
+        await expect(key.get_by_text('操作能力：读取文件（签发后固定）', exact=True)).to_be_visible()
 
     async def test_mixed_key_scopes_bind_each_object_and_remove_deselected_grants(self):
         self.bindings = [
@@ -174,6 +176,24 @@ class DeveloperResourceRegressions(DeveloperBoundary):
         ).to_be_visible()
         self.assertEqual(self.posts[-1]["create_resource_kinds"], ["file"])
         self.assertEqual(self.posts[-1]["resource_grants"], [])
+
+    async def test_resource_confirmation_dismisses_on_scroll_without_unbinding(self):
+        self.bindings = [{
+            'kind': 'file', 'resource_id': f'file-{index}', 'display_name': f'资料 {index}',
+            'status': 'active', 'owned': True, 'available': True,
+            'allowed_actions': ['read'], 'actions': ['read'],
+        } for index in range(1, 21)]
+        await self.open_details()
+        await self.page.get_by_role('tab', name='资源授权', exact=True).click()
+        panel = self.page.locator('.resources-panel')
+        trigger = panel.get_by_role('button', name='取消授权', exact=True).first
+        popup = self.page.get_by_text('取消此应用的资源授权？', exact=True)
+        await trigger.click()
+        await expect(popup).to_be_visible()
+        await panel.evaluate("(el) => el.scrollTo({top: 300, behavior: 'instant'})")
+        self.assertGreater(await panel.evaluate('(el) => el.scrollTop'), 0)
+        await expect(popup).to_be_hidden()
+        self.assertEqual(self.resource_posts, [])
 
     async def test_shared_actions_cas_retry_quota_and_unbind_preserve_application_fields(self):
         await self.open_details()

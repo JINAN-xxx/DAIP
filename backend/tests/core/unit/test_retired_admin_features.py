@@ -67,7 +67,7 @@ async def test_retired_codes_cannot_be_granted_to_new_roles(context: tuple[Any, 
 
 async def test_historical_role_codes_do_not_authorize_or_block_valid_edits(context: tuple[Any, ...]) -> None:
     session, identity, service, admin = context
-    active = ['system:users:enabled', 'system:users:read']
+    active = ['system:users:department_members_all', 'system:users:enabled', 'system:users:read']
     role = await service.create(session, admin, 'roles', {'name': 'Legacy reader', 'permissions': active})
     legacy = [*active, *RETIRED]
     await session.execute(update(IdentityRole).where(IdentityRole.id == role['id']).values(permissions=legacy))

@@ -2,6 +2,7 @@ export { developerRoutes } from './routes.ts'
 export {
   listApplications,
   createApplication,
+  getApplication,
   listDeveloperKeys,
   createDeveloperKey,
   revokeDeveloperKey

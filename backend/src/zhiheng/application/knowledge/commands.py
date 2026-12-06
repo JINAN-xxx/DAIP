@@ -218,7 +218,12 @@ class KnowledgeCommands:
             caller = await self.access.current(session, caller, 'knowledge:write')
             assert caller.identity is not None
             current_base = await self.knowledge.require(
-                session, caller.principal, base_id, manage=True, include_deleted=operation == 'delete_base'
+                session,
+                caller.principal,
+                base_id,
+                manage=True,
+                owner_only=operation == 'delete_base',
+                include_deleted=operation == 'delete_base',
             )
             library_policy = current_base.document_policy == 'library'
             request_inputs = inputs[:1] if library_policy else inputs

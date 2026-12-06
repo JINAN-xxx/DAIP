@@ -31,7 +31,7 @@ def create_app(settings: Settings) -> FastAPI:
             await container.close()
             del app.state.container
 
-    app = FastAPI(title='智衡 AI', version='0.1.0', lifespan=lifespan)
+    app = FastAPI(title='智衡 AI', version='1.0.0', lifespan=lifespan)
     install_error_handlers(app)
     app.include_router(console_router)
     app.include_router(resources_router)

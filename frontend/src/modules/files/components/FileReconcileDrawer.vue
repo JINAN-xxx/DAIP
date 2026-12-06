@@ -1,10 +1,10 @@
 <!-- Adapted from original FileReconcileDrawer, MIT licensed. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Form as AForm,
   FormItem as AFormItem,
   Menu as AMenu,
@@ -93,24 +93,24 @@ const emptyIssuesText = computed(() => {
   return status.value === 'open' ? '暂无待处理的异常记录' : '此状态下没有异常记录'
 })
 const issueColumns: TableColumnsType<ReconcileIssue> = [
-  { title: '发现的问题', key: 'kind', width: 180 },
-  { title: '文件编号', key: 'file', width: 175 },
-  { title: '文件大小', key: 'size', width: 135 },
-  { title: '状态', key: 'status', width: 90 },
-  { title: '最近更新', key: 'updatedAt', width: 165 },
+  { title: '文件', key: 'file', width: 190 },
+  { title: '发现的问题', key: 'kind' },
+  { title: '最近更新', key: 'updatedAt', width: 160 },
   { title: '操作', key: 'actions', width: 88, fixed: 'right' }
 ]
 const visibleIssueColumns = computed(() =>
-  issueColumns.filter((column) => column.key !== 'actions' || props.canWrite)
+  issueColumns.filter(
+    (column) => column.key !== 'actions' || issues.value.some((row) => actions(row).length)
+  )
 )
-const runColumns: TableColumnsType<FileJob> = [
+const runColumns = computed<TableColumnsType<FileJob>>(() => [
   { title: '检查状态', key: 'status', width: 100 },
   { title: '检查项数', dataIndex: 'scanned', key: 'scanned', width: 100 },
   { title: '检出异常', dataIndex: 'changed', key: 'changed', width: 100 },
   { title: '开始时间', key: 'startedAt', width: 180 },
   { title: '完成时间', key: 'finishedAt', width: 180 },
-  { title: '失败原因', key: 'errors', width: 250 }
-]
+  ...(runs.value.some((run) => run.errors.length) ? [{ title: '失败原因', key: 'errors' }] : [])
+])
 function close(): void {
   scope.replace()
   writes.replace()
@@ -130,8 +130,15 @@ function open(): void {
   error.value = ''
   observationError.value = ''
   activeTab.value = 'issues'
+  status.value = 'open'
   void refresh()
 }
+watch(
+  () => props.canRead,
+  (allowed) => {
+    if (!allowed) close()
+  }
+)
 function observeNext(context: ContextTicket, delay = 2000): void {
   void waitForBackgroundObservation(context.signal, delay)
     .then(() => {
@@ -312,35 +319,35 @@ defineExpose({ open })
           :loading="loading"
           :empty-text="emptyIssuesText"
           row-key="id"
-          :scroll-x="840"
+          :scroll-x="690"
           ><template #bodyCell="{ column, record: row }">
             <template v-if="column.key === 'kind'">
               <div>{{ kinds[row.kind] }}</div>
               <div v-if="row.detail && row.detail !== row.kind" class="cell-secondary">
                 {{ row.detail }}
               </div>
+              <div
+                v-if="row.expectedSize !== null || row.actualSize !== null"
+                class="cell-secondary issue-size"
+              >
+                <span v-if="row.expectedSize !== null"
+                  >登记 {{ formatFileSize(row.expectedSize) }}</span
+                >
+                <span v-if="row.actualSize !== null"
+                  >实际 {{ formatFileSize(row.actualSize) }}</span
+                >
+              </div>
             </template>
             <template v-else-if="column.key === 'file'">
               <div v-if="row.fileId" class="file-identifier" :title="row.fileId">
-                {{ row.fileId }}
+                {{ row.fileName || '文件名不可用' }}
               </div>
-              <template v-else>
-                <div>未登记</div>
-                <div class="cell-secondary file-identifier" :title="row.id">{{ row.id }}</div>
-              </template>
+              <span v-else :title="row.id">未登记文件</span>
             </template>
-            <template v-else-if="column.key === 'size'"
-              ><div v-if="row.expectedSize !== null">
-                记录 {{ formatFileSize(row.expectedSize) }}
-              </div>
-              <div v-if="row.actualSize !== null">实际 {{ formatFileSize(row.actualSize) }}</div>
-              <span v-if="row.expectedSize === null && row.actualSize === null">—</span></template
-            >
-            <a-tag v-else-if="column.key === 'status'">{{ statuses[row.status] }}</a-tag
-            ><template v-else-if="column.key === 'updatedAt'">{{
+            <template v-else-if="column.key === 'updatedAt'">{{
               formatTime(row.updatedAt)
             }}</template>
-            <a-dropdown
+            <WorkspaceDropdown
               v-else-if="column.key === 'actions' && actions(row).length"
               :disabled="busy || running"
               :trigger="['click']"
@@ -352,7 +359,7 @@ defineExpose({ open })
                     actionDetails[action].label
                   }}</a-menu-item></a-menu
                 ></template
-              ></a-dropdown
+              ></WorkspaceDropdown
             >
           </template></ResourceTable
         >
@@ -366,7 +373,7 @@ defineExpose({ open })
             observationError ? '暂时无法读取检查记录' : stats ? '暂无检查记录' : '正在读取检查记录'
           "
           row-key="id"
-          :scroll-x="910"
+          :scroll-x="runs.some((run) => run.errors.length) ? 880 : 660"
           ><template #bodyCell="{ column, record: row }"
             ><a-tag v-if="column.key === 'status'">{{ jobStatuses[row.status] }}</a-tag
             ><template v-else-if="column.key === 'startedAt'">{{
@@ -395,7 +402,7 @@ defineExpose({ open })
         ><a-textarea
           v-model:value="form.reason"
           :rows="4"
-          :maxlength="1000"
+          :maxlength="500"
           placeholder="请填写处理原因" /></a-form-item></a-form
     ><template #footer
       ><a-button @click="cancelAction">取消</a-button
@@ -446,6 +453,11 @@ defineExpose({ open })
   color: var(--workspace-text-secondary);
   font-size: var(--workspace-font-size-caption);
   overflow-wrap: anywhere;
+}
+.issue-size {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 
 .file-identifier {

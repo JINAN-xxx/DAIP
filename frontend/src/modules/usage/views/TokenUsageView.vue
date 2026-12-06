@@ -15,6 +15,8 @@ import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { getUsage } from '../api/index.ts'
 import type { UsageSummary } from '../api/index.ts'
 import { InvocationTraceDialog, acceptedAge } from '../../billing/public.ts'
+import UsageMetrics from '../components/UsageMetrics.vue'
+import TokenTrend from '../components/TokenTrend.vue'
 const props = defineProps<{ accountId?: string | undefined; accountName?: string | undefined }>()
 const canWrite = computed(() => hasAnyPermission(identity.value, 'ai:credits:reconcile'))
 const summary = ref<UsageSummary | null>(null),
@@ -62,6 +64,15 @@ const columns = [
   { title: '操作', key: 'actions', width: 170 }
 ]
 const count = (value: number | null) => (value === null ? '待核对' : value.toLocaleString())
+const trendTotals = computed(() =>
+  (summary.value?.trend ?? []).reduce(
+    (total, point) => ({
+      input: total.input + point.input_tokens,
+      output: total.output + point.output_tokens
+    }),
+    { input: 0, output: 0 }
+  )
+)
 async function load() {
   const ticket = scope.replace()
   loading.value = true
@@ -120,12 +131,6 @@ onBeforeUnmount(() => {
                 : '我的 Token 用量'
           }}
         </h2>
-        <section v-if="summary" class="token-summary" aria-label="Token 用量统计">
-          <div class="token-total">
-            <span>累计使用 Token</span>
-            <strong>{{ count(summary.used_tokens) }}</strong>
-          </div>
-        </section>
       </div>
       <div class="ledger-actions">
         <RefreshButton label="刷新用量记录" :loading="loading" @click="load" />
@@ -148,6 +153,34 @@ onBeforeUnmount(() => {
     <WorkspaceState v-if="loading && !summary" kind="loading" />
     <WorkspaceState v-else-if="error && !summary" kind="error" :message="error" @retry="load" />
     <template v-else>
+      <section
+        v-if="summary"
+        class="token-summary"
+        aria-label="Token 用量统计"
+        :aria-busy="loading"
+      >
+        <UsageMetrics
+          :items="[
+            { label: '累计使用 Token', value: count(summary.used_tokens) },
+            { label: '近 14 天输入 Token', value: count(trendTotals.input) },
+            { label: '近 14 天输出 Token', value: count(trendTotals.output) }
+          ]"
+        />
+        <div class="trend-panel">
+          <div class="trend-heading">
+            <div>
+              <h3>近 14 天 Token 趋势</h3>
+              <p>按北京时间统计已记录的 Token，随调用类型和状态筛选。</p>
+            </div>
+            <ul v-if="trendTotals.input || trendTotals.output" class="trend-legend">
+              <li>输入 Token</li>
+              <li>输出 Token</li>
+            </ul>
+          </div>
+          <TokenTrend v-if="trendTotals.input || trendTotals.output" :points="summary.trend" />
+          <WorkspaceState v-else kind="empty" title="近 14 天暂无符合条件的 Token 用量" />
+        </div>
+      </section>
       <div class="token-desktop-records">
         <ResourceTable
           :columns="columns"
@@ -161,7 +194,7 @@ onBeforeUnmount(() => {
               new Date(record.created_at).toLocaleString('zh-CN')
             }}</span>
             <span v-else-if="column.key === 'source'">{{
-              sourceNames[record.source] ?? record.source
+              sourceNames[record.source] ?? '其他调用'
             }}</span>
             <code v-else-if="column.key === 'run'" class="token-run-id" :title="record.run_id">{{
               record.run_id
@@ -170,7 +203,7 @@ onBeforeUnmount(() => {
               >{{ count(record.input_tokens) }} / {{ count(record.output_tokens) }}</span
             >
             <div v-else-if="column.key === 'status'">
-              <ATag>{{ statusNames[record.status] ?? record.status }}</ATag
+              <ATag>{{ statusNames[record.status] ?? '状态未知' }}</ATag
               ><small v-if="record.status === 'unknown'"
                 >距受理 {{ acceptedAge(record.created_at) }}</small
               >
@@ -191,9 +224,9 @@ onBeforeUnmount(() => {
         <article v-for="record in summary?.records ?? []" :key="record.id">
           <header>
             <time>{{ new Date(record.created_at).toLocaleString('zh-CN') }}</time
-            ><ATag>{{ statusNames[record.status] ?? record.status }}</ATag>
+            ><ATag>{{ statusNames[record.status] ?? '状态未知' }}</ATag>
           </header>
-          <strong>{{ sourceNames[record.source] ?? record.source }}</strong>
+          <strong>{{ sourceNames[record.source] ?? '其他调用' }}</strong>
           <code class="token-run-id" :title="record.run_id">{{ record.run_id }}</code>
           <p>
             输入 {{ count(record.input_tokens) }} / 输出 {{ count(record.output_tokens) }} Token
@@ -259,25 +292,58 @@ onBeforeUnmount(() => {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.ledger-filters > span,
-.token-total > span {
+.ledger-filters > span {
   color: var(--color-text-secondary);
   font-size: 13px;
 }
-.token-total {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  min-width: 0;
+.token-summary {
+  display: grid;
+  gap: 12px;
 }
-.token-total strong {
+.trend-panel {
   min-width: 0;
-  font-size: 24px;
-  line-height: 1.2;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  padding: 16px 18px 8px;
+  border: 1px solid var(--gray-150);
+  border-radius: 12px;
+}
+.trend-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.trend-heading h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.trend-heading p,
+.trend-legend {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.trend-legend {
+  display: flex;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+.trend-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.trend-legend li::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--main-700);
+  content: '';
+}
+.trend-legend li:last-child::before {
+  background: #b1a5fa;
 }
 .ledger-filters {
   justify-content: flex-start;

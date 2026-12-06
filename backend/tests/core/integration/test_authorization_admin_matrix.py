@@ -60,7 +60,6 @@ def create_fields(area: str) -> dict[str, Any]:
         'users': {'username': code, 'password': PASSWORD, 'display_name': code},
         'roles': {'code': code, 'name': code, 'permissions': []},
         'departments': {'name': code},
-        'configs': {'key': 'console.notice_enabled', 'name': code, 'value': 'true'},
         'notices': {'title': code, 'content': code},
     }[area]
 
@@ -70,7 +69,7 @@ def patch_fields(area: str) -> dict[str, Any]:
     return {field: 'changed_' + uuid4().hex, 'expected_version': 1}
 
 
-AREAS = ('users', 'roles', 'departments', 'configs', 'notices')
+AREAS = ('users', 'roles', 'departments', 'notices')
 CRUD = ('list', 'detail', 'create', 'patch', 'delete')
 
 
@@ -80,7 +79,6 @@ CRUD = ('list', 'detail', 'create', 'patch', 'delete')
 async def test_system_crud_minimum_roles_existing_targets(
     admin: httpx.AsyncClient, app: FastAPI, area: str, operation: str
 ) -> None:
-    permission_area = 'notice_settings' if area == 'configs' else area
     collection = '/api/admin/' + area
     target = None
     if operation != 'create':
@@ -94,11 +92,11 @@ async def test_system_crud_minimum_roles_existing_targets(
     case_id = f'system-{area}-{operation}'
     async with (
         member(app, admin) as basic,
-        account(admin, app, *grants(f'system:{permission_area}')) as (reader, _, _),
+        account(admin, app, *grants(f'system:{area}')) as (reader, _, _),
         account(
             admin,
             app,
-            *grants(f'system:{permission_area}', {'patch': 'update', 'delete': 'delete'}.get(operation, 'create')),
+            *grants(f'system:{area}', {'patch': 'update', 'delete': 'delete'}.get(operation, 'create')),
         ) as (writer, _, _),
     ):
         before = (await admin.get(collection)).json()
@@ -207,6 +205,52 @@ async def test_delegated_user_and_role_writers_cannot_elevate_or_take_over(
         assert (await admin.get(f'/api/admin/users/{powerful_user["id"]}')).json() == before
         assert set((await powerful.get('/api/auth/me')).json()['permissions']) == grants('system:logs')
         assert set((await manager.get('/api/auth/me')).json()['permissions']) == manager_permissions
+
+
+async def test_department_manager_can_disable_members_but_not_another_manager(
+    admin: httpx.AsyncClient, app: FastAPI
+) -> None:
+    department = check(await admin.post('/api/admin/departments', json=create_fields('departments')), 201, 'department')
+    department_id = department.json()['id']
+    permissions = grants('system:users', 'update', 'toggle', 'department_members')
+    async with (
+        account(admin, app, *permissions) as (manager, _, manager_user),
+        account(admin, app, *permissions) as (_, _, peer),
+        account(admin, app) as (_, _, ordinary),
+    ):
+        for user in (manager_user, peer, ordinary):
+            assigned = check(
+                await admin.patch(
+                    f'/api/admin/users/{user["id"]}',
+                    json={'expected_version': user['version'], 'department_id': department_id},
+                ),
+                200,
+                'assign-department',
+            )
+            user.update(assigned.json())
+            assert user['department_name'] == department.json()['name']
+        visible = (await manager.get('/api/admin/users')).json()['items']
+        assert any(
+            row['id'] == ordinary['id'] and row['department_name'] == department.json()['name'] for row in visible
+        )
+        denied = check(
+            await manager.patch(
+                f'/api/admin/users/{peer["id"]}', json={'expected_version': peer['version'], 'is_active': False}
+            ),
+            403,
+            'peer-protected',
+        )
+        assert denied.json()['error']['code'] == 'department_manager_protected'
+        disabled_member = check(
+            await manager.patch(
+                f'/api/admin/users/{ordinary["id"]}',
+                json={'expected_version': ordinary['version'], 'is_active': False},
+            ),
+            200,
+            'ordinary-member-disabled',
+        )
+        assert not disabled_member.json()['is_active']
+        assert (await admin.get(f'/api/admin/users/{peer["id"]}')).json()['is_active']
 
 
 async def test_password_reset_and_session_revocation_obey_target_boundaries(
@@ -707,7 +751,12 @@ async def test_model_credentials_rates_and_admin_only_switches_stay_separate(
         async with member(app, admin) as basic:
             check(await basic.get(f'/api/billing/models/{model_id}/quote'), 404, 'basic-cannot-quote-disabled-model')
         catalog = (await admin.get('/api/admin/permissions')).json()['items']
-        async with account(admin, app, *(row['code'] for row in catalog)) as (all_permissions, _, _):
+        codes = {
+            row['code']
+            for row in catalog
+            if row['action'] not in {'department_members', 'department_members_tree', 'department_usage'}
+        }
+        async with account(admin, app, *codes) as (all_permissions, _, _):
             assert not (await all_permissions.get('/api/auth/me')).json()['is_admin']
             check(
                 await all_permissions.patch('/api/billing/state', json=mutation(enabled=False, expected_version=0)),

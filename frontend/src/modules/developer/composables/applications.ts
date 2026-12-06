@@ -51,10 +51,9 @@ import type {
   ScopeCatalog
 } from '../api/index.ts'
 
-type Tab = 'overview' | 'keys' | 'models' | 'resources' | 'mcp' | 'usage' | 'requests'
+type Tab = 'overview' | 'keys' | 'resources' | 'mcp' | 'usage' | 'requests'
 const tabValue = (value: unknown): Tab =>
   value === 'keys' ||
-  value === 'models' ||
   value === 'resources' ||
   value === 'mcp' ||
   value === 'usage' ||
@@ -157,17 +156,15 @@ export function useApplications() {
   const showApplicationList = computed(() => appId.value === ''),
     showDocs = computed(() => route.query.view === 'docs')
   const mcpAvailable = computed(
-    () =>
-      scopeCatalog.value?.scopes.includes('mcp:invoke') &&
-      (canUseCapability('mcp', 'publish') || canUseCapability('mcp', 'use'))
+    () => canUseCapability('mcp', 'publish') || canUseCapability('mcp', 'use')
   )
   const activeTab = computed(() => {
+    if (route.query.tab === 'models') return 'keys'
     const tab = tabValue(route.query.tab)
     return tab === 'mcp' && !mcpAvailable.value ? 'overview' : tab
   })
   const canListKeys = true,
     canCreateKey = computed(() => canUseCapability('developer', 'key_create')),
-    canViewModelAuthorizations = true,
     canQueryUsage = true
   const keyActions = computed<MenuAction[]>(() => [
     ...(canRotateKeys.value
@@ -495,9 +492,6 @@ export function useApplications() {
       )
     }
   }
-  async function loadModelAuthorizations(): Promise<void> {
-    await Promise.all([loadKeys(), loadModels()])
-  }
   async function loadUsage(): Promise<void> {
     const id = selectedApplication.value?.applicationId
     if (!id) return
@@ -523,14 +517,8 @@ export function useApplications() {
   }
   async function loadActiveTabData(): Promise<void> {
     if (showDocs.value || !selectedApplication.value) return
-    if (activeTab.value === 'keys' || activeTab.value === 'models') {
-      await Promise.all([
-        !keyLoading.value && !isFresh(loadedAt.keys) ? loadKeys() : undefined,
-        activeTab.value === 'models' && !modelLoading.value && !isFresh(loadedAt.models)
-          ? loadModels()
-          : undefined
-      ])
-    } else if (activeTab.value === 'usage' && !usageLoading.value && !isFresh(loadedAt.usage))
+    if (activeTab.value === 'keys' && !keyLoading.value && !isFresh(loadedAt.keys)) await loadKeys()
+    else if (activeTab.value === 'usage' && !usageLoading.value && !isFresh(loadedAt.usage))
       await loadUsage()
   }
   async function loadDetail(id: string): Promise<void> {
@@ -991,7 +979,6 @@ export function useApplications() {
     detailEpoch,
     canListKeys,
     canCreateKey,
-    canViewModelAuthorizations,
     canQueryUsage,
     keyActions,
     modelOptions,
@@ -1013,7 +1000,6 @@ export function useApplications() {
     searchApplications,
     loadKeys,
     loadModels,
-    loadModelAuthorizations,
     loadUsage,
     selectApplication,
     backToApplicationList,

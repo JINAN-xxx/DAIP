@@ -61,9 +61,9 @@ export const ledgerKind = (kind: string): string =>
     failure_waive: '异常免计',
     unknown: '用量待核对',
     adjustment: '调整'
-  })[kind] ?? kind
+  })[kind] ?? '其他积分记录'
 export const usageStatus = (status: string): string =>
-  ({ reserved: '预占中', unknown: '待核对', settled: '已结算' })[status] ?? status
+  ({ reserved: '预占中', unknown: '待核对', settled: '已结算' })[status] ?? '状态未知'
 export const creditTime = (value: string): string =>
   new Date(value).toLocaleString('zh-CN', { hour12: false })
 export function monthlyPointsLimit(value: string): string | null {
@@ -85,6 +85,9 @@ export const creditSource = (source: string): string =>
     agent_invocation: '智能体 API',
     work_turn: '工作执行',
     knowledge: '知识处理',
+    knowledge_embedding: '知识索引',
+    knowledge_retrieval: '知识检索',
+    knowledge_graph: '知识图谱',
     embedding: '向量处理',
     rerank: '重排序'
-  })[source] ?? source
+  })[source] ?? '其他调用'

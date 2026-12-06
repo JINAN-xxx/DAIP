@@ -11,7 +11,9 @@ from zhiheng.modules.agents.public import (
     AgentSummary,
     AgentUpdate,
     AssistantConversations,
+    PlazaApplicationInfo,
     PlazaConfig,
+    PlazaDecision,
     PlazaPublishRequest,
 )
 from zhiheng.modules.developer.public import ApplicationService
@@ -170,28 +172,56 @@ class AgentManagementService:
 
     async def publish_plaza(
         self, session: AsyncSession, principal: Principal, agent_id: UUID, request: PlazaPublishRequest
-    ) -> AgentInfo:
+    ) -> PlazaApplicationInfo:
         principal.require_permission('platform:agents:plaza_publish')
         agent = await self._agents.get(session, principal, agent_id, expected_version=request.expected_version)
         if not agent.enabled:
             raise AppError('assistant_disabled', '请先启用助手，再上架广场', 409)
-        config = agent.configuration
+        published = PlazaConfig(
+            **agent.configuration.model_dump(),
+            department_id=request.department_id,
+            allow_knowledge=request.allow_knowledge,
+        )
+        await self._validate_plaza(session, principal, published)
+        return await self._agents.apply_plaza(
+            session, principal, agent_id, request.expected_version, published, request.reason.strip()
+        )
+
+    async def review_plaza(
+        self, session: AsyncSession, principal: Principal, application_id: UUID, decision: PlazaDecision
+    ) -> PlazaApplicationInfo:
+        application = await self._agents.plaza_application(session, principal, application_id)
+        if application.status != 'pending':
+            raise AppError('plaza_application_closed', '该申请已经处理', 409)
+        config = None
+        if decision.approve:
+            assert self.knowledge is not None
+            applicant = await self.knowledge.knowledge.identity.principal_for_user(session, application.owner_id)
+            applicant.require_permission('platform:agents:plaza_publish')
+            config = application.config.model_copy(update={'department_id': decision.department_id})
+            await self._validate_plaza(session, applicant, config)
+        return await self._agents.finish_plaza_application(
+            session,
+            principal,
+            application_id,
+            status='approved' if decision.approve else 'rejected',
+            note=decision.note.strip(),
+            config=config,
+        )
+
+    async def _validate_plaza(self, session: AsyncSession, principal: Principal, config: PlazaConfig) -> None:
         if config.skill_slugs:
             require_capability(principal, 'skills', 'use')
             await resolve_selection(session, principal.id, config.skill_slugs)
         if config.knowledge_base_ids:
-            if not request.allow_knowledge:
+            if not config.allow_knowledge:
                 raise AppError('assistant_plaza_knowledge_consent', '请确认允许使用者通过此助手检索绑定资料', 422)
             require_capability(principal, 'knowledge', 'query')
             assert self.knowledge is not None
             await self.knowledge.assert_plaza_sources(session, principal.personal(), config.knowledge_base_ids)
-        if request.department_id is not None:
+        if config.department_id is not None:
             assert self.knowledge is not None
             departments = await self.knowledge.knowledge.identity.active_departments(session)
-            if not any(identifier == request.department_id for identifier, _ in departments):
+            if not any(identifier == config.department_id for identifier, _ in departments):
                 raise AppError('assistant_plaza_department', '请选择有效的部门', 422)
         await self.validate(session, principal.personal(), config)
-        published = PlazaConfig(
-            **config.model_dump(), department_id=request.department_id, allow_knowledge=request.allow_knowledge
-        )
-        return await self._agents.publish_plaza(session, principal, agent_id, request.expected_version, published)

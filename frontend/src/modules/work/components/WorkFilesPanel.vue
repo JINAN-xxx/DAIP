@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Empty as AEmpty,
   Menu as AMenu,
   MenuItem as AMenuItem,
@@ -23,12 +23,15 @@ import { useWorkFileAccess } from '../composables/fileAccess.ts'
 import type { WorkArtifact, WorkInput } from '../api/index.ts'
 import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
 import FileTypeIcon from '../../../shared/components/FileTypeIcon.vue'
+import WorkUploadList from './WorkUploadList.vue'
+import type { WorkUpload } from '../composables/turns.ts'
 
 const props = defineProps<{
   taskId: string
   inputs: WorkInput[]
   artifacts: WorkArtifact[]
   uploading: boolean
+  uploads: WorkUpload[]
   canUpload: boolean
   canRemove: boolean
   locked: boolean
@@ -38,6 +41,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   upload: [files: File[]]
+  retryUpload: [id: string]
+  removeUpload: [id: string]
   preview: [artifact: WorkArtifact]
   remove: [file: WorkInput]
   dismissRemoveError: []
@@ -106,6 +111,12 @@ async function open(item: FileVersion, preview = false): Promise<void> {
       />
     </div>
     <AAlert v-if="error" :message="error" type="error" show-icon closable @close="error = ''" />
+    <WorkUploadList
+      :uploads="uploads"
+      :locked="!canUpload"
+      @retry="emit('retryUpload', $event)"
+      @remove="emit('removeUpload', $event)"
+    />
     <AAlert
       v-if="removeError"
       :message="removeError"
@@ -175,11 +186,11 @@ async function open(item: FileVersion, preview = false): Promise<void> {
             :loading="removingInputId === entry.latest.fileId"
             @click="emit('remove', entry.latest)"
             ><DeleteOutlined />移除</AButton
-          ><ADropdown v-if="entry.versions.length > 1" :trigger="['click']"
+          ><WorkspaceDropdown v-if="entry.versions.length > 1" :trigger="['click']"
             ><AButton size="small" type="text" aria-label="查看文件版本"
               ><HistoryOutlined />版本</AButton
             ><template #overlay
-              ><AMenu
+              ><AMenu class="work-file-versions workspace-scroll-area" aria-label="文件版本"
                 ><AMenuItem
                   v-for="version in entry.versions"
                   :key="version.id"
@@ -188,7 +199,7 @@ async function open(item: FileVersion, preview = false): Promise<void> {
                   }}<span v-if="version.id === entry.latest.id"> · 最新</span></AMenuItem
                 ></AMenu
               ></template
-            ></ADropdown
+            ></WorkspaceDropdown
           >
         </div>
       </article>
@@ -234,6 +245,10 @@ async function open(item: FileVersion, preview = false): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.work-file-versions {
+  max-block-size: min(20rem, 50dvh);
+  overflow: auto;
 }
 .work-file {
   padding: 12px;

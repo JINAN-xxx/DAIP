@@ -4,6 +4,19 @@
     <WorkspaceToolbar class="agent-toolbar" title="智能助手">
       <template #actions>
         <div class="agent-toolbar-buttons">
+          <WorkspaceDropdown v-if="canReviewPlaza && canApplyToPlaza" :trigger="['click']">
+            <a-button>上架管理</a-button>
+            <template #overlay>
+              <a-menu>
+                <a-menu-item key="review" @click="openApplications(true)">上架审批</a-menu-item>
+                <a-menu-item key="mine" @click="openApplications(false)">我的上架申请</a-menu-item>
+              </a-menu>
+            </template>
+          </WorkspaceDropdown>
+          <a-button v-else-if="canReviewPlaza" @click="openApplications(true)">上架审批</a-button>
+          <a-button v-else-if="canApplyToPlaza" @click="openApplications(false)">
+            上架申请
+          </a-button>
           <a-button
             v-if="tab === 'mine' && canUseCapability('agents', 'create')"
             type="primary"
@@ -186,10 +199,17 @@
       @close="publishingAgent = null"
       @published="publicationSaved"
     />
+    <PlazaApplicationsDrawer
+      :open="applicationsOpen && (reviewApplications ? canReviewPlaza : canApplyToPlaza)"
+      :review="reviewApplications"
+      @close="applicationsOpen = false"
+      @changed="publicationSaved"
+    />
   </main>
 </template>
 
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
@@ -197,6 +217,8 @@ import {
   Alert as AAlert,
   Button as AButton,
   Input as AInput,
+  Menu as AMenu,
+  MenuItem as AMenuItem,
   Pagination as APagination,
   Tabs as ATabs,
   TabPane as ATabPane
@@ -224,6 +246,7 @@ import AgentPreviewDrawer from '../components/AgentPreviewDrawer.vue'
 import AgentApiDrawer from '../components/AgentApiDrawer.vue'
 import AssistantPlaza from '../components/AssistantPlaza.vue'
 import PlazaPublishDialog from '../components/PlazaPublishDialog.vue'
+import PlazaApplicationsDrawer from '../components/PlazaApplicationsDrawer.vue'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 const agents = ref<Agent[]>([]),
   total = ref(0),
@@ -270,6 +293,15 @@ const { confirm } = useConfirmation()
 const plazaScope = new RequestScope()
 const publicationError = ref('')
 const publishingAgent = ref<Agent | null>(null)
+const canApplyToPlaza = computed(() => canUseCapability('agents', 'plaza_publish'))
+const canReviewPlaza = computed(() => canUseCapability('agents', 'plaza_review'))
+const applicationsOpen = ref(false)
+const reviewApplications = ref(false)
+function openApplications(review: boolean): void {
+  if (!(review ? canReviewPlaza.value : canApplyToPlaza.value)) return
+  reviewApplications.value = review
+  applicationsOpen.value = true
+}
 function switchTab(value: string | number): void {
   void router.replace({ query: { ...route.query, tab: value === 'mine' ? 'mine' : undefined } })
 }
@@ -292,7 +324,7 @@ function canEdit(agent: Agent): boolean {
   return canUseCapability('agents', 'update') && identity.value?.id === agent.ownerId
 }
 function canManagePublication(agent: Agent): boolean {
-  return canUseCapability('agents', 'plaza_publish') && identity.value?.id === agent.ownerId
+  return canApplyToPlaza.value && identity.value?.id === agent.ownerId
 }
 function formatUpdatedAt(value: string, full = false): string {
   const date = new Date(value)
@@ -309,12 +341,14 @@ function agentActions(agent: Agent): MenuAction[] {
             ? [
                 {
                   command: 'plaza-publish',
-                  label: agent.plazaVersion ? '更新广场版本' : '上架广场'
+                  label: agent.plazaVersion ? '申请更新' : '申请上架'
                 }
               ]
-            : []),
-          ...(agent.plazaVersion ? [{ command: 'plaza-unpublish', label: '下架广场' }] : [])
+            : [])
         ]
+      : []),
+    ...(agent.plazaVersion && identity.value?.id === agent.ownerId
+      ? [{ command: 'plaza-unpublish', label: '下架广场' }]
       : []),
     ...(canUseCapability('agents', 'debug')
       ? [{ command: 'preview', label: '调试', icon: MessageOutlined }]
@@ -327,9 +361,10 @@ function agentActions(agent: Agent): MenuAction[] {
 function agentCommand(command: string, agent: Agent): void {
   if (command === 'preview') void openAgentTool(agent, 'preview')
   else if (command === 'api' && agent.status === 'enabled') void openAgentTool(agent, 'api')
-  else if (canManagePublication(agent)) {
+  else if (command === 'plaza-unpublish' && identity.value?.id === agent.ownerId) {
+    void removePublication(agent)
+  } else if (canManagePublication(agent)) {
     if (command === 'plaza-publish' && agent.status === 'enabled') publishingAgent.value = agent
-    else if (command === 'plaza-unpublish') void removePublication(agent)
   }
 }
 function emergencyUnpublish(assistant: PlazaAssistant): void {
@@ -505,6 +540,7 @@ watch(
       plazaScope.replace()
       publicationError.value = ''
       publishingAgent.value = null
+      applicationsOpen.value = false
     }
     if (!id) return
     if (view === 'mine' && !mineLoaded && !loading.value) void load()
@@ -810,12 +846,15 @@ onBeforeUnmount(() => {
 @media (max-width: 767px) {
   .agent-toolbar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
   .agent-toolbar :deep(.workspace-toolbar__actions) {
     display: contents;
+  }
+  .agent-toolbar-buttons {
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
   .agent-tabs :deep(.ant-tabs-nav) {
     flex-wrap: wrap;

@@ -63,7 +63,7 @@ def prepared_run(status: PreparationInfo) -> RunSnapshot:
     error_status = (
         409 if status.status == 'cancelled' else {'knowledge_timeout': 504, 'rate_limit_exceeded': 429}.get(code, 502)
     )
-    details = {'retry_after': status.retry_after} if status.retry_after is not None else None
+    details: dict[str, object] | None = {'retry_after': status.retry_after} if status.retry_after is not None else None
     raise AppError(code, error.message if error else '知识库准备未完成', error_status, details=details)
 
 

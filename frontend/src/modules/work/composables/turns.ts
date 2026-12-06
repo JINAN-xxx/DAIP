@@ -29,6 +29,13 @@ export interface WorkTurnInput {
   fileIds?: string[]
   resume?: boolean
 }
+export interface WorkUpload {
+  id: string
+  file: File
+  status: 'uploading' | 'failed'
+  error: string
+  invalid: boolean
+}
 
 export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
   const { tasks, observation } = options
@@ -39,6 +46,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     createUncertain = ref(false)
   const retryKind = ref<'' | 'unstarted' | 'uncertain' | 'failed'>('')
   const createDraft = ref<WorkDraft>(emptyWorkDraft())
+  const uploads = ref<WorkUpload[]>([])
   const mutationScope = new RequestScope(),
     createScope = new RequestScope()
   const intents = new Map<string, WorkIntent>()
@@ -379,41 +387,76 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     )
   const detachInput = (fileId: string) =>
     mutate((task, signal) => api.detachTaskInput(task.taskId, fileId, task.version, signal))
-  async function uploadFiles(files: File[]): Promise<void> {
+  function uploadTask(): WorkTask | null {
     const task = tasks.currentTask.value
-    if (!task || task.mode !== 'agent' || !options.canRun(task) || submissionBlocked.value) return
-    if (files.some((file) => file.size < 1 || file.size > MAX_WORK_FILE_BYTES))
-      throw new Error('请选择非空文件，单个文件不超过 20 MiB')
+    return task?.mode === 'agent' &&
+      task.status === 'active' &&
+      options.canRun(task) &&
+      !submissionBlocked.value
+      ? task
+      : null
+  }
+  async function uploadBatch(task: WorkTask, batch: WorkUpload[]): Promise<void> {
+    if (!batch.length) return
     const parent = tasks.taskScope.current(),
       context = mutationScope.replace()
+    const current = () => parent.isCurrent() && context.isCurrent()
+    const signal = AbortSignal.any([parent.signal, context.signal])
     uploading.value = true
     tasks.detailError.value = ''
     try {
-      for (const file of files) {
-        const uploaded = await api.uploadTaskFile(
-          task.taskId,
-          file,
-          AbortSignal.any([parent.signal, context.signal])
-        )
-        if (!parent.isCurrent() || !context.isCurrent()) return
-        const refreshed = tasks.acceptTask(uploaded, parent)
-        if (!refreshed) return
-        const unstarted = intents.get(task.taskId)
-        if (unstarted && retryKind.value === 'unstarted')
-          intents.set(task.taskId, { ...unstarted, expectedVersion: refreshed.version })
+      for (const entry of batch) {
+        entry.status = 'uploading'
+        entry.error = ''
+        try {
+          const result = await api.uploadTaskFile(task.taskId, entry.file, entry.id, signal)
+          if (!current()) return
+          const refreshed = tasks.acceptTask(result, parent)
+          if (!refreshed) return
+          uploads.value = uploads.value.filter((item) => item.id !== entry.id)
+          const unstarted = intents.get(task.taskId)
+          if (unstarted && retryKind.value === 'unstarted')
+            intents.set(task.taskId, { ...unstarted, expectedVersion: refreshed.version })
+        } catch (reason) {
+          if (!current() || isAborted(reason)) return
+          entry.status = 'failed'
+          entry.error = isDefiniteRejection(reason)
+            ? errorMessage(reason)
+            : '上传结果待确认，重新上传将沿用原请求。'
+        }
       }
       void tasks.loadTasks()
-    } catch (reason) {
-      if (parent.isCurrent() && context.isCurrent() && !isAborted(reason)) {
-        tasks.detailError.value = isDefiniteRejection(reason)
-          ? errorMessage(reason)
-          : '上传结果尚未确认，请刷新资料列表后核对'
-        void tasks.refreshTask(task.taskId, parent).catch(() => {})
-        throw reason
-      }
     } finally {
-      if (parent.isCurrent() && context.isCurrent()) uploading.value = false
+      if (current()) uploading.value = false
     }
+  }
+  async function uploadFiles(files: File[]): Promise<void> {
+    const task = uploadTask()
+    if (!task) return
+    const batch = files.map((file): WorkUpload => {
+      const invalid = file.size < 1 || file.size > MAX_WORK_FILE_BYTES
+      return {
+        id: createRequestId(),
+        file,
+        invalid,
+        status: invalid ? 'failed' : 'uploading',
+        error: invalid ? '请选择非空文件，单个文件不超过 20 MiB' : ''
+      }
+    })
+    const offset = uploads.value.length
+    uploads.value.push(...batch)
+    await uploadBatch(
+      task,
+      uploads.value.slice(offset).filter((entry) => !entry.invalid)
+    )
+  }
+  async function retryUpload(id: string): Promise<void> {
+    const task = uploadTask()
+    const entry = uploads.value.find((item) => item.id === id)
+    if (task && entry?.status === 'failed' && !entry.invalid) await uploadBatch(task, [entry])
+  }
+  function removeUpload(id: string): void {
+    uploads.value = uploads.value.filter((entry) => entry.id !== id || entry.status === 'uploading')
   }
   function stopLocalActivity(): void {
     mutationScope.replace()
@@ -421,6 +464,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     admitting.value = false
     mutating.value = false
     uploading.value = false
+    uploads.value = []
     createLoading.value = false
     retryKind.value = ''
   }
@@ -446,6 +490,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     admitting,
     mutating,
     uploading,
+    uploads,
     retryKind,
     runLocked,
     submissionBlocked,
@@ -459,6 +504,8 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     saveTask,
     detachInput,
     uploadFiles,
+    retryUpload,
+    removeUpload,
     stopLocalActivity,
     clear,
     dispose

@@ -211,6 +211,47 @@ async def test_invalidated_invites_cannot_reveal_or_grant_access(
     assert (await sharing.first.get(sharing.path)).status_code == 404
 
 
+async def test_maintainer_can_edit_but_cannot_delete_the_library(sharing: SharingFixture) -> None:
+    link = await invite(sharing)
+    accepted = await sharing.first.post('/api/knowledge/invitations/accept', json={'token': link['token']})
+    assert accepted.status_code == 200, accepted.text
+    path = f'{sharing.path}/members/{sharing.first_id}'
+    acl = (await sharing.owner.get(sharing.path + '/acl')).json()
+    awaitable = await sharing.owner.patch(
+        path,
+        json={
+            'expected_acl_version': acl['base']['acl_version'],
+            'can_maintain': True,
+        },
+    )
+    assert awaitable.status_code == 204, awaitable.text
+    current = (await sharing.first.get(sharing.path)).json()
+    assert current['can_manage']
+    edited = await sharing.first.patch(
+        sharing.path, json={'expected_version': current['version'], 'description': '维护人已更新'}
+    )
+    assert edited.status_code == 200, edited.text
+    deleted = await sharing.first.request(
+        'DELETE',
+        sharing.path,
+        json={
+            'expected_version': edited.json()['version'],
+            'client_request_id': str(uuid4()),
+        },
+    )
+    assert deleted.status_code == 404, deleted.text
+    assert (await sharing.first.get(sharing.path + '/acl')).status_code == 404
+    revoked = await sharing.owner.patch(
+        path,
+        json={
+            'expected_acl_version': acl['base']['acl_version'] + 1,
+            'can_maintain': False,
+        },
+    )
+    assert revoked.status_code == 204, revoked.text
+    assert not (await sharing.first.get(sharing.path)).json()['can_manage']
+
+
 async def test_member_removal_invalidates_old_links_and_access(sharing: SharingFixture) -> None:
     first = await invite(sharing)
     assert (

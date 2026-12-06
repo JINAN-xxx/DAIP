@@ -1,6 +1,6 @@
 # 知识库邀请共享
 
-知识库共享仅支持邀请链接。所有者在库内“共享”生成一次性邀请；接收者直接打开链接，或从“知识库 → 加入知识库”粘贴本站链接，登录后预览并明确接受，获得本库资料的检索、查看和下载权限。邀请不改变账号角色，也不授予管理知识库、资料或平台的权限。
+所有者在库内「共享」生成一次性邀请。接收者登录后接受邀请，即可检索、查看和下载本库资料。所有者可在成员列表授予或撤销维护权限。维护人按账号已有的功能权限在本库增删资料、调整切片和模型配置，并发起重建。整库删除、邀请和成员授权由所有者执行。
 
 每条链接默认 24 小时有效，由首位登录并确认的账号领取。已有成员进入不消耗其他人的邀请名额。相同账号重试不会重复授权，并发领取仅有一个新成员成功。所有者可重新复制有效链接、撤销待领取邀请或移除已加入成员。撤销链接不移除已加入成员，移除成员会使该库此前未领取的邀请失效。
 
@@ -17,6 +17,7 @@
 | GET | /api/knowledge/bases/{id}/invitations/{invitation_id}/link | 重新取得有效邀请链接 |
 | POST | /api/knowledge/bases/{id}/invitations/{invitation_id}/revoke | 撤销邀请，空 JSON 对象 |
 | GET | /api/knowledge/bases/{id}/members | 仅本库已授权成员 |
+| PATCH | /api/knowledge/bases/{id}/members/{user_id} | 授予或撤销维护，提交 expected_acl_version 和 can_maintain |
 | DELETE | /api/knowledge/bases/{id}/members/{user_id} | 移除成员，提交 expected_acl_version |
 | POST | /api/knowledge/invitations/preview | 登录后预览，JSON 提交 token |
 | POST | /api/knowledge/invitations/accept | 明确接受，JSON 提交 token |

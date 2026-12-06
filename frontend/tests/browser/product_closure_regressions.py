@@ -52,7 +52,7 @@ class TokenClosureUI(BillingRegressions):
     async def test_disabled_billing_shows_usage_without_any_token_quota_controls(self):
         self.tokens.update(used_tokens=200000)
         await self.open_tokens()
-        await expect(self.page.locator('.token-total strong')).to_have_text('200,000')
+        await expect(self.page.locator('.token-summary .usage-metric:first-child dd')).to_have_text('200,000')
         await expect(self.page.get_by_role('button',name='调整 Token 额度',exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('region',name='Token 额度')).to_have_count(0)
         await expect(self.page.get_by_role('region',name='Token 用量统计',exact=True)).to_be_visible()

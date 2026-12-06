@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from zhiheng.shared.errors import AppError
 
-SCHEMA_REVISION = '0053_agent_api_conversations'
+SCHEMA_REVISION = '0059_department_usage_scope'
 
 
 class Base(DeclarativeBase):

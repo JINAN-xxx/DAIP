@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      ZHIHENG_COOKIE_SECURE: 'true'
+  web:
+    ports: !override
+      - '${CORE_WEB_BIND:-127.0.0.1}:${CORE_WEB_PORT:-19080}:443'
+    volumes:
+      - './deploy/core/nginx.https.conf:/etc/nginx/tls/listen.conf:ro'
+      - '${CORE_TLS_CERT_FILE:?Set CORE_TLS_CERT_FILE}:/etc/nginx/tls/server.crt:ro'
+      - '${CORE_TLS_KEY_FILE:?Set CORE_TLS_KEY_FILE}:/etc/nginx/tls/server.key:ro'

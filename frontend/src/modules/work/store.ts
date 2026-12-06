@@ -102,6 +102,7 @@ function createWorkWorkspace() {
     admitting: commands.admitting,
     mutating: commands.mutating,
     uploading: commands.uploading,
+    uploads: commands.uploads,
     stopping: observation.stopping,
     stopAcknowledged: observation.stopAcknowledged,
     runLocked: commands.runLocked,
@@ -123,7 +124,9 @@ function createWorkWorkspace() {
     cancelRun: observation.cancelRun,
     saveTask: commands.saveTask,
     detachInput: commands.detachInput,
-    uploadFiles: commands.uploadFiles
+    uploadFiles: commands.uploadFiles,
+    retryUpload: commands.retryUpload,
+    removeUpload: commands.removeUpload
   })
 }
 type WorkWorkspace = ReturnType<typeof createWorkWorkspace>

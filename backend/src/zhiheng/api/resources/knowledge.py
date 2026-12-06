@@ -14,6 +14,7 @@ from zhiheng.api.resources.schemas.knowledge import (
     BasePage,
     CreateRequest,
     DocumentPage,
+    DocumentPreview,
     FolderPage,
     FolderPatchRequest,
     ImportRequest,
@@ -412,7 +413,12 @@ async def download(
     )
 
 
-@router.get('/{base_id}/documents/{document_id}/preview', openapi_extra={'x-required-scopes': ['knowledge:read']})
+@router.get(
+    '/{base_id}/documents/{document_id}/preview',
+    response_model=None,
+    responses={200: {'model': DocumentPreview}},
+    openapi_extra={'x-required-scopes': ['knowledge:read']},
+)
 async def preview(
     base_id: UUID,
     document_id: UUID,

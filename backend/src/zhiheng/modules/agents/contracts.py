@@ -81,6 +81,15 @@ class VersionRequest(BaseModel):
 class PlazaPublishRequest(VersionRequest):
     department_id: UUID | None = None
     allow_knowledge: bool = Field(default=False, strict=True)
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator('reason')
+    @classmethod
+    def application_reason(cls, value: str) -> str:
+        value = safe_text(value.strip())
+        if not value:
+            raise ValueError('请填写申请理由')
+        return value
 
 
 class PlazaConfig(AgentConfig):
@@ -97,6 +106,40 @@ class PlazaConfig(AgentConfig):
 class PlazaDepartment(BaseModel):
     id: UUID
     name: str
+
+
+PlazaApplicationStatus = Literal['pending', 'approved', 'rejected', 'withdrawn']
+
+
+class PlazaApplicationInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    agent_id: UUID
+    owner_id: UUID
+    config: PlazaConfig
+    agent_version: int
+    reason: str
+    status: PlazaApplicationStatus
+    reviewer_id: UUID | None
+    review_note: str
+    created_at: datetime
+    reviewed_at: datetime | None
+    model_name: str | None = None
+    knowledge_base_names: dict[UUID, str] = Field(default_factory=dict)
+
+
+class PlazaDecision(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    approve: bool = Field(strict=True)
+    department_id: UUID | None
+    note: str = Field(default='', max_length=500)
+
+    @model_validator(mode='after')
+    def rejection_reason(self) -> 'PlazaDecision':
+        if not self.approve and not self.note.strip():
+            raise ValueError('请填写驳回原因')
+        safe_text(self.note)
+        return self
 
 
 class AgentInfo(AgentConfig):

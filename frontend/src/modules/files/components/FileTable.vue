@@ -114,7 +114,7 @@
               ><DeleteFilled
             /></a-button>
           </a-tooltip>
-          <a-dropdown :trigger="['click']">
+          <WorkspaceDropdown :trigger="['click']">
             <a-button
               type="link"
               :aria-label="`更多操作：${row.displayName}`"
@@ -155,7 +155,7 @@
                 >
               </a-menu>
             </template>
-          </a-dropdown>
+          </WorkspaceDropdown>
         </template>
       </a-space>
     </template>
@@ -163,12 +163,12 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
 import type { TableColumnsType } from 'ant-design-vue'
 import {
   Button as AButton,
   Checkbox as ACheckbox,
-  Dropdown as ADropdown,
   Menu as AMenu,
   MenuItem as AMenuItem,
   Space as ASpace,

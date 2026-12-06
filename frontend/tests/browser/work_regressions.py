@@ -238,6 +238,32 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(attachment).to_be_visible()
         await expect(self.page.locator('.work-composer .attachment-card')).to_have_count(0)
 
+    async def test_batch_upload_continues_and_reuses_failed_files_request_id(self):
+        attempts = []
+
+        async def upload(route):
+            params = parse_qs(urlparse(route.request.url).query)
+            name, request_id = params['filename'][0], params['request_id'][0]
+            previous = list(attempts)
+            attempts.append((name, request_id))
+            if name == 'retry.txt' and not previous:
+                return await route.abort('failed')
+            return await self.respond(route)
+
+        await self.page.route('**/api/work/tasks/task-1/files?*', upload)
+        await self.open_task()
+        await self.page.get_by_label('选择工作资料', exact=True).set_input_files([
+            {'name': 'retry.txt', 'mimeType': 'text/plain', 'buffer': b'first'},
+            {'name': 'good.txt', 'mimeType': 'text/plain', 'buffer': b'second'},
+        ])
+        composer = self.page.locator('.work-composer')
+        await expect(composer.get_by_role('button', name='查看附件：good.txt')).to_be_visible()
+        await expect(composer).to_contain_text('上传结果待确认')
+        await composer.get_by_role('button', name='重新上传', exact=True).click()
+        await expect(composer.get_by_role('button', name='查看附件：retry.txt')).to_be_visible()
+        self.assertEqual([name for name, _ in attempts], ['retry.txt', 'good.txt', 'retry.txt'])
+        self.assertEqual(attempts[0][1], attempts[2][1])
+
     async def test_submitting_places_question_in_timeline_and_clears_input_immediately(self):
         entered, release = asyncio.Event(), asyncio.Event()
         async def held(route):

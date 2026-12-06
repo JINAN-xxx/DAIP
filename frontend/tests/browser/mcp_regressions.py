@@ -30,6 +30,7 @@ class McpUIRegressions(WorkUIRegressions):
         self.mcp_management_requests = []
         self.mcp_server = SERVER
         self.mcp_available_tools = [CATALOG_TOOL]
+        self.mcp_connected = True
 
     async def respond(self, route):
         path = urlsplit(route.request.url).path
@@ -42,6 +43,13 @@ class McpUIRegressions(WorkUIRegressions):
             })
         if path == '/api/mcp/tools':
             return await route.fulfill(json=self.mcp_available_tools)
+        if path == '/api/mcp/servers/server-1/connection':
+            self.mcp_management_requests.append(path)
+            return await route.fulfill(json={
+                'version': self.mcp_server['version'], 'checked_at': '2026-11-25T01:00:00Z',
+                'connected': self.mcp_connected,
+                'message': None if self.mcp_connected else 'MCP 服务连接超时',
+            })
         if path in {'/api/mcp/servers', '/api/mcp/roles', '/api/mcp/servers/server-1/calls'}:
             self.mcp_management_requests.append(path)
             server = dict(self.mcp_server)
@@ -71,6 +79,16 @@ class McpUIRegressions(WorkUIRegressions):
         await self.page.get_by_role('button', name='发送', exact=True).click()
         await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
         self.assertNotIn('mcp_tool', self.runs[0])
+        self.assertEqual(self.mcp_management_requests, [])
+
+    async def test_member_sees_connection_status_in_tool_catalog(self):
+        self.mcp_available_tools = [{**CATALOG_TOOL, 'connected': False}]
+        await self.page.goto(self.origin + '/mcp')
+        row = self.page.get_by_role('row').filter(has_text='policy_lookup')
+        await expect(row.get_by_text('连接异常', exact=True)).to_be_visible()
+        self.mcp_available_tools = [{**CATALOG_TOOL, 'connected': True}]
+        await self.page.get_by_role('button', name='刷新工具', exact=True).click()
+        await expect(row.get_by_text('连接异常', exact=True)).to_have_count(0)
         self.assertEqual(self.mcp_management_requests, [])
 
     async def test_mcp_manage_shows_service_tools_and_recent_calls(self):
@@ -118,6 +136,27 @@ class McpUIRegressions(WorkUIRegressions):
         await expect(row).to_have_count(0)
         self.assertEqual(self.mcp_management_requests, ['/api/mcp/servers'])
 
+    async def test_mcp_connection_failure_is_visible_and_refresh_can_recover(self):
+        self.mcp_operations = ['configure']
+        self.mcp_connected = False
+        await self.page.goto(self.origin + '/mcp/servers')
+        row = self.page.get_by_role('row').filter(has_text='制度服务')
+        await expect(row.get_by_text('连接异常', exact=True)).to_be_visible()
+        await expect(row.get_by_text('MCP 服务连接超时', exact=True)).to_be_visible()
+        await expect(row.get_by_text('已启用', exact=True)).to_be_visible()
+        await row.get_by_role('button', name='详情', exact=True).click()
+        drawer = self.page.locator('.ant-drawer').filter(has_text='制度服务')
+        tool = drawer.get_by_role('row').filter(has_text='policy_lookup')
+        await expect(tool.get_by_text('连接异常', exact=True)).to_be_visible()
+        await drawer.get_by_role('button', name='Close', exact=True).click()
+        await self.page.get_by_role('tab', name='工具目录', exact=True).click()
+        await expect(self.page.get_by_role('row').filter(has_text='policy_lookup')).to_contain_text('连接异常')
+        await self.page.get_by_role('tab', name='服务管理', exact=True).click()
+        self.mcp_connected = True
+        await self.page.get_by_role('button', name='刷新 MCP 服务', exact=True).click()
+        await expect(row.get_by_text('连接正常', exact=True)).to_be_visible()
+        await expect(row.get_by_text('连接异常', exact=True)).to_have_count(0)
+
     async def test_mcp_sync_results_float_above_the_table(self):
         self.mcp_operations = ['configure']
         fail = False
@@ -155,8 +194,10 @@ class McpUIRegressions(WorkUIRegressions):
 
     async def test_mcp_audit_role_loads_only_call_records(self):
         self.mcp_operations = ['audit']
+        self.mcp_server = {**SERVER, 'connected': False}
         await self.page.goto(self.origin + '/mcp/servers')
         await expect(self.page.get_by_text('制度服务', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('连接异常', exact=True)).to_be_visible()
         await expect(self.page.get_by_text('服务地址', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('button', name='添加服务', exact=True)).to_have_count(0)
         await self.page.get_by_role('button', name='详情', exact=True).click()
@@ -213,6 +254,36 @@ class McpPublicationRegressions(DeveloperBoundary):
             return await route.fulfill(json=self.publications)
         return await super().respond(route)
 
+    async def test_application_mcp_tab_survives_key_scope_catalog_failure(self):
+        await self.page.route(
+            '**/api/developer/applications/scope-catalog',
+            lambda route: route.fulfill(status=503, json={'error': {'code': 'unavailable', 'message': '能力目录暂不可用'}}),
+        )
+        await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=mcp')
+        tab = self.page.get_by_role('tab', name='MCP 工具', exact=True)
+        await expect(tab).to_have_attribute('aria-selected', 'true')
+        await expect(self.page.get_by_text('此应用尚未发布 MCP 工具')).to_be_visible()
+        await self.page.get_by_role('button', name='发布工具', exact=True).click()
+        dialog = self.page.get_by_role('dialog', name='发布 MCP 工具')
+        await dialog.locator('.ant-select-selector').click()
+        await expect(self.page.get_by_text('制度服务 · policy_lookup', exact=True)).to_be_visible()
+        self.assertEqual(self.published, [])
+
+    async def test_application_without_mcp_permission_hides_its_tab(self):
+        await self.page.route(
+            '**/api/auth/me',
+            lambda route: route.fulfill(json={
+                'id': 'user-1', 'username': 'owner', 'is_admin': False,
+                'permissions': granted_permissions('platform:developer:read'),
+            }),
+        )
+        requests = []
+        self.page.on('request', lambda event: requests.append(urlsplit(event.url).path))
+        await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=mcp')
+        await expect(self.page.get_by_role('tab', name='概览', exact=True)).to_have_attribute('aria-selected', 'true')
+        await expect(self.page.get_by_role('tab', name='MCP 工具', exact=True)).to_have_count(0)
+        self.assertNotIn('/api/developer/applications/app-1/mcp-publications', requests)
+
     async def test_mcp_publish_then_select_tool_for_key(self):
         await self.page.goto(self.origin + '/developer?applicationId=app-1&tab=mcp')
         await expect(self.page.get_by_text(self.origin + '/v1/mcp', exact=True)).to_be_visible()
@@ -226,6 +297,9 @@ class McpPublicationRegressions(DeveloperBoundary):
         await dialog.get_by_role('checkbox', name='我已确认此工具仅执行只读操作').check()
         await publish.click()
         await expect(self.page.get_by_text('company_policy', exact=True)).to_be_visible()
+        self.publications[0]['upstream_connected'] = False
+        await self.page.get_by_role('button', name='刷新发布列表', exact=True).click()
+        await expect(self.page.get_by_role('row').filter(has_text='company_policy')).to_contain_text('上游连接异常')
         assert self.published == [{
             'server_id': 'server-1', 'tool_name': 'policy_lookup', 'expected_version': 4,
             'name': 'company_policy', 'confirm_read_only': True,

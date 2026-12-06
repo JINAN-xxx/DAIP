@@ -2,8 +2,9 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager
+from typing import cast
 from uuid import uuid4
 
 from redis.asyncio import Redis
@@ -58,8 +59,8 @@ class ResourceLimitService:
         slot = f'{self.namespace}:mcp-concurrency:{family}'
         lease = uuid4().hex
         try:
-            acquired = await self.redis.execute_command(
-                'EVAL', ACQUIRE_MCP_SLOT, 1, slot, limit, lease, MCP_LEASE_SECONDS
+            acquired = await cast(
+                'Awaitable[int]', self.redis.eval(ACQUIRE_MCP_SLOT, 1, slot, str(limit), lease, str(MCP_LEASE_SECONDS))
             )
         except RedisError as error:
             logger.warning('MCP concurrency admission unavailable (%s)', type(error).__name__)

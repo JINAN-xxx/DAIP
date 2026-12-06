@@ -12,6 +12,7 @@ from zhiheng.modules.knowledge.public import (
     InvitationInfo,
     InvitationPreview,
     InvitationToken,
+    MemberMaintenance,
     MemberRemoval,
     SharingMember,
 )
@@ -75,6 +76,28 @@ async def members(
 ) -> list[SharingMember]:
     async with session.begin():
         return await container.knowledge_sharing.members(session, principal, base_id)
+
+
+@router.patch('/bases/{base_id}/members/{user_id}', status_code=204)
+async def maintenance(
+    base_id: UUID,
+    user_id: UUID,
+    body: MemberMaintenance,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> Response:
+    async with session.begin():
+        await container.knowledge_sharing.set_maintenance(session, principal, base_id, user_id, body)
+        await container.operations.record(
+            session,
+            principal=principal,
+            action='knowledge.member.maintenance',
+            resource_type='knowledge_base',
+            resource_id=str(base_id),
+            message=f'成员 {user_id} 维护权限：{"已开启" if body.can_maintain else "已关闭"}',
+        )
+    return Response(status_code=204)
 
 
 @router.delete('/bases/{base_id}/members/{user_id}', status_code=204)

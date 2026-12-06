@@ -1,6 +1,6 @@
 <!-- Adapted from the original platform UI, MIT licensed. -->
 <template>
-  <a-dropdown
+  <WorkspaceDropdown
     :trigger="['click']"
     placement="bottomRight"
     :overlay-class-name="
@@ -34,11 +34,12 @@
         </a-menu-item>
       </a-menu>
     </template>
-  </a-dropdown>
+  </WorkspaceDropdown>
 </template>
 
 <script setup lang="ts">
-import { Dropdown as ADropdown, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
+import WorkspaceDropdown from './WorkspaceDropdown.vue'
+import { Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import { EllipsisOutlined } from '@ant-design/icons-vue'
 import type { Component } from 'vue'
 export interface MenuAction {

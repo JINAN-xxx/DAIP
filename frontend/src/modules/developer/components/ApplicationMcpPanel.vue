@@ -12,8 +12,10 @@ import {
 } from 'ant-design-vue'
 import type { TableColumnsType } from 'ant-design-vue'
 import { CopyOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import ApplicationPanelToolbar from './ApplicationPanelToolbar.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
+import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 import { copyText } from '../../../shared/clipboard.ts'
 import { errorMessage, RequestScope } from '../../../shared/http.ts'
@@ -173,7 +175,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="mcp-publications" aria-label="MCP 发布">
-    <div class="publication-toolbar">
+    <ApplicationPanelToolbar>
       <div class="publication-address">
         <span>MCP 地址</span>
         <code>{{ address }}</code>
@@ -186,26 +188,48 @@ onBeforeUnmount(() => {
           <CopyOutlined />
         </AButton>
       </div>
-      <div class="publication-actions">
+      <template #actions>
         <RefreshButton label="刷新发布列表" :loading="loading" @click="reload" />
         <AButton v-if="canCreate" type="primary" :disabled="saving" @click="prepare">
           <PlusOutlined aria-hidden="true" />发布工具
         </AButton>
-      </div>
-    </div>
-    <AAlert v-if="error" :message="error" type="error" show-icon />
+      </template>
+    </ApplicationPanelToolbar>
+    <WorkspaceState v-if="loading && !rows.length" kind="loading" />
+    <WorkspaceState
+      v-else-if="error && !rows.length"
+      kind="error"
+      :message="error"
+      @retry="reload"
+    />
+    <WorkspaceState
+      v-else-if="!rows.length"
+      kind="empty"
+      title="此应用尚未发布 MCP 工具"
+      :message="canCreate ? '点击「发布工具」，选择已同步的上游工具。' : ''"
+    />
+    <AAlert v-if="error && rows.length" :message="error" type="error" show-icon />
     <ResourceTable
+      v-if="rows.length"
       :columns="columns"
       :rows="rows"
       :loading="loading"
       scroll-x="560"
-      empty-text="暂无已发布工具"
     >
       <template #bodyCell="{ column, record }">
         <span v-if="column.key === 'source'">{{ record.serverName }} · {{ record.toolName }}</span>
-        <span v-else-if="column.key === 'available'">{{
-          record.available ? '已发布' : '待重新发布'
-        }}</span>
+        <span
+          v-else-if="column.key === 'available'"
+          :class="{ 'publication-error': record.upstreamConnected === false }"
+        >
+          {{
+            record.upstreamConnected === false
+              ? '上游连接异常'
+              : record.available
+                ? '已发布'
+                : '待重新发布'
+          }}
+        </span>
         <AButton
           v-else-if="column.key === 'action' && canPublish"
           type="link"
@@ -229,7 +253,15 @@ onBeforeUnmount(() => {
     >
       <AAlert v-if="formError" :message="formError" type="error" show-icon />
       <AForm layout="vertical">
-        <AFormItem label="上游工具" required>
+        <AFormItem
+          label="上游工具"
+          required
+          :extra="
+            !sourceLoading && !formError && !sources.length
+              ? '暂无可发布的工具，请在 MCP 服务管理中检查服务是否已启用并同步。'
+              : undefined
+          "
+        >
           <ASelect
             :value="toolId"
             aria-label="上游工具"
@@ -251,22 +283,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.mcp-publications {
-  padding: 16px 22px;
-  min-width: 0;
+.publication-error {
+  color: var(--color-error-700);
 }
-.publication-toolbar,
-.publication-address,
-.publication-actions {
+.publication-address {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
-}
-.publication-toolbar {
-  justify-content: space-between;
-  margin-bottom: 12px;
 }
 .publication-address code {
   overflow-wrap: anywhere;

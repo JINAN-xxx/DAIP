@@ -3,14 +3,12 @@ from typing import TypeVar
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Select, delete, false, func, or_, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from zhiheng.modules.operations.contracts import (
-    ConfigInfo,
-    CreateConfig,
     CreateNotice,
     LogInfo,
     LogKind,
@@ -20,11 +18,10 @@ from zhiheng.modules.operations.contracts import (
     NoticeStatus,
     Page,
     Patch,
-    PatchConfig,
     PatchNotice,
 )
 from zhiheng.modules.operations.log_labels import matching_log_codes
-from zhiheng.modules.operations.orm import Config, Notice, OperationLog, Versioned
+from zhiheng.modules.operations.orm import Notice, OperationLog, Versioned
 from zhiheng.shared.errors import AppError
 from zhiheng.shared.principal import Principal
 from zhiheng.shared.time import utcnow
@@ -91,9 +88,8 @@ class OperationsService:
         fields: dict[str, object],
         resource: str,
     ) -> Entity:
-        area = 'notice_settings' if resource == 'config' else 'notices'
-        principal.require_permission(f'system:{area}:create')
-        if resource == 'notice' and fields.get('status') == 'published':
+        principal.require_permission('system:notices:create')
+        if fields.get('status') == 'published':
             principal.require_permission('system:notices:publish')
         row = model()
         for key, value in fields.items():
@@ -113,20 +109,18 @@ class OperationsService:
         self,
         session: AsyncSession,
         principal: Principal,
-        model: type[Entity],
+        model: type[Notice],
         identifier: UUID,
         body: Patch,
         resource: str,
         *conditions: ColumnElement[bool],
-    ) -> Entity:
+    ) -> Notice:
         changes = body.model_dump(exclude_unset=True, exclude={'expected_version'})
         previous = await self._row(session, model, identifier, *conditions, lock=True)
-        area = 'notice_settings' if resource == 'config' else 'notices'
-        special = 'is_active' if resource == 'config' else 'status'
-        if special in changes and changes[special] != getattr(previous, special):
-            principal.require_permission(f'system:{area}:' + ('toggle' if special == 'is_active' else 'publish'))
-        if any(value != getattr(previous, key) for key, value in changes.items() if key != special):
-            principal.require_permission(f'system:{area}:update')
+        if 'status' in changes and changes['status'] != previous.status:
+            principal.require_permission('system:notices:publish')
+        if any(value != getattr(previous, key) for key, value in changes.items() if key != 'status'):
+            principal.require_permission('system:notices:update')
         try:
             async with session.begin_nested():
                 changed = await session.scalar(
@@ -159,7 +153,7 @@ class OperationsService:
         resource: str,
         *conditions: ColumnElement[bool],
     ) -> None:
-        principal.require_permission('system:' + ('notice_settings' if resource == 'config' else 'notices') + ':delete')
+        principal.require_permission('system:notices:delete')
         if isinstance(expected_version, bool) or expected_version < 1:
             raise AppError('invalid_operations_version', '版本参数无效', 422)
         try:
@@ -180,63 +174,6 @@ class OperationsService:
             action=f'{resource}.delete',
             resource_type=resource,
             resource_id=str(identifier),
-        )
-
-    @staticmethod
-    def _config(key: str, value: str) -> None:
-        # Only parameters with implemented public behavior are maintainable here.
-        if key != 'console.notice_enabled':
-            raise AppError('operations_config_key', '仅支持已接入的公开业务参数 console.notice_enabled', 422)
-        if value not in ('true', 'false'):
-            raise AppError('operations_config_value', '公告开关只接受 true 或 false', 422)
-
-    async def list_configs(
-        self,
-        session: AsyncSession,
-        principal: Principal,
-        *,
-        search: str = '',
-        is_active: bool | None = None,
-        page: int = 1,
-        page_size: int = 20,
-    ) -> Page[ConfigInfo]:
-        principal.require_permission('system:notice_settings:read')
-        pattern = self._pattern(search)
-        query = select(Config).where(
-            Config.key == 'console.notice_enabled',
-            or_(Config.key.ilike(pattern, escape='\\'), Config.name.ilike(pattern, escape='\\')),
-        )
-        if is_active is not None:
-            query = query.where(Config.is_active == is_active)
-        return await self._page(
-            session, query.order_by(Config.created_at.desc(), Config.id), ConfigInfo, page=page, page_size=page_size
-        )
-
-    async def get_config(self, session: AsyncSession, principal: Principal, config_id: UUID) -> ConfigInfo:
-        principal.require_permission('system:notice_settings:read')
-        row = await self._row(session, Config, config_id, Config.key == 'console.notice_enabled')
-        self._config(row.key, row.value)
-        return ConfigInfo.model_validate(row)
-
-    async def create_config(self, session: AsyncSession, principal: Principal, body: CreateConfig) -> ConfigInfo:
-        principal.require_permission('system:notice_settings:create')
-        self._config(body.key, body.value)
-        return ConfigInfo.model_validate(await self._insert(session, principal, Config, body.model_dump(), 'config'))
-
-    async def update_config(
-        self, session: AsyncSession, principal: Principal, config_id: UUID, body: PatchConfig
-    ) -> ConfigInfo:
-        principal.require_any_permission('system:notice_settings:update', 'system:notice_settings:toggle')
-        row = await self._row(session, Config, config_id, Config.key == 'console.notice_enabled')
-        self._config(body.key if body.key is not None else row.key, body.value if body.value is not None else row.value)
-        return ConfigInfo.model_validate(await self._update(session, principal, Config, config_id, body, 'config'))
-
-    async def delete_config(
-        self, session: AsyncSession, principal: Principal, config_id: UUID, *, expected_version: int
-    ) -> None:
-        principal.require_permission('system:notice_settings:delete')
-        await self._delete(
-            session, principal, Config, config_id, expected_version, 'config', Config.key == 'console.notice_enabled'
         )
 
     async def list_notices(
@@ -290,12 +227,7 @@ class OperationsService:
         page_size: int = 20,
     ) -> Page[NoticeInfo]:
         # Authentication is supplied by the route. All authenticated users can read published text.
-        enabled = await session.scalar(
-            select(Config.value).where(Config.key == 'console.notice_enabled', Config.is_active.is_(True))
-        )
         query = select(Notice).where(Notice.status == 'published')
-        if enabled is not None and enabled != 'true':
-            query = query.where(false())
         return await self._page(
             session, query.order_by(Notice.created_at.desc(), Notice.id), NoticeInfo, page=page, page_size=page_size
         )
@@ -362,6 +294,7 @@ class OperationsService:
                 OperationLog.action.ilike(pattern, escape='\\'),
                 OperationLog.resource_type.ilike(pattern, escape='\\'),
                 OperationLog.message.ilike(pattern, escape='\\'),
+                OperationLog.resource_id.ilike(pattern, escape='\\'),
                 OperationLog.action.in_(actions),
                 OperationLog.resource_type.in_(resources),
             )

@@ -1,10 +1,6 @@
 <script setup lang="ts">
-import {
-  Button as AButton,
-  Dropdown as ADropdown,
-  Menu as AMenu,
-  MenuItem as AMenuItem
-} from 'ant-design-vue'
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
+import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import { EllipsisOutlined } from '@ant-design/icons-vue'
 import type { ChatModel } from '../api/index.ts'
 
@@ -85,7 +81,7 @@ function control(action: 'enable' | 'disable' | 'delete'): void {
         >测试</AButton
       >
     </div>
-    <ADropdown :trigger="['click']" :disabled="mutating">
+    <WorkspaceDropdown :trigger="['click']" :disabled="mutating">
       <AButton type="text" aria-label="更多操作" :disabled="mutating"><EllipsisOutlined /></AButton>
       <template #overlay>
         <AMenu>
@@ -114,7 +110,7 @@ function control(action: 'enable' | 'disable' | 'delete'): void {
           >
         </AMenu>
       </template>
-    </ADropdown>
+    </WorkspaceDropdown>
   </div>
 </template>
 

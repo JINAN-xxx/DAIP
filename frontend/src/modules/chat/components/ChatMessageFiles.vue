@@ -8,11 +8,11 @@ interface AttachmentJoinDraft {
 const retainedJoinDrafts = new Map<string, AttachmentJoinDraft | null>()
 </script>
 <script setup lang="ts">
+import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
-  Dropdown as ADropdown,
   Menu as AMenu,
   MenuItem as AMenuItem,
   Modal as AModal,
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
       @preview="selectedId = $event"
     >
       <template #actions="{ file, download }">
-        <a-dropdown
+        <WorkspaceDropdown
           v-if="filesById.get(file.id)"
           :trigger="['click']"
           @open-change="inspectFile(filesById.get(file.id)!, $event)"
@@ -254,7 +254,7 @@ onBeforeUnmount(() => {
               >
             </a-menu>
           </template>
-        </a-dropdown>
+        </WorkspaceDropdown>
       </template>
     </MessageFileGrid>
     <MessageFilePreview

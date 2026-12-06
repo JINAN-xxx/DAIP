@@ -16,16 +16,10 @@ import type { Notice, NoticePayload } from '../api/index.ts'
 import { adminError, useCollection } from '../composables/useCollection.ts'
 import AdminPage from '../components/AdminPage.vue'
 import AdminDialog from '../components/AdminDialog.vue'
-import NoticeVisibilitySetting from '../components/NoticeVisibilitySetting.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import { formatAdminTime } from '../presentation.ts'
 const { rows, total, page, search, loading, error, saving, load, save, remove, find, changePage } =
   useCollection<Notice, NoticePayload>('notices', decodeNotice)
-const visibility = ref<InstanceType<typeof NoticeVisibilitySetting> | null>(null)
-function refreshPage(): void {
-  void load()
-  void visibility.value?.refresh()
-}
 const canEditNotice = () =>
   ['update', 'publish'].some((action) => hasAdminPermission(identity.value, 'notices', action))
 const hasRowActions = computed(() =>
@@ -121,12 +115,12 @@ const columns = [
     :search="search"
     :can-create="hasAdminPermission(identity, 'notices', 'create')"
     create-label="新建公告"
-    @refresh="refreshPage"
+    @refresh="load"
     @create="edit()"
     @search="find"
     @page="changePage"
-    ><template #before-list><NoticeVisibilitySetting ref="visibility" /></template
-    ><ResourceTable
+  >
+    <ResourceTable
       :loading-delay="150"
       :columns="columns"
       :rows="rows"

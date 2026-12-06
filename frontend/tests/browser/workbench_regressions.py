@@ -183,7 +183,7 @@ class WorkbenchRegressions(DeveloperBoundary):
             "12,840"
         )
         await expect(self.page.get_by_role("region", name="运行指标")).to_contain_text(
-            "2.46M"
+            "246万"
         )
         await expect(self.page.get_by_role("region", name="运行指标")).to_contain_text(
             "328.6"
