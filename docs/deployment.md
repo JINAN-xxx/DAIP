@@ -11,11 +11,15 @@
 ./deploy.sh exec api python -m zhiheng create-admin --username admin
 ```
 
-`init` 只创建新的 `deploy/core/.env.core`，生成独立数据库密码、Fernet 密钥、向量存储、业务 MinIO 管理凭据及沙盒 API key，权限为 `0600`，拒绝覆盖已有文件。自定义新文件使用 `./deploy.sh --env-file /absolute/path/to/new-core.env COMMAND`；配置字段见[示例配置](../deploy/core/.env.core.example)。脚本显式选择该文件，不读取旧根 `.env`。升级既有配置时，补齐 `CORE_VECTOR_ACCESS_KEY` 和 `CORE_VECTOR_SECRET_KEY` 的独立随机值，保留原数据库密码与 Fernet 密钥。
+`init` 只创建新的 `deploy/core/.env.core`，生成各自独立的 PostgreSQL 密码、Redis 密码、Fernet 密钥、向量存储、业务 MinIO 管理凭据及沙盒 API key，权限为 `0600`，拒绝覆盖已有文件。自定义新文件使用 `./deploy.sh --env-file /absolute/path/to/new-core.env COMMAND`；配置字段见[示例配置](../deploy/core/.env.core.example)。脚本显式选择该文件，不读取旧根 `.env`。升级既有配置时，补齐 `CORE_VECTOR_ACCESS_KEY` 和 `CORE_VECTOR_SECRET_KEY` 的独立随机值，保留原数据库密码与 Fernet 密钥。
 
-`CORE_DB_PASSWORD` 仅支持字母、数字、下划线和连字符组成的 URL-safe 原始口令，不能预先 URL 编码。`init` 的随机密码符合这一限制。默认网页为 `http://127.0.0.1:19080`，生成的配置显式使用本机 HTTP Cookie 和允许来源。对外提供 HTTPS 时，将 `CORE_COOKIE_SECURE` 设置为 `true`，并按实际访问地址调整 `CORE_ALLOWED_ORIGINS` 和绑定地址。
+`CORE_DB_PASSWORD` 与 `CORE_REDIS_PASSWORD` 使用字母、数字、下划线和连字符组成的独立原始口令。`init` 的随机密码符合这一限制。默认网页为 `http://127.0.0.1:19080`，生成的配置显式使用本机 HTTP Cookie 和允许来源。对外提供 HTTPS 时，将 `CORE_COOKIE_SECURE` 设置为 `true`，并按实际访问地址调整 `CORE_ALLOWED_ORIGINS` 和绑定地址。
 
 启动依次等待 PostgreSQL / Redis、Milvus 及其 etcd / 对象存储健康，迁移成功后启动 worker，再等待 API 和网页就绪。管理员必须显式创建，没有固定默认口令。`./deploy.sh down` 保留新实例数据卷；配置校验使用 `./deploy.sh config --quiet`，避免把包含密钥的展开配置输出到日志。
+
+PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redis 要求密码认证，API、Worker 和健康检查共用实例配置中的 Redis 密码。两个服务仅通过 Docker 网络供应用访问。
+
+升级既有实例时，先在同一环境文件上执行 `./deploy.sh init-redis`，再用该实例原有的 Compose 配置重新创建 PostgreSQL、Redis、API 和 Worker 容器，沿用原数据卷。源码部署使用对应的 `dev.sh`，已有 PostgreSQL 登录角色需具有 SCRAM 密码。
 
 受管文件统一保存到独立业务 MinIO：聊天附件、知识库原文、解析产物以及通过文件接口上传的技能包使用同一私有业务桶。API 与 worker 使用相同的桶和专用应用账号，不挂载业务本地文件卷。业务文件不提供静态直链，下载继续经过身份、当前权限及 SHA-256 完整性校验；模型、会话和资源 API 的文件接口保持原协议。解析临时文件使用容器临时目录。
 
