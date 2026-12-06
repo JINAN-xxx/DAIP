@@ -3,7 +3,7 @@ name: zhiheng-core
 x-core-environment: &core-environment
   ZHIHENG_DATABASE_URL: postgresql+asyncpg://${CORE_DB_USER:-zhiheng_core}:${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the new core env file}@postgres:5432/${CORE_DB_NAME:-zhiheng_core}
   ZHIHENG_GRAPH_DATABASE_URL: ${CORE_GRAPH_DATABASE_URL:-}
-  ZHIHENG_REDIS_URL: redis://redis:6379/0
+  ZHIHENG_REDIS_URL: redis://:${CORE_REDIS_PASSWORD:?Run ./deploy.sh init-redis}@redis:6379/0
   ZHIHENG_CREDENTIAL_KEY: ${CORE_CREDENTIAL_KEY:?Set a new Fernet CORE_CREDENTIAL_KEY}
   ZHIHENG_COOKIE_SECURE: ${CORE_COOKIE_SECURE:-true}
   ZHIHENG_ALLOWED_ORIGINS: ${CORE_ALLOWED_ORIGINS:-[]}
@@ -198,6 +198,10 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    command: [postgres, -c, hba_file=/etc/postgresql/daip-pg_hba.conf]
+    configs:
+      - source: postgres-auth
+        target: /etc/postgresql/daip-pg_hba.conf
     environment:
       POSTGRES_DB: ${CORE_DB_NAME:-zhiheng_core}
       POSTGRES_USER: ${CORE_DB_USER:-zhiheng_core}
@@ -205,7 +209,11 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1
+          -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -q -c 'SELECT 1' >/dev/null
       interval: 5s
       timeout: 3s
       retries: 12
@@ -213,11 +221,26 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: [redis-server, --appendonly, 'yes']
+    environment:
+      REDIS_PASSWORD: ${CORE_REDIS_PASSWORD:?Run ./deploy.sh init-redis}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$${REDIS_PASSWORD}" in
+          ''|*[!A-Za-z0-9_-]*) echo 'CORE_REDIS_PASSWORD must be URL-safe' >&2; exit 1 ;;
+        esac
+        umask 077
+        config_dir="$$(mktemp -d /run/redis/config.XXXXXX)"
+        printf 'appendonly yes\nrequirepass %s\n' "$${REDIS_PASSWORD}" > "$$config_dir/redis.conf"
+        chown -R redis:redis "$$config_dir"
+        exec docker-entrypoint.sh redis-server "$$config_dir/redis.conf"
+    tmpfs:
+      - /run/redis
     volumes:
       - redis-data:/data
     healthcheck:
-      test: [CMD, redis-cli, ping]
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$${REDIS_PASSWORD}" redis-cli --raw PING | grep -qx PONG']
       interval: 5s
       timeout: 3s
       retries: 12
@@ -326,6 +349,16 @@ networks:
     ipam:
       config:
         - subnet: ${CORE_LOGIN_PROXY_SUBNET:-172.30.63.0/29}
+
+configs:
+  postgres-auth:
+    content: |
+      # TYPE  DATABASE     USER  ADDRESS       METHOD
+      local   all          all                scram-sha-256
+      host    all          all   all          scram-sha-256
+      local   replication  all               scram-sha-256
+      host    replication  all   127.0.0.1/32 scram-sha-256
+      host    replication  all   ::1/128      scram-sha-256
 
 volumes:
   sandbox-manager-data:

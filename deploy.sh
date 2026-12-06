@@ -10,6 +10,7 @@ Usage: ./deploy.sh [--env-file NEW_CORE_FILE] COMMAND [COMPOSE_ARGS...]
 
   init       Create fresh local HTTP configuration; never overwrite a file
   init-minio Add independent business MinIO credentials to an existing env file
+  init-redis Add an independent Redis password to an existing env file
   build      Build only the new platform images
   up         Start the new platform in the background and wait for health
   down       Stop the new platform; keep persistent volumes
@@ -58,6 +59,7 @@ content = f'''# Independent local HTTP instance. Keep this file private.
 CORE_DB_NAME=zhiheng_core
 CORE_DB_USER=zhiheng_core
 CORE_DB_PASSWORD={secrets.token_urlsafe(32)}
+CORE_REDIS_PASSWORD={secrets.token_urlsafe(32)}
 CORE_CREDENTIAL_KEY={base64.urlsafe_b64encode(os.urandom(32)).decode()}
 CORE_GRAPH_DATABASE_URL=
 CORE_VECTOR_ACCESS_KEY={secrets.token_urlsafe(24)}
@@ -98,6 +100,13 @@ PY
       exit 2
     fi
     exec python3 "$CORE_ROOT/tools/init_minio.py" "$CORE_CONFIG"
+    ;;
+  init-redis)
+    if [[ $# -ne 0 ]]; then
+      usage >&2
+      exit 2
+    fi
+    exec python3 "$CORE_ROOT/tools/init_redis.py" "$CORE_CONFIG"
     ;;
   build|up|down|config|ps|logs|exec|run|pull|stop|start|restart)
     ;;
