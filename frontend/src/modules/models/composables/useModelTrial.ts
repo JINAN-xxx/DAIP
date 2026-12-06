@@ -58,7 +58,7 @@ export function useModelTrial(props: ModelTrialOptions, events: ModelTrialEvents
       !!props.connectionIssues[modelId.value]
   )
   const recoverable = computed(() => props.canTest && (uncertain.value || active.value))
-  const storageKey = () => `zhiheng:model-trial:${ownerId.value}:${modelId.value}`
+  const storageKey = () => `daip:model-trial:${ownerId.value}:${modelId.value}`
   function forget() {
     try {
       sessionStorage.removeItem(storageKey())

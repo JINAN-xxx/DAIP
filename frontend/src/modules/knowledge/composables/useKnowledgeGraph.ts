@@ -58,7 +58,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
   const busy = computed(
     () => saving.value || starting.value || active.value || uncertain.value || configUncertain.value
   )
-  const storageKey = () => `zhiheng:graph-intent:${identity.value?.id ?? ''}:${baseId.value}`
+  const storageKey = () => `daip:graph-intent:${identity.value?.id ?? ''}:${baseId.value}`
   function persist(): boolean {
     try {
       if (pending.value || cancelId.value)

@@ -20,7 +20,7 @@ Usage: ./deploy.sh [--env-file NEW_CORE_FILE] [--acr] COMMAND [COMPOSE_ARGS...]
 
 The default configuration is deploy/core/.env.core. Root .env is never loaded.
 Use --acr to pull Linux x86_64 dependencies from Alibaba Cloud and build with the Tsinghua PyPI mirror.
-Create an administrator explicitly: ./deploy.sh exec api python -m zhiheng create-admin --username admin
+Create an administrator explicitly: ./deploy.sh exec api daip create-admin --username admin
 USAGE
 }
 
@@ -68,9 +68,10 @@ import sys
 
 target = Path(sys.argv[1]).expanduser().resolve()
 target.parent.mkdir(parents=True, exist_ok=True)
-content = f'''# Independent local HTTP instance. Keep this file private.
-CORE_DB_NAME=zhiheng_core
-CORE_DB_USER=zhiheng_core
+content = f'''# Independent DAIP HTTP instance. Keep this file private.
+CORE_COMPOSE_PROJECT=daip-core
+CORE_DB_NAME=daip_core
+CORE_DB_USER=daip_core
 CORE_DB_PASSWORD={secrets.token_urlsafe(32)}
 CORE_REDIS_PASSWORD={secrets.token_urlsafe(32)}
 CORE_CREDENTIAL_KEY={base64.urlsafe_b64encode(os.urandom(32)).decode()}
@@ -81,7 +82,7 @@ CORE_FILES_ROOT_USER={secrets.token_urlsafe(24)}
 CORE_FILES_ROOT_PASSWORD={secrets.token_urlsafe(36)}
 CORE_FILES_ACCESS_KEY={secrets.token_urlsafe(24)}
 CORE_FILES_SECRET_KEY={secrets.token_urlsafe(36)}
-CORE_FILES_BUCKET=zhiheng-files
+CORE_FILES_BUCKET=daip-files
 CORE_FILES_S3_ENDPOINT=http://file-objects:9000
 CORE_FILES_S3_REGION=us-east-1
 CORE_FILES_S3_TIMEOUT_SECONDS=30
@@ -89,13 +90,17 @@ CORE_FILES_CONSOLE_BIND=127.0.0.1
 CORE_FILES_CONSOLE_PORT=19001
 CORE_SANDBOX_API_KEY={secrets.token_urlsafe(36)}
 CORE_SANDBOX_URL=http://host.docker.internal:19192
-CORE_WEB_BIND=127.0.0.1
+CORE_WEB_BIND=0.0.0.0
 CORE_WEB_PORT=19080
 CORE_COOKIE_SECURE=false
 CORE_ALLOWED_ORIGINS=["http://127.0.0.1:19080"]
 CORE_KNOWLEDGE_RERANK_BATCH_TOKENS=48000
 CORE_PROVIDER_TIMEOUT_SECONDS=60
-CORE_WORKER_QUEUE=zhiheng:core:queue
+CORE_WORKER_QUEUE=daip:core:queue
+CORE_BACKEND_IMAGE=daip-core-api:1.0.0
+CORE_FRONTEND_IMAGE=daip-core-web:1.0.0
+CORE_SANDBOX_RUNTIME_IMAGE=daip-workspace-runtime:0.2.0
+CORE_SANDBOX_MANAGER_IMAGE=daip-sandbox-manager:1.2.1
 '''
 try:
     descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -137,7 +142,7 @@ CORE_ENV_FILE="$(cd -- "$(dirname -- "$CORE_CONFIG")" && pwd)/$(basename -- "$CO
 export CORE_ENV_FILE
 export COMPOSE_DISABLE_ENV_FILE=1
 
-CORE_COMPOSE=(docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml" --project-name zhiheng-core)
+CORE_COMPOSE=(docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml")
 if [[ "$CORE_ACR" == true ]]; then
   CORE_COMPOSE+=(--file "$CORE_ROOT/compose.acr.yaml")
 fi

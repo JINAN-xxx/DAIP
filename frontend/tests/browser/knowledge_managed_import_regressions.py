@@ -70,7 +70,7 @@ class LibraryUploadAccessRecovery(KnowledgeUploadLifecycle):
         await expect(modal).not_to_be_visible()
         await expect(self.page.get_by_role('button', name='业务说明.txt', exact=True)).to_have_count(0)
         saved = await self.page.evaluate(
-            "sessionStorage.getItem('zhiheng:knowledge-upload:user-1:base-1:root')")
+            "sessionStorage.getItem('daip:knowledge-upload:user-1:base-1:root')")
         self.assertEqual(json.loads(saved)['requestId'], original['client_request_id'])
         self.assertEqual(self.import_calls, [original, original])
         self.assertEqual(len(self.upload_calls), 1)

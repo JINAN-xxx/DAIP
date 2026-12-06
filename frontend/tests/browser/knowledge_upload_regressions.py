@@ -334,7 +334,7 @@ class KnowledgeUploadLifecycle(KnowledgeUIRegressions):
         await self.page.add_init_script("""(() => {
           const original = Storage.prototype.setItem;
           Storage.prototype.setItem = function(key, value) {
-            if (key.startsWith('zhiheng:knowledge-upload:')) throw new DOMException('Storage unavailable', 'QuotaExceededError');
+            if (key.startsWith('daip:knowledge-upload:')) throw new DOMException('Storage unavailable', 'QuotaExceededError');
             return original.call(this, key, value);
           };
         })()""")
@@ -353,7 +353,7 @@ class KnowledgeUploadLifecycle(KnowledgeUIRegressions):
         await self.page.add_init_script("""(() => {
           const original = Storage.prototype.setItem;
           Storage.prototype.setItem = function(key, value) {
-            if (key.startsWith('zhiheng:knowledge-upload:')) throw new DOMException('Storage unavailable', 'QuotaExceededError');
+            if (key.startsWith('daip:knowledge-upload:')) throw new DOMException('Storage unavailable', 'QuotaExceededError');
             return original.call(this, key, value);
           };
         })()""")

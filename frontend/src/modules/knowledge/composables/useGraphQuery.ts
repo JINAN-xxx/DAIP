@@ -34,7 +34,7 @@ export function useGraphQuery(baseId: Readonly<Ref<string>>) {
     current: GraphJob | null = null,
     cancelRequested = false
   let knownJobId: string | null = null
-  const key = () => `zhiheng:graph-query:${identity.value?.id ?? ''}:${baseId.value}`
+  const key = () => `daip:graph-query:${identity.value?.id ?? ''}:${baseId.value}`
   function persist(): boolean {
     try {
       sessionStorage.setItem(

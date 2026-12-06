@@ -16,7 +16,7 @@ const error = ref('')
 const notices = ref<PublishedNotice[]>([])
 const readVersions = ref<Record<string, number>>({})
 const storageKey = computed(() =>
-  identity.value ? 'zhiheng:notice-reads:' + encodeURIComponent(identity.value.id) : null
+  identity.value ? 'daip:notice-reads:' + encodeURIComponent(identity.value.id) : null
 )
 const unreadCount = computed(
   () => notices.value.filter((notice) => readVersions.value[notice.id] !== notice.version).length

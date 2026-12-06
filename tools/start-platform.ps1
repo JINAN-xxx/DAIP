@@ -4,8 +4,10 @@ param(
     [ValidatePattern('^[A-Za-z0-9._-]+$')]
     [string]$Distribution = 'Ubuntu-22.04',
     [ValidatePattern('^/[A-Za-z0-9_./-]+$')]
-    [string]$LinuxProject = '/opt/zhiheng',
-    [switch]$Stop
+    [string]$LinuxProject = '/opt/daip',
+    [switch]$Stop,
+    [ValidatePattern('^[a-z0-9][a-z0-9_-]*$')]
+    [string]$ComposeProject
 )
 $ErrorActionPreference = 'Stop'
 $platformKeeper = "$LinuxProject/tools/keep-platform-wsl.sh"
@@ -15,6 +17,14 @@ if ($Stop) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not stop the platform host.' }
     Write-Output 'Platform background host stopped.'
     exit 0
+}
+if (-not $ComposeProject) {
+    $platformDaipWeb = & $platformWsl --distribution $Distribution --exec docker ps --all --quiet `
+        --filter 'label=com.docker.compose.project=daip-core' `
+        --filter 'label=com.docker.compose.service=web' `
+        --filter 'label=com.docker.compose.oneoff=False'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not list DAIP containers.' }
+    $ComposeProject = if ($platformDaipWeb) { 'daip-core' } else { 'zhiheng-core' }
 }
 $platformExisting = @(Get-CimInstance Win32_Process -Filter "Name='wsl.exe'" | Where-Object {
     $_.CommandLine -and $_.CommandLine.Contains($platformKeeper) -and
@@ -26,17 +36,17 @@ if ($platformExisting.Count) {
     $platformKeeperRunning = $LASTEXITCODE -eq 0
 }
 if (-not $platformKeeperRunning) {
-    $platformLogDirectory = Join-Path $env:TEMP 'zhiheng-platform-host'
+    $platformLogDirectory = Join-Path $env:TEMP 'daip-platform-host'
     New-Item -ItemType Directory -Path $platformLogDirectory -Force | Out-Null
     $platformProcess = Start-Process -FilePath $platformWsl -ArgumentList @(
-        '--distribution', $Distribution, '--exec', 'bash', $platformKeeper, 'start'
+        '--distribution', $Distribution, '--exec', 'bash', $platformKeeper, 'start', $ComposeProject
     ) -WindowStyle Hidden -PassThru `
       -RedirectStandardOutput (Join-Path $platformLogDirectory 'stdout.log') `
       -RedirectStandardError (Join-Path $platformLogDirectory 'stderr.log')
     Write-Output "Platform background host started (Windows PID $($platformProcess.Id))."
 }
 $platformBindingsJson = & $platformWsl --distribution $Distribution --exec docker inspect `
-    --format '{{json .HostConfig.PortBindings}}' zhiheng-core-web-1
+    --format '{{json .HostConfig.PortBindings}}' "$ComposeProject-web-1"
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the platform web container.' }
 $platformBindings = $platformBindingsJson | ConvertFrom-Json
 $platformTlsBinding = $platformBindings.'443/tcp' | Select-Object -First 1
@@ -61,4 +71,4 @@ for ($platformAttempt = 0; $platformAttempt -lt 30; $platformAttempt++) {
     } catch { }
     Start-Sleep -Seconds 2
 }
-throw 'Platform is still starting. Inspect %TEMP%\zhiheng-platform-host\stderr.log.'
+throw 'Platform is still starting. Inspect %TEMP%\daip-platform-host\stderr.log.'

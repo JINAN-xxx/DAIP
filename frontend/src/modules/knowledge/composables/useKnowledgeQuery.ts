@@ -67,7 +67,7 @@ export function useKnowledgeQuery(
   const queryScope = new RequestScope()
   let queryIntent: QueryIntent | null = null
   let observationId: string | null = null
-  const queryStorage = (id: string) => `zhiheng:knowledge-query:${identity.value?.id ?? ''}:${id}`
+  const queryStorage = (id: string) => `daip:knowledge-query:${identity.value?.id ?? ''}:${id}`
   const requestStorage = (id: string) => `${queryStorage(id)}:request`
   function storeIntent(id: string): void {
     try {

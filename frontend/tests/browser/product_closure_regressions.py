@@ -126,7 +126,7 @@ class AgentClosureUI(AgentsUIRegressions):
     async def test_pending_creation_survives_reload_and_reuses_original_body(self):
         original={**self.config, 'client_request_id': '11111111-1111-4111-8111-111111111111'}
         pending=json.dumps({'owner':'user-1','body':original})
-        await self.page.add_init_script('sessionStorage.setItem("zhiheng:agent-create:user-1",'+json.dumps(pending)+')')
+        await self.page.add_init_script('sessionStorage.setItem("daip:agent-create:user-1",'+json.dumps(pending)+')')
         calls=[]
         async def create(route):
             if route.request.method!='POST':return await self.respond(route)

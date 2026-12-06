@@ -554,7 +554,7 @@ void test('FE-007 trial HTTP 408 replays the original model prompt documents and
   state.documents.value = 'Original document one\nOriginal document two'
   await state.submit()
   const afterTimeout = { uncertain: state.uncertain.value, pending: state.pendingResult.value }
-  const saved = sessionStorage.getItem('zhiheng:model-trial:user-1:' + model.id)
+  const saved = sessionStorage.getItem('daip:model-trial:user-1:' + model.id)
   const switched = state.open(otherTrialModel)
   assert.equal(state.open(rerankTrialModel), true)
   state.prompt.value = 'A later draft must never replace the accepted request'
@@ -579,7 +579,7 @@ void test('FE-007 trial HTTP 408 replays the original model prompt documents and
   assert.equal(state.run.value?.status, 'completed')
   assert.deepEqual(state.sentDocuments.value, original.documents)
   assert.equal(state.uncertain.value, false)
-  assert.equal(sessionStorage.getItem('zhiheng:model-trial:user-1:' + model.id), null)
+  assert.equal(sessionStorage.getItem('daip:model-trial:user-1:' + model.id), null)
 })
 
 void test('FE-007 unknown trial survives same-owner permission loss and a forbidden confirmation', async (t) => {
@@ -618,7 +618,7 @@ void test('FE-007 unknown trial survives same-owner permission loss and a forbid
   state.documents.value = 'First original source\nSecond original source'
   await state.submit()
   assert.equal(state.uncertain.value, true)
-  const storageKey = 'zhiheng:model-trial:user-1:' + model.id
+  const storageKey = 'daip:model-trial:user-1:' + model.id
   const original = recordedTrials(fixture)[0]!.body
   props.canTest = false
   props.models = []
@@ -682,7 +682,7 @@ void test('FE-007 an initial definitive trial rejection still permits a correcte
   state.documents.value = 'Rejected document'
   await state.submit()
   assert.equal(state.uncertain.value, false)
-  assert.equal(sessionStorage.getItem('zhiheng:model-trial:user-1:' + model.id), null)
+  assert.equal(sessionStorage.getItem('daip:model-trial:user-1:' + model.id), null)
   state.prompt.value = 'Corrected query'
   state.documents.value = 'Corrected source one\nCorrected source two'
   await state.submit()

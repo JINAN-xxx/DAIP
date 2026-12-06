@@ -239,8 +239,8 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.submissions[0]['client_request_id'], self.submissions[1]['client_request_id'])
 
     async def test_logout_clears_pending_submissions_outside_assistant_chat(self):
-        pending = 'zhiheng:assistant:user-1:assistant-1:pending'
-        plaza_pending = 'zhiheng:assistant:user-1:assistant-1:plaza:pending'
+        pending = 'daip:assistant:user-1:assistant-1:pending'
+        plaza_pending = 'daip:assistant:user-1:assistant-1:plaza:pending'
         self.fail_submit = True
         await self.open_chat()
         await self.ask('退出后清理此提交')
@@ -262,26 +262,29 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_cold_start_discards_other_accounts_pending_submissions(self):
-        owner_pending = 'zhiheng:assistant:user-1:assistant-1:pending'
-        former_pending = 'zhiheng:assistant:former-owner:assistant-1:plaza:pending'
+        owner_pending = 'daip:assistant:user-1:assistant-1:pending'
+        former_pending = 'daip:assistant:former-owner:assistant-1:plaza:pending'
+        old_owner_pending = 'zhiheng:assistant:user-1:assistant-1:pending'
+        old_former_pending = 'zhiheng:assistant:former-owner:assistant-1:plaza:pending'
         other_key = 'zhiheng:unrelated-settings'
         current = {'owner': 'user-1', 'agent': 'assistant-1', 'conversationId': None,
                    'createId': 'create-fixture', 'requestId': 'request-fixture'}
         legacy = json.dumps({**current, 'message': 'legacy plaintext fixture', 'attachments': []})
         await self.page.add_init_script(
-            f'sessionStorage.setItem({json.dumps(owner_pending)}, {json.dumps(legacy)});'
-            f'sessionStorage.setItem({json.dumps(former_pending)}, "fixture");'
+            f'sessionStorage.setItem({json.dumps(old_owner_pending)}, {json.dumps(legacy)});'
+            f'sessionStorage.setItem({json.dumps(old_former_pending)}, "fixture");'
             f'sessionStorage.setItem({json.dumps(other_key)}, "fixture");'
         )
         await self.page.goto(self.origin + '/agents?tab=mine')
         await expect(self.page.get_by_role('heading', name='智能助手', exact=True)).to_be_visible()
         self.assertEqual(
             await self.page.evaluate(
-                '([own, former, other]) => [JSON.parse(sessionStorage.getItem(own)), '
-                'sessionStorage.getItem(former), sessionStorage.getItem(other)]',
-                [owner_pending, former_pending, other_key],
+                '([own, former, other, oldOwn, oldFormer]) => [JSON.parse(sessionStorage.getItem(own)), '
+                'sessionStorage.getItem(former), sessionStorage.getItem(other), '
+                'sessionStorage.getItem(oldOwn), sessionStorage.getItem(oldFormer)]',
+                [owner_pending, former_pending, other_key, old_owner_pending, old_former_pending],
             ),
-            [current, None, 'fixture'],
+            [current, None, 'fixture', None, None],
         )
 
     async def test_refresh_observes_existing_run_without_resubmitting(self):

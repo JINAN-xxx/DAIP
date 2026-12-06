@@ -1,6 +1,6 @@
 # 架构与模块边界
 
-DAIP 采用模块化单体后端与独立 Worker。后端分发包为 `zhiheng-platform`，导入包为 `zhiheng`，命令入口为 `python -m zhiheng`。前端使用 Vue 3、TypeScript 和 Ant Design Vue。
+DAIP 采用模块化单体后端与独立 Worker。后端分发包为 `zhiheng-platform`，导入包为 `zhiheng`，命令入口为 `daip`，也支持 `python -m zhiheng`。前端使用 Vue 3、TypeScript 和 Ant Design Vue。
 
 ## 源码结构
 

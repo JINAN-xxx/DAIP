@@ -218,7 +218,7 @@ void test('a lost admission reads its receipt without resending after remount', 
   const original = first.state.pending.value
   assert.ok(original)
   assert.equal(
-    fixture.storage.getItem('zhiheng:assistant:owner-1:agent-1:pending')?.includes('原问题'),
+    fixture.storage.getItem('daip:assistant:owner-1:agent-1:pending')?.includes('原问题'),
     false
   )
   first.unmount()
@@ -273,7 +273,7 @@ void test('identity replacement clears recovery data and rejects a late admissio
   const sending = mounted.state.send()
   await flush()
   assert.equal(mounted.state.sending.value, true)
-  assert.ok(fixture.storage.getItem('zhiheng:assistant:owner-1:agent-1:pending'))
+  assert.ok(fixture.storage.getItem('daip:assistant:owner-1:agent-1:pending'))
   fixture.owner = 'owner-2'
   await restoreIdentity(true)
   await flush()
@@ -283,6 +283,6 @@ void test('identity replacement clears recovery data and rejects a late admissio
   assert.equal(mounted.state.pending.value, null)
   assert.equal(mounted.state.outgoing.value, null)
   assert.equal(mounted.state.sending.value, false)
-  assert.equal(fixture.storage.getItem('zhiheng:assistant:owner-1:agent-1:pending'), null)
-  assert.equal(fixture.storage.getItem('zhiheng:assistant:owner-2:agent-1:pending'), null)
+  assert.equal(fixture.storage.getItem('daip:assistant:owner-1:agent-1:pending'), null)
+  assert.equal(fixture.storage.getItem('daip:assistant:owner-2:agent-1:pending'), null)
 })

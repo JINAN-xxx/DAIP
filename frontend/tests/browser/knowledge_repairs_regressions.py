@@ -135,7 +135,7 @@ class KnowledgeRepairRegressions(KnowledgeV2Regressions):
         draft = {'version':1,'requestId':'import-original','folderId':None,'size':1000,'overlap':200,
             'uncertain':False,'discarding':False,'complete':False,
             'items':[{'id':'expired-request','name':'expired.txt','fileId':None,'uploadId':None}]}
-        await self.page.add_init_script('sessionStorage.setItem("zhiheng:knowledge-upload:user-1:base-1:root", '+json.dumps(json.dumps(draft))+');')
+        await self.page.add_init_script('sessionStorage.setItem("daip:knowledge-upload:user-1:base-1:root", '+json.dumps(json.dumps(draft))+');')
         await self.page.goto(self.origin+'/knowledge/base-1/documents')
         await self.page.get_by_role('button',name='添加资料',exact=True).click()
         modal=self.page.get_by_role('dialog',name='添加资料',exact=True)

@@ -237,7 +237,7 @@ class KnowledgeUIRegressions(DeveloperBoundary):
         self.assertEqual(requests[0], requests[1])
 
     async def test_known_preparation_read_error_on_reload_recovers_with_get(self):
-        await self.page.add_init_script("sessionStorage.setItem('zhiheng:knowledge-query:user-1:base-1', 'prep-1')")
+        await self.page.add_init_script("sessionStorage.setItem('daip:knowledge-query:user-1:base-1', 'prep-1')")
         reads = []
         async def observe(route):
             reads.append(route.request.url)
@@ -257,7 +257,7 @@ class KnowledgeUIRegressions(DeveloperBoundary):
 
     async def test_known_id_can_cancel_before_first_preparation_snapshot(self):
         self.preparation.update(status='waiting_models', phase='embedding', hits=[])
-        await self.page.add_init_script("sessionStorage.setItem('zhiheng:knowledge-query:user-1:base-1', 'prep-1')")
+        await self.page.add_init_script("sessionStorage.setItem('daip:knowledge-query:user-1:base-1', 'prep-1')")
         reading, release, cancelled = asyncio.Event(), asyncio.Event(), asyncio.Event()
         reads = []
         cancels = []

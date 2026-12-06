@@ -426,7 +426,7 @@ void test('an aborted older query restore cannot clear the result of a newer que
   warnings.mock.restore()
   t.after(() => query.reset())
   sessionStorage.setItem(
-    'zhiheng:graph-query::base-1',
+    'daip:graph-query::base-1',
     JSON.stringify({ intent: null, jobId: 'older-query', cancelRequested: false, settled: true })
   )
   let release!: (value: Response) => void
@@ -482,7 +482,7 @@ void test('observer failures and recovery preserve an uncertain cancellation err
   assert.equal(workspace.error.value, 'Cancellation acceptance is unknown')
   assert.equal(workspace.recoverable.value, true)
   assert.equal(fixture.count('/jobs/preview-1/cancel'), 1)
-  const saved = JSON.parse(sessionStorage.getItem('zhiheng:graph-intent::base-1')!) as Record<
+  const saved = JSON.parse(sessionStorage.getItem('daip:graph-intent::base-1')!) as Record<
     string,
     unknown
   >

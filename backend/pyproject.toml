@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "zhiheng-platform"
 version = "1.0.0"
-description = "ZhiHeng built-in AI platform"
+description = "DAIP private AI application platform"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dynamic = ["dependencies"]
 
 [project.scripts]
+daip = "zhiheng.cli.main:main"
 zhiheng = "zhiheng.cli.main:main"
 
 [tool.setuptools.packages.find]

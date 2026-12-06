@@ -99,7 +99,7 @@ async function inspectFile(file: OwnedAttachment, opened: boolean) {
   }
 }
 const draftKey = (file: ChatAttachment) =>
-  `zhiheng:knowledge-attachment:${identity.value?.id ?? ''}:${file.file_id}`
+  `daip:knowledge-attachment:${identity.value?.id ?? ''}:${file.file_id}`
 function clearJoinDraft(file: ChatAttachment): void {
   retainedJoinDrafts.set(draftKey(file), null)
   try {

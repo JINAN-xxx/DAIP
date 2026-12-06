@@ -29,7 +29,7 @@ def _connection_headers(authentication: Mapping[str, str]) -> dict[str, str | Om
     return {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
-        'User-Agent': 'zhiheng-platform/1.0.0',
+        'User-Agent': 'daip-platform/1.0.0',
         **authentication,
     }
 
@@ -136,7 +136,7 @@ class OpenAIChatProvider:
                 'Content-Type': 'application/json',
                 'Content-Length': str(len(request.content)),
                 'Accept': 'text/event-stream',
-                'User-Agent': 'zhiheng-platform/1.0.0',
+                'User-Agent': 'daip-platform/1.0.0',
             }
         )
 

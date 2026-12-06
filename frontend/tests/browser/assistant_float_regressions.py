@@ -199,7 +199,7 @@ class AssistantFloatRegressions(DeveloperBoundary):
         await self.page.add_init_script("""for (const method of ['getItem','setItem']) {
             const original = Storage.prototype[method];
             Storage.prototype[method] = function(key, ...args) {
-                if(key.startsWith('zhiheng:assistant-float:')) throw new DOMException('Unavailable','SecurityError');
+                if(key.startsWith('daip:assistant-float:')) throw new DOMException('Unavailable','SecurityError');
                 return original.call(this,key,...args);
             };
         }""")

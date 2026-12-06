@@ -133,7 +133,7 @@ class PrimaryNavigationRegressions(DeveloperBoundary):
             for (const method of ['getItem', 'setItem']) {
                 const original = Storage.prototype[method];
                 Storage.prototype[method] = function(key, ...args) {
-                    if (key.startsWith('zhiheng:primary-navigation:'))
+                    if (key.startsWith('daip:primary-navigation:'))
                         throw new DOMException('Storage unavailable', 'SecurityError');
                     return original.call(this, key, ...args);
                 };

@@ -662,7 +662,7 @@ function acceptAgent(next: Agent): void {
 type CreateSubmission = { body: AgentPayload; owner: string }
 let pendingCreation: CreateSubmission | null = null
 const creationUncertain = ref(false)
-const creationStorageKey = () => `zhiheng:agent-create:${identity.value?.id ?? ''}`
+const creationStorageKey = () => `daip:agent-create:${identity.value?.id ?? ''}`
 function rememberCreation(value: CreateSubmission | null): void {
   pendingCreation = value
   creationUncertain.value = !!value

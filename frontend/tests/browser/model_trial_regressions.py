@@ -152,7 +152,7 @@ class ModelTrialRegressions(CompactModels):
         await modal.get_by_role('textbox',name='测试内容',exact=True).fill('恢复原试用')
         await modal.get_by_role('button',name='提交测试',exact=True).click()
         await expect(modal).to_contain_text('等待执行')
-        await self.page.wait_for_function("Object.keys(sessionStorage).some(k=>k.startsWith('zhiheng:model-trial:') && JSON.parse(sessionStorage.getItem(k)).runId)")
+        await self.page.wait_for_function("Object.keys(sessionStorage).some(k=>k.startsWith('daip:model-trial:') && JSON.parse(sessionStorage.getItem(k)).runId)")
         self.complete=True
         await self.page.reload()
         await expect(self.page.get_by_role('button',name='查看模型详情：'+LONG_NAME,exact=True)).to_be_visible()

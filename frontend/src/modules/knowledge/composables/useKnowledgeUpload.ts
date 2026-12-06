@@ -156,7 +156,7 @@ export function useKnowledgeUpload({
     uploadItems.value = []
     uploadKey = createRequestId()
     uploadFolderId.value = targetFolder
-    storageKey = `zhiheng:knowledge-upload:${identity.value?.id ?? ''}:${baseId.value}:${targetFolder ?? 'root'}`
+    storageKey = `daip:knowledge-upload:${identity.value?.id ?? ''}:${baseId.value}:${targetFolder ?? 'root'}`
     awaitingAdmission = false
     uploadDiscarding.value = false
     uploadNotice.value = ''

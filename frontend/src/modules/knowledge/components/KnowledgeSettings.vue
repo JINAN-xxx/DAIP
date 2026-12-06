@@ -44,8 +44,7 @@ const confirmed = ref(false)
 const read = new RequestScope(),
   write = new RequestScope()
 let pending: KnowledgeSettingsInput | null = null
-const key = () =>
-  `zhiheng:knowledge-settings:${identity.value?.id ?? ''}:${current.value?.id ?? ''}`
+const key = () => `daip:knowledge-settings:${identity.value?.id ?? ''}:${current.value?.id ?? ''}`
 const requiresRebuild = computed(
   () =>
     !!current.value?.document_count &&

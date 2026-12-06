@@ -30,7 +30,7 @@ async def create_admin(settings: Settings, username: str, password: str) -> None
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog='zhiheng', description='智衡 AI 平台独立运行入口')
+    parser = argparse.ArgumentParser(prog='daip', description='DAIP 平台独立运行入口')
     commands = parser.add_subparsers(dest='command', required=True)
     serve = commands.add_parser('serve', help='启动 API')
     serve.add_argument('--host', default='127.0.0.1')

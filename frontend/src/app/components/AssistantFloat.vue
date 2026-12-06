@@ -58,7 +58,7 @@ const entries = computed(() => [
     : [])
 ])
 const preferenceKey = computed(() =>
-  identity.value ? `zhiheng:assistant-float:${encodeURIComponent(identity.value.id)}` : null
+  identity.value ? `daip:assistant-float:${encodeURIComponent(identity.value.id)}` : null
 )
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), Math.max(min, max))

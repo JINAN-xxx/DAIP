@@ -70,12 +70,14 @@ cd DAIP
 ./deploy.sh up
 
 # 创建管理员，按提示输入密码，没有固定默认口令
-./deploy.sh exec api python -m zhiheng create-admin --username admin
+./deploy.sh exec api daip create-admin --username admin
 ~~~
 
 如果已用旧版初始化配置，先拉取最新代码并运行 `./deploy.sh init-redis`，再继续构建和启动。该命令只在缺少 Redis 密码时补齐。
 
 Linux x86_64 可以通过 `./deploy.sh --acr build` 和 `./deploy.sh --acr up` 使用阿里云公开镜像和清华 PyPI 源。[阿里云镜像部署](docs/deployment.md#阿里云镜像部署)
+
+新实例的容器名称以 `daip-core-` 开头，网页默认监听 `0.0.0.0:19080`。已有部署继续使用原 Compose 项目名和数据卷，详见[部署指南](docs/deployment.md#容器名称与既有数据)。
 
 使用刚创建的管理员登录本机平台。[打开 DAIP](http://127.0.0.1:19080)
 

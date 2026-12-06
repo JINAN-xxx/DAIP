@@ -49,7 +49,7 @@ const read = new RequestScope(),
   confirmation = useConfirmation()
 let baseId = '',
   pending: { expected_acl_version: number; client_request_id: string } | null = null
-const storageKey = () => `zhiheng:knowledge-invite-create:${identity.value?.id ?? ''}:${baseId}`
+const storageKey = () => `daip:knowledge-invite-create:${identity.value?.id ?? ''}:${baseId}`
 const restricted = computed(
   () => acl.value?.entries.filter((entry) => entry.effect === 'deny' || entry.expires_at) ?? []
 )

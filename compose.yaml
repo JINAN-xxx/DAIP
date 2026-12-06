@@ -1,4 +1,4 @@
-name: zhiheng-core
+name: ${CORE_COMPOSE_PROJECT:-zhiheng-core}
 
 include:
   - path: deploy/core/compose.yaml

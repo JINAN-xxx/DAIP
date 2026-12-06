@@ -1,4 +1,4 @@
-const assistantPrefix = 'zhiheng:assistant:'
+const assistantPrefix = 'daip:assistant:'
 const pendingSuffix = ':pending'
 
 export const assistantPendingKey = (ownerId: string, agentId: string, plaza: boolean): string =>

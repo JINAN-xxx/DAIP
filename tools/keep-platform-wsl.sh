@@ -28,7 +28,7 @@ case "${1:-start}" in
     exit 0
     ;;
   start) ;;
-  *) echo 'Usage: keep-platform-wsl.sh [start|status|stop]' >&2; exit 2 ;;
+  *) echo 'Usage: keep-platform-wsl.sh [start [PROJECT]|status|stop]' >&2; exit 2 ;;
 esac
 exec 9> "$platform_state/host.lock"
 flock -n 9 || exit 0
@@ -45,13 +45,28 @@ for platform_attempt in {1..60}; do
   sleep 1
 done
 docker info >/dev/null
-for platform_container in \
-  zhiheng-core-postgres-1 zhiheng-core-redis-1 \
-  zhiheng-core-vector-etcd-1 zhiheng-core-vector-objects-1 zhiheng-core-milvus-1 \
-  zhiheng-core-worker-1 zhiheng-core-api-1 zhiheng-core-ui-source-1 zhiheng-core-web-1; do
-  if [[ "$(docker inspect -f '{{.State.Running}}' "$platform_container")" != true ]]; then
-    docker start "$platform_container" >/dev/null
+platform_project="${2:-}"
+if [[ -z "$platform_project" ]]; then
+  if docker container inspect daip-core-web-1 >/dev/null 2>&1; then
+    platform_project=daip-core
+  else
+    platform_project=zhiheng-core
   fi
+fi
+docker container inspect "$platform_project-web-1" >/dev/null
+for platform_service in \
+  postgres redis vector-etcd vector-objects file-objects milvus \
+  sandbox-manager worker api ui-source web; do
+  stopped_containers="$(docker ps --all --quiet \
+    --filter "label=com.docker.compose.project=$platform_project" \
+    --filter "label=com.docker.compose.service=$platform_service" \
+    --filter 'label=com.docker.compose.oneoff=False' \
+    --filter status=created --filter status=exited)"
+  while IFS= read -r platform_container; do
+    if [[ -n "$platform_container" ]]; then
+      docker start "$platform_container" >/dev/null
+    fi
+  done <<< "$stopped_containers"
 done
 sleep infinity &
 platform_sleep_pid=$!

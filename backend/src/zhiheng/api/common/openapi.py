@@ -220,7 +220,7 @@ def install_openapi(app: FastAPI) -> None:
             and (prefix is None or (context.path_format or '').startswith(prefix))
         ]
         result = get_openapi(
-            title='智衡资源 API v1' if prefix == '/api/v1/' else '智衡 AI',
+            title='DAIP 资源 API v1' if prefix == '/api/v1/' else 'DAIP',
             version='1.0.0',
             openapi_version='3.1.0',
             description=(

@@ -220,7 +220,7 @@ export async function createDeveloperKey(
   body: KeyInput,
   signal: AbortSignal
 ): Promise<IssuedKey> {
-  const slot = `zhiheng:developer-key-issue:${id}`
+  const slot = `daip:developer-key-issue:${id}`
   const issueRequestId = sessionStorage.getItem(slot) ?? createRequestId()
   sessionStorage.setItem(slot, issueRequestId)
   try {

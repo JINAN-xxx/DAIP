@@ -2,7 +2,7 @@ import { createApp, watch } from 'vue'
 import 'ant-design-vue/dist/reset.css'
 import '../shared/styles/console-tokens.css'
 import '../shared/styles/workspace.scss'
-import '../shared/styles/zhiheng.scss'
+import '../shared/styles/daip.scss'
 import '../shared/styles.css'
 import '../shared/styles/feedback.css'
 import { clearAssistantPendingExcept } from '../modules/agents/public.ts'
@@ -13,10 +13,12 @@ import {
   setIdentitySessionBoundary
 } from '../modules/identity/public.ts'
 import { http } from '../shared/http.ts'
+import { migrateBrandStorage } from '../shared/storageBrand.ts'
 import { initializeLightTheme } from '../shared/theme.ts'
 import App from './App.vue'
 import { router } from './router.ts'
 import { accessRedirect } from './access.ts'
+migrateBrandStorage()
 initializeLightTheme()
 setIdentitySessionBoundary(clearAssistantPendingExcept)
 http.setUnauthorizedHandler(() => {

@@ -202,7 +202,7 @@ class KnowledgeV2Regressions(KnowledgeUIRegressions):
         graph_job=job(operation='query')
         graph_job['result']={'context':'图谱最终上下文','entities':[],'relationships':[],'sources':[],
             'diagnostics':diagnostics}
-        await self.page.add_init_script("sessionStorage.setItem('zhiheng:graph-query:user-1:base-1',JSON.stringify({intent:null,jobId:'graph-job-1',cancelRequested:false,settled:true}))")
+        await self.page.add_init_script("sessionStorage.setItem('daip:graph-query:user-1:base-1',JSON.stringify({intent:null,jobId:'graph-job-1',cancelRequested:false,settled:true}))")
         await self.page.route('**/api/knowledge/bases/base-1/graph/jobs/graph-job-1',lambda route:route.fulfill(json=graph_job))
 
     async def test_graph_diagnostics_survive_restore_and_report_no_candidates(self):

@@ -8,7 +8,7 @@
 ./deploy.sh init
 ./deploy.sh build
 ./deploy.sh up
-./deploy.sh exec api python -m zhiheng create-admin --username admin
+./deploy.sh exec api daip create-admin --username admin
 ```
 
 `init` 只创建新的 `deploy/core/.env.core`，生成各自独立的 PostgreSQL 密码、Redis 密码、Fernet 密钥、向量存储、业务 MinIO 管理凭据及沙盒 API key，权限为 `0600`，拒绝覆盖已有文件。自定义新文件使用 `./deploy.sh --env-file /absolute/path/to/new-core.env COMMAND`；配置字段见[示例配置](../deploy/core/.env.core.example)。脚本显式选择该文件，不读取旧根 `.env`。升级既有配置时，补齐 `CORE_VECTOR_ACCESS_KEY` 和 `CORE_VECTOR_SECRET_KEY` 的独立随机值，保留原数据库密码与 Fernet 密钥。
@@ -29,6 +29,12 @@ PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redi
 
 升级前完成备份；更改配置文件中的数据库密码不会自动修改已初始化 PostgreSQL 用户的密码。恢复时使用匹配的应用版本、完整数据和密钥，在独立实例上验证迁移与健康状态后再开放访问。
 
+## 容器名称与既有数据
+
+新配置使用 `CORE_COMPOSE_PROJECT=daip-core`。Compose 创建 `daip-core-web-1`、`daip-core-api-1` 等容器，并使用 `daip-core_postgres-data` 等数据卷。可用 `./deploy.sh ps` 核对容器。
+
+旧部署的环境文件若没有 `CORE_COMPOSE_PROJECT`，则继续使用 `zhiheng-core` 和原数据卷。升级时保留原项目名、数据库账号、业务桶名和密钥。只修改项目名再执行 `up` 会创建另一套容器和数据卷。已投入使用的实例如需更换前缀，应安排停机备份并迁移数据库、Redis、MinIO 和向量数据。
+
 ## 阿里云镜像部署
 
 Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像仓库拉取 Python、Node.js、Nginx 和 PostgreSQL、Redis、Milvus、etcd、MinIO 等依赖。镜像可匿名拉取。API 与网页在部署机器上从源码构建，后端和沙盒使用清华 PyPI 源。
@@ -39,7 +45,7 @@ Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像�
 ./deploy.sh --acr config --quiet
 ./deploy.sh --acr build
 ./deploy.sh --acr up
-./deploy.sh --acr exec api python -m zhiheng create-admin --username admin
+./deploy.sh --acr exec api daip create-admin --username admin
 ```
 
 首次部署时创建管理员。使用独立配置文件时，每条命令都带上同一个 `--env-file /absolute/path/to/core.env`。启用工作空间沙盒时，为构建和启动命令设置 `COMPOSE_PROFILES=workspace`，阿里云配置也会为沙盒指定构建基础镜像及 execd、egress 镜像。
@@ -48,7 +54,7 @@ Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像�
 
 `file-objects` 是独立的业务 MinIO 服务，数据卷为 `file-objects-data`，与 Milvus 的 `vector-objects` 分别维护。`file-objects-init` 是运行后退出的初始化容器：创建私有业务桶、关闭匿名访问，并为 API / Worker 配置桶范围的读写账号。
 
-`CORE_FILES_ROOT_USER` / `CORE_FILES_ROOT_PASSWORD` 仅用于存储管理与初始化；API / Worker 只接收 `CORE_FILES_ACCESS_KEY` / `CORE_FILES_SECRET_KEY`。应用账号不能创建其他桶、修改桶策略或访问 Milvus 的对象存储。桶名由 `CORE_FILES_BUCKET` 指定，默认 `zhiheng-files`，使用 3–63 位小写字母、数字和连字符。
+`CORE_FILES_ROOT_USER` / `CORE_FILES_ROOT_PASSWORD` 仅用于存储管理与初始化；API / Worker 只接收 `CORE_FILES_ACCESS_KEY` / `CORE_FILES_SECRET_KEY`。应用账号不能创建其他桶、修改桶策略或访问 Milvus 的对象存储。桶名由 `CORE_FILES_BUCKET` 指定，新配置使用 `daip-files`，使用 3–63 位小写字母、数字和连字符。
 
 新实例执行 `./deploy.sh init` 时生成两组独立凭据，`./deploy.sh up` 等待业务桶和账号初始化完成后启动 Worker 与 API。已有实例先备份受保护的环境文件，再运行 `./deploy.sh init-minio`；该命令补齐配置，保持已有完整凭据不变，发现不完整的凭据对时拒绝操作。所有实例配置均不进入 Git。
 
@@ -70,11 +76,11 @@ S3 内网地址默认为 `http://file-objects:9000`，不向宿主机发布。�
 # 原文件卷只读挂载到一次性迁移容器，不挂载到 API / Worker。
 ./deploy.sh run --rm --no-deps \
   --volume zhiheng-core_files-data:/migration-source:ro \
-  migrator python -m zhiheng migrate-files --source-root /migration-source --offline
+  migrator daip migrate-files --source-root /migration-source --offline
 
 ./deploy.sh run --rm --no-deps \
   --volume zhiheng-core_files-data:/migration-source:ro \
-  migrator python -m zhiheng migrate-files --source-root /migration-source --offline --verify-only
+  migrator daip migrate-files --source-root /migration-source --offline --verify-only
 
 ./deploy.sh up
 ~~~
@@ -161,7 +167,7 @@ cd ..
 ./dev.sh restart-worker
 ~~~
 
-源码模式用工作副本和环境文件的规范化路径生成 Compose 项目名。用 `./dev.sh project-name` 查看选中的项目，使用自定义配置时始终传相同的 `--env-file`。每个项目有独立数据卷。并行运行时，每份配置还应使用不同的网页端口、文件管理端口和登录代理子网（同时调整该子网内 Web、API 的地址）。启用工作空间沙盒时，管理端口和对应 URL 也要区分。
+源码模式用工作副本和环境文件的规范化路径生成 Compose 项目名。新环境使用 `daip-dev-` 前缀，旧配置继续使用 `zhiheng-dev-` 前缀。用 `./dev.sh project-name` 查看选中的项目，使用自定义配置时始终传相同的 `--env-file`。每个项目有独立数据卷。并行运行时，每份配置还应使用不同的网页端口、文件管理端口和登录代理子网（同时调整该子网内 Web、API 的地址）。启用工作空间沙盒时，管理端口和对应 URL 也要区分。
 
 已按旧方式运行的源码项目可以显式接管。在它当前挂载的工作副本中运行：
 
@@ -178,7 +184,7 @@ cd ..
 
 ## 局域网与 HTTPS
 
-初始配置只开放本机 HTTP。其他设备访问时，将 CORE_WEB_BIND 改为合适的监听地址，例如 0.0.0.0，并把浏览器实际使用的完整来源加入 CORE_ALLOWED_ORIGINS。客户端使用服务器实际 IP 或域名，不使用 0.0.0.0。应用启动后再验证浏览器入口、登录和流式响应。
+新配置默认在 `0.0.0.0:19080` 提供 HTTP。若服务器需要使用 80 端口，将 `CORE_WEB_PORT` 设为 80，并把浏览器实际使用的完整来源加入 `CORE_ALLOWED_ORIGINS`。客户端使用服务器实际 IP 或域名，不使用 0.0.0.0。应用启动后再验证浏览器入口、登录和流式响应。
 
 生产入口由可信反向代理提供 HTTPS，CORE_COOKIE_SECURE=true。数据库、Redis 和向量服务保持内部网络访问。WSL 网络模式、Windows 防火墙和外部路由分别决定跨设备连通性，见[局域网访问](api/lan-access.md)。
 
@@ -202,10 +208,10 @@ COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file "$CORE_ENV_FILE" \
 可选的 Windows 启动辅助脚本需要明确传入发行版和实际 Linux 项目路径：
 
 ~~~powershell
-powershell -File tools/start-platform.ps1 -Distribution Ubuntu-22.04 -LinuxProject /opt/zhiheng
+powershell -File tools/start-platform.ps1 -Distribution Ubuntu-22.04 -LinuxProject /opt/daip
 ~~~
 
-请把示例路径替换为自己的克隆目录。该脚本维持 WSL 会话并启动已有平台容器，不安装 Docker、不创建系统计划任务。休眠、系统重启和 Docker 重启后，应重新核对健康状态。
+请把示例路径替换为自己的克隆目录。脚本优先识别 `daip-core`，也可通过 `-ComposeProject zhiheng-core` 或自定义项目名选择已有实例。该脚本维持 WSL 会话并启动已有平台容器，不安装 Docker、不创建系统计划任务。休眠、系统重启和 Docker 重启后，应重新核对健康状态。
 
 ## 排障
 

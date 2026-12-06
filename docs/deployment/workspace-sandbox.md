@@ -5,10 +5,10 @@
 ## 组成与版本
 
 - `opensandbox==1.2.1`：平台内的官方 Python SDK。
-- `opensandbox-server==1.2.1`：独立管理服务镜像 `zhiheng-sandbox-manager:1.2.1`，使用单独的 Python 环境。
+- `opensandbox-server==1.2.1`：独立管理服务镜像 `daip-sandbox-manager:1.2.1`，使用单独的 Python 环境。
 - `opensandbox/execd:release-1.2.1`：提供执行与进程隔离程序；仅拉取此镜像还不具备办公 Python 环境。
 - `opensandbox/egress:release-1.2.1`：官方出口策略服务，默认拒绝外连，只允许管理员配置的包索引域名及 PyPI 文件域名。
-- `zhiheng-workspace-runtime:0.2.0`：办公执行镜像，预装 NumPy、Pandas、OpenCV headless、Matplotlib、Pillow 及表格、Word、PDF 依赖，另含 LibreOffice 和中文字体。
+- `daip-workspace-runtime:0.2.0`：办公执行镜像，预装 NumPy、Pandas、OpenCV headless、Matplotlib、Pillow 及表格、Word、PDF 依赖，另含 LibreOffice 和中文字体。
 
 运行镜像基础 Python 镜像固定摘要，Python 依赖由 `deploy/sandbox/runtime/requirements.in` 声明，`requirements.lock` 锁定全部直接、间接依赖与文件哈希。构建通过 `--require-hashes --only-binary=:all:` 安装，并运行图片、表格、Word、PDF 与 Matplotlib 校验；验证后的环境清单位于镜像内 `/opt/zhiheng/runtime-manifest.json`。
 
@@ -22,8 +22,8 @@
 
 ```dotenv
 CORE_SANDBOX_URL=http://host.docker.internal:19192
-CORE_SANDBOX_RUNTIME_IMAGE=zhiheng-workspace-runtime:0.2.0
-CORE_SANDBOX_MANAGER_IMAGE=zhiheng-sandbox-manager:1.2.1
+CORE_SANDBOX_RUNTIME_IMAGE=daip-workspace-runtime:0.2.0
+CORE_SANDBOX_MANAGER_IMAGE=daip-sandbox-manager:1.2.1
 CORE_SANDBOX_EXECD_IMAGE=opensandbox/execd:release-1.2.1
 CORE_SANDBOX_EGRESS_IMAGE=opensandbox/egress:release-1.2.1
 ```

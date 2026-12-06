@@ -19,7 +19,7 @@ const token = ref(''),
   loading = ref(false),
   accepting = ref(false),
   error = ref('')
-const pendingKey = 'zhiheng:pending-knowledge-invitation'
+const pendingKey = 'daip:pending-knowledge-invitation'
 const signedIn = computed(() => !!identity.value)
 function capture() {
   let value = route.hash.slice(1)

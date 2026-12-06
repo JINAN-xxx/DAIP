@@ -38,7 +38,7 @@ MinerU 产物版本包含服务版本、地址、档位、转换格式版本和�
 
 平台与 MinerU 无硬启动依赖。地址配置使用容器可达的服务名称或内网地址，不能把平台容器中的 `127.0.0.1` 当作宿主机或另一个容器。
 
-当前部署使用的两个网络分别为 `zhiheng-core_default` 与 MinerU Compose 的 `docker_default`。接入同机服务可将 MinerU 连接到平台网络；新环境应通过 Compose 的外部网络声明保留这一关系。例如在 MinerU 的 Compose 覆盖文件中配置：
+新部署的平台默认网络为 `daip-core_default`，MinerU Compose 默认网络为 `docker_default`。接入同机服务可将 MinerU 连接到平台网络；新环境应通过 Compose 的外部网络声明保留这一关系。例如在 MinerU 的 Compose 覆盖文件中配置：
 
 ```yaml
 services:
@@ -50,7 +50,7 @@ services:
 networks:
   platform:
     external: true
-    name: zhiheng-core_default
+    name: daip-core_default
 ```
 
 网络名称应匹配实际部署的 Compose 项目名。没有 MinerU 的环境无需创建这个服务，也不要给平台加上必须等待 MinerU 健康的 depends_on。

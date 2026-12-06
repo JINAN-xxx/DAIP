@@ -85,7 +85,7 @@ class ChatKnowledgeV2Regressions(ChatFilesUIRegressions):
         await self.page.get_by_title('共享资料库',exact=True).click()
         await modal.get_by_role('button',name='加入并处理',exact=True).click()
         await expect(modal).to_contain_text('目标资料拒绝接纳')
-        self.assertIsNone(await self.page.evaluate("sessionStorage.getItem('zhiheng:knowledge-attachment:user-1:file-1')"))
+        self.assertIsNone(await self.page.evaluate("sessionStorage.getItem('daip:knowledge-attachment:user-1:file-1')"))
         await modal.get_by_role('button',name=re.compile(r'^取\s*消$')).click()
         await self.page.get_by_role('button',name='附件操作：report.txt',exact=True).click()
         await self.page.get_by_role('menuitem',name='加入知识库',exact=True).click()
@@ -123,7 +123,7 @@ class ChatKnowledgeV2Regressions(ChatFilesUIRegressions):
         await expect(modal).to_contain_text('目标资料拒绝接纳')
         await modal.get_by_role('button',name=re.compile(r'^取\s*消$')).click()
         await expect(modal).to_be_hidden()
-        draft=await self.page.evaluate("JSON.parse(sessionStorage.getItem('zhiheng:knowledge-attachment:user-1:file-1'))")
+        draft=await self.page.evaluate("JSON.parse(sessionStorage.getItem('daip:knowledge-attachment:user-1:file-1'))")
         self.assertEqual(draft['requestId'],'original-copy-request')
         self.assertEqual(self.imports,[{'file_id':'file-1','client_request_id':'original-copy-request'}])
 

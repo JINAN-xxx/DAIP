@@ -171,7 +171,7 @@ class KnowledgeInvitationRegressions(KnowledgeV2Regressions):
         await self.page.get_by_role('button',name='接受邀请并进入',exact=True).click()
         await expect(self.page).to_have_url(re.compile('/knowledge/base-1/documents$'))
         await expect(self.page.get_by_role('button',name='共享',exact=True)).to_have_count(0)
-        self.assertEqual(await self.page.evaluate('sessionStorage.getItem("zhiheng:pending-knowledge-invitation")'),None)
+        self.assertEqual(await self.page.evaluate('sessionStorage.getItem("daip:pending-knowledge-invitation")'),None)
 
     async def test_recipient_accepts_once_even_with_a_slow_response(self):
         self.actor={'id':'user-2','username':'recipient','is_admin':False,'permissions':granted_permissions('platform:knowledge:query')};self.hold_accept=True

@@ -285,11 +285,11 @@ for (const destination of ['base-1', 'base-2']) {
   void test(`old selected-query restore cannot hide a new graph result for ${destination}`, async (t) => {
     const fixture = new Fixture(t)
     sessionStorage.setItem(
-      'zhiheng:graph-query::base-1',
+      'daip:graph-query::base-1',
       JSON.stringify({ intent: null, jobId: 'old-query', cancelRequested: false, settled: true })
     )
     sessionStorage.setItem(
-      'zhiheng:knowledge-query::base-1:request',
+      'daip:knowledge-query::base-1:request',
       JSON.stringify({ query: 'Old vector intent', client_request_id: 'old-intent' })
     )
     let release!: (value: Response) => void

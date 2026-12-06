@@ -64,7 +64,12 @@ CORE_ENV_FILE="$(realpath -e -- "$SOURCE_CONFIG")"
 export CORE_ENV_FILE
 if [[ -z "$SOURCE_PROJECT" ]]; then
   source_id="$(printf '%s\0%s\0' "$SOURCE_ROOT" "$CORE_ENV_FILE" | sha256sum)"
-  SOURCE_PROJECT="zhiheng-dev-${source_id:0:16}"
+  SOURCE_PROJECT_PREFIX=zhiheng-dev
+  if [[ -n "${CORE_COMPOSE_PROJECT:-}" ]] ||
+    grep -Eq '^[[:blank:]]*(export[[:blank:]]+)?CORE_COMPOSE_PROJECT[[:blank:]]*=' "$CORE_ENV_FILE"; then
+    SOURCE_PROJECT_PREFIX=daip-dev
+  fi
+  SOURCE_PROJECT="$SOURCE_PROJECT_PREFIX-${source_id:0:16}"
 fi
 if [[ "$SOURCE_COMMAND" == 'project-name' ]]; then
   printf '%s\n' "$SOURCE_PROJECT"

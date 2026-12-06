@@ -46,7 +46,7 @@ const groupIds = new Set(navigationGroups.map((group) => group.id))
 const closedGroups = ref<string[]>([])
 const routeExpandedGroup = ref<string | null>(null)
 const preferenceKey = computed(() =>
-  identity.value ? `zhiheng:primary-navigation:${encodeURIComponent(identity.value.id)}` : null
+  identity.value ? `daip:primary-navigation:${encodeURIComponent(identity.value.id)}` : null
 )
 watch(
   preferenceKey,
