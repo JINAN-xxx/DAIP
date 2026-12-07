@@ -172,10 +172,8 @@
               </div>
               <div class="config-fields">
                 <a-form-item label="技能" name="skillSlugs" extra="最多选择 5 个技能。"
-                  ><a-select
+                  ><WorkspaceMultiSelect
                     :value="form.skillSlugs"
-                    mode="multiple"
-                    option-filter-prop="label"
                     :options="skillOptions"
                     :loading="optionsLoading"
                     :disabled="!canEdit || busy"
@@ -184,10 +182,8 @@
                     @update:value="setSkillSlugs"
                 /></a-form-item>
                 <a-form-item label="知识库" name="knowledgeBaseIds"
-                  ><a-select
+                  ><WorkspaceMultiSelect
                     :value="form.knowledgeBaseIds"
-                    mode="multiple"
-                    option-filter-prop="label"
                     :options="knowledgeOptions"
                     :loading="optionsLoading"
                     :disabled="!canEdit || busy"
@@ -390,6 +386,7 @@ import {
   StopOutlined
 } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
+import WorkspaceMultiSelect from '../../../shared/components/WorkspaceMultiSelect.vue'
 import ResourceReferences from '../../../shared/components/ResourceReferences.vue'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'

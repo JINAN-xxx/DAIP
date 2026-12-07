@@ -194,6 +194,37 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(self.page.locator('.assistant-chat__reply')).to_contain_text('制度答复')
         self.assertEqual(len(self.submissions), 1)
 
+    async def test_long_conversation_scrolls_inside_the_message_history(self):
+        self.sessions.append(self.session('session-1'))
+        self.turns['session-1'] = [
+            {
+                'id': f'turn-{index}', 'sequence': index, 'content': f'第 {index} 条问题',
+                'run_id': f'run-{index}', 'request_id': f'request-{index}', 'sources': [],
+                'agent_name': '制度助手', 'created_at': '2026-11-12T01:00:00Z',
+            }
+            for index in range(1, 21)
+        ]
+        await self.page.goto(self.origin + '/agents/assistant-1/chat?conversation=session-1')
+        await expect(self.page.locator('.assistant-chat__reply')).to_have_count(20)
+        history = self.page.get_by_role('region', name='助手消息')
+        composer = self.page.locator('.assistant-chat .composer')
+
+        for width, height in [(1440, 900), (390, 600)]:
+            with self.subTest(width=width, height=height):
+                await self.page.set_viewport_size({'width': width, 'height': height})
+                self.assertTrue(await history.evaluate('(el) => el.scrollHeight > el.clientHeight'))
+                await history.evaluate('(el) => { el.scrollTop = el.scrollHeight }')
+                await history.hover()
+                await self.page.mouse.wheel(0, 1500)
+                scroll = await self.page.evaluate("""() => {
+                    const root = document.scrollingElement
+                    window.scrollTo(0, root.scrollHeight)
+                    return { top: root.scrollTop, excess: root.scrollHeight - root.clientHeight }
+                }""")
+                self.assertEqual(scroll['top'], 0)
+                self.assertLessEqual(scroll['excess'], 1)
+                await expect(composer).to_be_in_viewport(ratio=1)
+
     async def test_new_conversation_and_history_switch_do_not_merge_messages(self):
         await self.open_chat()
         await self.ask('会话一的问题')

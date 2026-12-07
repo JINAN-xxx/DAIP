@@ -214,6 +214,7 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .message-actions {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;

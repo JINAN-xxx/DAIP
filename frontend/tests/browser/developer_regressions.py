@@ -147,8 +147,12 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
         await expect(self.page.get_by_role('heading', name='内部工具', exact=True)).to_be_visible()
 
     async def choose_key_target(self, dialog, field, label):
-        await dialog.locator(f'.ant-select[aria-label="{field}"] .ant-select-selector').click()
-        await self.page.locator('.ant-select-item-option-content').get_by_text(label, exact=True).click()
+        select = dialog.locator(f'.ant-select[aria-label="{field}"]')
+        await select.locator('.ant-select-selector').click()
+        menu = self.page.locator('.ant-select-dropdown:visible')
+        await menu.locator('.ant-select-item-option-content').get_by_text(label, exact=True).click()
+        await expect(select.get_by_role('combobox')).to_have_attribute('aria-expanded', 'false')
+        await expect(menu).to_be_hidden()
         await dialog.get_by_label('密钥名称', exact=True).click()
 
 

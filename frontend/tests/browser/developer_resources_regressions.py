@@ -125,6 +125,10 @@ class DeveloperResourceRegressions(DeveloperBoundary):
             .filter(has_text="日常助手")
             .click()
         )
+        await expect(dialog.get_by_label("直接调用的模型", exact=True)).to_have_attribute(
+            "aria-expanded", "false"
+        )
+        await expect(self.page.locator(".ant-select-dropdown:visible")).to_have_count(0)
         await dialog.get_by_label("密钥名称", exact=True).click()
         await self.choose_key_target(dialog, "可调用的智能体", "研究助手")
         await self.choose_key_target(dialog, "资源与动作", "产品资料（知识库） · 检索")

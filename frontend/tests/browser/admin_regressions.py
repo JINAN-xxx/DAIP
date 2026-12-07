@@ -393,6 +393,29 @@ class AdminRegressions(unittest.IsolatedAsyncioTestCase):
         payload = next(body for method, path, _, body in self.requests if method == 'POST' and path == '/api/admin/users')
         self.assertEqual(payload['department_id'], 'branch-tech')
 
+    async def test_choosing_roles_closes_the_dropdown_and_saves_both_roles(self):
+        await self.page.route('**/api/admin/users/options', lambda route: route.fulfill(json={
+            'departments': [],
+            'roles': [{'id': 'role-1', 'name': '运营员'}, {'id': 'role-2', 'name': '审计员'}],
+        }))
+        await self.open('users')
+        await self.page.get_by_role('button', name='新建用户', exact=True).click()
+        dialog = self.page.get_by_role('dialog')
+        roles = dialog.locator('.ant-select[aria-label="角色"]')
+        menu = self.page.locator('.ant-select-dropdown:visible')
+        for label in ['运营员', '审计员']:
+            await roles.locator('.ant-select-selector').click()
+            await menu.get_by_text(label, exact=True).click()
+            await expect(roles.get_by_role('combobox')).to_have_attribute('aria-expanded', 'false')
+            await expect(menu).to_be_hidden()
+
+        await dialog.get_by_label('用户名', exact=True).fill('new-auditor')
+        await dialog.get_by_label('初始密码', exact=True).fill('Fixture-Password-12345')
+        await dialog.get_by_role('button', name=re.compile(r'^保\s*存$')).click()
+        await expect(dialog).to_be_hidden()
+        payload = next(body for method, path, _, body in self.requests if method == 'POST' and path == '/api/admin/users')
+        self.assertEqual(payload['role_ids'], ['role-1', 'role-2'])
+
     async def test_new_user_password_is_only_in_create_request(self):
         await self.open('users')
         await self.page.get_by_role('button', name='新建用户', exact=True).click()

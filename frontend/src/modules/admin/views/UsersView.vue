@@ -10,8 +10,7 @@ import {
   Tag as ATag,
   Input as AInput,
   InputPassword as AInputPassword,
-  Textarea as ATextarea,
-  Select as ASelect
+  Textarea as ATextarea
 } from 'ant-design-vue'
 import { feedback as message } from '../../../shared/feedback.ts'
 import { identity } from '../../identity/public.ts'
@@ -23,6 +22,7 @@ import AdminPage from '../components/AdminPage.vue'
 import AdminDialog from '../components/AdminDialog.vue'
 import DepartmentPicker from '../components/DepartmentPicker.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
+import WorkspaceMultiSelect from '../../../shared/components/WorkspaceMultiSelect.vue'
 
 const { rows, total, page, search, loading, error, saving, load, save, remove, find, changePage } =
   useCollection<AdminUser, UserPayload>('users', decodeUser)
@@ -419,13 +419,11 @@ const columns = [
         "
       />
       <label v-if="!departmentScoped"
-        >角色<ASelect
+        >角色<WorkspaceMultiSelect
           :value="form.role_ids"
           aria-label="角色"
           :disabled="optionsLoading || !hasAdminPermission(identity, 'users', 'assign_roles')"
-          mode="multiple"
           show-search
-          option-filter-prop="label"
           placeholder="选择角色"
           :options="
             withExisting(options.roles, form.role_ids).map((item) => ({

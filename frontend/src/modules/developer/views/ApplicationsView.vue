@@ -309,16 +309,14 @@
             label="直接调用的模型"
             name="modelIds"
             required
-            ><a-select
+            ><WorkspaceMultiSelect
               :value="keyForm.modelIds"
-              mode="multiple"
               show-search
-              option-filter-prop="label"
               style="width: 100%"
               placeholder="选择模型"
               :loading="modelLoading"
               :options="modelOptions"
-              @change="setKeySelection('modelIds', $event)"
+              @update:value="setKeySelection('modelIds', $event)"
             /><a-alert v-if="modelError" :message="modelError" type="error" />
           </a-form-item>
           <a-form-item
@@ -327,16 +325,14 @@
             name="agentIds"
             required
           >
-            <a-select
+            <WorkspaceMultiSelect
               :value="keyForm.agentIds"
               aria-label="可调用的智能体"
-              mode="multiple"
               show-search
-              option-filter-prop="label"
               placeholder="选择当前应用的智能体"
               :loading="targetsLoading"
               :options="agentOptions"
-              @change="setKeySelection('agentIds', $event)"
+              @update:value="setKeySelection('agentIds', $event)"
             />
             <a-alert v-if="agentError" :message="agentError" type="error" />
             <a-button v-if="agentError" type="link" @click="loadKeyTargets"
@@ -348,29 +344,25 @@
             label="可调用的 MCP 工具"
             required
           >
-            <a-select
+            <WorkspaceMultiSelect
               :value="keyForm.mcpToolIds"
               aria-label="可调用的 MCP 工具"
-              mode="multiple"
-              option-filter-prop="label"
               placeholder="选择此应用已发布的工具"
               :loading="targetsLoading"
               :options="mcpOptions"
-              @change="setKeySelection('mcpToolIds', $event)"
+              @update:value="setKeySelection('mcpToolIds', $event)"
             />
             <a-alert v-if="mcpError" :message="mcpError" type="error" />
           </a-form-item>
           <a-form-item v-if="resourceScopesSelected" label="资源与动作" name="resourceActions">
-            <a-select
+            <WorkspaceMultiSelect
               :value="keyForm.resourceActions"
               aria-label="资源与动作"
-              mode="multiple"
               show-search
-              option-filter-prop="label"
               placeholder="选择应用已授权的资源与动作"
               :loading="targetsLoading"
               :options="resourceOptions"
-              @change="setKeySelection('resourceActions', $event)"
+              @update:value="setKeySelection('resourceActions', $event)"
             />
             <a-checkbox-group
               v-if="createOptions.length"
@@ -488,7 +480,6 @@ import {
   InputNumber as AInputNumber,
   Modal as AModal,
   Pagination as APagination,
-  Select as ASelect,
   Tabs as ATabs,
   TabPane as ATabPane
 } from 'ant-design-vue'
@@ -505,6 +496,7 @@ import {
   StopOutlined
 } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
+import WorkspaceMultiSelect from '../../../shared/components/WorkspaceMultiSelect.vue'
 import WorkspaceStatus from '../../../shared/components/WorkspaceStatus.vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'

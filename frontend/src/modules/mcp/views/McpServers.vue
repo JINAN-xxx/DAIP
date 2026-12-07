@@ -8,13 +8,13 @@ import {
   FormItem as AFormItem,
   Input as AInput,
   Modal as AModal,
-  Select as ASelect,
   Space as ASpace,
   Tag as ATag
 } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
+import WorkspaceMultiSelect from '../../../shared/components/WorkspaceMultiSelect.vue'
 import ResourceDrawer from '../../../shared/components/ResourceDrawer.vue'
 import { errorMessage, RequestScope } from '../../../shared/http.ts'
 import { feedback } from '../../../shared/feedback.ts'
@@ -515,11 +515,9 @@ onBeforeUnmount(() => {
       <AForm layout="vertical">
         <AFormItem><ACheckbox v-model:checked="grant.enabled">启用此工具</ACheckbox></AFormItem>
         <AFormItem label="授权角色">
-          <ASelect
+          <WorkspaceMultiSelect
             :value="grant.roleIds"
             :options="roles"
-            mode="multiple"
-            option-filter-prop="label"
             placeholder="请选择可使用此工具的角色"
             @update:value="
               (value) =>

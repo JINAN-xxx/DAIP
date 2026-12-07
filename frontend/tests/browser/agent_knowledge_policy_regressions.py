@@ -92,6 +92,41 @@ class AgentKnowledgePolicyRegressions(AgentsUIRegressions):
                 json={"model_id": "rank-1", "source": "mixed_platform_default"}
             )
 
+    async def test_skill_and_knowledge_dropdowns_close_after_selection_changes(self):
+        self.agent["knowledge_base_ids"] = ["kb-a"]
+        await self.page.route(
+            "**/api/skills/available",
+            lambda route: route.fulfill(json=[{
+                "id": "skill-a", "slug": "skill-a", "name": "审计技能",
+                "description": "", "package_version": "1.0", "version": 1,
+                "status": "enabled", "source": "upload", "revision_id": "rev-a",
+                "content_hash": "fixture-hash", "file_count": 1, "total_bytes": 100,
+            }]),
+        )
+        await self.page.goto(self.origin + "/agents/agent-1")
+        skill = self.page.get_by_role("combobox", name="技能", exact=True)
+        await skill.click()
+        await self.page.locator(".ant-select-dropdown:visible").get_by_text("审计技能", exact=True).click()
+        await expect(skill).to_have_attribute("aria-expanded", "false")
+        await expect(self.page.locator(".ant-select-dropdown:visible")).to_have_count(0)
+        field = self.page.get_by_role("combobox", name="知识库", exact=True)
+        menu = self.page.locator(".ant-select-dropdown:visible")
+        tags = self.page.locator(".ant-select").filter(has=field).locator(".ant-select-selection-item")
+        option_b = menu.locator(".ant-select-item-option").filter(has_text="知识库 B")
+
+        await field.click()
+        await option_b.click()
+        await expect(field).to_have_attribute("aria-expanded", "false")
+        await expect(menu).to_have_count(0)
+        await expect(tags.filter(has_text="知识库 B")).to_be_visible()
+
+        await field.click()
+        await option_b.click()
+        await expect(field).to_have_attribute("aria-expanded", "false")
+        await expect(menu).to_have_count(0)
+        await expect(tags.filter(has_text="知识库 B")).to_be_hidden()
+        await expect(tags.filter(has_text="知识库 A")).to_be_visible()
+
     async def test_combined_policy_and_limit_save_then_publish(self):
         await self.page.goto(self.origin + "/agents/agent-1")
         await expect(self.page.locator(".knowledge-policy")).to_contain_text(
