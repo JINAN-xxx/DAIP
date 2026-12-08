@@ -55,6 +55,7 @@ class SkillApplicationInfo(BaseModel):
     skill_id: UUID
     owner_id: UUID
     owner_name: str = ''
+    owner_username: str = ''
     revision_id: UUID
     name: str
     package_version: str

@@ -24,7 +24,9 @@ from zhiheng.modules.agents.orm import Agent, AgentRunAudit, AssistantConversati
 from zhiheng.runtime.contracts import TERMINAL_STATUSES, ClaimedRun
 from zhiheng.runtime.orm import Run
 from zhiheng.runtime.runs import ACTIVE_STATUSES
+from zhiheng.shared.approval_updates import ApprovalUpdate
 from zhiheng.shared.errors import AppError
+from zhiheng.shared.platform_permissions import require_capability
 from zhiheng.shared.references import ResourceReference
 from zhiheng.shared.time import utcnow
 
@@ -178,6 +180,29 @@ class AgentService:
         session.add(application)
         await session.flush()
         return PlazaApplicationInfo.model_validate(application)
+
+    async def approval_updates(
+        self, session: AsyncSession, principal: Principal, *, review: bool
+    ) -> list[ApprovalUpdate]:
+        require_capability(principal, 'agents', 'read')
+        occurred_at = func.coalesce(PlazaApplication.reviewed_at, PlazaApplication.created_at)
+        query = select(
+            PlazaApplication.id,
+            PlazaApplication.config['name'].astext.label('name'),
+            PlazaApplication.status,
+            occurred_at.label('occurred_at'),
+            PlazaApplication.review_note,
+        )
+        if review:
+            require_capability(principal, 'agents', 'plaza_review')
+            query = query.where(PlazaApplication.status == 'pending')
+        else:
+            query = query.where(
+                PlazaApplication.owner_id == principal.id,
+                PlazaApplication.status.in_(('approved', 'rejected')),
+            )
+        rows = await session.execute(query.order_by(occurred_at.desc(), PlazaApplication.id).limit(20))
+        return [ApprovalUpdate.model_validate(row) for row in rows]
 
     async def plaza_applications(
         self, session: AsyncSession, actor: Principal, *, review: bool, offset: int, limit: int

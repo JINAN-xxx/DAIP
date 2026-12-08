@@ -116,6 +116,8 @@ class PlazaApplicationInfo(BaseModel):
     id: UUID
     agent_id: UUID
     owner_id: UUID
+    owner_name: str = ''
+    owner_username: str = ''
     config: PlazaConfig
     agent_version: int
     reason: str

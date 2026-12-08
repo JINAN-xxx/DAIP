@@ -301,16 +301,10 @@ export function useSkillsPage() {
     }[] = []
     if (!canManagePublication(item)) return actions
     if (item.sourceType === 'upload' && item.platformRevisionId !== item.revisionId) {
-      const disabledReason =
-        item.fileCount !== 1
-          ? '技能包须仅包含 SKILL.md'
-          : item.status !== 'enabled'
-            ? '请先启用技能'
-            : ''
       actions.push({
         command: 'publish',
         label: item.platformRevisionId ? '申请更新上架版本' : '申请上架',
-        disabledReason
+        disabledReason: item.status !== 'enabled' ? '请先启用技能' : ''
       })
     }
     if (item.sourceType === 'platform' || item.platformRevisionId) {

@@ -58,6 +58,7 @@ onBeforeUnmount(() => scope.dispose())
     <div v-if="skill" class="application-form">
       <AAlert v-if="error" type="error" :message="error" show-icon />
       <p>{{ skill.skillName }} · {{ skill.version }}</p>
+      <p v-if="skill.fileCount > 1">审批通过后，脚本和资源将随当前版本一起上架。</p>
       <label for="skill-application-reason">申请理由</label>
       <a-textarea
         id="skill-application-reason"

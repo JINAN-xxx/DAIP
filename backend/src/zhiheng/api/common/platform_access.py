@@ -82,6 +82,7 @@ ROUTE_CAPABILITIES: dict[str, dict[str, str]] = {
             ('platform_applications', 'platform_application_content', 'withdraw_application'), 'skills:read'
         ),
         'apply_platform': 'skills:platform_publish',
+        'platform_application_package': 'skills:platform_review',
         'review_application': 'skills:platform_review',
         'withdraw_platform': 'skills:platform_publish',
     },

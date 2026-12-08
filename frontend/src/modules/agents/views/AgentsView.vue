@@ -200,7 +200,7 @@
       @published="publicationSaved"
     />
     <PlazaApplicationsDrawer
-      :open="applicationsOpen && (reviewApplications ? canReviewPlaza : canApplyToPlaza)"
+      :open="applicationsOpen && (reviewApplications ? canReviewPlaza : canReadApplications)"
       :review="reviewApplications"
       @close="applicationsOpen = false"
       @changed="publicationSaved"
@@ -295,10 +295,11 @@ const publicationError = ref('')
 const publishingAgent = ref<Agent | null>(null)
 const canApplyToPlaza = computed(() => canUseCapability('agents', 'plaza_publish'))
 const canReviewPlaza = computed(() => canUseCapability('agents', 'plaza_review'))
+const canReadApplications = computed(() => canUseCapability('agents', 'read'))
 const applicationsOpen = ref(false)
 const reviewApplications = ref(false)
 function openApplications(review: boolean): void {
-  if (!(review ? canReviewPlaza.value : canApplyToPlaza.value)) return
+  if (!(review ? canReviewPlaza.value : canReadApplications.value)) return
   reviewApplications.value = review
   applicationsOpen.value = true
 }
@@ -547,6 +548,17 @@ watch(
   },
   { immediate: true }
 )
+watch(
+  [() => route.query.applications, canReviewPlaza, canReadApplications],
+  ([mode, review, read]) => {
+    if ((mode === 'review' && review) || (mode === 'mine' && read)) {
+      openApplications(mode === 'review')
+      void router.replace({ query: { ...route.query, applications: undefined } })
+    }
+  },
+  { immediate: true }
+)
+
 onBeforeUnmount(() => {
   listScope.dispose()
   toolScope.dispose()

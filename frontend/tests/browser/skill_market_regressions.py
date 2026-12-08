@@ -168,6 +168,9 @@ class SkillMarketRegressions(DeveloperBoundary):
         review = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('上架审批', exact=True))
         await review.get_by_role('button', name=re.compile('团队笔记.*待审批')).click()
         await expect(review.get_by_label('送审技能正文')).to_have_text('# 送审技能说明')
+        await expect(review.get_by_role('link', name='下载送审技能包')).to_have_attribute(
+            'href', '/api/skills/platform/applications/application-1/package'
+        )
         await expect(review.get_by_role('button', name=re.compile(r'^驳\s*回$'))).to_be_disabled()
         await review.get_by_role('button', name='批准上架', exact=True).click()
         await expect(review.get_by_role('button', name=re.compile('团队笔记.*已通过'))).to_be_visible()
@@ -193,23 +196,25 @@ class SkillMarketRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('暂无平台技能', exact=True)).to_be_visible()
         await expect(card).to_have_count(0)
 
-    async def test_multifile_skill_still_shows_publication_entry_and_reason(self):
-        self.personal['file_count'] = 2
+    async def test_multifile_skill_can_be_submitted_from_detail(self):
+        self.personal['file_count'] = 3
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await self.page.goto(self.origin + '/skills?tab=mine')
-        await self.page.get_by_role('button', name='更多操作', exact=True).click()
-        publish = self.page.get_by_role('menuitem', name=re.compile('^申请上架'))
-        await expect(publish).to_be_visible()
-        await expect(publish).to_be_disabled()
-        await expect(publish).to_contain_text('技能包须仅包含 SKILL.md')
+        actions = self.page.get_by_role('button', name='更多操作', exact=True)
+        await actions.click()
+        await expect(self.page.get_by_role('menuitem', name='申请上架', exact=True)).to_be_enabled()
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
-        await self.page.get_by_role('button', name='更多操作', exact=True).click()
+        await actions.click()
 
         await self.page.get_by_role('button', name='团队笔记', exact=True).click()
-        dialog = self.page.get_by_role('dialog')
-        await expect(dialog.get_by_role('button', name='申请上架', exact=True)).to_be_disabled()
-        await expect(dialog.get_by_text('技能包须仅包含 SKILL.md', exact=True)).to_be_visible()
-        self.assertEqual(self.publication_requests, [])
+        await self.page.get_by_role('dialog').get_by_role('button', name='申请上架', exact=True).click()
+        application = self.page.get_by_role('dialog', name='申请上架', exact=True)
+        await expect(application.get_by_text('审批通过后，脚本和资源将随当前版本一起上架。')).to_be_visible()
+        await application.get_by_label('申请理由').fill('共享纪要脚本')
+        await application.get_by_role('button', name='提交申请', exact=True).click()
+        history = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('我的上架申请', exact=True))
+        await expect(history.get_by_role('button', name=re.compile('团队笔记.*待审批'))).to_be_visible()
+        self.assertEqual(self.publication_requests, [('PUT', {'expected_version': 1, 'reason': '共享纪要脚本'})])
 
     async def test_role_publish_controls_are_available_only_on_personal_cards(self):
         self.member_permissions = ['platform:skills:enabled', 'platform:skills:read', 'platform:skills:use']

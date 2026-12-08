@@ -186,7 +186,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { canUseCapability } from '../../identity/public.ts'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import {
@@ -218,6 +219,19 @@ import { useSkillsPage } from '../composables/useSkillsPage.ts'
 const canApply = computed(() => canUseCapability('skills', 'platform_publish'))
 const canReview = computed(() => canUseCapability('skills', 'platform_review'))
 const applicationMode = ref<'mine' | 'review' | null>(null)
+const canReadApplications = computed(() => canUseCapability('skills', 'read'))
+const route = useRoute()
+const router = useRouter()
+watch(
+  [() => route.query.applications, canReview, canReadApplications],
+  ([mode, review, read]) => {
+    if ((mode === 'review' && review) || (mode === 'mine' && read)) {
+      applicationMode.value = mode
+      void router.replace({ query: { ...route.query, applications: undefined } })
+    }
+  },
+  { immediate: true }
+)
 
 const statusOptions = [
   { label: '已启用', value: 'enabled' },

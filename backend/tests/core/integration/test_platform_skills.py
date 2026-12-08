@@ -12,6 +12,7 @@ from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.integration.test_skills import install
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
+from tests.core.unit.test_skill_package import archive, markdown
 from zhiheng.bootstrap.migrations import migrate
 from zhiheng.bootstrap.settings import Settings
 from zhiheng.modules.agents.public import AgentConfig
@@ -150,6 +151,103 @@ async def test_platform_publication_uses_latest_release_and_preserves_frozen_exe
         async with database.sessions.begin() as session:
             with pytest.raises(AppError, match='所选技能不存在或已停用'):
                 await resolve_selection(session, owner, [key])
+
+
+async def test_approval_notices_show_only_authorized_pending_items_and_own_outcomes(
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str
+) -> None:
+    notices = '/api/admin/notices/published?include_approvals=true'
+    skill = await install(admin, 'notice-skill', 'Private skill instructions')
+    skill_application = await apply_skill(admin, skill)
+    assert skill_application.status_code == 200, skill_application.text
+    agent = await assistant(admin, model_id, name='Notice assistant', system_prompt='Private assistant prompt')
+    plaza = '/api/agents/plaza/applications'
+    assistant_application = await admin.put(
+        f'/api/agents/{agent["id"]}/plaza',
+        json={
+            'expected_version': agent['version'],
+            'department_id': None,
+            'allow_knowledge': False,
+            'reason': 'Test notifications',
+        },
+    )
+    assert assistant_application.status_code == 200, assistant_application.text
+    reader = grants('platform:agents') | grants('platform:skills')
+    async with account(admin, app, *reader) as (member, _, _):
+        assert (await member.get(notices)).json()['approvals'] == []
+
+    reviewer_grants = grants('platform:agents', 'plaza_review') | grants('platform:skills', 'platform_review')
+    async with account(admin, app, *reviewer_grants) as (reviewer, _, _):
+        response = await reviewer.get(notices)
+        assert response.status_code == 200 and response.headers['cache-control'] == 'private, no-store'
+        assert {(row['module'], row['view']) for row in response.json()['approvals']} == {
+            ('agents', 'review'),
+            ('skills', 'review'),
+        }
+        assert 'Private' not in response.text
+        for queue in [plaza, APPLICATIONS]:
+            result = await reviewer.get(queue, params={'review': True})
+            assert result.status_code == 200, result.text
+            assert result.json()[0]['owner_name'] == result.json()[0]['owner_username'] == 'admin'
+
+        approved = await approve_skill(reviewer, skill_application.json())
+        assert approved.status_code == 200, approved.text
+        rejected = await reviewer.post(
+            f'{plaza}/{assistant_application.json()["id"]}/review',
+            json={'approve': False, 'department_id': None, 'note': '还需补充范围'},
+        )
+        assert rejected.status_code == 200, rejected.text
+        assert (await reviewer.get(notices)).json()['approvals'] == []
+
+    own = (await admin.get(notices)).json()['approvals']
+    assert {(row['module'], row['view'], row['title']) for row in own} == {
+        ('agents', 'mine', '智能助手上架已驳回'),
+        ('skills', 'mine', '技能上架已通过'),
+    }
+    assert any('还需补充范围' in row['content'] for row in own)
+    assert (await admin.get('/api/admin/notices/published')).json()['approvals'] == []
+
+
+async def test_multifile_platform_skill_shares_only_its_approved_package(
+    admin: httpx.AsyncClient, app: FastAPI
+) -> None:
+    slug = 'meeting-organizer'
+    script_path = 'scripts/organize.js'
+    script = b'module.exports = input => input.trim()'
+    entries = [('SKILL.md', markdown(slug)), (script_path, script), ('_meta.json', b'{}')]
+    package = archive(entries)
+    prepared = await admin.post(
+        '/api/skills/import/prepare?filename=meeting-organizer.zip',
+        content=package,
+        headers={'content-type': 'application/octet-stream'},
+    )
+    assert prepared.status_code == 201, prepared.text
+    installed = await admin.post(f'/api/skills/import/{prepared.json()["draft_id"]}/confirm', json={})
+    assert installed.status_code == 201, installed.text
+    skill = installed.json()
+    assert skill['file_count'] == 3
+    submitted = await apply_skill(admin, skill)
+    assert submitted.status_code == 200, submitted.text
+    pending = submitted.json()
+    review_path = f'{APPLICATIONS}/{pending["id"]}/package'
+    await install(admin, slug, 'Private draft')
+
+    async with account(admin, app, *grants('platform:skills', 'platform_review')) as (reviewer, _, _):
+        download = await reviewer.get(review_path)
+        assert download.status_code == 200 and download.content == package
+        assert download.headers['content-disposition'].startswith('attachment;')
+        assert (await approve_skill(reviewer, pending)).status_code == 200
+
+    async with account(admin, app, *grants('platform:skills', 'use')) as (member, _, info):
+        assert (await member.get(review_path)).status_code == 403
+        public = (await member.get(f'/api/skills/platform/{skill["id"]}')).json()['skill']
+        assert public['file_count'] == 3 and public['revision_id'] == skill['revision_id']
+        container = app.state.container
+        owner = UUID(info['id'])
+        async with container.database.sessions.begin() as session:
+            selected = await resolve_selection(session, owner, [public['slug']])
+            resolved = await container.skills.frozen_package(session, owner, selected.revisions[0])
+        assert dict(resolved.files) == dict(entries)
 
 
 async def test_skill_applicant_and_review_permissions_are_independent(admin: httpx.AsyncClient, app: FastAPI) -> None:

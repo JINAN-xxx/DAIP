@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { BellOutlined } from '@ant-design/icons-vue'
 import { Alert as AAlert, Empty as AEmpty, Spin as ASpin } from 'ant-design-vue'
 import RefreshButton from '../../shared/components/RefreshButton.vue'
@@ -146,6 +147,13 @@ onBeforeUnmount(() => {
     <article v-for="notice in notices" :key="notice.id" class="platform-notice">
       <h2>{{ notice.title }}</h2>
       <p>{{ notice.content }}</p>
+      <RouterLink
+        v-if="notice.application"
+        :to="{ name: notice.application.module, query: { applications: notice.application.view } }"
+        @click="close"
+      >
+        {{ notice.application.view === 'review' ? '查看审批' : '查看申请' }}
+      </RouterLink>
     </article>
   </ResourceDrawer>
 </template>

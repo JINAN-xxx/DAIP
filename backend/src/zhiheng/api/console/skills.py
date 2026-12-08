@@ -1,5 +1,5 @@
 from typing import Annotated
-from urllib.parse import unquote_to_bytes
+from urllib.parse import quote, unquote_to_bytes
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
@@ -130,9 +130,14 @@ async def platform_applications(
         session, principal, review=review, offset=offset, limit=limit
     )
     if review:
-        names = await container.identity.related_user_names(session, tuple({item.owner_id for item in applications}))
+        owners = {
+            user.id: user
+            for user in await container.identity.related_users(session, tuple({item.owner_id for item in applications}))
+        }
         for application in applications:
-            application.owner_name = names.get(application.owner_id, '')
+            if owner := owners.get(application.owner_id):
+                application.owner_username = owner.username
+                application.owner_name = owner.display_name.strip() or owner.username
     return applications
 
 
@@ -148,6 +153,27 @@ async def platform_application_content(
     text = await container.skills.platform_application_content(session, principal, application_id, review=review)
     response.headers['Cache-Control'] = 'no-store'
     return ContentInfo(content=text)
+
+
+@router.get('/platform/applications/{application_id}/package', response_class=Response)
+async def platform_application_package(
+    application_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> Response:
+    filename, package = await container.skills.platform_application_package(session, principal, application_id)
+    download_name = quote(filename, safe='')
+    return Response(
+        package,
+        media_type='application/zip' if filename.lower().endswith('.zip') else 'text/markdown',
+        headers={
+            'Content-Disposition': f"attachment; filename=download; filename*=UTF-8''{download_name}",
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, no-store',
+        },
+    )
 
 
 @router.post('/platform/applications/{application_id}/review')

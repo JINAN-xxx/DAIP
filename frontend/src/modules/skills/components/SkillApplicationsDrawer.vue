@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Alert as AAlert, Button as AButton, Textarea as ATextarea } from 'ant-design-vue'
+import ApprovalApplicationRow from '../../../shared/components/ApprovalApplicationRow.vue'
 import ResourceDrawer from '../../../shared/components/ResourceDrawer.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import {
   getSkillApplicationContent,
   listSkillApplications,
-  resolveSkillApplication
+  resolveSkillApplication,
+  skillApplicationPackageUrl
 } from '../api/index.ts'
 import type { SkillApplication } from '../api/index.ts'
 
@@ -27,12 +29,6 @@ const saving = ref(false)
 const error = ref('')
 const detailError = ref('')
 const pageSize = 20
-const labels: Record<SkillApplication['status'], string> = {
-  pending: '待审批',
-  approved: '已通过',
-  rejected: '已驳回',
-  withdrawn: '已撤回'
-}
 
 function resetDetail(): void {
   detailScope.replace()
@@ -96,7 +92,12 @@ async function decide(approve?: boolean): Promise<void> {
       ticket.signal
     )
     if (ticket.isCurrent()) {
-      selected.value = { ...row, ...updated, ownerName: row.ownerName }
+      selected.value = {
+        ...row,
+        ...updated,
+        ownerName: row.ownerName,
+        ownerUsername: row.ownerUsername
+      }
       emit('changed')
       await load()
     }
@@ -137,18 +138,74 @@ onBeforeUnmount(() => {
     <WorkspaceState v-else-if="!rows.length" kind="empty" title="暂无申请" />
     <ul v-else class="application-list">
       <li v-for="row in rows" :key="row.id">
-        <button
-          type="button"
-          class="application-row"
-          :aria-pressed="selected?.id === row.id"
+        <ApprovalApplicationRow
+          :name="row.name"
+          :status="row.status"
+          :version="row.version"
+          :owner="review ? row.ownerName || '账号不可用' : ''"
+          :created-at="row.createdAt"
+          :expanded="selected?.id === row.id"
           :disabled="saving"
-          @click="select(row)"
-        >
-          <span
-            >{{ row.name }}<small v-if="review && row.ownerName">{{ row.ownerName }}</small></span
+          @toggle="selected?.id === row.id ? resetDetail() : select(row)"
+        />
+        <section v-if="selected?.id === row.id" class="application-details">
+          <dl>
+            <template v-if="review">
+              <dt>申请人</dt>
+              <dd>
+                {{ selected.ownerName || '账号不可用' }}
+                <span
+                  v-if="selected.ownerUsername && selected.ownerUsername !== selected.ownerName"
+                >
+                  （{{ selected.ownerUsername }}）
+                </span>
+              </dd>
+            </template>
+            <dt>申请理由</dt>
+            <dd>{{ selected.reason }}</dd>
+            <template v-if="selected.reviewNote">
+              <dt>审批意见</dt>
+              <dd>{{ selected.reviewNote }}</dd>
+            </template>
+          </dl>
+          <AAlert v-if="detailError" type="error" show-icon :message="detailError" />
+          <WorkspaceState v-if="previewLoading" kind="loading" />
+          <pre v-else-if="content" aria-label="送审技能正文">{{ content }}</pre>
+          <AButton v-else-if="detailError" :disabled="saving" @click="select(selected)"
+            >重新加载正文</AButton
           >
-          <small>{{ labels[row.status] }}</small>
-        </button>
+          <AButton v-if="review" :href="skillApplicationPackageUrl(selected.id)">
+            下载送审技能包
+          </AButton>
+          <template v-if="selected.status === 'pending'">
+            <template v-if="review">
+              <label for="skill-review-note">审批意见</label>
+              <a-textarea
+                id="skill-review-note"
+                v-model:value="note"
+                :maxlength="500"
+                :rows="3"
+                :disabled="saving"
+              />
+              <div class="application-actions">
+                <AButton
+                  danger
+                  :disabled="previewLoading || saving || !note.trim()"
+                  @click="decide(false)"
+                  >驳回</AButton
+                >
+                <AButton type="primary" :disabled="!content" :loading="saving" @click="decide(true)"
+                  >批准上架</AButton
+                >
+              </div>
+            </template>
+            <div v-else class="application-actions">
+              <AButton :disabled="previewLoading" :loading="saving" @click="decide()"
+                >撤回申请</AButton
+              >
+            </div>
+          </template>
+        </section>
       </li>
     </ul>
     <div v-if="offset || rows.length === pageSize" class="application-actions">
@@ -159,95 +216,26 @@ onBeforeUnmount(() => {
         >下一页</AButton
       >
     </div>
-    <section v-if="selected" class="application-details">
-      <h3>{{ selected.name }} · {{ selected.version }}</h3>
-      <dl>
-        <dt>申请状态</dt>
-        <dd>{{ labels[selected.status] }}</dd>
-        <dt>申请理由</dt>
-        <dd>{{ selected.reason }}</dd>
-        <template v-if="selected.reviewNote">
-          <dt>审批意见</dt>
-          <dd>{{ selected.reviewNote }}</dd>
-        </template>
-      </dl>
-      <AAlert v-if="detailError" type="error" show-icon :message="detailError" />
-      <WorkspaceState v-if="previewLoading" kind="loading" />
-      <pre v-else-if="content" aria-label="送审技能正文">{{ content }}</pre>
-      <AButton v-else-if="detailError" :disabled="saving" @click="select(selected)"
-        >重新加载正文</AButton
-      >
-      <template v-if="selected.status === 'pending'">
-        <template v-if="review">
-          <label for="skill-review-note">审批意见</label>
-          <a-textarea
-            id="skill-review-note"
-            v-model:value="note"
-            :maxlength="500"
-            :rows="3"
-            :disabled="saving"
-          />
-          <div class="application-actions">
-            <AButton
-              danger
-              :disabled="previewLoading || saving || !note.trim()"
-              @click="decide(false)"
-              >驳回</AButton
-            >
-            <AButton type="primary" :disabled="!content" :loading="saving" @click="decide(true)"
-              >批准上架</AButton
-            >
-          </div>
-        </template>
-        <div v-else class="application-actions">
-          <AButton :disabled="previewLoading" :loading="saving" @click="decide()">撤回申请</AButton>
-        </div>
-      </template>
-    </section>
   </ResourceDrawer>
 </template>
 
 <style scoped>
 .application-list {
   display: grid;
-  gap: 6px;
-  list-style: none;
-  padding: 0;
-}
-.application-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
   gap: 8px;
-  padding: 9px 12px;
-  border: 1px solid var(--gray-150);
-  border-radius: 8px;
-  background: white;
-  color: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.application-row[aria-pressed='true'] {
-  border-color: var(--main-400);
-}
-.application-row span small {
-  display: block;
-}
-.application-row small {
-  color: var(--color-text-secondary);
-}
-.application-row > small {
-  flex-shrink: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
 }
 .application-details {
   display: grid;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--gray-50);
   overflow-wrap: anywhere;
 }
-.application-details h3,
 .application-details dl,
 .application-details dd,
 .application-details pre {

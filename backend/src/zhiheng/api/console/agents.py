@@ -94,6 +94,10 @@ async def plaza_applications(
         session, principal, review=review, offset=offset, limit=limit
     )
     if review:
+        owners = {
+            user.id: user
+            for user in await container.identity.related_users(session, tuple({item.owner_id for item in applications}))
+        }
         model_names = await container.models.catalog.related_names(
             session, {item.config.model_id for item in applications}
         )
@@ -101,6 +105,9 @@ async def plaza_applications(
             session, {(item.owner_id, base_id) for item in applications for base_id in item.config.knowledge_base_ids}
         )
         for item in applications:
+            if owner := owners.get(item.owner_id):
+                item.owner_username = owner.username
+                item.owner_name = owner.display_name.strip() or owner.username
             item.model_name = model_names.get(item.config.model_id)
             item.knowledge_base_names = {
                 base_id: knowledge_names[item.owner_id, base_id]

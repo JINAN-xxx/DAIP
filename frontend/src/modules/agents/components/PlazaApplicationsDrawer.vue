@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Button as AButton, Textarea as ATextarea, Select as ASelect } from 'ant-design-vue'
+import ApprovalApplicationRow from '../../../shared/components/ApprovalApplicationRow.vue'
 import ResourceDrawer from '../../../shared/components/ResourceDrawer.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
@@ -23,18 +24,12 @@ const offset = ref(0)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
-const labels: Record<string, string> = {
-  pending: '待审批',
-  approved: '已通过',
-  rejected: '已驳回',
-  withdrawn: '已撤回'
-}
 const options = computed(() => [
   { value: '', label: '全员' },
   ...departments.value.map(({ id, name }) => ({ value: id, label: name }))
 ])
 function select(row: PlazaApplication): void {
-  selected.value = row
+  selected.value = selected.value?.id === row.id ? null : row
   department.value = row.departmentId ?? ''
   note.value = ''
 }
@@ -118,9 +113,69 @@ onBeforeUnmount(() => scope.dispose())
     <WorkspaceState v-else-if="!rows.length && !error" kind="empty" title="暂无申请" />
     <ul v-else class="applications">
       <li v-for="row in rows" :key="row.id">
-        <AButton type="link" @click="select(row)"
-          >{{ row.config.name }} · {{ labels[row.status] }}</AButton
-        >
+        <ApprovalApplicationRow
+          :name="row.config.name"
+          :status="row.status"
+          :version="row.agentVersion"
+          :owner="review ? row.ownerName || '账号不可用' : ''"
+          :created-at="row.createdAt"
+          :expanded="selected?.id === row.id"
+          :disabled="saving"
+          @toggle="select(row)"
+        />
+        <section v-if="selected?.id === row.id" class="application-details">
+          <p><strong>申请理由</strong> {{ selected.reason }}</p>
+          <p v-if="selected.reviewNote"><strong>审批意见</strong> {{ selected.reviewNote }}</p>
+          <template v-if="review">
+            <dl class="application-resources">
+              <dt>申请人</dt>
+              <dd>
+                {{ selected.ownerName || '账号不可用' }}
+                <small
+                  v-if="selected.ownerUsername && selected.ownerUsername !== selected.ownerName"
+                >
+                  {{ selected.ownerUsername }}
+                </small>
+              </dd>
+              <dt>模型</dt>
+              <dd>{{ selected.modelName || '模型不可用' }}</dd>
+              <template v-if="selected.knowledgeBaseNames.length">
+                <dt>知识库</dt>
+                <dd>
+                  {{ selected.knowledgeBaseNames.join('、') }}
+                  <small>{{ selected.allowKnowledge ? '已授权检索' : '未授权检索' }}</small>
+                </dd>
+              </template>
+            </dl>
+            <p v-if="selected.config.systemPrompt" class="application-prompt">
+              {{ selected.config.systemPrompt }}
+            </p>
+            <template v-if="selected.status === 'pending'">
+              <label for="review-department">广场可见范围</label>
+              <ASelect
+                id="review-department"
+                :value="department"
+                :options="options"
+                @update:value="
+                  (value) => {
+                    if (typeof value === 'string') department = value
+                  }
+                "
+              />
+              <label for="review-note">审批意见</label>
+              <a-textarea id="review-note" v-model:value="note" :maxlength="500" :rows="3" />
+              <div class="application-actions">
+                <AButton danger :disabled="saving || !note.trim()" @click="decide(false)"
+                  >驳回</AButton
+                >
+                <AButton type="primary" :loading="saving" @click="decide(true)">批准上架</AButton>
+              </div>
+            </template>
+          </template>
+          <AButton v-else-if="selected.status === 'pending'" :loading="saving" @click="decide()"
+            >撤回申请</AButton
+          >
+        </section>
       </li>
     </ul>
     <div v-if="offset || rows.length === 20" class="application-actions">
@@ -129,61 +184,24 @@ onBeforeUnmount(() => scope.dispose())
         >下一页</AButton
       >
     </div>
-    <section v-if="selected" class="application-details">
-      <h3>{{ selected.config.name }} · 版本 {{ selected.agentVersion }}</h3>
-      <p>{{ selected.reason }}</p>
-      <p v-if="selected.reviewNote">审批意见 · {{ selected.reviewNote }}</p>
-      <template v-if="review">
-        <dl class="application-resources">
-          <dt>模型</dt>
-          <dd>{{ selected.modelName || '模型不可用' }}</dd>
-          <template v-if="selected.knowledgeBaseNames.length">
-            <dt>知识库</dt>
-            <dd>
-              {{ selected.knowledgeBaseNames.join('、') }}
-              <small>{{ selected.allowKnowledge ? '已授权检索' : '未授权检索' }}</small>
-            </dd>
-          </template>
-        </dl>
-        <p v-if="selected.config.systemPrompt" class="application-prompt">
-          {{ selected.config.systemPrompt }}
-        </p>
-        <template v-if="selected.status === 'pending'">
-          <label for="review-department">广场可见范围</label>
-          <ASelect
-            id="review-department"
-            :value="department"
-            :options="options"
-            @update:value="
-              (value) => {
-                if (typeof value === 'string') department = value
-              }
-            "
-          />
-          <label for="review-note">审批意见</label>
-          <a-textarea id="review-note" v-model:value="note" :maxlength="500" :rows="3" />
-          <div class="application-actions">
-            <AButton danger :disabled="saving || !note.trim()" @click="decide(false)">驳回</AButton>
-            <AButton type="primary" :loading="saving" @click="decide(true)">批准上架</AButton>
-          </div>
-        </template>
-      </template>
-      <AButton v-else-if="selected.status === 'pending'" :loading="saving" @click="decide()"
-        >撤回申请</AButton
-      >
-    </section>
   </ResourceDrawer>
 </template>
 
 <style scoped>
 .applications {
-  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
   padding: 0;
+  list-style: none;
 }
 .application-details {
   display: grid;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--gray-50);
   overflow-wrap: anywhere;
 }
 .application-details p {

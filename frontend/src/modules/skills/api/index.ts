@@ -129,10 +129,12 @@ export interface SkillApplication {
   id: string
   name: string
   ownerName: string
+  ownerUsername: string
   version: string
   reason: string
   status: 'pending' | 'approved' | 'rejected' | 'withdrawn'
   reviewNote: string
+  createdAt: string
 }
 
 function parseApplication(value: unknown): SkillApplication {
@@ -149,14 +151,18 @@ function parseApplication(value: unknown): SkillApplication {
     id: string(item.id),
     name: string(item.name),
     ownerName: string(item.owner_name),
+    ownerUsername: typeof item.owner_username === 'string' ? item.owner_username : '',
     version: string(item.package_version),
     reason: string(item.reason),
     status,
-    reviewNote: string(item.review_note)
+    reviewNote: string(item.review_note),
+    createdAt: typeof item.created_at === 'string' ? item.created_at : ''
   }
 }
 
 const applicationPath = '/skills/platform/applications'
+export const skillApplicationPackageUrl = (id: string) =>
+  `/api${applicationPath}/${encodeURIComponent(id)}/package`
 export const applyPlatformSkill = (skill: Skill, reason: string, signal: AbortSignal) =>
   http.request(`${path(skill.skillId)}/platform`, {
     method: 'PUT',

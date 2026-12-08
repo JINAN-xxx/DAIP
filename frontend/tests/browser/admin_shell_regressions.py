@@ -13,6 +13,7 @@ class AdminShellRegressions(DeveloperBoundary):
         self.notice_reads = 0
         self.notice_version = 1
         self.notice_available = True
+        self.approvals = []
         self.user_override = None
         self.admin_reads = []
 
@@ -28,7 +29,9 @@ class AdminShellRegressions(DeveloperBoundary):
             await route.fulfill(json={'items': [], 'total': 0, 'page': 1, 'page_size': 20})
         elif path == '/api/admin/notices/published':
             self.notice_reads += 1
-            await route.fulfill(json={'items': [{'id': 'notice-1', 'title': '维护安排', 'content': '<script>window.unexpectedNoticeExecution = true</script>\n维护窗口已安排', 'kind': 'announcement', 'status': 'published', 'remark': '', 'version': self.notice_version, 'created_at': '2026-10-28T00:00:00Z', 'updated_at': '2026-10-28T00:00:00Z'}] if self.notice_available else [], 'total': int(self.notice_available), 'page': 1, 'page_size': 20})
+            await route.fulfill(json={'items': [{'id': 'notice-1', 'title': '维护安排', 'content': '<script>window.unexpectedNoticeExecution = true</script>\n维护窗口已安排', 'kind': 'announcement', 'status': 'published', 'remark': '', 'version': self.notice_version, 'created_at': '2026-10-28T00:00:00Z', 'updated_at': '2026-10-28T00:00:00Z'}] if self.notice_available else [], 'total': int(self.notice_available), 'page': 1, 'page_size': 20, 'approvals': self.approvals})
+        elif path in ('/api/agents/plaza/applications', '/api/agents/plaza/departments', '/api/skills/platform/applications'):
+            await route.fulfill(json=[])
         else:
             await super().respond(route)
 
@@ -67,6 +70,30 @@ class AdminShellRegressions(DeveloperBoundary):
         self.notice_version += 1
         await self.page.evaluate("window.dispatchEvent(new Event('focus'))")
         await expect(self.page.locator('.platform-notices-dot')).to_be_visible()
+
+    async def test_approval_notifications_open_the_correct_drawers(self):
+        self.notice_available = False
+        self.approvals = [
+            {'id': 'approval:agents:agent-1:pending', 'title': '智能助手上架待审批',
+             'content': '会议助手', 'module': 'agents', 'view': 'review'},
+            {'id': 'approval:skills:skill-1:rejected', 'title': '技能上架已驳回',
+             'content': '会议纪要。审批意见：请补充说明', 'module': 'skills', 'view': 'mine'},
+        ]
+        await self.page.goto(self.origin + '/chat')
+        await expect(self.page.get_by_role('button', name='通知', exact=True)).to_have_attribute(
+            'title', '通知（2 条未读）'
+        )
+        await self.page.get_by_role('button', name='通知', exact=True).click()
+        await expect(self.page.get_by_text('会议纪要。审批意见：请补充说明', exact=True)).to_be_visible()
+        await self.page.get_by_role('link', name='查看审批', exact=True).click()
+        review = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('上架审批', exact=True))
+        await expect(review.get_by_text('暂无申请')).to_be_visible()
+        await review.get_by_role('button', name='Close', exact=True).click()
+        await self.page.get_by_role('button', name='通知', exact=True).click()
+        await self.page.get_by_role('link', name='查看申请', exact=True).click()
+        mine = self.page.locator('.ant-drawer-open').filter(has=self.page.get_by_text('我的上架申请', exact=True))
+        await expect(mine.get_by_text('暂无申请')).to_be_visible()
+        await expect(self.page.locator('.platform-notices-dot')).to_have_count(0)
 
     async def test_notice_reads_are_per_user_and_shared_between_tabs(self):
         await self.page.goto(self.origin + '/chat')

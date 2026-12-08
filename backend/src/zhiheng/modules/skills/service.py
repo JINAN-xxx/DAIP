@@ -30,6 +30,7 @@ from zhiheng.modules.skills.contracts import (
 from zhiheng.modules.skills.orm import Skill, SkillApplication, SkillDraft, SkillLegacyBinding, SkillRevision
 from zhiheng.modules.skills.package import ParsedSkillPackage, SkillPackageParser
 from zhiheng.modules.skills.validation import is_valid_slug, platform_skill_id, platform_skill_slug, validate_search
+from zhiheng.shared.approval_updates import ApprovalUpdate
 from zhiheng.shared.errors import AppError
 from zhiheng.shared.platform_permissions import has_capability, require_capability
 from zhiheng.shared.principal import Principal
@@ -461,6 +462,29 @@ class SkillService:
         await session.flush()
         return self._application_info(application, revision)
 
+    async def approval_updates(
+        self, session: AsyncSession, principal: Principal, *, review: bool
+    ) -> list[ApprovalUpdate]:
+        require_capability(principal, 'skills', 'read')
+        occurred_at = func.coalesce(SkillApplication.reviewed_at, SkillApplication.created_at)
+        query = select(
+            SkillApplication.id,
+            SkillRevision.name.label('name'),
+            SkillApplication.status,
+            occurred_at.label('occurred_at'),
+            SkillApplication.review_note,
+        ).join(SkillRevision, SkillRevision.id == SkillApplication.revision_id)
+        if review:
+            require_capability(principal, 'skills', 'platform_review')
+            query = query.where(SkillApplication.status == 'pending')
+        else:
+            query = query.where(
+                SkillApplication.owner_id == principal.id,
+                SkillApplication.status.in_(('approved', 'rejected')),
+            )
+        rows = await session.execute(query.order_by(occurred_at.desc(), SkillApplication.id).limit(20))
+        return [ApprovalUpdate.model_validate(row) for row in rows]
+
     async def platform_applications(
         self, session: AsyncSession, actor: Principal, *, review: bool, offset: int, limit: int
     ) -> list[SkillApplicationInfo]:
@@ -486,6 +510,23 @@ class SkillService:
         application = await self._market_application(session, actor, application_id, review=review)
         revision = await self._application_revision(session, application, content=True)
         return revision.content
+
+    async def platform_application_package(
+        self, session: AsyncSession, actor: Principal, application_id: UUID
+    ) -> tuple[str, bytes]:
+        application = await self._market_application(session, actor, application_id, review=True)
+        row = (
+            await session.execute(
+                select(SkillRevision.filename, SkillRevision.package_sha, SkillRevision.package_bytes).where(
+                    SkillRevision.id == application.revision_id, SkillRevision.skill_id == application.skill_id
+                )
+            )
+        ).one_or_none()
+        if row is None:
+            raise AppError('skill_revision_not_found', '技能修订不存在', 404)
+        if hashlib.sha256(row.package_bytes).hexdigest() != row.package_sha:
+            raise AppError('skill_package_integrity_error', '技能包完整性校验失败，请重新上传', 422)
+        return row.filename, row.package_bytes
 
     async def finish_platform_application(
         self,
@@ -527,8 +568,8 @@ class SkillService:
 
     @staticmethod
     def _require_publishable(skill: Skill, revision: SkillRevision) -> None:
-        if skill.source != 'upload' or skill.status != 'enabled' or revision.file_count != 1:
-            raise AppError('platform_skill_package', '只能上架已启用且仅包含 SKILL.md 的个人技能', 422)
+        if skill.source != 'upload' or skill.status != 'enabled':
+            raise AppError('platform_skill_package', '只能上架已启用的个人技能', 422)
         if len(revision.content.encode()) > MAX_SELECTION_BYTES:
             raise AppError('skill_context_too_long', '技能主文件超过32KiB', 422)
 

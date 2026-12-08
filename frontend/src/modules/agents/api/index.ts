@@ -176,6 +176,8 @@ export interface PlazaApplication {
   status: string
   reason: string
   reviewNote: string
+  ownerName: string
+  ownerUsername: string
   createdAt: string
   modelName: string | null
   knowledgeBaseNames: string[]
@@ -195,6 +197,8 @@ function parsePlazaApplication(value: unknown): PlazaApplication {
     status: string(data.status),
     reason: string(data.reason),
     reviewNote: string(data.review_note),
+    ownerName: typeof data.owner_name === 'string' ? data.owner_name : '',
+    ownerUsername: typeof data.owner_username === 'string' ? data.owner_username : '',
     createdAt: string(data.created_at),
     modelName: typeof data.model_name === 'string' ? data.model_name : null,
     knowledgeBaseNames: settings.knowledgeBaseIds.map((id) =>
