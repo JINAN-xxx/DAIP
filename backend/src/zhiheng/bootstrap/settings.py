@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     graph_database_url: SecretStr | None = None
     graph_runner_limit: int = Field(default=2, ge=1, le=4)
     database_url: SecretStr
+    api_db_pool_size: int = Field(default=10, ge=1, le=40)
+    api_db_max_overflow: int = Field(default=10, ge=0, le=40)
     redis_url: SecretStr
     credential_key: SecretStr
     cookie_secure: bool = True

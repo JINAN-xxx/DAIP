@@ -287,6 +287,8 @@ services:
     <<: *core-backend
     environment:
       <<: *core-environment
+      ZHIHENG_API_DB_POOL_SIZE: ${CORE_API_DB_POOL_SIZE:-10}
+      ZHIHENG_API_DB_MAX_OVERFLOW: ${CORE_API_DB_MAX_OVERFLOW:-10}
       ZHIHENG_TRUSTED_LOGIN_PROXY_IPS: '["${CORE_LOGIN_PROXY_IP:-172.30.63.2}"]'
     networks:
       default:

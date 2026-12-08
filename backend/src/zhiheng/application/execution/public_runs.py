@@ -37,7 +37,7 @@ class PublicRunService:
         options: dict[str, object],
     ) -> tuple[RunSnapshot, DeveloperIdentity]:
         await lock_billing_admission(session)
-        identity = await self._keys.authenticate(session, token, lock=True)
+        identity = await self._keys.authenticate(session, token, lock=True, scope='models:invoke')
         await self._keys.authorize_identity(session, identity, [model_id], scope='models:invoke', lock=True)
         key = await self._keys.info_for_identity(session, identity)
         if key is None or model_id not in key.model_ids:
