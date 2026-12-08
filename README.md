@@ -225,6 +225,8 @@ curl "$ORIGIN/v1/chat/completions" \
 
 ## 技术架构
 
+![DAIP 系统架构图](docs/assets/readme/system-architecture.png)
+
 模块化单体后端负责业务与权限。独立 Worker 处理生成、解析、索引和恢复任务，通过事务 Outbox 分批投递运行任务，并使用固定任务 ID 去重。前端使用 Vue 3、TypeScript 与 Ant Design Vue。
 
 | 层次 | 技术 |
