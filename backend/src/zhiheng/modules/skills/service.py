@@ -608,6 +608,7 @@ class SkillService:
             package_version=revision.package_version,
             reason=application.reason,
             status=cast('SkillApplicationStatus', application.status),
+            reviewer_id=application.reviewer_id,
             review_note=application.review_note,
             created_at=application.created_at,
             reviewed_at=application.reviewed_at,

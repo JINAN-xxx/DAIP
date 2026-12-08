@@ -123,6 +123,8 @@ class PlazaApplicationInfo(BaseModel):
     reason: str
     status: PlazaApplicationStatus
     reviewer_id: UUID | None
+    reviewer_name: str = ''
+    reviewer_username: str = ''
     review_note: str
     created_at: datetime
     reviewed_at: datetime | None

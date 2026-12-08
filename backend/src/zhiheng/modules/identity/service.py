@@ -144,15 +144,18 @@ class IdentityService:
         )
         await session.execute(delete(IdentitySession).where(IdentitySession.user_id == user_id))
 
-    async def related_users(self, session: AsyncSession, user_ids: tuple[UUID, ...]) -> list[IdentityDirectoryEntry]:
+    async def related_users(
+        self, session: AsyncSession, user_ids: tuple[UUID, ...], *, include_deleted: bool = False
+    ) -> list[IdentityDirectoryEntry]:
         """Minimal labels for already-authorized relationships; never a directory search."""
         if not user_ids:
             return []
         if len(user_ids) > MAX_RELATED_USERS:
             raise ValueError('Too many related identities')
-        rows = await session.scalars(
-            select(IdentityUser).where(IdentityUser.id.in_(user_ids), IdentityUser.deleted_at.is_(None))
-        )
+        query = select(IdentityUser).where(IdentityUser.id.in_(user_ids))
+        if not include_deleted:
+            query = query.where(IdentityUser.deleted_at.is_(None))
+        rows = await session.scalars(query)
         return [IdentityDirectoryEntry.model_validate(row, from_attributes=True) for row in rows]
 
     async def related_user_names(self, session: AsyncSession, user_ids: tuple[UUID, ...]) -> dict[UUID, str]:

@@ -74,7 +74,10 @@ class SkillMarketRegressions(DeveloperBoundary):
                 await route.fulfill(json={'content': '# 送审技能说明'})
             else:
                 if action == 'review' and request.post_data_json['approve']:
-                    application['status'] = 'approved'
+                    application.update(
+                        status='approved', reviewer_name='审批员', reviewer_username='reviewer',
+                        reviewed_at='2026-10-23T01:00:00Z',
+                    )
                     self.personal.update(
                         platform_revision_id=application['revision_id'], version=self.personal['version'] + 1
                     )
@@ -173,7 +176,11 @@ class SkillMarketRegressions(DeveloperBoundary):
         )
         await expect(review.get_by_role('button', name=re.compile(r'^驳\s*回$'))).to_be_disabled()
         await review.get_by_role('button', name='批准上架', exact=True).click()
-        await expect(review.get_by_role('button', name=re.compile('团队笔记.*已通过'))).to_be_visible()
+        approved = review.get_by_role('button', name=re.compile('团队笔记.*已通过'))
+        await expect(approved).to_contain_text('审批人 审批员（reviewer）')
+        await expect(approved.get_by_text('审批于', exact=False)).to_have_attribute(
+            'datetime', '2026-10-23T01:00:00Z'
+        )
         await review.get_by_role('button', name='Close', exact=True).click()
         await expect(card).to_contain_text('已上架')
         await market.click()
@@ -195,6 +202,26 @@ class SkillMarketRegressions(DeveloperBoundary):
         await market.click()
         await expect(self.page.get_by_text('暂无平台技能', exact=True)).to_be_visible()
         await expect(card).to_have_count(0)
+
+    async def test_rejected_application_shows_the_reviewer_in_personal_history(self):
+        self.applications = [{
+            'id': 'application-1', 'name': self.personal['name'], 'owner_name': '',
+            'package_version': self.personal['package_version'], 'reason': '团队共用',
+            'status': 'rejected', 'review_note': '请补充使用说明', 'reviewer_name': '审批员',
+            'reviewed_at': '2026-10-23T01:00:00Z',
+        }]
+        await self.page.goto(self.origin + '/skills?tab=mine&applications=mine')
+        history = self.page.locator('.ant-drawer-open').filter(
+            has=self.page.get_by_text('我的上架申请', exact=True)
+        )
+        row = history.get_by_role('button', name=re.compile('团队笔记.*已驳回'))
+        await expect(row).to_contain_text('驳回人 审批员')
+        await expect(row.get_by_text('驳回于', exact=False)).to_have_attribute(
+            'datetime', '2026-10-23T01:00:00Z'
+        )
+        await row.click()
+        await expect(history.get_by_text('驳回原因', exact=True)).to_be_visible()
+        await expect(history.get_by_text('请补充使用说明', exact=True)).to_be_visible()
 
     async def test_multifile_skill_can_be_submitted_from_detail(self):
         self.personal['file_count'] = 3

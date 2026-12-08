@@ -178,7 +178,10 @@ class AgentsUIRegressions(DeveloperBoundary):
 
         async def review(route):
             calls.append(route.request.post_data_json)
-            application['status'] = 'approved'
+            application.update(
+                status='approved', reviewer_name='审批员', reviewer_username='reviewer',
+                reviewed_at='2026-10-23T01:00:00Z',
+            )
             await route.fulfill(json=application)
 
         await self.page.route('**/api/auth/me', lambda route: route.fulfill(json={
@@ -205,7 +208,11 @@ class AgentsUIRegressions(DeveloperBoundary):
         await expect(details).to_be_hidden()
         await row.click()
         await self.page.get_by_role('button', name='批准上架', exact=True).click()
-        await expect(self.page.get_by_role('button', name=re.compile('研究助手.*已通过'))).to_be_visible()
+        approved = self.page.get_by_role('button', name=re.compile('研究助手.*已通过'))
+        await expect(approved).to_contain_text('审批人 审批员（reviewer）')
+        await expect(approved.get_by_text('审批于', exact=False)).to_have_attribute(
+            'datetime', application['reviewed_at']
+        )
         self.assertEqual(calls, [{'approve': True, 'department_id': None, 'note': ''}])
 
     async def test_superadmin_can_unpublish_directly_from_plaza_card(self):

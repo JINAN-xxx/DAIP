@@ -130,6 +130,9 @@ export interface SkillApplication {
   name: string
   ownerName: string
   ownerUsername: string
+  reviewerName: string
+  reviewerUsername: string
+  reviewedAt: string
   version: string
   reason: string
   status: 'pending' | 'approved' | 'rejected' | 'withdrawn'
@@ -152,6 +155,9 @@ function parseApplication(value: unknown): SkillApplication {
     name: string(item.name),
     ownerName: string(item.owner_name),
     ownerUsername: typeof item.owner_username === 'string' ? item.owner_username : '',
+    reviewerName: typeof item.reviewer_name === 'string' ? item.reviewer_name : '',
+    reviewerUsername: typeof item.reviewer_username === 'string' ? item.reviewer_username : '',
+    reviewedAt: typeof item.reviewed_at === 'string' ? item.reviewed_at : '',
     version: string(item.package_version),
     reason: string(item.reason),
     status,

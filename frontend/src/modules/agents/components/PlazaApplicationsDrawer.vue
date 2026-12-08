@@ -119,13 +119,19 @@ onBeforeUnmount(() => scope.dispose())
           :version="row.agentVersion"
           :owner="review ? row.ownerName || '账号不可用' : ''"
           :created-at="row.createdAt"
+          :reviewer="row.reviewerName"
+          :reviewer-username="review ? row.reviewerUsername : ''"
+          :reviewed-at="review || row.status === 'rejected' ? row.reviewedAt : ''"
           :expanded="selected?.id === row.id"
           :disabled="saving"
           @toggle="select(row)"
         />
         <section v-if="selected?.id === row.id" class="application-details">
           <p><strong>申请理由</strong> {{ selected.reason }}</p>
-          <p v-if="selected.reviewNote"><strong>审批意见</strong> {{ selected.reviewNote }}</p>
+          <p v-if="selected.reviewNote">
+            <strong>{{ selected.status === 'rejected' ? '驳回原因' : '审批意见' }}</strong>
+            {{ selected.reviewNote }}
+          </p>
           <template v-if="review">
             <dl class="application-resources">
               <dt>申请人</dt>

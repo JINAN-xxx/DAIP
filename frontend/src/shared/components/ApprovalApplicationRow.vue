@@ -8,6 +8,9 @@ const props = defineProps<{
   version: string | number
   owner: string
   createdAt: string
+  reviewer: string
+  reviewerUsername: string
+  reviewedAt: string
   expanded: boolean
   disabled?: boolean
 }>()
@@ -27,10 +30,19 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   minute: '2-digit',
   hourCycle: 'h23'
 })
-const submittedAt = computed(() => {
-  if (!props.createdAt) return ''
-  const date = new Date(props.createdAt)
+function formatDateTime(value: string): string {
+  if (!value) return ''
+  const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
+}
+const submittedAt = computed(() => formatDateTime(props.createdAt))
+const decisionAt = computed(() =>
+  props.status === 'approved' || props.status === 'rejected' ? formatDateTime(props.reviewedAt) : ''
+)
+const reviewerLabel = computed(() => {
+  if (!props.reviewer) return props.reviewerUsername || '未记录'
+  if (!props.reviewerUsername || props.reviewerUsername === props.reviewer) return props.reviewer
+  return props.reviewer + '（' + props.reviewerUsername + '）'
 })
 </script>
 
@@ -50,6 +62,12 @@ const submittedAt = computed(() => {
       <span>版本 {{ version }}</span>
       <span v-if="owner" class="approval-row__owner" :title="owner">{{ owner }}</span>
       <time v-if="submittedAt" :datetime="createdAt">提交于 {{ submittedAt }}</time>
+      <span v-if="decisionAt || reviewer" class="approval-row__owner"
+        >{{ status === 'rejected' ? '驳回人' : '审批人' }} {{ reviewerLabel }}</span
+      >
+      <time v-if="decisionAt" :datetime="reviewedAt">
+        {{ status === 'rejected' ? '驳回于' : '审批于' }} {{ decisionAt }}
+      </time>
     </span>
     <DownOutlined class="approval-row__chevron" aria-hidden="true" />
   </button>

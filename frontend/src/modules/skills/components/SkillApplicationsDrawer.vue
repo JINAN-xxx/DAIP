@@ -144,6 +144,9 @@ onBeforeUnmount(() => {
           :version="row.version"
           :owner="review ? row.ownerName || '账号不可用' : ''"
           :created-at="row.createdAt"
+          :reviewer="row.reviewerName"
+          :reviewer-username="review ? row.reviewerUsername : ''"
+          :reviewed-at="review || row.status === 'rejected' ? row.reviewedAt : ''"
           :expanded="selected?.id === row.id"
           :disabled="saving"
           @toggle="selected?.id === row.id ? resetDetail() : select(row)"
@@ -164,7 +167,7 @@ onBeforeUnmount(() => {
             <dt>申请理由</dt>
             <dd>{{ selected.reason }}</dd>
             <template v-if="selected.reviewNote">
-              <dt>审批意见</dt>
+              <dt>{{ selected.status === 'rejected' ? '驳回原因' : '审批意见' }}</dt>
               <dd>{{ selected.reviewNote }}</dd>
             </template>
           </dl>

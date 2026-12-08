@@ -178,6 +178,9 @@ export interface PlazaApplication {
   reviewNote: string
   ownerName: string
   ownerUsername: string
+  reviewerName: string
+  reviewerUsername: string
+  reviewedAt: string
   createdAt: string
   modelName: string | null
   knowledgeBaseNames: string[]
@@ -199,6 +202,9 @@ function parsePlazaApplication(value: unknown): PlazaApplication {
     reviewNote: string(data.review_note),
     ownerName: typeof data.owner_name === 'string' ? data.owner_name : '',
     ownerUsername: typeof data.owner_username === 'string' ? data.owner_username : '',
+    reviewerName: typeof data.reviewer_name === 'string' ? data.reviewer_name : '',
+    reviewerUsername: typeof data.reviewer_username === 'string' ? data.reviewer_username : '',
+    reviewedAt: typeof data.reviewed_at === 'string' ? data.reviewed_at : '',
     createdAt: string(data.created_at),
     modelName: typeof data.model_name === 'string' ? data.model_name : null,
     knowledgeBaseNames: settings.knowledgeBaseIds.map((id) =>

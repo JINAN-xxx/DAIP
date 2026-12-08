@@ -114,6 +114,25 @@ async def plaza_applications(
                 for base_id in item.config.knowledge_base_ids
                 if (item.owner_id, base_id) in knowledge_names
             }
+    visible_decisions = ('approved', 'rejected') if review else ('rejected',)
+    reviewer_ids = {
+        application.reviewer_id
+        for application in applications
+        if application.reviewer_id is not None and application.status in visible_decisions
+    }
+    reviewers = {
+        user.id: user
+        for user in await container.identity.related_users(session, tuple(reviewer_ids), include_deleted=True)
+    }
+    for application in applications:
+        if (
+            application.reviewer_id is not None
+            and application.status in visible_decisions
+            and (reviewer := reviewers.get(application.reviewer_id))
+        ):
+            application.reviewer_name = reviewer.display_name.strip() or reviewer.username
+            if review:
+                application.reviewer_username = reviewer.username
     return applications
 
 
@@ -134,6 +153,8 @@ async def plaza_review(
             resource_type='agent',
             resource_id=str(result.agent_id),
         )
+        result.reviewer_name = principal.display_name.strip() or principal.username
+        result.reviewer_username = principal.username
         return result
 
 

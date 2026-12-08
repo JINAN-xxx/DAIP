@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from zhiheng.modules.skills.validation import MAX_SLUG_LENGTH, SLUG_PATTERN
 
@@ -61,6 +61,9 @@ class SkillApplicationInfo(BaseModel):
     package_version: str
     reason: str
     status: SkillApplicationStatus
+    reviewer_id: UUID | None = Field(default=None, exclude=True)
+    reviewer_name: str = ''
+    reviewer_username: str = ''
     review_note: str
     created_at: datetime
     reviewed_at: datetime | None

@@ -177,7 +177,7 @@ async def test_approval_notices_show_only_authorized_pending_items_and_own_outco
         assert (await member.get(notices)).json()['approvals'] == []
 
     reviewer_grants = grants('platform:agents', 'plaza_review') | grants('platform:skills', 'platform_review')
-    async with account(admin, app, *reviewer_grants) as (reviewer, _, _):
+    async with account(admin, app, *reviewer_grants) as (reviewer, _, reviewer_account):
         response = await reviewer.get(notices)
         assert response.status_code == 200 and response.headers['cache-control'] == 'private, no-store'
         assert {(row['module'], row['view']) for row in response.json()['approvals']} == {
@@ -189,6 +189,7 @@ async def test_approval_notices_show_only_authorized_pending_items_and_own_outco
             result = await reviewer.get(queue, params={'review': True})
             assert result.status_code == 200, result.text
             assert result.json()[0]['owner_name'] == result.json()[0]['owner_username'] == 'admin'
+            assert result.json()[0]['reviewer_name'] == ''
 
         approved = await approve_skill(reviewer, skill_application.json())
         assert approved.status_code == 200, approved.text
@@ -198,6 +199,25 @@ async def test_approval_notices_show_only_authorized_pending_items_and_own_outco
         )
         assert rejected.status_code == 200, rejected.text
         assert (await reviewer.get(notices)).json()['approvals'] == []
+        for decision in (approved, rejected):
+            assert decision.json()['reviewer_username'] == reviewer_account['username']
+            assert decision.json()['reviewed_at']
+
+    removed = await admin.delete(
+        f'/api/admin/users/{reviewer_account["id"]}',
+        params={'expected_version': reviewer_account['version']},
+        headers={'content-type': 'application/json'},
+    )
+    assert removed.status_code == 204, removed.text
+    for queue in (plaza, APPLICATIONS):
+        result = await admin.get(queue, params={'review': True})
+        assert result.status_code == 200, result.text
+        record = result.json()[0]
+        assert record['reviewer_name'] == record['reviewer_username'] == reviewer_account['username']
+        assert record['reviewed_at']
+        mine = (await admin.get(queue)).json()[0]
+        assert mine['reviewer_username'] == ''
+        assert mine['reviewer_name'] == (reviewer_account['username'] if queue == plaza else '')
 
     own = (await admin.get(notices)).json()['approvals']
     assert {(row['module'], row['view'], row['title']) for row in own} == {
@@ -287,7 +307,10 @@ async def test_skill_applicant_and_review_permissions_are_independent(admin: htt
             assert (await reviewer.post(path, json={'approve': False, 'note': '  '})).status_code == 422
             failed = await reviewer.post(path, json={'approve': False, 'note': '请补充使用说明'})
             assert failed.status_code == 200 and failed.json()['status'] == 'rejected', failed.text
-            assert (await publisher.get(APPLICATIONS)).json()[0]['review_note'] == '请补充使用说明'
+            own_result = (await publisher.get(APPLICATIONS)).json()[0]
+            assert own_result['review_note'] == '请补充使用说明'
+            assert own_result['reviewer_name'] == failed.json()['reviewer_name']
+            assert own_result['reviewer_name'] and own_result['reviewer_username'] == ''
 
         pending = (await apply_skill(publisher, skill)).json()
         withdrawn = await publisher.post(f'{APPLICATIONS}/{pending["id"]}/withdraw', json={})
