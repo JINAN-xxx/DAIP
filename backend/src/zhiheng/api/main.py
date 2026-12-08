@@ -23,7 +23,7 @@ from zhiheng.infrastructure.worker_heartbeat import worker_heartbeat_age
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        container = Container(settings)
+        container = Container(settings, api_process=True)
         app.state.container = container
         try:
             yield

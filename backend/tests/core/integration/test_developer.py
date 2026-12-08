@@ -189,7 +189,7 @@ async def test_rotation_zero_grace_and_owner_disable(admin: httpx.AsyncClient, m
 
 @pytest.mark.asyncio
 async def test_atomic_admission_unknown_usage_and_recovery(
-    admin: httpx.AsyncClient, model_id: str, app: object
+    admin: httpx.AsyncClient, model_id: str, app: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import asyncio
 
@@ -197,11 +197,15 @@ async def test_atomic_admission_unknown_usage_and_recovery(
 
     from zhiheng.modules.billing.orm import Invocation, UsageAccount
     from zhiheng.shared.errors import AppError
+    from zhiheng.shared.time import utcnow
     from zhiheng.worker.execution import execute_run
 
     assert (await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'no-usage'})).status_code == 200
     application_id, key = await provision(admin, model_id, rpm_limit=1)
     container = app.state.container
+    # This assertion concerns competing requests within a single RPM window.
+    now = utcnow()
+    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: now)
     outcomes = await asyncio.gather(
         *(admitted(container, key['api_key'], model_id) for _ in range(6)), return_exceptions=True
     )

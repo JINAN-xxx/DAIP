@@ -209,8 +209,10 @@ class KeyService:
             raise AppError('invalid_api_key', 'Invalid API key', 401)
         app_query = select(DeveloperApplication).where(DeveloperApplication.id == key.application_id)
         if lock:
-            # FOR NO KEY UPDATE fences application changes and permits settlement FK checks.
-            app_query = app_query.with_for_update(key_share=True).execution_options(populate_existing=True)
+            # Inference only reads the application. A share lock admits independent keys
+            # concurrently while still fencing application updates and allowing FK checks.
+            read_application = scope in {'models:invoke', 'agents:invoke'}
+            app_query = app_query.with_for_update(read=read_application, key_share=not read_application)
         app = await session.scalar(app_query.execution_options(populate_existing=True))
         if (
             app is None
@@ -232,7 +234,7 @@ class KeyService:
         return self.info(await self._current_row(session, identity, lock=lock))
 
     async def _current_row(
-        self, session: AsyncSession, identity: DeveloperIdentity, *, lock: bool = False
+        self, session: AsyncSession, identity: DeveloperIdentity, *, lock: bool = False, read_application: bool = False
     ) -> DeveloperKey:
         query = select(DeveloperKey).where(DeveloperKey.id == identity.key_id)
         if lock:
@@ -240,7 +242,7 @@ class KeyService:
         key = await session.scalar(query.execution_options(populate_existing=True))
         app_query = select(DeveloperApplication).where(DeveloperApplication.id == identity.application_id)
         if lock:
-            app_query = app_query.with_for_update(key_share=True).execution_options(populate_existing=True)
+            app_query = app_query.with_for_update(read=read_application, key_share=not read_application)
         app = await session.scalar(app_query.execution_options(populate_existing=True))
         if (
             key is None
@@ -272,7 +274,9 @@ class KeyService:
     async def _scoped_key(
         self, session: AsyncSession, identity: DeveloperIdentity, scope: Scope, *, lock: bool
     ) -> DeveloperKey:
-        key = await self._current_row(session, identity, lock=lock)
+        key = await self._current_row(
+            session, identity, lock=lock, read_application=scope in {'models:invoke', 'agents:invoke'}
+        )
         if scope not in key.scopes:
             raise AppError('insufficient_scope', 'Key lacks the required scope', 403)
         require_key_capabilities(await self._identity.principal_for_user(session, identity.owner_id), (scope,))

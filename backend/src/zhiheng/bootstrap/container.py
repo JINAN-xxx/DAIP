@@ -107,10 +107,14 @@ from zhiheng.runtime.runs import RunStore
 
 
 class Container:
-    def __init__(self, settings: Settings) -> None:  # noqa: PLR0915 - explicit process composition
+    def __init__(self, settings: Settings, *, api_process: bool = False) -> None:  # noqa: PLR0915 - explicit process composition
 
         self.settings = settings
-        self.database = Database(settings.database_url.get_secret_value())
+        self.database = Database(
+            settings.database_url.get_secret_value(),
+            pool_size=settings.api_db_pool_size if api_process else 5,
+            max_overflow=settings.api_db_max_overflow if api_process else 5,
+        )
         self.redis = Redis.from_url(settings.redis_url.get_secret_value(), decode_responses=True)
         self.login_limits = LoginRateLimiter(self.redis, settings.worker_queue)
         self.cipher = CredentialCipher(settings.credential_key.get_secret_value())

@@ -26,14 +26,22 @@ class ApplicationService:
         self.identity = identity
 
     async def require(
-        self, session: AsyncSession, principal: Principal, application_id: UUID, *, lock: bool = False
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        application_id: UUID,
+        *,
+        lock: bool = False,
+        read_only: bool = False,
     ) -> DeveloperApplication:
         query = select(DeveloperApplication).where(
             DeveloperApplication.id == application_id, DeveloperApplication.deleted_at.is_(None)
         )
         query = query.where(DeveloperApplication.owner_id == principal.id)
         if lock:
-            query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
+            query = query.with_for_update(read=read_only, key_share=not read_only).execution_options(
+                populate_existing=True
+            )
         row = await session.scalar(query)
         if row is None:
             raise AppError('application_not_found', '应用不存在', 404)
@@ -48,7 +56,9 @@ class ApplicationService:
     async def require_active_owned(
         self, session: AsyncSession, owner_id: UUID, application_id: UUID, *, lock: bool = True
     ) -> ApplicationInfo:
-        row = await self.require(session, Principal(owner_id, '', False), application_id, lock=lock)
+        # Admission may already hold a share lock through its Key. Keep it shared while
+        # checking application state so concurrent admissions cannot deadlock upgrading it.
+        row = await self.require(session, Principal(owner_id, '', False), application_id, lock=lock, read_only=True)
         if row.status != 'active' or not row.platform_enabled:
             raise AppError('application_conflict', '应用已停用', 409)
         return self.info(row)

@@ -56,11 +56,19 @@ class AgentService:
         )
         return owner_id
 
-    async def _row(self, session: AsyncSession, principal: Principal, agent_id: UUID, *, lock: bool = False) -> Agent:
+    async def _row(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        agent_id: UUID,
+        *,
+        lock: bool = False,
+        read_only: bool = False,
+    ) -> Agent:
         query = select(Agent).where(Agent.id == agent_id, Agent.deleted_at.is_(None))
         query = query.where(Agent.owner_id == principal.id)
         if lock:
-            query = query.with_for_update().execution_options(populate_existing=True)
+            query = query.with_for_update(read=read_only).execution_options(populate_existing=True)
         row = await session.scalar(query)
         if row is None:
             raise AppError('agent_not_found', '智能体不存在或不可用', 404)
@@ -73,9 +81,10 @@ class AgentService:
         agent_id: UUID,
         *,
         lock: bool = False,
+        read_only: bool = False,
         expected_version: int | None = None,
     ) -> AgentInfo:
-        row = await self._row(session, principal, agent_id, lock=lock)
+        row = await self._row(session, principal, agent_id, lock=lock, read_only=read_only)
         if expected_version is not None and row.version != expected_version:
             raise AppError('agent_version_conflict', '智能体已更新，请刷新后重试', 409)
         return AgentInfo.model_validate(

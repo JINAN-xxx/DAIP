@@ -338,7 +338,10 @@ class AgentRunService:
         if config.skill_slugs:
             require_capability(actor, 'skills', 'use')
         binding = await self._management.validate(session, owner(agent), config, publish=identity is not None)
-        await self._agents.get(session, owner(agent), agent.id, lock=True, expected_version=agent.version)
+        # The invocation freezes this version and only writes its own conversation and run.
+        await self._agents.get(
+            session, owner(agent), agent.id, lock=True, read_only=True, expected_version=agent.version
+        )
         selection = await resolve_selection(session, agent.owner_id, config.skill_slugs)
         await require_frozen_available(session, agent.owner_id, selection)
         binding = binding.model_copy(
