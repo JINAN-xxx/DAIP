@@ -47,7 +47,7 @@
   --color-text: var(--gray-1000);
   --color-text-secondary: var(--gray-600);
   --color-text-tertiary: var(--gray-500);
-  --bg-page: var(--gray-0);
+  --bg-page: var(--bg-container);
   --bg-container: var(--gray-0);
   --bg-elevated: var(--gray-0);
   --bg-sider: var(--gray-0);
