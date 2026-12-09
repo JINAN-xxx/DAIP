@@ -1,6 +1,6 @@
 # DAIP 工程结构与可维护性评审
 
-评审基线为 `feat/workspace-agent`，提交 `44c4ce18`，另含当时工作区尚未提交的助手广场、`0046_assistant_plaza` 迁移和页签体验改动。对象为当前 `backend/src/zhiheng`、`frontend/src`、测试、架构规则和交付配置。目录与依赖做了整体检查，业务链路沿智能助手、知识准备、文件与权限、通用模型执行和工作空间交付重点追踪。未逐行证明全部功能正确，旧工程按约定不纳入评审。
+评审基线为 `feat/workspace-agent`，提交 `44c4ce18`，另含当时工作区尚未提交的助手广场、`0046_assistant_plaza` 迁移和页签体验改动。对象为当前 `backend/src/daip`、`frontend/src`、测试、架构规则和交付配置。目录与依赖做了整体检查，业务链路沿智能助手、知识准备、文件与权限、通用模型执行和工作空间交付重点追踪。未逐行证明全部功能正确，旧工程按约定不纳入评审。
 
 结论：**保留现有模块化单体、Vue 按域分包、API 与 Worker 分进程的结构。** 关键缺口集中在跨层调用、持久状态的版本语义和发布门禁。按目录名称重分包或拆成微服务，无法解决这些问题，还会增加迁移和维护成本。
 
@@ -20,7 +20,7 @@
 
 ### E03 · 周期维护与推理消费共用退出和调度路径
 
-Worker 用 `FIRST_COMPLETED` 监听消费、心跳及维护任务。维护循环的普通异常会触发整个进程关闭。恢复过期运行、多个领域的 checkpoint 清理、工作空间恢复在一次维护循环内串行，文件维护还可占用同一循环最多 180 秒。一次非核心清理的慢调用或暂态故障，会拖延租约恢复，或使健康的队列消费者一并重启。见 [Worker 监督](../../backend/src/zhiheng/worker/process.py#L83)、[维护循环](../../backend/src/zhiheng/worker/process.py#L127)、[任务顺序](../../backend/src/zhiheng/worker/maintenance.py#L8)。
+Worker 用 `FIRST_COMPLETED` 监听消费、心跳及维护任务。维护循环的普通异常会触发整个进程关闭。恢复过期运行、多个领域的 checkpoint 清理、工作空间恢复在一次维护循环内串行，文件维护还可占用同一循环最多 180 秒。一次非核心清理的慢调用或暂态故障，会拖延租约恢复，或使健康的队列消费者一并重启。见 [Worker 监督](../../backend/src/daip/worker/process.py#L83)、[维护循环](../../backend/src/daip/worker/process.py#L127)、[任务顺序](../../backend/src/daip/worker/maintenance.py#L8)。
 
 建议分开关键运行恢复和清理调度，为各清理职责设置超时、有界重试和可观察状态。保留关键依赖持续失败时退出的行为。验收采用单项清理失败与慢调用注入，验证其他队列继续消费、过期 Run 按期恢复。
 
@@ -40,31 +40,31 @@ Worker 用 `FIRST_COMPLETED` 监听消费、心跳及维护任务。维护循环
 
 ### E06 · HTTP 路由仍穿过应用层，权限入口也有多套声明方式
 
-部分助手接口直接调用 `container.assistant_conversations.store`，附件路由自己串联会话授权、模型能力和文件上传。后端架构检查能查私有模块导入，但只拦截 API 层对 `.store` 的少数方法名。Console 的权限又按模块名与函数名查表，已登记模块漏操作会拒绝，未登记模块先返回；部分模块按照规则交给领域授权。现有广场路由已登记，未发现通用越权，这里记录新增接口时的遗漏风险。见 [广场历史](../../backend/src/zhiheng/api/console/agents.py#L62)、[附件路由](../../backend/src/zhiheng/api/console/assistant_conversations.py#L65)、[后端门禁](../../tools/check_architecture.py#L199)、[权限分派](../../backend/src/zhiheng/api/common/platform_access.py#L307)。
+部分助手接口直接调用 `container.assistant_conversations.store`，附件路由自己串联会话授权、模型能力和文件上传。后端架构检查能查私有模块导入，但只拦截 API 层对 `.store` 的少数方法名。Console 的权限又按模块名与函数名查表，已登记模块漏操作会拒绝，未登记模块先返回；部分模块按照规则交给领域授权。现有广场路由已登记，未发现通用越权，这里记录新增接口时的遗漏风险。见 [广场历史](../../backend/src/daip/api/console/agents.py#L62)、[附件路由](../../backend/src/daip/api/console/assistant_conversations.py#L65)、[后端门禁](../../tools/check_architecture.py#L199)、[权限分派](../../backend/src/daip/api/common/platform_access.py#L307)。
 
 建议先从广场历史与附件用例收回跨模块编排，明确每个用例的事务所有者。让新 Console 路由显式选择操作权限、领域内授权或公开入口，并用路由清单验证每个声明。保留已有导入检查。
 
 ### E07 · 持久执行类型与知识准备契约需要跨多处手工同步
 
-Run 类型已有 `Literal` 约束，但准入、调度、执行复核和业务投影各维护自己的分派。增加受支持的类型时漏登记，部分授权与投影路径会直接返回。知识准备还通过可变回调表与通用字典跨异步边界传递请求，不同来源依赖的字段要在运行时重新解码。改动字段或新增来源可能在任务已经受理后才失败。见 [运行契约](../../backend/src/zhiheng/runtime/contracts.py#L44)、[执行复核](../../backend/src/zhiheng/application/execution/authorization.py#L96)、[知识准备状态](../../backend/src/zhiheng/modules/knowledge/retrieval.py#L76)、[回调装配](../../backend/src/zhiheng/bootstrap/container.py#L311)。
+Run 类型已有 `Literal` 约束，但准入、调度、执行复核和业务投影各维护自己的分派。增加受支持的类型时漏登记，部分授权与投影路径会直接返回。知识准备还通过可变回调表与通用字典跨异步边界传递请求，不同来源依赖的字段要在运行时重新解码。改动字段或新增来源可能在任务已经受理后才失败。见 [运行契约](../../backend/src/daip/runtime/contracts.py#L44)、[执行复核](../../backend/src/daip/application/execution/authorization.py#L96)、[知识准备状态](../../backend/src/daip/modules/knowledge/retrieval.py#L76)、[回调装配](../../backend/src/daip/bootstrap/container.py#L311)。
 
 建议为运行类型校验授权、投递和终态策略是否完整，明确区分刻意无需处理与忘记登记。知识准备按现有来源定义带版本的持久契约，逐条迁移，不发明通用工作流框架。覆盖旧格式恢复和未知格式拒绝。
 
 ### E08 · 文件分页按行查询，复核后又改变游标语义
 
-存储管理分页先计数和取行，再逐行调用 `FileService.info`，每行至少查一次引用数和一次授权；100 条基本页约 202 次 SQL，还未计入其他过滤与校验。资源 API 限量取候选后逐条复核，最后用复核完的长度判断下一页。候选在两次查询之间失去可见性时，本次页变短，仍有效的后续记录可能不可达。见 [管理分页](../../backend/src/zhiheng/modules/files/queries.py#L256)、[逐行投影](../../backend/src/zhiheng/modules/files/service.py#L282)、[候选复核](../../backend/src/zhiheng/application/files/queries.py#L44)、[游标判断](../../backend/src/zhiheng/api/resources/files.py#L121)。
+存储管理分页先计数和取行，再逐行调用 `FileService.info`，每行至少查一次引用数和一次授权；100 条基本页约 202 次 SQL，还未计入其他过滤与校验。资源 API 限量取候选后逐条复核，最后用复核完的长度判断下一页。候选在两次查询之间失去可见性时，本次页变短，仍有效的后续记录可能不可达。见 [管理分页](../../backend/src/daip/modules/files/queries.py#L256)、[逐行投影](../../backend/src/daip/modules/files/service.py#L282)、[候选复核](../../backend/src/daip/application/files/queries.py#L44)、[游标判断](../../backend/src/daip/api/resources/files.py#L121)。
 
 建议先在同一查询或批量查询中完成受权范围与必要投影，再分页。若保留逐段复核，游标应反映已扫描的位置并保持有界扫描。用分页竞争条件与查询数断言验收，未来「我的文件」直接复用改好的查询，避免复制存储管理接口。
 
 ### E09 · 广场发布、运行和会话展示使用不同的版本判断
 
-草稿与广场快照已分开，这是应保留的边界。目前广场只保存最新快照，历史会话展示优先读取当前上架版，下架后回退到会话创建时的配置。排队 Run 的执行守卫比较整个配置对象，只改名称或简介也会拒绝已受理的请求。运行审计虽保存模型实际配置，却未记录发布修订标识，定位同一助手哪次上架触发的差异较难。见 [发布写入](../../backend/src/zhiheng/modules/agents/service.py#L124)、[历史展示](../../backend/src/zhiheng/modules/agents/conversations.py#L314)、[执行守卫](../../backend/src/zhiheng/application/agents/execution.py#L256)、[运行审计事实](../../backend/src/zhiheng/modules/agents/orm.py#L30)。
+草稿与广场快照已分开，这是应保留的边界。目前广场只保存最新快照，历史会话展示优先读取当前上架版，下架后回退到会话创建时的配置。排队 Run 的执行守卫比较整个配置对象，只改名称或简介也会拒绝已受理的请求。运行审计虽保存模型实际配置，却未记录发布修订标识，定位同一助手哪次上架触发的差异较难。见 [发布写入](../../backend/src/daip/modules/agents/service.py#L124)、[历史展示](../../backend/src/daip/modules/agents/conversations.py#L314)、[执行守卫](../../backend/src/daip/application/agents/execution.py#L256)、[运行审计事实](../../backend/src/daip/modules/agents/orm.py#L30)。
 
 建议明确展示字段、可执行配置和发布身份的关系，运行快照记录实际发布标识，明确更新或下架对排队、已开始和历史读取分别有什么影响。先补同一套规则和测试，等有业务回滚需求再增加历史发布管理功能。
 
 ### E10 · 下架助手仅从最近 12 条会话可找回
 
-广场最近使用只按用户取 12 条，无分页。某助手下架且所有会话都移出这 12 条后，旧链接仍能读取，界面已经没有找到该助手旧会话的入口。见 [历史查询](../../backend/src/zhiheng/modules/agents/conversations.py#L152)、[广场入口](../../frontend/src/modules/agents/components/AssistantPlaza.vue#L144)。
+广场最近使用只按用户取 12 条，无分页。某助手下架且所有会话都移出这 12 条后，旧链接仍能读取，界面已经没有找到该助手旧会话的入口。见 [历史查询](../../backend/src/daip/modules/agents/conversations.py#L152)、[广场入口](../../frontend/src/modules/agents/components/AssistantPlaza.vue#L144)。
 
 建议保留轻量最近使用，并增加按用户授权、可分页的完整会话历史。用下架后超出最近 12 条的记录验证可达。
 
@@ -88,7 +88,7 @@ Run 类型已有 `Literal` 约束，但准入、调度、执行复核和业务�
 
 ### E14 · 交付门禁覆盖了多数静态和集成检查，沙盒发布链仍有空档
 
-核心平台流水线持有 PostgreSQL、Redis、向量与对象服务并跑真实构建和浏览器检查。它没有配置独立沙盒测试环境，工作空间的真实隔离及部分 Office 文件续写与发布用例会按夹具条件跳过。另有迁移头需要跨运行时常量、打包清单和测试夹具重复维护，容易出现源码迁移成功但应用拒绝启动。见 [平台服务配置](../../.github/workflows/core-platform.yml#L43)、[沙盒测试条件](../../backend/tests/core/integration/test_workspace_sandbox.py#L15)、[文档产物验收](../../backend/tests/core/integration/test_work_agent_execution.py#L279)、[启动版本](../../backend/src/zhiheng/infrastructure/database.py#L9)、[打包清单](../../tools/check_core_wheel.py#L300)。
+核心平台流水线持有 PostgreSQL、Redis、向量与对象服务并跑真实构建和浏览器检查。它没有配置独立沙盒测试环境，工作空间的真实隔离及部分 Office 文件续写与发布用例会按夹具条件跳过。另有迁移头需要跨运行时常量、打包清单和测试夹具重复维护，容易出现源码迁移成功但应用拒绝启动。见 [平台服务配置](../../.github/workflows/core-platform.yml#L43)、[沙盒测试条件](../../backend/tests/core/integration/test_workspace_sandbox.py#L15)、[文档产物验收](../../backend/tests/core/integration/test_work_agent_execution.py#L279)、[启动版本](../../backend/src/daip/infrastructure/database.py#L9)、[打包清单](../../tools/check_core_wheel.py#L300)。
 
 建议单列有受控沙盒的发布门禁，区分跳过与通过。自动比对源代码 Alembic 单头、出包迁移和 API/Worker 预期版本，兼测空库和上一发布版升级。
 

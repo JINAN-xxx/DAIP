@@ -9,20 +9,20 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from tests.core.integration.test_knowledge_retrieval_v2 import ready
-from tests.core.provider import ProviderHandler, ProviderServer
-from zhiheng.application.knowledge.graph.runs import GraphModelCall
-from zhiheng.modules.knowledge.graph.contracts import (
+from daip.application.knowledge.graph.runs import GraphModelCall
+from daip.modules.knowledge.graph.contracts import (
     GraphBuildRequest,
     GraphConfigPatch,
     GraphQueryRequest,
     GraphVectorManifest,
 )
-from zhiheng.modules.knowledge.graph.orm import GraphStep
-from zhiheng.modules.models.orm import ModelConnection, ModelDefinition
-from zhiheng.modules.models.public import ModelMessage
-from zhiheng.shared.errors import AppError
-from zhiheng.worker.execution import execute_run
+from daip.modules.knowledge.graph.orm import GraphStep
+from daip.modules.models.orm import ModelConnection, ModelDefinition
+from daip.modules.models.public import ModelMessage
+from daip.shared.errors import AppError
+from daip.worker.execution import execute_run
+from tests.core.integration.test_knowledge_retrieval_v2 import ready
+from tests.core.provider import ProviderHandler, ProviderServer
 
 
 async def query_claim(

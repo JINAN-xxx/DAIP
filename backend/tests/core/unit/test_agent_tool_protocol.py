@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 
+from daip.modules.models.adapters import agent_tools
+from daip.modules.models.adapters.usage import UsageCapture
+from daip.modules.models.contracts import AgentModelMessage, ModelToolCall, ProviderError
 from tests.core.unit.test_provider_diagnostics import mock_transport, provider
-from zhiheng.modules.models.adapters import agent_tools
-from zhiheng.modules.models.adapters.usage import UsageCapture
-from zhiheng.modules.models.contracts import AgentModelMessage, ModelToolCall, ProviderError
 
 TOOLS: tuple[dict[str, object], ...] = (
     {

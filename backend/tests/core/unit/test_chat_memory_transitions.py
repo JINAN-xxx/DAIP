@@ -6,11 +6,11 @@ from uuid import uuid4
 
 import pytest
 
+from daip.modules.chat.context_memory import ContextMemory
+from daip.modules.chat.context_values import ContextSnapshotDraft, SummaryTaskDraft
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.core.chat_spec_support import execution_spec
-from zhiheng.modules.chat.context_memory import ContextMemory
-from zhiheng.modules.chat.context_values import ContextSnapshotDraft, SummaryTaskDraft
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 
 def _memory() -> tuple[ContextMemory, SimpleNamespace, SimpleNamespace, SimpleNamespace]:

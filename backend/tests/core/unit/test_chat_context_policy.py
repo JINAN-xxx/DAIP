@@ -5,14 +5,14 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from zhiheng.modules.models.public import ModelImage, ModelMessage, estimate_messages, input_budget_for
+from daip.modules.models.public import ModelImage, ModelMessage, estimate_messages, input_budget_for
 
 if TYPE_CHECKING:
-    from zhiheng.modules.chat.context_policy import ContextTurn
+    from daip.modules.chat.context_policy import ContextTurn
 
 
 def policy() -> ModuleType:
-    return import_module('zhiheng.modules.chat.context_policy')
+    return import_module('daip.modules.chat.context_policy')
 
 
 def turns(count: int) -> tuple['ContextTurn', ...]:

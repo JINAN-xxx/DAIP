@@ -10,12 +10,12 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.infrastructure.database import SCHEMA_REVISION
 from tests.core.integration.test_resource_requests import setup_access, upload
 from tests.core.legacy_schema import reconstruct
 from tests.core.schema_support import RETIRED_TABLES, active_migration_context, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.infrastructure.database import SCHEMA_REVISION
 
 
 async def test_schema15_original_rows_preserved_with_file_purpose(admin: httpx.AsyncClient, app: FastAPI) -> None:

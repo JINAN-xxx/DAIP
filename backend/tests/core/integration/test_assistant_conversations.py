@@ -6,9 +6,9 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI
 
+from daip.worker.execution import execute_run
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.worker.execution import execute_run
 
 
 async def assistant(admin: httpx.AsyncClient, model_id: str, **changes: object) -> dict:
@@ -271,8 +271,8 @@ async def test_session_rename_delete_versions_privacy_and_original_request_tombs
 ) -> None:
     from sqlalchemy import select
 
-    from zhiheng.modules.agents.orm import AssistantConversation
-    from zhiheng.runtime.orm import Run
+    from daip.modules.agents.orm import AssistantConversation
+    from daip.runtime.orm import Run
 
     agent = await assistant(admin, model_id)
     root = f'/api/agents/{agent["id"]}/conversations'

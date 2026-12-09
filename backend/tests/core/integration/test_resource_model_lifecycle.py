@@ -7,16 +7,16 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from zhiheng.modules.agents.orm import Agent
-from zhiheng.modules.agents.public import AgentConfig
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.developer.orm import DeveloperApplication, DeveloperKey
-from zhiheng.modules.knowledge.graph.orm import GraphJob
-from zhiheng.modules.knowledge.orm import IndexGeneration, KnowledgeBase, KnowledgeJob, RetrievalIntent
-from zhiheng.modules.models.orm import ConnectionRevision, ModelConnection, ModelDefinition, RateCard
-from zhiheng.modules.work.orm import WorkMember, WorkTask
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
+from daip.modules.agents.orm import Agent
+from daip.modules.agents.public import AgentConfig
+from daip.modules.billing.orm import Invocation
+from daip.modules.developer.orm import DeveloperApplication, DeveloperKey
+from daip.modules.knowledge.graph.orm import GraphJob
+from daip.modules.knowledge.orm import IndexGeneration, KnowledgeBase, KnowledgeJob, RetrievalIntent
+from daip.modules.models.orm import ConnectionRevision, ModelConnection, ModelDefinition, RateCard
+from daip.modules.work.orm import WorkMember, WorkTask
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
 
 
 async def test_historical_run_rate_and_invoice_survive_model_and_connection_removal(

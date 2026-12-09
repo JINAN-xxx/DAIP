@@ -10,14 +10,14 @@ from uuid import UUID
 import pytest
 from sqlalchemy import func, select
 
+from daip.application.execution.executor import InferenceExecutor
+from daip.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
+from daip.modules.chat.orm import Conversation
+from daip.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ModelProvider, ProviderError
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
 from tests.core.integration.test_billing_runtime import issue, prepare
 from tests.core.integration.test_chat_runs import admit
-from zhiheng.application.execution.executor import InferenceExecutor
-from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
-from zhiheng.modules.chat.orm import Conversation
-from zhiheng.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ModelProvider, ProviderError
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     import httpx
     from fastapi import FastAPI
 
-    from zhiheng.bootstrap.container import Container
+    from daip.bootstrap.container import Container
 
 
 class FailureProvider:

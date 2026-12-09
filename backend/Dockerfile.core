@@ -13,16 +13,16 @@ COPY pyproject.toml LICENSE THIRD_PARTY_NOTICES.md ./
 COPY src/ ./src/
 COPY migrations/ ./migrations/
 RUN python -m pip wheel --no-deps --wheel-dir /wheels . \
-    && python -m pip install --no-deps /wheels/zhiheng_platform-*.whl
+    && python -m pip install --no-deps /wheels/daip_platform-*.whl
 
 FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-RUN groupadd --gid 10001 zhiheng \
-    && useradd --uid 10001 --gid zhiheng --no-create-home --home-dir /tmp zhiheng
+RUN groupadd --gid 10001 daip \
+    && useradd --uid 10001 --gid daip --no-create-home --home-dir /tmp daip
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 USER 10001:10001
 EXPOSE 19090
-CMD ["python", "-m", "zhiheng", "serve", "--host", "0.0.0.0", "--port", "19090"]
+CMD ["python", "-m", "daip", "serve", "--host", "0.0.0.0", "--port", "19090"]

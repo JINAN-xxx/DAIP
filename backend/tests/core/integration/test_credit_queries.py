@@ -9,13 +9,13 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select, text
 
+from daip.modules.billing.orm import CreditAccount, CreditControl, CreditHold, CreditLedger, Invocation
+from daip.modules.billing.public import CreditAdjustment
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
 from tests.core.integration.test_billing_runtime import prepare
 from tests.core.permission_support import account, grants
-from zhiheng.modules.billing.orm import CreditAccount, CreditControl, CreditHold, CreditLedger, Invocation
-from zhiheng.modules.billing.public import CreditAdjustment
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
 
 
 async def test_all_queries_work_read_only_and_missing_accounts_stay_uncreated(app: FastAPI) -> None:

@@ -2,9 +2,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.developer.scopes import require_key_capabilities, scope_catalog
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.modules.developer.scopes import require_key_capabilities, scope_catalog
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 
 def user(*permissions: str) -> Principal:

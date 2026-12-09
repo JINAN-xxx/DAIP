@@ -6,9 +6,9 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.bootstrap.settings import Settings
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.bootstrap.settings import Settings
 
 
 async def _version(settings: Settings, target: str, *, downgrade: bool = False) -> None:

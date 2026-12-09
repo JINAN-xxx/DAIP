@@ -9,9 +9,9 @@ from fastapi import FastAPI
 from sqlalchemy import event, text
 from sqlalchemy.engine import Connection
 
+from daip.modules.skills.orm import SkillDraft, SkillRevision
 from tests.core.integration.test_skills import install, prepare
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.skills.orm import SkillDraft, SkillRevision
 
 
 async def test_confirmed_payload_is_released_with_exact_receipt_and_revision_retained(

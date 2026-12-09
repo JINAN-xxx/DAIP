@@ -15,7 +15,7 @@ def test_core_import_has_no_legacy_or_framework_startup(tmp_path: Path) -> None:
             '-B',
             '-c',
             (
-                'import sys; import zhiheng; '
+                'import sys; import daip; '
                 "assert 'config.env' not in sys.modules; "
                 "assert 'plugins' not in sys.modules; "
                 "assert 'sqlalchemy' not in sys.modules; "
@@ -33,4 +33,4 @@ def test_core_import_has_no_legacy_or_framework_startup(tmp_path: Path) -> None:
 
 
 def test_core_package_ships_type_information() -> None:
-    assert (BACKEND_ROOT / 'src/zhiheng/py.typed').is_file()
+    assert (BACKEND_ROOT / 'src/daip/py.typed').is_file()

@@ -7,13 +7,13 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from daip.modules.chat.orm import Conversation
+from daip.runtime.contracts import ClaimedRun
+from daip.shared.errors import AppError
+from daip.worker.execution import execute_run
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_chat_runs import admit
 from tests.core.provider import ProviderServer
-from zhiheng.modules.chat.orm import Conversation
-from zhiheng.runtime.contracts import ClaimedRun
-from zhiheng.shared.errors import AppError
-from zhiheng.worker.execution import execute_run
 
 
 def database_error(sqlstate: str) -> DBAPIError:

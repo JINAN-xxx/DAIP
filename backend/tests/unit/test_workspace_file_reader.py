@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from zhiheng.modules.files.adapters.workspace import MAX_RESULT_BYTES, WorkspaceFileReader
-from zhiheng.shared.errors import AppError
+from daip.modules.files.adapters.workspace import MAX_RESULT_BYTES, WorkspaceFileReader
+from daip.shared.errors import AppError
 
 
 def test_csv_pages_keep_real_row_numbers_and_chinese_encoding() -> None:
@@ -81,7 +81,7 @@ def test_large_cell_previews_and_result_size_stay_bounded() -> None:
 def test_reader_timeout_is_reported_without_executing_model_code() -> None:
     with (
         patch(
-            'zhiheng.modules.files.adapters.workspace.subprocess.run',
+            'daip.modules.files.adapters.workspace.subprocess.run',
             side_effect=subprocess.TimeoutExpired('reader', 20),
         ),
         pytest.raises(AppError) as error,
@@ -98,7 +98,7 @@ def test_fixed_reader_child_does_not_receive_platform_credentials() -> None:
         environments.append(kwargs['env'])
         return native(*args, **kwargs)
 
-    with patch('zhiheng.modules.files.adapters.workspace.subprocess.run', side_effect=inspect_environment):
+    with patch('daip.modules.files.adapters.workspace.subprocess.run', side_effect=inspect_environment):
         assert WorkspaceFileReader().read_document(b'first\nsecond\n', 'lines.txt', start=2)['items'] == [
             {'number': 2, 'text': 'second'}
         ]

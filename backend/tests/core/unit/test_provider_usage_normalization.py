@@ -2,7 +2,7 @@
 
 import pytest
 
-from zhiheng.modules.models.adapters.usage import normalize_usage
+from daip.modules.models.adapters.usage import normalize_usage
 
 
 @pytest.mark.parametrize(

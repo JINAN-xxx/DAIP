@@ -4,12 +4,12 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.modules.knowledge.adapters.lightrag.schema import GRAPH_SCHEMA
 from tests.core.integration.test_knowledge import configured_ranker
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.legacy_schema import reconstruct
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.modules.knowledge.adapters.lightrag.schema import GRAPH_SCHEMA
 
 
 async def _finish_query(container: Any, admin: Any, info: dict[str, Any]) -> dict[str, Any]:
@@ -17,8 +17,8 @@ async def _finish_query(container: Any, admin: Any, info: dict[str, Any]) -> dic
 
     from sqlalchemy import select
 
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     for _ in range(15):
         await container.knowledge_preparation.tick(UUID(info['id']))
@@ -96,9 +96,9 @@ async def test_populated_schema7_real_vector_replay_and_fingerprint_survive_grap
     from alembic.config import Config
     from sqlalchemy import select
 
+    from daip.bootstrap.migrations import migration_directory
+    from daip.modules.knowledge.orm import IndexGeneration
     from tests.core.integration.test_knowledge_roles import indexed_reference
-    from zhiheng.bootstrap.migrations import migration_directory
-    from zhiheng.modules.knowledge.orm import IndexGeneration
 
     container = app.state.container
     _, base = await indexed_reference(admin, app, provider, legacy_index=True)

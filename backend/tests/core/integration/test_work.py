@@ -10,11 +10,11 @@ from alembic.config import Config
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.settings import Settings
 from tests.core.legacy_schema import reconstruct
 from tests.core.legacy_work import legacy_task, legacy_turn, legacy_work_request, published
 from tests.core.permission_support import account, grants
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.settings import Settings
 
 
 def create_body(model_id: str, goal: str = '分析资料') -> dict[str, object]:

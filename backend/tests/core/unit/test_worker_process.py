@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from cryptography.fernet import Fernet
 
-from zhiheng.bootstrap.settings import Settings
+from daip.bootstrap.settings import Settings
 
 
 def settings() -> Settings:
@@ -18,7 +18,7 @@ def settings() -> Settings:
 
 
 def process_fixture(monkeypatch: pytest.MonkeyPatch, failure: str = '') -> tuple[object, list[str], asyncio.Event]:
-    from zhiheng.worker import process
+    from daip.worker import process
 
     events: list[str] = []
     entered = asyncio.Event()
@@ -182,7 +182,7 @@ async def test_concurrent_close_and_repeated_cancellation_finish_cleanup(monkeyp
 
 
 def test_model_lanes_are_bounded_and_do_not_share_worker_context() -> None:
-    from zhiheng.worker.main import build_worker
+    from daip.worker.main import build_worker
 
     worker = build_worker(SimpleNamespace(settings=settings()), max_jobs=1)
     assert [consumer.max_jobs for consumer in worker.consumers] == [1, 4, 2, 4, 2]
@@ -192,7 +192,7 @@ def test_model_lanes_are_bounded_and_do_not_share_worker_context() -> None:
 
 
 async def test_repeated_cancellation_cannot_abandon_the_outer_container(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zhiheng.worker import main
+    from daip.worker import main
 
     started, closing, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
@@ -270,7 +270,7 @@ async def test_arq_first_job_failure_waits_for_its_sibling_cleanup(monkeypatch: 
 async def test_arq_shielded_finalizer_finishes_before_its_pool_closes(
     monkeypatch: pytest.MonkeyPatch, failed: bool
 ) -> None:
-    from zhiheng.worker.main import build_worker
+    from daip.worker.main import build_worker
 
     worker, _, _ = process_fixture(monkeypatch)
     consumer = build_worker(SimpleNamespace(settings=settings())).consumers[0]
@@ -333,6 +333,6 @@ async def test_arq_shielded_finalizer_finishes_before_its_pool_closes(
     'hint,expected', [('embedding', 'short'), ('rerank', 'short'), ('chat', 'generation'), (None, 'generation')]
 )
 def test_dispatch_uses_an_opaque_model_type_hint(hint: object, expected: str) -> None:
-    from zhiheng.application.execution.dispatch import execution_lane
+    from daip.application.execution.dispatch import execution_lane
 
     assert execution_lane(hint) == expected

@@ -6,9 +6,9 @@ import httpx
 import httpx2
 import pytest
 
-from zhiheng.modules.models.adapters import openai_chat
-from zhiheng.modules.models.adapters.usage import UsageCapture
-from zhiheng.modules.models.contracts import ModelMessage, ProviderError
+from daip.modules.models.adapters import openai_chat
+from daip.modules.models.adapters.usage import UsageCapture
+from daip.modules.models.contracts import ModelMessage, ProviderError
 
 PRIVATE_DETAIL = 'private-url-header-body-input'
 
@@ -137,7 +137,7 @@ def test_diagnostics_drop_untrusted_values(status: object) -> None:
 
 
 def test_exception_subclass_names_are_not_diagnostic_values() -> None:
-    from zhiheng.modules.models.adapters.errors import provider_error
+    from daip.modules.models.adapters.errors import provider_error
 
     private_exception = type(PRIVATE_DETAIL, (ValueError,), {})
     mapped = provider_error(private_exception(PRIVATE_DETAIL))
@@ -166,7 +166,7 @@ def test_invalid_options_keep_definitive_rejection() -> None:
 
 
 async def test_nonstreaming_usage_capture_request_is_distinguished() -> None:
-    from zhiheng.modules.models.adapters.usage import CapturingCompletions
+    from daip.modules.models.adapters.usage import CapturingCompletions
 
     capture = CapturingCompletions(None, UsageCapture())
     with pytest.raises(ProviderError) as caught:
@@ -178,7 +178,7 @@ async def test_nonstreaming_usage_capture_request_is_distinguished() -> None:
 async def test_structured_adapter_classifies_without_exposing_provider_data(
     monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    from zhiheng.modules.models.adapters.structured import StructuredProvider
+    from daip.modules.models.adapters.structured import StructuredProvider
 
     original = httpx.AsyncClient
     requests: list[httpx.Request] = []

@@ -9,11 +9,11 @@ from fastapi import FastAPI
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
+from daip.modules.billing.orm import Invocation, UsageAccount
+from daip.modules.developer.contracts import KeyCreate
+from daip.modules.models.orm import ModelConnection, ModelDefinition
+from daip.shared.errors import AppError
 from tests.core.billing_support import enable_free_billing
-from zhiheng.modules.billing.orm import Invocation, UsageAccount
-from zhiheng.modules.developer.contracts import KeyCreate
-from zhiheng.modules.models.orm import ModelConnection, ModelDefinition
-from zhiheng.shared.errors import AppError
 
 
 async def _binding_read(container: Any, session: Any, operation: str, model: UUID) -> None:

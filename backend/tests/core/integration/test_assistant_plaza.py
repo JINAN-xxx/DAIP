@@ -4,11 +4,11 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.agents.orm import AgentRunAudit
+from daip.runtime.orm import Run
 from tests.core.integration.test_assistant_langchain import assistant, execute, send
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.agents.orm import AgentRunAudit
-from zhiheng.runtime.orm import Run
 
 
 async def approve_plaza(

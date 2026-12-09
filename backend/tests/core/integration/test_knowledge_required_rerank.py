@@ -9,13 +9,13 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeDefaults, KnowledgeDocument, KnowledgeJob
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import configured_ranker, embedding_model
 from tests.core.integration.test_knowledge_failures import ready_base
 from tests.core.integration.test_knowledge_repairs import settings_body
 from tests.core.provider import ProviderHandler, ProviderServer
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeDefaults, KnowledgeDocument, KnowledgeJob
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def finish_query(admin: httpx.AsyncClient, app: FastAPI, result: dict[str, Any]) -> dict[str, Any]:

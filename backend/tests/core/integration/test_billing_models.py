@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from zhiheng.modules.models.orm import ModelConnection, ModelDefinition
+from daip.modules.models.orm import ModelConnection, ModelDefinition
 
 
 async def test_billing_model_inventory_has_no_catalog_page_limit_and_keeps_visibility_rules(

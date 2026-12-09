@@ -2,7 +2,7 @@
 from pathlib import Path
 import runpy
 
-_POLICY = runpy.run_path(str(Path(__file__).resolve().parents[3] / 'backend/src/zhiheng/shared/permission_policy.py'))
+_POLICY = runpy.run_path(str(Path(__file__).resolve().parents[3] / 'backend/src/daip/shared/permission_policy.py'))
 PERMISSION_CATALOG = _POLICY['catalog']()
 _CANONICAL_CODES = {item['code'] for item in PERMISSION_CATALOG}
 

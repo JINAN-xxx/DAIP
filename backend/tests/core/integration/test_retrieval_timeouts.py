@@ -6,14 +6,14 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.bootstrap.settings import Settings
+from daip.modules.knowledge.orm import RetrievalIntent
+from daip.modules.models.public import ModelRequest
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge_required_rerank import finish_query
 from tests.core.integration.test_knowledge_retrieval_v2 import pending_ranker, ready
 from tests.core.provider import ProviderHandler, ProviderServer
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.knowledge.orm import RetrievalIntent
-from zhiheng.modules.models.public import ModelRequest
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 @pytest.fixture

@@ -6,9 +6,9 @@
 
 | 资源 | 仓库内许可或上游 |
 | --- | --- |
-| 智能体相关复用代码 | backend/src/zhiheng/modules/agents/LICENSE |
-| LightRAG 适配所使用的资源 | backend/src/zhiheng/modules/knowledge/adapters/lightrag/LICENSE |
-| 离线分词资源 | backend/src/zhiheng/modules/knowledge/adapters/lightrag/TIKTOKEN_LICENSE |
+| 智能体相关复用代码 | backend/src/daip/modules/agents/LICENSE |
+| LightRAG 适配所使用的资源 | backend/src/daip/modules/knowledge/adapters/lightrag/LICENSE |
+| 离线分词资源 | backend/src/daip/modules/knowledge/adapters/lightrag/TIKTOKEN_LICENSE |
 | Python 依赖 | backend/requirements-core.in 与 requirements-core.lock |
 | 前端依赖 | frontend/package.json 与 package-lock.json |
 | 部署镜像 | deploy/core/compose.yaml 所固定的上游镜像 |

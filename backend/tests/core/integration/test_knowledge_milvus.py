@@ -9,20 +9,20 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 
+from daip.modules.knowledge.adapters.milvus import MilvusStore
+from daip.modules.knowledge.public import VectorSpec
+from daip.shared.errors import AppError
 from tests.core.knowledge_support import legacy_grant
 from tests.core.legacy_work import legacy_work_request
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.modules.knowledge.adapters.milvus import MilvusStore
-from zhiheng.modules.knowledge.public import VectorSpec
-from zhiheng.shared.errors import AppError
 
 
 @pytest_asyncio.fixture
 async def real_vectors(app: FastAPI) -> AsyncIterator[MilvusStore]:
     from sqlalchemy import select
 
-    from zhiheng.modules.knowledge.orm import IndexGeneration
+    from daip.modules.knowledge.orm import IndexGeneration
 
     uri = os.getenv('ZHIHENG_TEST_MILVUS_URI')
     if not uri:
@@ -77,7 +77,7 @@ async def completed_public_knowledge(
     embedding = await embedding_model(admin, provider)
     base = (await admin.post('/api/knowledge/bases', json={'name': 'Replay', 'embed_model_id': embedding})).json()
     async with app.state.container.database.sessions.begin() as session:
-        from zhiheng.modules.knowledge.orm import KnowledgeBase
+        from daip.modules.knowledge.orm import KnowledgeBase
 
         legacy = await session.get(KnowledgeBase, UUID(base['id']))
         legacy.document_policy = 'legacy'
@@ -147,7 +147,7 @@ async def test_public_accepted_replay_uses_original_authorization_not_model_live
 
     from sqlalchemy import func, select
 
-    from zhiheng.modules.knowledge.orm import RetrievalIntent
+    from daip.modules.knowledge.orm import RetrievalIntent
 
     context = completed_public_knowledge
     before = (
@@ -231,7 +231,7 @@ async def test_public_accepted_replay_still_requires_current_authorization(
     elif revoke == 'grant':
         from uuid import UUID
 
-        from zhiheng.modules.developer.orm import DeveloperKey
+        from daip.modules.developer.orm import DeveloperKey
 
         async with app.state.container.database.sessions.begin() as session:
             key = await session.get(DeveloperKey, UUID(context['key']['id']), with_for_update=True)
@@ -298,8 +298,8 @@ async def pending_public_run(
 
     from sqlalchemy import select
 
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     container = app.state.container
     for _ in range(10):
@@ -351,8 +351,8 @@ async def test_public_cancel_preserves_authorized_stop_and_terminal_idempotency(
     import asyncio
     from uuid import UUID
 
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     context = completed_public_knowledge
     if stage == 'running':
@@ -518,8 +518,8 @@ async def pending_public_run_until_ready(
 
     from sqlalchemy import select
 
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     container = app.state.container
     for _ in range(10):
@@ -548,9 +548,9 @@ async def test_real_single_slot_arq_index_and_retrieval(
 
     from sqlalchemy import select
 
+    from daip.modules.knowledge.orm import IndexGeneration
+    from daip.worker.main import build_worker
     from tests.core.integration.test_knowledge import embedding_model
-    from zhiheng.modules.knowledge.orm import IndexGeneration
-    from zhiheng.worker.main import build_worker
 
     uri = os.getenv('ZHIHENG_TEST_MILVUS_URI')
     if not uri:
@@ -667,10 +667,10 @@ async def test_deleted_generation_tombstone_rechecks_only_its_owned_namespace(
 
     from sqlalchemy import select
 
+    from daip.modules.knowledge.orm import IndexGeneration, KnowledgeChunk
+    from daip.shared.time import utcnow
     from tests.core.integration.test_knowledge import embedding_model
     from tests.core.integration.test_knowledge_failures import finish_job, source
-    from zhiheng.modules.knowledge.orm import IndexGeneration, KnowledgeChunk
-    from zhiheng.shared.time import utcnow
 
     model = await embedding_model(admin, provider)
     base = (await admin.post('/api/knowledge/bases', json={'name': 'Tombstone', 'embed_model_id': model})).json()

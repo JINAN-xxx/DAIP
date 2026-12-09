@@ -9,9 +9,9 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import select
 
-from zhiheng.application.execution.dispatch import MODEL_TYPE_PATH
-from zhiheng.runtime.orm import Outbox
-from zhiheng.worker.publisher import publish_outbox
+from daip.application.execution.dispatch import MODEL_TYPE_PATH
+from daip.runtime.orm import Outbox
+from daip.worker.publisher import publish_outbox
 
 if TYPE_CHECKING:
     import httpx

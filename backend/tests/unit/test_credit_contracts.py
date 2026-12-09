@@ -9,9 +9,9 @@ from pydantic import ValidationError
 
 
 def contracts() -> ModuleType:
-    path = Path(__file__).parents[2] / 'src/zhiheng/modules/billing/contracts.py'
+    path = Path(__file__).parents[2] / 'src/daip/modules/billing/contracts.py'
     assert path.is_file(), 'Platform credit contracts are not implemented'
-    return import_module('zhiheng.modules.billing.contracts')
+    return import_module('daip.modules.billing.contracts')
 
 
 @pytest.mark.parametrize('value', [0.1, 1, True, 'NaN', 'Infinity', '-1', '0', '0.0000000000000000001'])
@@ -80,7 +80,7 @@ def test_account_pause_still_requires_reason(reason: str | None) -> None:
 
 def test_price_computation_uses_per_million_and_cache_replaces_input() -> None:
     c = contracts()
-    pricing = import_module('zhiheng.modules.billing.pricing')
+    pricing = import_module('daip.modules.billing.pricing')
     rate = c.CreditRateCreate(
         billing_mode='token',
         input_points='100',
@@ -96,14 +96,14 @@ def test_price_computation_uses_per_million_and_cache_replaces_input() -> None:
 
 def test_cache_over_total_input_is_rejected() -> None:
     c = contracts()
-    pricing = import_module('zhiheng.modules.billing.pricing')
+    pricing = import_module('daip.modules.billing.pricing')
     rate = c.CreditRateCreate(billing_mode='token', input_points='100', reason='initial', client_request_id='rate-1')
     with pytest.raises(ValueError):
         pricing.points_for_usage(rate, input_tokens=1, output_tokens=0, cache_tokens=2)
 
 
 def test_account_arithmetic_keeps_all_38_digits() -> None:
-    projections = import_module('zhiheng.modules.billing.projections')
+    projections = import_module('daip.modules.billing.projections')
     account = SimpleNamespace(
         allocated_points=Decimal('99999999999999999999.123456789123456789'),
         reclaimed_points=Decimal('99999999999999999999.123456789123456788'),

@@ -8,16 +8,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.identity.public import IdentityService
+from daip.modules.skills.orm import SkillDraft
+from daip.modules.skills.package import SkillPackageParser
+from daip.modules.skills.public import SkillRevisionValue, SkillSelection, SkillService, require_frozen_available
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.skills.orm import SkillDraft
-from zhiheng.modules.skills.package import SkillPackageParser
-from zhiheng.modules.skills.public import SkillRevisionValue, SkillSelection, SkillService, require_frozen_available
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 
 async def legacy_upload(session: AsyncSession, owner_id: UUID, *, confirmed: bool = True) -> tuple[UUID, UUID]:
@@ -229,10 +229,10 @@ async def test_upgrade_preserves_uploaded_facts_and_binds_builtin_archives(setti
 async def test_work_preparation_uses_frozen_member_owner_instead_of_task_owner(
     settings: Settings, stored_hint: bool
 ) -> None:
+    from daip.modules.agents.orm import Agent
+    from daip.modules.knowledge.orm import RetrievalIntent
+    from daip.modules.work.orm import WorkMember, WorkTask
     from tests.core.legacy_schema import insert_historical
-    from zhiheng.modules.agents.orm import Agent
-    from zhiheng.modules.knowledge.orm import RetrievalIntent
-    from zhiheng.modules.work.orm import WorkMember, WorkTask
 
     await _version(settings, '0013_skill_revision_history')
     engine = create_async_engine(settings.database_url.get_secret_value())

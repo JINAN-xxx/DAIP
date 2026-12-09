@@ -1,6 +1,6 @@
+from daip.modules.models.adapters.openai_chat import OpenAIChatProvider
+from daip.modules.models.public import ModelMessage
 from tests.core.provider import ProviderServer
-from zhiheng.modules.models.adapters.openai_chat import OpenAIChatProvider
-from zhiheng.modules.models.public import ModelMessage
 
 
 async def test_json_object_wire_controls_and_raw_usage_are_captured(provider: ProviderServer) -> None:

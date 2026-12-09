@@ -7,12 +7,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from zhiheng.modules.files.orm import FileReconcileIssue
-from zhiheng.modules.files.service import FileService
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.storage import StoragePort
+from daip.modules.files.orm import FileReconcileIssue
+from daip.modules.files.service import FileService
+from daip.modules.identity.public import IdentityService
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.storage import StoragePort
 
 
 @pytest.fixture

@@ -5,11 +5,11 @@ import asyncpg
 import pytest
 from sqlalchemy.engine import make_url
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.knowledge.adapters.lightrag.postgres import PostgresContext
+from daip.shared.errors import AppError
 from tests.core.resources import resource
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.knowledge.adapters.lightrag.postgres import PostgresContext
-from zhiheng.shared.errors import AppError
 
 
 async def test_real_explicit_pool_reconnect_rejects_catalog_and_owner(  # noqa: PLR0915 - verify catalog faults and restored storage against the same owned pool and role
@@ -84,9 +84,9 @@ async def test_real_explicit_pool_reconnect_rejects_catalog_and_owner(  # noqa: 
             from lightrag.base import DocStatus
             from lightrag.kg.shared_storage import finalize_share_data, initialize_share_data
 
-            from zhiheng.modules.knowledge.adapters.lightrag.postgres import CURRENT_STORAGE
-            from zhiheng.modules.knowledge.adapters.lightrag.storage import GraphDocStorage, GraphKVStorage
-            from zhiheng.shared.time import utcnow
+            from daip.modules.knowledge.adapters.lightrag.postgres import CURRENT_STORAGE
+            from daip.modules.knowledge.adapters.lightrag.storage import GraphDocStorage, GraphKVStorage
+            from daip.shared.time import utcnow
 
             initialize_share_data()
             token = CURRENT_STORAGE.set(context)

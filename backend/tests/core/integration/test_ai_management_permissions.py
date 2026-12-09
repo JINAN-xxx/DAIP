@@ -4,13 +4,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.modules.files.public import IssueAction, PolicyRequest, RetentionPolicyRequest
+from daip.modules.models.public import RateCreate
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.files.public import IssueAction, PolicyRequest, RetentionPolicyRequest
-from zhiheng.modules.models.public import RateCreate
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
 
 
 async def test_model_management_read_write_and_basic_usage_are_independent(
@@ -105,7 +105,7 @@ async def test_model_testing_uses_existing_quota_ledger_idempotency_and_current_
     from tests.core.billing_support import enable_free_billing
 
     await enable_free_billing(admin)
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     async with account(admin, app, *(grants('platform:models', 'test') | grants('platform:usage'))) as (
         tester,
@@ -334,9 +334,9 @@ async def test_storage_jobs_keep_owner_checks_for_purge_and_file_repairs(
 ) -> None:
     from datetime import timedelta
 
-    from zhiheng.modules.files.orm import FileJob, FileReconcileIssue, FileRecord, FileReference
-    from zhiheng.shared.errors import AppError
-    from zhiheng.shared.time import utcnow
+    from daip.modules.files.orm import FileJob, FileReconcileIssue, FileRecord, FileReference
+    from daip.shared.errors import AppError
+    from daip.shared.time import utcnow
 
     container = app.state.container
     records = []

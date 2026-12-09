@@ -9,14 +9,14 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.billing.orm import Invocation
+from daip.modules.knowledge.orm import IndexGeneration, KnowledgeDefaults, KnowledgeStep, RetrievalIntent
+from daip.modules.knowledge.public import VectorSpec
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job
 from tests.core.provider import ProviderHandler, ProviderServer
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.knowledge.orm import IndexGeneration, KnowledgeDefaults, KnowledgeStep, RetrievalIntent
-from zhiheng.modules.knowledge.public import VectorSpec
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 class HybridFixture(VectorFixture):
@@ -235,8 +235,8 @@ async def test_cancelled_preparation_never_sends_ranker_content(
 async def test_removed_source_never_sends_ranker_content(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
-    from zhiheng.modules.knowledge.orm import KnowledgeDocument
-    from zhiheng.shared.time import utcnow
+    from daip.modules.knowledge.orm import KnowledgeDocument
+    from daip.shared.time import utcnow
 
     base, _, _, _ = await ready(admin, app, provider)
     intent, run_id = await pending_ranker(admin, app, base)

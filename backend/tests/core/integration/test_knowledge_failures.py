@@ -8,15 +8,15 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.developer.orm import KeyMinuteBucket
+from daip.modules.knowledge.orm import KnowledgeBase, RetrievalIntent
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.legacy_work import legacy_work_request
 from tests.core.permission_support import member_knowledge_permissions  # noqa: F401 - pytest fixture by name
 from tests.core.provider import ProviderServer
-from zhiheng.modules.developer.orm import KeyMinuteBucket
-from zhiheng.modules.knowledge.orm import KnowledgeBase, RetrievalIntent
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 async def source(admin: httpx.AsyncClient, name: str, content: bytes) -> dict[str, Any]:
@@ -138,7 +138,7 @@ async def test_failed_import_preserves_pointer_and_partial_carries_vectors(
 
 
 async def assert_public_preparation_metering(app: FastAPI, intent_id: UUID, key_id: UUID) -> None:
-    from zhiheng.modules.billing.orm import Invocation
+    from daip.modules.billing.orm import Invocation
 
     async with app.state.container.database.sessions() as session:
         stored = await session.get(RetrievalIntent, intent_id)
@@ -180,7 +180,7 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
         assert response.status_code == 201, response.text
     agent = await published(admin, model_id, knowledge_base_ids=[base['id']])
     clock = utcnow()
-    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: clock)
+    monkeypatch.setattr('daip.modules.developer.limits.utcnow', lambda: clock)
     key = await issue_agent_key(admin, agent, rpm_limit=1, concurrency_limit=1)
     headers = {'Authorization': 'Bearer ' + key['api_key']}
     body = {
@@ -191,7 +191,7 @@ async def test_public_preparation_key_scope_polling_replay_and_cancel(
     }
     endpoint = f'/v1/agents/{agent["id"]}/chat/completions'
     with monkeypatch.context() as immediate:
-        immediate.setattr('zhiheng.api.inference.agents.PREPARATION_WAIT_SECONDS', 0)
+        immediate.setattr('daip.api.inference.agents.PREPARATION_WAIT_SECONDS', 0)
         timed_out = await admin.post(endpoint, headers=headers, json=body)
     assert timed_out.status_code == 504, timed_out.text
     assert timed_out.json()['error']['code'] == 'knowledge_preparation_wait_timeout'
@@ -261,7 +261,7 @@ async def test_public_round_can_cancel_knowledge_preparation(
     assert pending.json()['phase'] == 'knowledge_preparation' and pending.json()['status'] == 'queued'
     assert pending.json()['run'] is None
     with monkeypatch.context() as immediate:
-        immediate.setattr('zhiheng.api.inference.agents.PREPARATION_WAIT_SECONDS', 0)
+        immediate.setattr('daip.api.inference.agents.PREPARATION_WAIT_SECONDS', 0)
         expired = await admin.post(prefix + '/chat/completions', headers=headers, json=body)
     assert expired.status_code == 200 and expired.text.startswith('event: progress\n'), expired.text
     assert '"code":"knowledge_preparation_wait_timeout"' in expired.text
@@ -557,9 +557,9 @@ async def test_retrieval_deadline_is_persisted_before_blocking_sdk_drain(
     import threading
     from datetime import timedelta
 
-    from zhiheng.modules.knowledge.adapters.milvus import drain_thread
-    from zhiheng.modules.knowledge.orm import RetrievalIntent
-    from zhiheng.shared.time import utcnow
+    from daip.modules.knowledge.adapters.milvus import drain_thread
+    from daip.modules.knowledge.orm import RetrievalIntent
+    from daip.shared.time import utcnow
 
     base = await ready_base(admin, app, provider)
     container = app.state.container

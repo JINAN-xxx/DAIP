@@ -7,6 +7,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.files.orm import FileRecord, FileReference
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeDocument, KnowledgeGrant
+from daip.shared.errors import AppError
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job
 from tests.core.permission_support import (  # noqa: F401 - pytest fixture by name
@@ -14,10 +18,6 @@ from tests.core.permission_support import (  # noqa: F401 - pytest fixture by na
     member_knowledge_permissions,
 )
 from tests.core.provider import ProviderServer
-from zhiheng.modules.files.orm import FileRecord, FileReference
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeDocument, KnowledgeGrant
-from zhiheng.shared.errors import AppError
 
 
 async def library(admin: httpx.AsyncClient, provider: ProviderServer, name: str = 'Library') -> dict[str, Any]:
@@ -386,7 +386,7 @@ async def test_chat_drafts_expire_after_24h_but_sent_and_referenced_sources_are_
 ) -> None:
     from datetime import datetime, timedelta
 
-    from zhiheng.shared.time import utcnow
+    from daip.shared.time import utcnow
 
     draft = await admin.post(
         '/api/chat/attachments?filename=draft.txt',
@@ -549,7 +549,7 @@ async def test_removing_material_schedules_only_its_copy_for_platform_retention(
     app: FastAPI,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.shared.time import utcnow
+    from daip.shared.time import utcnow
 
     base = await library(admin, provider)
     container = app.state.container
@@ -656,10 +656,10 @@ async def test_migration_publish_rechecks_permissions_after_preflight_in_another
 ) -> None:
     import asyncio
 
-    from zhiheng.modules.files.public import AclRequest
-    from zhiheng.modules.knowledge.public import BaseAcl
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.modules.files.public import AclRequest
+    from daip.modules.knowledge.public import BaseAcl
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     base = await library(admin, provider)
     container = app.state.container
@@ -845,8 +845,8 @@ async def test_multi_library_file_admission_locks_all_bases_before_any_files(
     import asyncio
     import hashlib
 
-    from zhiheng.modules.files.public import AttachmentSummary, PreparedAttachment, SourceSnapshot
-    from zhiheng.modules.knowledge.orm import KnowledgeMaterial
+    from daip.modules.files.public import AttachmentSummary, PreparedAttachment, SourceSnapshot
+    from daip.modules.knowledge.orm import KnowledgeMaterial
 
     left = await library(admin, provider, 'left')
     right = await library(admin, provider, 'right')
@@ -953,7 +953,7 @@ async def test_console_legacy_import_orders_material_source_and_target_bases_bef
 ) -> None:
     import asyncio
 
-    from zhiheng.modules.knowledge.public import BuildSelection
+    from daip.modules.knowledge.public import BuildSelection
 
     left = await library(admin, provider, 'left')
     right = await library(admin, provider, 'right')
@@ -1020,8 +1020,8 @@ async def test_legacy_import_keeps_originals_but_requires_migration_for_library_
     transport: str,
     source_kind: str,
 ) -> None:
+    from daip.modules.knowledge.orm import KnowledgeJob, KnowledgeMaterial
     from tests.core.integration.test_resource_key_scopes import application, issue
-    from zhiheng.modules.knowledge.orm import KnowledgeJob, KnowledgeMaterial
 
     target = await library(admin, provider, 'Legacy target')
     donor = await library(admin, provider, 'Library donor')

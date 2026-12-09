@@ -18,9 +18,9 @@ from tests.core.resources import resource
 if TYPE_CHECKING:
     import pytest
 
-    from zhiheng.bootstrap.container import Container
-    from zhiheng.infrastructure.file_storage import S3FileStorage
-    from zhiheng.shared.storage import StorageEntry, StorageStat
+    from daip.bootstrap.container import Container
+    from daip.infrastructure.file_storage import S3FileStorage
+    from daip.shared.storage import StorageEntry, StorageStat
 
 
 @contextmanager

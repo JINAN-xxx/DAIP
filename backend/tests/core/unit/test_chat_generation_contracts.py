@@ -5,12 +5,12 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.api.console.chat import ChatRequest
-from zhiheng.application.chat.runs import ChatRunService
-from zhiheng.modules.chat.contracts import ChatRequestContext
-from zhiheng.modules.models.contracts import ModelBinding, ModelOptions
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.numbers import MAX_SAFE_INTEGER
+from daip.api.console.chat import ChatRequest
+from daip.application.chat.runs import ChatRunService
+from daip.modules.chat.contracts import ChatRequestContext
+from daip.modules.models.contracts import ModelBinding, ModelOptions
+from daip.shared.errors import AppError
+from daip.shared.numbers import MAX_SAFE_INTEGER
 
 
 def test_generation_settings_are_accepted_and_stored_without_changing_legacy_context() -> None:

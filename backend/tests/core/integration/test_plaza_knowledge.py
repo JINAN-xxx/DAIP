@@ -4,14 +4,14 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.agents.orm import AgentRunAudit
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_assistant_langchain import assistant
 from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.integration.test_knowledge_retrieval_v2 import ready
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.agents.orm import AgentRunAudit
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def complete_plaza_retrieval(app: FastAPI, preparation_id: UUID) -> None:

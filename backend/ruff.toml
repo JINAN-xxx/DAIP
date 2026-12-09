@@ -55,7 +55,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel", "sqlalchemy.orm.Declarat
 
 [lint.isort]
 known-third-party = ["alembic"]
-known-first-party = ["zhiheng"]
+known-first-party = ["daip"]
 
 [lint.per-file-ignores]
 "tests/**" = ["PLR2004", "PLC0415"]

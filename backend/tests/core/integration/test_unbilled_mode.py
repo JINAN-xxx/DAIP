@@ -8,11 +8,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.billing.orm import CreditAccount, CreditHold, CreditLedger, Invocation, UsageAccount
+from daip.worker.execution import execute_run
 from tests.core.integration.test_billing_runtime import issue
 from tests.core.integration.test_chat_runs import admit
 from tests.core.integration.test_public_protocol import drive
-from zhiheng.modules.billing.orm import CreditAccount, CreditHold, CreditLedger, Invocation, UsageAccount
-from zhiheng.worker.execution import execute_run
 
 
 async def exhausted_accounts(admin: httpx.AsyncClient, app: FastAPI) -> UUID:

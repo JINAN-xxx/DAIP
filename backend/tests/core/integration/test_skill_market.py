@@ -8,16 +8,16 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.bootstrap.settings import Settings
+from daip.modules.identity.public import IdentityService
+from daip.modules.skills.orm import Skill, SkillDraft
+from daip.modules.skills.package import SkillPackageParser
+from daip.shared.time import utcnow
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.integration.test_platform_skills import apply_skill, approve_skill
 from tests.core.integration.test_skills import install
 from tests.core.permission_support import grant_member, grants
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.skills.orm import Skill, SkillDraft
-from zhiheng.modules.skills.package import SkillPackageParser
-from zhiheng.shared.time import utcnow
 
 
 async def test_market_and_mine_filter_before_pagination_and_keep_ownership(

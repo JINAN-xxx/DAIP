@@ -1,10 +1,10 @@
 import httpx2
 import pytest
 
+from daip.modules.models.adapters.errors import provider_error
+from daip.modules.models.adapters.openai_chat import OpenAIChatProvider
+from daip.modules.models.public import ModelMessage
 from tests.core.unit.test_provider_diagnostics import mock_transport
-from zhiheng.modules.models.adapters.errors import provider_error
-from zhiheng.modules.models.adapters.openai_chat import OpenAIChatProvider
-from zhiheng.modules.models.public import ModelMessage
 
 
 async def test_connection_and_read_timeouts_reach_the_actual_sdk_request(monkeypatch: pytest.MonkeyPatch) -> None:

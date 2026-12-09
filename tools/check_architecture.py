@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from importlib.util import resolve_name
 from pathlib import Path
 
-PACKAGE = 'zhiheng'
+PACKAGE = 'daip'
 DOMAIN_PATH_DEPTH = 3
 PUBLIC_PATH_DEPTH = 4
 MIGRATION_SYMBOL_DEPTH = 5

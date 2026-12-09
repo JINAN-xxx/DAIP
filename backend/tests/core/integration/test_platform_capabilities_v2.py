@@ -5,13 +5,13 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI
 
+from daip.modules.identity.admin_orm import IdentityRole
+from daip.worker.execution import execute_run
 from tests.core.integration.test_platform_module_permissions import grant, member
 from tests.core.integration.test_platform_skills import apply_skill, approve_skill
 from tests.core.permission_support import grants
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.identity.admin_orm import IdentityRole
-from zhiheng.worker.execution import execute_run
 
 
 async def test_model_directory_cannot_read_credentials_configure_or_test(

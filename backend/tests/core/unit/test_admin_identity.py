@@ -7,14 +7,14 @@ import pytest_asyncio
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from daip.modules.identity import public
+from daip.modules.identity.admin_contracts import RoleCreate
+from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.schema import schema_tables
+from daip.shared.errors import AppError
+from daip.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
+from daip.shared.principal import Principal
 from tests.core.permission_support import grants
-from zhiheng.modules.identity import public
-from zhiheng.modules.identity.admin_contracts import RoleCreate
-from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
-from zhiheng.modules.identity.schema import schema_tables
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
-from zhiheng.shared.principal import Principal
 
 USER_READ = grants('system:users')
 ROLE_MANAGER = grants('system:roles', 'create', 'update', 'delete', 'toggle', 'grant')
@@ -435,7 +435,7 @@ async def test_password_reset_cannot_take_over_more_powerful_regular_user(
 def test_http_router_is_available() -> None:
     import importlib.util
 
-    assert importlib.util.find_spec('zhiheng.api.console.admin_identity') is not None
+    assert importlib.util.find_spec('daip.api.console.admin_identity') is not None
 
 
 async def test_principal_refresh_does_not_trust_cached_enabled_user(

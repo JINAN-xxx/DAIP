@@ -10,10 +10,10 @@ import pytest_asyncio
 from fastapi import FastAPI
 from sqlalchemy import event, func, select, text, update
 
+from daip.modules.chat.orm import ChatMessage
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
 from tests.core.permission_support import account, grant_member, grants
-from zhiheng.modules.chat.orm import ChatMessage
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
 
 
 @pytest_asyncio.fixture
@@ -102,7 +102,7 @@ async def create_share(
 async def test_feedback_is_absolute_mutually_exclusive_and_clearable(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI
 ) -> None:
-    from zhiheng.modules.chat.actions.orm import MessageFeedback
+    from daip.modules.chat.actions.orm import MessageFeedback
 
     path = f'/api/chat/messages/{saved_chat["message_id"]}/feedback'
     for value in ('up', 'up', 'down', None, None):
@@ -122,7 +122,7 @@ async def test_feedback_is_absolute_mutually_exclusive_and_clearable(
 async def test_feedback_parallel_updates_have_one_row_and_no_duplicates(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI
 ) -> None:
-    from zhiheng.modules.chat.actions.orm import MessageFeedback
+    from daip.modules.chat.actions.orm import MessageFeedback
 
     path = f'/api/chat/messages/{saved_chat["message_id"]}/feedback'
     responses = await asyncio.wait_for(
@@ -157,7 +157,7 @@ async def test_chat_read_and_use_do_not_grant_feedback_write(admin: httpx.AsyncC
 async def test_other_member_and_other_admin_cannot_operate_on_owned_messages(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI
 ) -> None:
-    from zhiheng.shared.principal import Principal
+    from daip.shared.principal import Principal
 
     await grant_member(admin, grants('platform:chat', 'feedback', 'share'))
     container = app.state.container
@@ -192,7 +192,7 @@ async def test_other_member_and_other_admin_cannot_operate_on_owned_messages(
 async def test_sharing_preview_is_exact_and_snapshot_is_frozen(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI
 ) -> None:
-    from zhiheng.modules.chat.actions.orm import MessageShare
+    from daip.modules.chat.actions.orm import MessageShare
 
     snapshot = await preview(admin, saved_chat)
     assert set(snapshot) == {'message_id', 'question', 'answer', 'content_hash'}
@@ -284,7 +284,7 @@ async def test_original_question_reference_and_legacy_same_run_fallback(
 async def test_feedback_bulk_lookup_has_constant_queries_and_filters_requested_ids(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI
 ) -> None:
-    from zhiheng.shared.principal import Principal
+    from daip.shared.principal import Principal
 
     container = app.state.container
     message_id = UUID(saved_chat['message_id'])
@@ -316,7 +316,7 @@ async def test_feedback_bulk_lookup_has_constant_queries_and_filters_requested_i
 async def test_unavailable_shares_always_return_same_404(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI, unavailable: str
 ) -> None:
-    from zhiheng.modules.chat.actions.orm import MessageShare
+    from daip.modules.chat.actions.orm import MessageShare
 
     share = await create_share(admin, saved_chat)
     if unavailable == 'revoked':
@@ -404,8 +404,8 @@ async def test_malformed_share_tokens_have_uniform_404_and_no_cache(app: FastAPI
 async def test_transaction_owner_can_rollback_feedback_and_share(
     admin: httpx.AsyncClient, saved_chat: dict[str, str], app: FastAPI
 ) -> None:
-    from zhiheng.modules.chat.actions.orm import MessageFeedback, MessageShare
-    from zhiheng.shared.principal import Principal
+    from daip.modules.chat.actions.orm import MessageFeedback, MessageShare
+    from daip.shared.principal import Principal
 
     container = app.state.container
     principal = Principal(UUID(saved_chat['owner_id']), '', True)

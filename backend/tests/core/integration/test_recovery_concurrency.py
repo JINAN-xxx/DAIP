@@ -9,14 +9,14 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.modules.billing.orm import Invocation, UsageAccount
+from daip.modules.billing.public import UsageOutcome, UsageService
+from daip.modules.developer.orm import DeveloperKey
+from daip.runtime.contracts import ClaimedRun, RunUsage
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_developer import admitted, provision
-from zhiheng.modules.billing.orm import Invocation, UsageAccount
-from zhiheng.modules.billing.public import UsageOutcome, UsageService
-from zhiheng.modules.developer.orm import DeveloperKey
-from zhiheng.runtime.contracts import ClaimedRun, RunUsage
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
 
 
 async def recovery_state(

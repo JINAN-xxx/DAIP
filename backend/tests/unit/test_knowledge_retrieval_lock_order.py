@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
-from zhiheng.modules.knowledge.retrieval import RetrievalStore
+from daip.modules.knowledge.retrieval import RetrievalStore
 
 
 async def test_revalidate_locks_all_libraries_before_any_source() -> None:

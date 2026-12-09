@@ -16,10 +16,10 @@ def test_public_contract_import_does_not_load_supplier_adapters(module: str, sym
 import importlib
 import sys
 
-public = importlib.import_module('zhiheng.modules.{module}.public')
+public = importlib.import_module('daip.modules.{module}.public')
 assert getattr(public, {symbol!r}) is not None
 forbidden = ('lightrag', 'numpy', 'pymilvus', 'grpc', 'langchain', 'openai',
-             'zhiheng.modules.knowledge.adapters', 'zhiheng.modules.models.adapters')
+             'daip.modules.knowledge.adapters', 'daip.modules.models.adapters')
 loaded = sorted(name for name in sys.modules if any(
     name == prefix or name.startswith(prefix + '.') or name.startswith(prefix + '_')
     for prefix in forbidden
@@ -38,7 +38,7 @@ assert not loaded, 'Contract import loaded supplier adapters: ' + ', '.join(load
 
 
 def test_knowledge_public_exports_capabilities_without_sdk_constructors() -> None:
-    from zhiheng.modules.knowledge import public
+    from daip.modules.knowledge import public
 
     assert {'VectorPort', 'GraphPort', 'GraphSDKCall', 'GraphSDKOutcome'} <= set(public.__all__)
     for name in ('NativeParser', 'MilvusStore', 'GraphSDK', 'SDKCall', 'SDKOutcome'):
@@ -46,7 +46,7 @@ def test_knowledge_public_exports_capabilities_without_sdk_constructors() -> Non
 
 
 def test_file_public_owns_parsing_contracts_without_sdk_constructors() -> None:
-    from zhiheng.modules.files import public
+    from daip.modules.files import public
 
     assert {'ParsePort', 'ParseResult', 'ParsingSettingsService', 'MinerUClientPort'} <= set(public.__all__)
     assert 'NativeParser' not in public.__all__ and 'MinerUClient' not in public.__all__

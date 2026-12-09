@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.modules.developer.public import ApplicationCreate, ApplicationPatch, KeyCreate
+from daip.modules.developer.public import ApplicationCreate, ApplicationPatch, KeyCreate
 
 
 def test_strict_contracts() -> None:
@@ -14,7 +14,7 @@ def test_strict_contracts() -> None:
 def test_binding_options_are_frozen_and_detached_from_input() -> None:
     from uuid import uuid4
 
-    from zhiheng.modules.models.public import ModelBinding
+    from daip.modules.models.public import ModelBinding
 
     options = {'temperature': 0.3, 'stop': ['END']}
     binding = ModelBinding(
@@ -45,7 +45,7 @@ def test_key_monthly_points_limit_is_an_exact_optional_decimal() -> None:
 def test_key_points_limit_serializes_without_exponents() -> None:
     from decimal import Decimal
 
-    from zhiheng.modules.developer.public import KeyInfo
+    from daip.modules.developer.public import KeyInfo
 
     for value, expected in [
         (None, None),

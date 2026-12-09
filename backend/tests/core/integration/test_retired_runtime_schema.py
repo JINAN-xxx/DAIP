@@ -8,13 +8,13 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.chat.orm import Conversation
+from daip.modules.identity.public import IdentityService
+from daip.runtime.orm import Run
 from tests.core.chat_spec_support import execution_spec
 from tests.core.integration.test_builtin_role_migration import _version
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.chat.orm import Conversation
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.runtime.orm import Run
 
 
 async def test_upgrade_removes_retired_fields_without_rewriting_usage_or_snapshot_facts(settings: Settings) -> None:

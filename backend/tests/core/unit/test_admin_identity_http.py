@@ -10,17 +10,17 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from daip.api.common.dependencies import get_container, get_principal, get_session
+from daip.api.common.errors import install_error_handlers
+from daip.api.console.admin_identity import router
+from daip.application.identity.accounts import AccountService
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.identity.public import IdentityAdminService, IdentityService
+from daip.modules.identity.schema import schema_tables
+from daip.modules.skills.public import SkillService
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 from tests.core.permission_support import grants
-from zhiheng.api.common.dependencies import get_container, get_principal, get_session
-from zhiheng.api.common.errors import install_error_handlers
-from zhiheng.api.console.admin_identity import router
-from zhiheng.application.identity.accounts import AccountService
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.identity.public import IdentityAdminService, IdentityService
-from zhiheng.modules.identity.schema import schema_tables
-from zhiheng.modules.skills.public import SkillService
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
 
 
 class SkillInitializerSpy(SkillService):

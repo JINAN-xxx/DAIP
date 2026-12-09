@@ -2,7 +2,7 @@ import pytest
 import uvicorn
 from cryptography.fernet import Fernet
 
-from zhiheng.cli import main as cli
+from daip.cli import main as cli
 
 
 def test_source_reload_uses_factory_and_preserves_private_request_logging(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -17,7 +17,7 @@ def test_source_reload_uses_factory_and_preserves_private_request_logging(monkey
     monkeypatch.setattr(uvicorn, 'run', capture)
     assert cli.main(['serve', '--reload', '--port', '19999']) == 0
     application, options = calls[0]
-    assert application == 'zhiheng.api.main:create_configured_app'
+    assert application == 'daip.api.main:create_configured_app'
     assert options['factory'] is True and options['reload'] is True
     assert options['port'] == 19999 and options['proxy_headers'] is False
     assert options['log_config']['handlers']['access']['filters'] == ['share_tokens']

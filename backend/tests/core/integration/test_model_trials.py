@@ -7,15 +7,15 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.models.orm import ModelDefinition
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.models.orm import ModelDefinition
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 async def legacy_unpublished(app: FastAPI, model_id: str) -> None:

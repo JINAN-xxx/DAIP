@@ -6,10 +6,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.modules.skills.orm import SkillRevision
 from tests.core.integration.test_resource_files import auth, post
 from tests.core.integration.test_resource_skills import setup
 from tests.core.unit.test_skill_package import archive, markdown
-from zhiheng.modules.skills.orm import SkillRevision
 
 
 @pytest.mark.parametrize('protocol', ['console', 'resource'])

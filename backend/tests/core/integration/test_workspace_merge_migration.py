@@ -11,21 +11,21 @@ from alembic.autogenerate import compare_metadata
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.schema import schema_metadata
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.database import SCHEMA_REVISION, Database
+from daip.modules.agents.orm import Agent, AgentRunAudit, AssistantConversation, AssistantTurn
+from daip.modules.billing.orm import CreditAccount, CreditLedger
+from daip.modules.files.orm import FileRecord, FileReference
+from daip.modules.identity.public import IdentityService
+from daip.modules.work.orm import WorkArtifact, WorkInput, WorkMessage, WorkSandboxLease, WorkStep, WorkTask
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.legacy_schema import insert_historical
 from tests.core.schema_support import active_migration_context, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.database import SCHEMA_REVISION, Database
-from zhiheng.modules.agents.orm import Agent, AgentRunAudit, AssistantConversation, AssistantTurn
-from zhiheng.modules.billing.orm import CreditAccount, CreditLedger
-from zhiheng.modules.files.orm import FileRecord, FileReference
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.work.orm import WorkArtifact, WorkInput, WorkMessage, WorkSandboxLease, WorkStep, WorkTask
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 STARTING_REVISIONS = ('empty', '0040_assistant_agents', '0041_work_agent', '0041_assistant_attachments')
 SCHEMAS = ('public', 'knowledge_graph_sdk', 'chat_checkpoints', 'assistant_checkpoints', 'work_checkpoints')

@@ -9,11 +9,11 @@ import pytest
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
+from daip.infrastructure.agents.adapters.agent import ROOT_CHECKPOINT_ID, AgentProvider
+from daip.modules.models.adapters.openai_chat import OpenAIChatProvider
+from daip.modules.models.contracts import ModelDelta, ModelImage, ModelMessage, ProviderError
+from daip.shared.errors import AppError
 from tests.core.provider import ProviderServer
-from zhiheng.infrastructure.agents.adapters.agent import ROOT_CHECKPOINT_ID, AgentProvider
-from zhiheng.modules.models.adapters.openai_chat import OpenAIChatProvider
-from zhiheng.modules.models.contracts import ModelDelta, ModelImage, ModelMessage, ProviderError
-from zhiheng.shared.errors import AppError
 
 
 async def unused_summary(_messages: tuple[ModelMessage, ...]) -> str:
@@ -608,7 +608,7 @@ async def test_agent_composes_public_model_provider_without_vendor_type_or_crede
 async def test_retained_images_are_checked_at_actual_model_boundary_before_provider_start(
     provider: ProviderServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zhiheng.infrastructure.agents.adapters import agent as adapter
+    from daip.infrastructure.agents.adapters import agent as adapter
 
     saver = InMemorySaver()
     image = ModelImage('data:image/jpeg;base64,AA==')

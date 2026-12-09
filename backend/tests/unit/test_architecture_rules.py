@@ -24,7 +24,7 @@ def checker() -> ModuleType:
 
 @pytest.fixture
 def source(tmp_path: Path) -> Callable[[str, str], Path]:
-    root = tmp_path / 'zhiheng'
+    root = tmp_path / 'daip'
 
     def write(relative: str, content: str) -> Path:
         destination = root / relative
@@ -38,7 +38,7 @@ def source(tmp_path: Path) -> Callable[[str, str], Path]:
 def test_allows_public_interfaces_and_same_module_internals(checker: ModuleType, source: Callable) -> None:
     root = source(
         'modules/chat/service.py',
-        'from zhiheng.modules.models.public import ModelInvoker\nfrom .repository import ChatRepository\n',
+        'from daip.modules.models.public import ModelInvoker\nfrom .repository import ChatRepository\n',
     )
 
     assert checker.check_boundaries(root) == []
@@ -47,7 +47,7 @@ def test_allows_public_interfaces_and_same_module_internals(checker: ModuleType,
 def test_rejects_private_import_inside_a_function(checker: ModuleType, source: Callable) -> None:
     root = source(
         'modules/chat/service.py',
-        'def send():\n    from zhiheng.modules.models.repository import ModelRepository\n',
+        'def send():\n    from daip.modules.models.repository import ModelRepository\n',
     )
 
     violations = checker.check_boundaries(root)
@@ -70,14 +70,14 @@ def test_allows_relative_public_import_from_another_module(checker: ModuleType, 
 
 
 def test_parent_namespace_cannot_expose_another_module(checker: ModuleType, source: Callable) -> None:
-    root = source('modules/chat/service.py', 'from zhiheng.modules import models\n')
+    root = source('modules/chat/service.py', 'from daip.modules import models\n')
 
     assert [item.rule for item in checker.check_boundaries(root)] == ['module-private-import']
 
 
 @pytest.mark.parametrize(
     'statement',
-    ['from zhiheng.modules.identity.public import Principal', 'from zhiheng import modules', 'import sqlalchemy'],
+    ['from daip.modules.identity.public import Principal', 'from daip import modules', 'import sqlalchemy'],
 )
 def test_shared_layer_cannot_depend_on_business_or_frameworks(
     checker: ModuleType, source: Callable, statement: str
@@ -90,8 +90,8 @@ def test_shared_layer_cannot_depend_on_business_or_frameworks(
 @pytest.mark.parametrize(
     'statement',
     [
-        'from zhiheng.application.execution.executor import invoke',
-        'from zhiheng import application',
+        'from daip.application.execution.executor import invoke',
+        'from daip import application',
         'from ... import application',
     ],
 )
@@ -101,9 +101,7 @@ def test_business_module_cannot_import_application(checker: ModuleType, source: 
     assert [item.rule for item in checker.check_boundaries(root)] == ['module-layer-inversion']
 
 
-@pytest.mark.parametrize(
-    'statement', ['from zhiheng.modules.work.public import WorkRun', 'from zhiheng import modules']
-)
+@pytest.mark.parametrize('statement', ['from daip.modules.work.public import WorkRun', 'from daip import modules'])
 def test_runtime_cannot_depend_on_business_modules(checker: ModuleType, source: Callable, statement: str) -> None:
     root = source('runtime/leases.py', statement + '\n')
 
@@ -142,12 +140,12 @@ def test_supplier_sdk_is_allowed_inside_an_adapter(checker: ModuleType, source: 
 @pytest.mark.parametrize(
     'statement',
     [
-        "import importlib as loader\nloader.import_module('zhiheng.modules.models.repository')",
-        "from importlib import import_module as load\nload('zhiheng.modules.models.repository')",
-        "import importlib\nload = importlib.import_module\nload('zhiheng.modules.models.repository')",
-        "import importlib\nloader = importlib\nloader.import_module('zhiheng.modules.models.repository')",
-        "from importlib import import_module\nload = import_module\nload('zhiheng.modules.models.repository')",
-        "__import__('zhiheng.modules.models.repository')",
+        "import importlib as loader\nloader.import_module('daip.modules.models.repository')",
+        "from importlib import import_module as load\nload('daip.modules.models.repository')",
+        "import importlib\nload = importlib.import_module\nload('daip.modules.models.repository')",
+        "import importlib\nloader = importlib\nloader.import_module('daip.modules.models.repository')",
+        "from importlib import import_module\nload = import_module\nload('daip.modules.models.repository')",
+        "__import__('daip.modules.models.repository')",
     ],
 )
 def test_literal_dynamic_import_cannot_bypass_boundaries(checker: ModuleType, source: Callable, statement: str) -> None:
@@ -164,7 +162,7 @@ def test_unresolved_dynamic_import_is_reported(checker: ModuleType, source: Call
 
 def test_cli_exits_nonzero_and_reports_source_line(source: Callable) -> None:
     assert CHECKER_PATH.is_file(), 'The architecture dependency checker has not been implemented'
-    root = source('modules/chat/service.py', 'from zhiheng.modules.models.repository import ModelRepository\n')
+    root = source('modules/chat/service.py', 'from daip.modules.models.repository import ModelRepository\n')
 
     result = subprocess.run(
         [sys.executable, '-B', str(CHECKER_PATH), str(root)],
@@ -184,7 +182,7 @@ def test_cli_exits_nonzero_and_reports_source_line(source: Callable) -> None:
         'from sqlalchemy import select',
         'def query():\n    from sqlalchemy.orm import Session',
         'import importlib\nprovider = importlib.import_module("openai")',
-        'from zhiheng.infrastructure.database import Base',
+        'from daip.infrastructure.database import Base',
     ],
 )
 def test_resource_protocol_cannot_bypass_application_data_or_provider_boundaries(
@@ -199,13 +197,13 @@ def test_resource_protocol_uses_public_domain_contract_and_application_use_case(
 ) -> None:
     root = source(
         'api/resources/knowledge.py',
-        'from zhiheng.modules.knowledge.public import BaseInfo\nfrom zhiheng.application.access import CallerContext\n',
+        'from daip.modules.knowledge.public import BaseInfo\nfrom daip.application.access import CallerContext\n',
     )
     assert checker.check_boundaries(root) == []
 
 
 def test_business_public_interface_cannot_reexport_persistence_objects(checker: ModuleType, source: Callable) -> None:
-    root = source('modules/chat/public.py', 'from zhiheng.modules.chat.context_orm import ContextState\n')
+    root = source('modules/chat/public.py', 'from daip.modules.chat.context_orm import ContextState\n')
     assert [item.rule for item in checker.check_boundaries(root)] == ['public-persistence-import']
 
 
@@ -215,17 +213,17 @@ def test_business_public_interface_does_not_own_migration_inventory(checker: Mod
 
 
 def test_migration_composition_has_an_explicit_inventory_entry(checker: ModuleType, source: Callable) -> None:
-    root = source('bootstrap/schema.py', 'from zhiheng.modules.chat.schema import schema_tables\n')
+    root = source('bootstrap/schema.py', 'from daip.modules.chat.schema import schema_tables\n')
     assert checker.check_boundaries(root) == []
 
 
 @pytest.mark.parametrize(
     'statement',
     [
-        'from zhiheng.modules.files.adapters.native import NativeParser',
-        'from zhiheng.modules.knowledge.adapters.milvus import MilvusStore',
-        'from zhiheng.modules.knowledge.adapters.lightrag.sdk import GraphSDK',
-        'from zhiheng.modules.models.adapters.factory import create_provider',
+        'from daip.modules.files.adapters.native import NativeParser',
+        'from daip.modules.knowledge.adapters.milvus import MilvusStore',
+        'from daip.modules.knowledge.adapters.lightrag.sdk import GraphSDK',
+        'from daip.modules.models.adapters.factory import create_provider',
     ],
 )
 def test_adapter_composition_has_explicit_constructor_entries(
@@ -238,9 +236,9 @@ def test_adapter_composition_has_explicit_constructor_entries(
 @pytest.mark.parametrize(
     ('origin', 'statement'),
     [
-        ('bootstrap/container.py', 'from zhiheng.modules.files.adapters.native import NativeParser'),
-        ('bootstrap/adapters.py', 'from zhiheng.modules.files.adapters.native import ParseResult'),
-        ('bootstrap/adapters.py', 'from zhiheng.modules.models.orm import ModelDefinition'),
+        ('bootstrap/container.py', 'from daip.modules.files.adapters.native import NativeParser'),
+        ('bootstrap/adapters.py', 'from daip.modules.files.adapters.native import ParseResult'),
+        ('bootstrap/adapters.py', 'from daip.modules.models.orm import ModelDefinition'),
     ],
 )
 def test_adapter_composition_does_not_allow_other_private_imports(

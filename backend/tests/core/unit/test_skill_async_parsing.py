@@ -3,9 +3,9 @@ import threading
 
 import pytest
 
+from daip.modules.skills.package import UPLOAD_BYTES, ParsedSkillPackage, SkillPackageParser
+from daip.shared.errors import AppError
 from tests.core.unit.test_skill_package import archive, markdown
-from zhiheng.modules.skills.package import UPLOAD_BYTES, ParsedSkillPackage, SkillPackageParser
-from zhiheng.shared.errors import AppError
 
 
 async def test_parser_uses_worker_thread_while_event_loop_can_continue(monkeypatch: pytest.MonkeyPatch) -> None:

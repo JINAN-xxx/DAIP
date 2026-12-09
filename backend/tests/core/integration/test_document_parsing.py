@@ -14,15 +14,15 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import select, update
 
+from daip.application.files.parsing import DocumentParsing
+from daip.modules.files.adapters.mineru import MinerUClient, MinerUFailure
+from daip.modules.files.parsing_orm import ParsingConfiguration
+from daip.modules.knowledge.parsing_orm import ParsingJob
+from daip.shared.time import utcnow
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import source
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_mineru_transport import result_package
-from zhiheng.application.files.parsing import DocumentParsing
-from zhiheng.modules.files.adapters.mineru import MinerUClient, MinerUFailure
-from zhiheng.modules.files.parsing_orm import ParsingConfiguration
-from zhiheng.modules.knowledge.parsing_orm import ParsingJob
-from zhiheng.shared.time import utcnow
 
 
 class LocalMinerU:
@@ -498,7 +498,7 @@ async def test_polling_failure_resumes_known_task_without_cloud_or_duplicate_cre
 async def test_preview_reuses_mineru_artifact_without_native_reparse(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, miners: tuple[LocalMinerU, LocalMinerU]
 ) -> None:
-    from zhiheng.modules.knowledge.orm import KnowledgeJob
+    from daip.modules.knowledge.orm import KnowledgeJob
 
     local, cloud = miners
     await configure(admin, local, cloud)
@@ -525,7 +525,7 @@ async def test_preview_reuses_mineru_artifact_without_native_reparse(
 async def test_changed_source_access_snapshot_cancels_before_upload(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, miners: tuple[LocalMinerU, LocalMinerU]
 ) -> None:
-    from zhiheng.modules.files.orm import FileRecord
+    from daip.modules.files.orm import FileRecord
 
     local, cloud = miners
     await configure(admin, local, cloud)
@@ -561,9 +561,9 @@ async def test_settings_require_platform_configuration_permission(
 async def test_complete_index_build_uses_mineru_text_and_retains_normal_preview(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, miners: tuple[LocalMinerU, LocalMinerU]
 ) -> None:
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
     from tests.core.integration.test_knowledge import VectorFixture
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
 
     local, cloud = miners
     await configure(admin, local, cloud)
@@ -702,9 +702,9 @@ async def test_both_remote_failures_publish_native_index_and_keep_fallback_histo
     provider: ProviderServer,
     miners: tuple[LocalMinerU, LocalMinerU],
 ) -> None:
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
     from tests.core.integration.test_knowledge import VectorFixture
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
 
     local, cloud = miners
     local.file_error = 'parse_failed'
@@ -798,7 +798,7 @@ async def test_known_local_task_lost_after_service_restart_uses_cloud(
     miners: tuple[LocalMinerU, LocalMinerU],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     local, cloud = miners
     await configure(admin, local, cloud)

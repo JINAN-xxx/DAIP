@@ -10,15 +10,9 @@ from langchain.agents.middleware import TodoListMiddleware
 from langchain_core.messages import AIMessage, HumanMessage
 from sqlalchemy import select
 
-from tests.core.integration.test_platform_module_permissions import grant, member
-from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
-from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
-from tests.core.integration.test_work_agent_resume import continue_task
-from tests.core.permission_support import grants
-from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.application.work.tools import WorkspaceTools
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.agents.adapters.workspace import (
+from daip.application.work.tools import WorkspaceTools
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.agents.adapters.workspace import (
     WorkspaceKernel,
     WorkspaceState,
     _ExecutionContext,
@@ -27,10 +21,16 @@ from zhiheng.infrastructure.agents.adapters.workspace import (
     _tools,
     _WorkspaceModel,
 )
-from zhiheng.modules.models.public import AgentModelMessage
-from zhiheng.modules.work.orm import WorkSandboxLease
-from zhiheng.modules.work.public import ModelTurn
-from zhiheng.shared.errors import AppError
+from daip.modules.models.public import AgentModelMessage
+from daip.modules.work.orm import WorkSandboxLease
+from daip.modules.work.public import ModelTurn
+from daip.shared.errors import AppError
+from tests.core.integration.test_platform_module_permissions import grant, member
+from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
+from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
+from tests.core.integration.test_work_agent_resume import continue_task
+from tests.core.permission_support import grants
+from tests.core.workspace_provider import WorkspaceProvider
 
 
 async def create_task(client: httpx.AsyncClient, model_id: str, goal: str) -> dict[str, object]:

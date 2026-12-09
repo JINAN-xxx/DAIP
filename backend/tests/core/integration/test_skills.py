@@ -88,7 +88,7 @@ async def test_chat_selection_freezes_order_content_and_retries_after_disable(
     admin: httpx.AsyncClient, app: object, model_id: str, provider: object
 ) -> None:
     await enable_free_billing(admin)
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     one = await install(admin, 'one', 'FIRST FULL INSTRUCTION')
     two = await install(admin, 'two', 'SECOND FULL INSTRUCTION')
@@ -126,9 +126,9 @@ async def test_owner_expiration_digest_and_bounded_cleanup(admin: httpx.AsyncCli
 
     from sqlalchemy import func, select, update
 
-    from zhiheng.modules.identity.public import IdentityService
-    from zhiheng.modules.skills.orm import SkillDraft
-    from zhiheng.shared.time import utcnow
+    from daip.modules.identity.public import IdentityService
+    from daip.modules.skills.orm import SkillDraft
+    from daip.shared.time import utcnow
 
     drafts = [await prepare(admin, f'draft-{index}') for index in range(4)]
     container = app.state.container
@@ -187,8 +187,8 @@ async def test_owner_expiration_digest_and_bounded_cleanup(admin: httpx.AsyncCli
 async def test_selection_byte_limit_and_builtin_disable(admin: httpx.AsyncClient, app: object) -> None:
     import pytest
 
-    from zhiheng.modules.skills.public import resolve_selection
-    from zhiheng.shared.errors import AppError
+    from daip.modules.skills.public import resolve_selection
+    from daip.shared.errors import AppError
 
     await install(admin, 'large', '测' * 11000)
     async with app.state.container.database.sessions.begin() as session:
@@ -253,8 +253,8 @@ async def test_revision_package_bytes_are_retained_and_immutable(admin: httpx.As
     from sqlalchemy import select, text
     from sqlalchemy.exc import DBAPIError
 
+    from daip.modules.skills.orm import SkillRevision
     from tests.core.unit.test_skill_package import archive
-    from zhiheng.modules.skills.orm import SkillRevision
 
     payload = archive([('SKILL.md', markdown()), ('supporting.txt', b'attachment is preserved')])
     result = await admin.post(
@@ -300,8 +300,8 @@ async def test_upload_filename_nul_is_rejected_before_postgresql_storage(admin: 
 async def test_corrupt_deflate_prepare_returns_422_without_draft(admin: httpx.AsyncClient, app: object) -> None:
     from sqlalchemy import func, select
 
+    from daip.modules.skills.orm import SkillDraft
     from tests.core.unit.test_skill_package import corrupt_deflate
-    from zhiheng.modules.skills.orm import SkillDraft
 
     response = await admin.post(
         '/api/skills/import/prepare?filename=broken.zip',
@@ -320,8 +320,8 @@ async def test_other_corrupt_codecs_and_directory_payload_leave_no_draft(admin: 
 
     from sqlalchemy import func, select
 
+    from daip.modules.skills.orm import SkillDraft
     from tests.core.unit.test_skill_package import archive
-    from zhiheng.modules.skills.orm import SkillDraft
 
     payloads = [archive([('SKILL.md', markdown()), ('directory/', b'x' * (31 * 1024 * 1024))])]
     for compression, delta in [(zipfile.ZIP_BZIP2, 0), (zipfile.ZIP_LZMA, 4)]:
@@ -350,9 +350,9 @@ async def test_invalid_skill_input_is_422_without_runs_messages_ledger_or_provid
 
     from sqlalchemy import func, select
 
-    from zhiheng.modules.billing.orm import Invocation
-    from zhiheng.modules.chat.orm import ChatMessage
-    from zhiheng.runtime.orm import Run
+    from daip.modules.billing.orm import Invocation
+    from daip.modules.chat.orm import ChatMessage
+    from daip.runtime.orm import Run
 
     conversation = (await admin.post('/api/chat/conversations', json={})).json()['id']
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
@@ -383,8 +383,8 @@ async def test_public_selection_and_search_reject_invalid_text_before_query(
 ) -> None:
     import pytest
 
-    from zhiheng.modules.skills.public import resolve_selection
-    from zhiheng.shared.errors import AppError
+    from daip.modules.skills.public import resolve_selection
+    from daip.shared.errors import AppError
 
     async with app.state.container.database.sessions.begin() as session:
         for slug in ['nul\x00slug', '\ud800', 'a' * 256, 'Bad', '中文']:
@@ -402,7 +402,7 @@ async def test_public_selection_and_search_reject_invalid_text_before_query(
 async def test_long_valid_slugs_remain_installable_and_selectable(
     admin: httpx.AsyncClient, app: object, model_id: str
 ) -> None:
-    from zhiheng.modules.skills.public import resolve_selection
+    from daip.modules.skills.public import resolve_selection
 
     for length in [101, 255]:
         slug = 'a' * length

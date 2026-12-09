@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from zhiheng.modules.knowledge.adapters import milvus
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
+from daip.modules.knowledge.adapters import milvus
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 
 
 async def test_cancelled_sdk_rpc_drains_before_closing_client(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,8 +136,8 @@ def delayed_milvus_transport(
 
 @pytest.mark.parametrize('style', ['__call__', 'future', 'with_call'])
 async def test_actual_rpc_call_styles_obey_absolute_deadline(style: str) -> None:
-    from zhiheng.modules.knowledge.adapters.milvus_rpc import rpc_channel
-    from zhiheng.modules.knowledge.public import VectorIOControl
+    from daip.modules.knowledge.adapters.milvus_rpc import rpc_channel
+    from daip.modules.knowledge.public import VectorIOControl
 
     with delayed_milvus_transport(0.3, {'GetVersion'}) as (uri, records, _):
         control = VectorIOControl(timeout_seconds=0.1)
@@ -167,8 +167,8 @@ async def test_constructor_and_nested_sdk_rpc_share_one_deadline() -> None:
 
 @pytest.mark.parametrize('stop', ['cancel', 'lease'])
 async def test_in_flight_rpc_is_cancelled_and_drained_when_control_stops(stop: str) -> None:
-    from zhiheng.modules.knowledge.adapters.milvus_rpc import rpc_channel
-    from zhiheng.modules.knowledge.public import VectorIOControl
+    from daip.modules.knowledge.adapters.milvus_rpc import rpc_channel
+    from daip.modules.knowledge.public import VectorIOControl
 
     with delayed_milvus_transport(0.8, {'GetVersion'}) as (uri, records, entered):
         control = VectorIOControl(

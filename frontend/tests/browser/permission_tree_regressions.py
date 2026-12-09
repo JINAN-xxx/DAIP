@@ -9,7 +9,7 @@ from playwright.async_api import expect
 from admin_regressions import AdminRegressions
 from platform_model_authority_regressions import ModelAuthorityRegressions
 
-POLICY=runpy.run_path(str(Path(__file__).resolve().parents[3]/'backend/src/zhiheng/shared/permission_policy.py'))
+POLICY=runpy.run_path(str(Path(__file__).resolve().parents[3]/'backend/src/daip/shared/permission_policy.py'))
 CATALOG=POLICY['catalog']()
 
 def rights(module,*actions):

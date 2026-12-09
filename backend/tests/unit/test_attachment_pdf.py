@@ -8,9 +8,9 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 
-from zhiheng.modules.files.adapters.native import NativeParser
-from zhiheng.modules.files.public import ATTACHMENT_PARSER_VERSION
-from zhiheng.shared.errors import AppError
+from daip.modules.files.adapters.native import NativeParser
+from daip.modules.files.public import ATTACHMENT_PARSER_VERSION
+from daip.shared.errors import AppError
 
 
 def mixed_pdf(*, with_text: bool = True) -> bytes:
@@ -78,7 +78,7 @@ async def test_cpu_limit_is_reported_as_timeout_instead_of_invalid_file() -> Non
         return await original(str(args[0]), '-c', 'import os,signal;os.kill(os.getpid(),signal.SIGXCPU)', **kwargs)
 
     with (
-        patch('zhiheng.modules.files.adapters.native.asyncio.create_subprocess_exec', cpu_exit),
+        patch('daip.modules.files.adapters.native.asyncio.create_subprocess_exec', cpu_exit),
         pytest.raises(AppError) as caught,
     ):
         await NativeParser().parse(b'body', filename='book.txt')

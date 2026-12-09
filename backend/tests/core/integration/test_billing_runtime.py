@@ -10,6 +10,14 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 
+from daip.modules.billing.contracts import CreditAdjustment, CreditRateCreate, CreditReconcile, CreditStatePatch
+from daip.modules.billing.orm import CreditHold, Invocation, UsageAccount
+from daip.modules.developer.orm import KeyMinuteBucket
+from daip.modules.models.public import ModelMessage, ModelRequest
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.integration.test_agents import config
 from tests.core.integration.test_chat_runs import admit as admit_chat
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
@@ -22,21 +30,13 @@ from tests.core.legacy_work import legacy_work_request, member_client, published
 from tests.core.permission_support import (
     member_agent_work_permissions,  # noqa: F401 - registered by pytest through usefixtures
 )
-from zhiheng.modules.billing.contracts import CreditAdjustment, CreditRateCreate, CreditReconcile, CreditStatePatch
-from zhiheng.modules.billing.orm import CreditHold, Invocation, UsageAccount
-from zhiheng.modules.developer.orm import KeyMinuteBucket
-from zhiheng.modules.models.public import ModelMessage, ModelRequest
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 if TYPE_CHECKING:
     import httpx
     from fastapi import FastAPI
 
+    from daip.bootstrap.container import Container
     from tests.core.provider import ProviderServer
-    from zhiheng.bootstrap.container import Container
 
 
 async def owner(admin: httpx.AsyncClient) -> Principal:
@@ -416,9 +416,9 @@ async def test_points_index_embedding_and_retrieval_embedding_are_both_metered(
 async def test_points_graph_callbacks_keep_real_ownership_and_each_model_step_reservation(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
+    from daip.application.knowledge.graph.runs import GraphModelCall
+    from daip.modules.knowledge.public import GraphBuildRequest
     from tests.core.graph_fixtures import graph_base
-    from zhiheng.application.knowledge.graph.runs import GraphModelCall
-    from zhiheng.modules.knowledge.public import GraphBuildRequest
 
     container = app.state.container
     container.knowledge_jobs.vectors = container.knowledge_preparation.vectors = VectorFixture()
@@ -683,7 +683,7 @@ async def test_points_mode_continues_bounded_calls_after_historical_counters_exc
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     minute = utcnow()
-    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: minute)
+    monkeypatch.setattr('daip.modules.developer.limits.utcnow', lambda: minute)
     actor = await prepare(admin, app, model_id)
     key = await issue(admin, model_id)
     container, first, second = app.state.container, uuid4(), uuid4()

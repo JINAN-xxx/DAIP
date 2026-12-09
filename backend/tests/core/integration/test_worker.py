@@ -5,10 +5,10 @@ import httpx
 import pytest
 from sqlalchemy import text
 
+from daip.runtime.contracts import RunError, RunStatus, RunUsage
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_chat_runs import admit
 from tests.core.provider import ProviderServer
-from zhiheng.runtime.contracts import RunError, RunStatus, RunUsage
 
 
 async def named_model(admin: httpx.AsyncClient, provider: ProviderServer, upstream: str) -> str:
@@ -41,7 +41,7 @@ async def test_real_arq_worker_consumes_transactional_outbox(
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.main import build_worker
+    from daip.worker.main import build_worker
 
     _conversation, run = await admit(admin, model_id)
     worker = build_worker(app.state.container, burst=True)
@@ -59,7 +59,7 @@ async def test_silent_provider_can_be_cancelled_before_timeout(
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     model_id = await named_model(admin, provider, 'silent')
     await enable_free_billing(admin)
@@ -131,7 +131,7 @@ async def test_expired_attempt_is_fenced_and_keeps_unknown_reservation(
     app: object,
 ) -> None:
     await enable_free_billing(admin)
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     container = app.state.container
     _conversation, run = await admit(admin, model_id)
@@ -155,7 +155,7 @@ async def test_expired_attempt_is_fenced_and_keeps_unknown_reservation(
 async def test_success_without_usage_remains_unknown(
     admin: httpx.AsyncClient, app: object, provider: ProviderServer
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     model_id = await named_model(admin, provider, 'no-usage')
     await enable_free_billing(admin)
@@ -171,7 +171,7 @@ async def test_success_without_usage_remains_unknown(
 async def test_rejected_provider_is_not_retried_or_charged(
     admin: httpx.AsyncClient, app: object, provider: ProviderServer
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     model_id = await named_model(admin, provider, 'rejected')
     _conversation, run = await admit(admin, model_id)
@@ -190,7 +190,7 @@ async def test_connection_test_uses_the_same_governance_without_creating_chat(
     model_id: str,
     app: object,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     result = await admin.post(f'/api/models/{model_id}/test', json={'client_request_id': str(uuid4())})
     assert result.status_code == 202, result.text
@@ -206,7 +206,7 @@ async def test_premature_eof_does_not_create_complete_message_or_pollute_context
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     model_id = await named_model(admin, provider, 'truncated')
     await enable_free_billing(admin)
@@ -244,7 +244,7 @@ async def test_shutdown_does_not_leave_a_late_terminal_writer(
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     model_id = await named_model(admin, provider, 'silent')
     _conversation, run = await admit(admin, model_id)
@@ -287,7 +287,7 @@ async def test_missing_raw_usage_counter_keeps_reservation_unknown(
     expected_input: int | None,
     expected_output: int | None,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     model_id = await named_model(admin, provider, upstream)
     await enable_free_billing(admin)

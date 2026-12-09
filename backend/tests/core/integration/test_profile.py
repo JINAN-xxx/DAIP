@@ -13,12 +13,12 @@ from argon2 import PasswordHasher
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
-from zhiheng.modules.identity.public import IdentityAdminService, IdentityService, PasswordChange, ProfilePatch
-from zhiheng.modules.identity.schema import schema_tables
-from zhiheng.modules.operations.orm import OperationLog
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.public import IdentityAdminService, IdentityService, PasswordChange, ProfilePatch
+from daip.modules.identity.schema import schema_tables
+from daip.modules.operations.orm import OperationLog
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 PASSWORD = 'a-long-test-password'
 NEW_PASSWORD = 'a-different-test-password'

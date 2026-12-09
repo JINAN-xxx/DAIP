@@ -10,10 +10,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import event, text
 
+from daip.application.billing.management import BillingManagementService
+from daip.shared.errors import AppError
+from daip.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
 from tests.core.permission_support import account, grants
-from zhiheng.application.billing.management import BillingManagementService
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES
 
 
 def mutation(**fields: Any) -> dict[str, Any]:
@@ -273,9 +273,9 @@ async def test_mode_preflight_includes_knowledge_jobs(
 ) -> None:
     from datetime import timedelta
 
-    from zhiheng.modules.knowledge.graph.orm import GraphJob
-    from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeJob, RetrievalIntent
-    from zhiheng.shared.time import utcnow
+    from daip.modules.knowledge.graph.orm import GraphJob
+    from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeJob, RetrievalIntent
+    from daip.shared.time import utcnow
 
     await point_rate(admin, model_id)
     owner_id = UUID((await admin.get('/api/auth/me')).json()['id'])

@@ -6,15 +6,15 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.application.work.execution import ExecutionProgress
-from zhiheng.application.work.tools import EMPTY_SHA256, WorkspaceTools
-from zhiheng.infrastructure.sandbox import SandboxCommandResult, SandboxFile, SandboxInput
-from zhiheng.runtime.contracts import ClaimedRun
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.application.work.execution import ExecutionProgress
+from daip.application.work.tools import EMPTY_SHA256, WorkspaceTools
+from daip.infrastructure.sandbox import SandboxCommandResult, SandboxFile, SandboxInput
+from daip.runtime.contracts import ClaimedRun
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 if TYPE_CHECKING:
-    from zhiheng.application.work.agent import WorkAgentService
+    from daip.application.work.agent import WorkAgentService
 
 
 def make_tools(cached: object = None) -> WorkspaceTools:

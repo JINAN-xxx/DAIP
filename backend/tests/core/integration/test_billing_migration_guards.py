@@ -8,9 +8,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.modules.billing.public import CreditAdjustment, CreditService
+from daip.modules.identity.public import IdentityService
 from tests.core.integration.test_builtin_role_migration import _version
-from zhiheng.modules.billing.public import CreditAdjustment, CreditService
-from zhiheng.modules.identity.public import IdentityService
 
 
 async def test_downgrade_rejects_credit_history_and_keeps_all_points(settings: Any) -> None:

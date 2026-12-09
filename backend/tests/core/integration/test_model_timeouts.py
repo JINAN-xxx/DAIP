@@ -10,16 +10,16 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.bootstrap.settings import Settings
+from daip.modules.models.public import AgentModelMessage, ModelBinding, ModelDelta, ModelMessage, ModelProvider
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_chat_runs import admit
 from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
 from tests.core.integration.test_work_agent_execution import (
     workspace_provider as workspace_provider,  # noqa: PLC0414 - register the shared fixture
 )
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.models.public import AgentModelMessage, ModelBinding, ModelDelta, ModelMessage, ModelProvider
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 TIMEOUTS = {
     'provider_timeout_seconds': 1,

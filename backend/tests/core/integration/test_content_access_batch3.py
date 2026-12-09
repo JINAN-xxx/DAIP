@@ -6,17 +6,17 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI
 
+from daip.modules.files.orm import FileRecord
+from daip.modules.knowledge.orm import RetrievalIntent
+from daip.modules.models.public import ModelMessage, ModelRequest
+from daip.runtime.contracts import ClaimedRun
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.core.integration.test_agents import config
 from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_work_request, published
 from tests.core.permission_support import grant_member, grants
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.modules.knowledge.orm import RetrievalIntent
-from zhiheng.modules.models.public import ModelMessage, ModelRequest
-from zhiheng.runtime.contracts import ClaimedRun
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 PASSWORD = 'platform-test-password'
 

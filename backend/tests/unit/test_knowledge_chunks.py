@@ -5,7 +5,7 @@ import pytest
 
 
 def test_chunks_preserve_raw_text_and_model_text_normalization() -> None:
-    from zhiheng.modules.knowledge.chunks import split_chunks, validate_vectors
+    from daip.modules.knowledge.chunks import split_chunks, validate_vectors
 
     text = 'First paragraph.\n' * 50
     chunks = split_chunks(text, 100, 20)
@@ -19,7 +19,7 @@ def test_chunks_preserve_raw_text_and_model_text_normalization() -> None:
 
 
 def test_vector_rows_must_match_inputs_and_chunk_count_is_bounded() -> None:
-    from zhiheng.modules.knowledge.chunks import split_chunks, validate_vectors
+    from daip.modules.knowledge.chunks import split_chunks, validate_vectors
 
     with pytest.raises(ValueError):
         validate_vectors({'data': [{'index': 1, 'embedding': [0.1, 0.2]}]}, 1)
@@ -28,7 +28,7 @@ def test_vector_rows_must_match_inputs_and_chunk_count_is_bounded() -> None:
 
 
 def test_knowledge_text_contracts_reject_unencodable_or_empty_names() -> None:
-    from zhiheng.modules.knowledge.public import BaseCreate, BasePatch, FolderCreate, QueryRequest
+    from daip.modules.knowledge.public import BaseCreate, BasePatch, FolderCreate, QueryRequest
 
     cases = [
         (BaseCreate, {'name': '\ud800', 'embed_model_id': uuid4()}),
@@ -42,8 +42,8 @@ def test_knowledge_text_contracts_reject_unencodable_or_empty_names() -> None:
 
 
 def test_prepared_context_retains_messages_and_images_with_empty_reference_data() -> None:
-    from zhiheng.modules.knowledge.public import PreparedKnowledge
-    from zhiheng.modules.models.public import ModelImage, ModelMessage
+    from daip.modules.knowledge.public import PreparedKnowledge
+    from daip.modules.models.public import ModelImage, ModelMessage
 
     image = ModelImage('data:image/jpeg;base64,aW1hZ2U=')
     original = (
@@ -65,8 +65,8 @@ def test_prepared_context_retains_messages_and_images_with_empty_reference_data(
 
 @pytest.mark.parametrize('messages', [(), ('assistant',)])
 def test_prepared_context_requires_current_user_message(messages: tuple[str, ...]) -> None:
-    from zhiheng.modules.knowledge.public import PreparedKnowledge
-    from zhiheng.modules.models.public import ModelMessage
+    from daip.modules.knowledge.public import PreparedKnowledge
+    from daip.modules.models.public import ModelMessage
 
     prepared = PreparedKnowledge(intent_id=uuid4(), bases=[], hits=[])
     with pytest.raises(ValueError, match='current user message'):

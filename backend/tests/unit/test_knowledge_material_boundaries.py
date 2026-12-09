@@ -4,13 +4,13 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.modules.files.service import FileService
-from zhiheng.modules.knowledge.contracts import BaseCreate
-from zhiheng.modules.knowledge.orm import KnowledgeBase
-from zhiheng.modules.knowledge.service import KnowledgeService
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.modules.files.orm import FileRecord
+from daip.modules.files.service import FileService
+from daip.modules.knowledge.contracts import BaseCreate
+from daip.modules.knowledge.orm import KnowledgeBase
+from daip.modules.knowledge.service import KnowledgeService
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 
 def principal(*, admin: bool = False) -> Principal:
@@ -61,7 +61,7 @@ def test_simple_create_accepts_server_default_embedding() -> None:
 
 
 async def test_new_library_rejects_legacy_deny_and_expiry_rules() -> None:
-    from zhiheng.modules.knowledge.contracts import BaseAcl
+    from daip.modules.knowledge.contracts import BaseAcl
 
     user = principal()
     base = KnowledgeBase(id=uuid4(), owner_id=user.id, document_policy='library', acl_version=1)
@@ -98,7 +98,7 @@ async def test_chat_attachment_requires_actual_sent_reference_even_for_admin_own
 
 
 async def test_private_dependencies_are_counts_and_confirmed_delete_is_allowed() -> None:
-    from zhiheng.shared.references import ResourceReference
+    from daip.shared.references import ResourceReference
 
     user = principal(admin=True)
     foreign = ResourceReference('agent', uuid4(), 'secret', 'published', uuid4(), '/secret')

@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from zhiheng.infrastructure.login_limits import LoginRateLimiter, login_source
-from zhiheng.shared.errors import AppError
+from daip.infrastructure.login_limits import LoginRateLimiter, login_source
+from daip.shared.errors import AppError
 
 
 @pytest.mark.parametrize(
@@ -45,7 +45,7 @@ async def test_password_verifications_have_bounded_parallelism() -> None:
     from types import SimpleNamespace
     from unittest.mock import patch
 
-    from zhiheng.modules.identity.public import IdentityService
+    from daip.modules.identity.public import IdentityService
 
     identity = IdentityService()
     session = SimpleNamespace(scalar=AsyncMock(return_value=None))
@@ -59,7 +59,7 @@ async def test_password_verifications_have_bounded_parallelism() -> None:
         await asyncio.sleep(0.01)
         started -= 1
 
-    with patch('zhiheng.modules.identity.service.asyncio.to_thread', verify):
+    with patch('daip.modules.identity.service.asyncio.to_thread', verify):
         await asyncio.gather(
             *(identity.login(session, username='missing', password='wrong') for _ in range(8)), return_exceptions=True
         )

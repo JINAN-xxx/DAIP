@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 
-from zhiheng.modules.knowledge.public import Hit, PreparedKnowledge
-from zhiheng.modules.models.public import ModelMessage
+from daip.modules.knowledge.public import Hit, PreparedKnowledge
+from daip.modules.models.public import ModelMessage
 
 
 def hit(

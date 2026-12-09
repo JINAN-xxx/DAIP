@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.modules.identity import public
+from daip.modules.identity import public
 
 
 def test_profile_patch_trims_fields_and_preserves_partial_updates() -> None:

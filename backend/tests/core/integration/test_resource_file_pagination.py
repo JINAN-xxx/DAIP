@@ -5,18 +5,18 @@ from uuid import UUID
 
 import pytest
 
+from daip.api.common.pagination import decode_cursor
+from daip.modules.files.orm import FileRecord
+from daip.shared.errors import AppError
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_requests import setup_access
-from zhiheng.api.common.pagination import decode_cursor
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.shared.errors import AppError
 
 if TYPE_CHECKING:
     import httpx
     from fastapi import FastAPI
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from zhiheng.shared.principal import Principal
+    from daip.shared.principal import Principal
 
 
 @pytest.mark.parametrize(

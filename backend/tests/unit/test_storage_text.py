@@ -2,9 +2,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.application.execution.executor import InferenceProgress
-from zhiheng.modules.models.public import AgentModelMessage, ModelBinding, ModelDelta, ModelMessage, ModelRequest
-from zhiheng.shared.text import storage_text
+from daip.application.execution.executor import InferenceProgress
+from daip.modules.models.public import AgentModelMessage, ModelBinding, ModelDelta, ModelMessage, ModelRequest
+from daip.shared.text import storage_text
 
 
 @pytest.mark.parametrize(

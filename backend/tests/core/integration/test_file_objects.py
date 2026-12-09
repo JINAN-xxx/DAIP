@@ -9,10 +9,10 @@ from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 from sqlalchemy.util.concurrency import await_only
 
-from zhiheng.bootstrap.container import Container
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.bootstrap.container import Container
+from daip.modules.files.orm import FileRecord
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 
 async def owner(app: FastAPI) -> Principal:

@@ -7,15 +7,15 @@ from fastapi import FastAPI
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.identity.admin_orm import IdentityRole, IdentityUserRole
+from daip.modules.identity.orm import IdentityUser
+from daip.shared.permission_policy import PERMISSION_CODES
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_platform_module_permissions import member
 from tests.core.provider import ProviderServer
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.shared.permission_policy import PERMISSION_CODES
 
 
 async def allow(app: FastAPI, module: str, *actions: str, enabled: bool = True) -> UUID:
@@ -328,7 +328,7 @@ async def test_import_permission_completes_owned_import_without_query_or_delete(
 
 
 def test_disabled_module_children_never_become_effective_without_gate() -> None:
-    from zhiheng.shared.permission_policy import effective_permissions, is_granted
+    from daip.shared.permission_policy import effective_permissions, is_granted
 
     children = {'platform:knowledge:read', 'platform:knowledge:create', 'platform:knowledge:delete'}
     assert effective_permissions(children) == frozenset()

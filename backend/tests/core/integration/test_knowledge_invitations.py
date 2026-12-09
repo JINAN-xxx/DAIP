@@ -15,13 +15,13 @@ import pytest_asyncio
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.identity.admin_orm import IdentityRole, IdentityUserRole
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant, KnowledgeInvitation
+from daip.shared.time import utcnow
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.permission_support import grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant, KnowledgeInvitation
-from zhiheng.shared.time import utcnow
 
 
 @dataclass

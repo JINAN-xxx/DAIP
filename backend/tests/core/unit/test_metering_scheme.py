@@ -4,9 +4,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.billing.metering import MeteringService
-from zhiheng.modules.billing.orm import Invocation, UsageAccount
-from zhiheng.shared.errors import AppError
+from daip.modules.billing.metering import MeteringService
+from daip.modules.billing.orm import Invocation, UsageAccount
+from daip.shared.errors import AppError
 
 
 class MeterSession:

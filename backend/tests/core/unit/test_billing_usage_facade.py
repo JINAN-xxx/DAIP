@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.billing.contracts import MeterReservation, UsageOutcome
-from zhiheng.modules.billing.usage import UsageService
+from daip.modules.billing.contracts import MeterReservation, UsageOutcome
+from daip.modules.billing.usage import UsageService
 
 
 class Session:
@@ -97,8 +97,8 @@ async def test_settlement_uses_admission_scheme_even_after_mode_changes(enabled:
 
 
 async def test_reconciliation_passes_the_real_actor_to_both_ledgers() -> None:
-    from zhiheng.modules.billing.contracts import CreditReconcile
-    from zhiheng.shared.principal import Principal
+    from daip.modules.billing.contracts import CreditReconcile
+    from daip.shared.principal import Principal
 
     service, credit_service, meter = services(True)
     actor, run = Principal(uuid4(), 'admin', True), uuid4()
@@ -124,7 +124,7 @@ async def test_reconciliation_passes_the_real_actor_to_both_ledgers() -> None:
 
 
 async def test_missing_currency_price_is_optional_in_both_modes() -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     service, credit_service, _ = services(False)
     models = SimpleNamespace(

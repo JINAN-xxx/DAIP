@@ -155,7 +155,7 @@ frontend/src/modules/chat/composables下按实际状态生命周期组合：
 
 ## 代码位置
 
-以下后端路径相对于 `backend/src/zhiheng/`：
+以下后端路径相对于 `backend/src/daip/`：
 
 | 路径 | 职责 |
 | --- | --- |

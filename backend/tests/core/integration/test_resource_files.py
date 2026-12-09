@@ -10,12 +10,12 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.billing.orm import Invocation
+from daip.modules.developer.orm import APIRequest, KeyMinuteBucket
+from daip.modules.files.orm import FileRecord
+from daip.shared.time import utcnow
 from tests.core.integration.test_resource_key_scopes import application, file_reader, issue
 from tests.core.integration.test_resource_requests import setup_access, upload
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.developer.orm import APIRequest, KeyMinuteBucket
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.shared.time import utcnow
 
 
 def auth(key: dict[str, Any], external: UUID | None = None) -> dict[str, str]:
@@ -222,7 +222,7 @@ async def test_native_purge_hook_includes_unbound_app_and_is_retryable(admin: ht
 async def test_file_registration_rolls_back_own_object_and_revalidates_after_io(
     admin: httpx.AsyncClient, app: FastAPI, monkeypatch: Any
 ) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     c, owner_app, key, caller = await setup_access(admin, app)
     existing = await upload(admin)
@@ -347,7 +347,7 @@ async def test_ambiguous_commit_never_deletes_a_registered_object(admin: httpx.A
     from sqlalchemy import event
     from sqlalchemy.orm import Session
 
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     c, _owner_app, _key, caller = await setup_access(admin, app)
 
@@ -384,7 +384,7 @@ async def test_reconcile_repairs_failed_post_purge_callback_without_releasing_ot
 ) -> None:
     import pytest
 
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     c, owner_app, key, caller = await setup_access(admin, app)
     first, _second = (await post(admin, key)).json(), (await post(admin, key)).json()
@@ -411,7 +411,7 @@ async def test_reconcile_repairs_failed_post_purge_callback_without_releasing_ot
 
 
 async def test_denied_download_audits_invalid_bearer(admin: httpx.AsyncClient, app: FastAPI) -> None:
-    from zhiheng.modules.files.orm import FileAudit
+    from daip.modules.files.orm import FileAudit
 
     c, _owner_app, key, _caller = await setup_access(admin, app)
     created = await post(admin, key)
@@ -441,7 +441,7 @@ async def test_resource_post_rejects_duplicate_idempotency_headers(admin: httpx.
 
 
 async def test_resource_cors_preflight_has_protocol_headers_and_request_identity(app: FastAPI) -> None:
-    from zhiheng.api.main import create_app
+    from daip.api.main import create_app
 
     c = app.state.container
     cors_app = create_app(c.settings.model_copy(update={'allowed_origins': ('https://client.example',)}))
@@ -596,7 +596,7 @@ async def test_rejected_resource_cors_preflight_uses_common_error(
     requested_method: str,
     requested_headers: str,
 ) -> None:
-    from zhiheng.api.main import create_app
+    from daip.api.main import create_app
 
     c = app.state.container
     cors_app = create_app(c.settings.model_copy(update={'allowed_origins': ('https://client.example',)}))

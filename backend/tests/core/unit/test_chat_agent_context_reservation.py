@@ -2,8 +2,8 @@
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from zhiheng.infrastructure.agents.adapters.agent import checkpoint_reservation_tokens, context_input_tokens
-from zhiheng.modules.models.public import ModelImage, ModelMessage, estimate_messages
+from daip.infrastructure.agents.adapters.agent import checkpoint_reservation_tokens, context_input_tokens
+from daip.modules.models.public import ModelImage, ModelMessage, estimate_messages
 
 
 def test_checkpoint_estimate_counts_images_once_without_base64_or_reasoning_bytes() -> None:

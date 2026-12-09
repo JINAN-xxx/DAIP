@@ -11,6 +11,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.application.work.tools import WorkspaceTools
+from daip.modules.skills.orm import SkillRevision
+from daip.modules.skills.public import resolve_selection
+from daip.shared.errors import AppError
 from tests.core.integration.test_work_agent_execution import (
     SANDBOX_VARIABLES,
     consume,
@@ -27,10 +31,6 @@ from tests.core.integration.test_work_agent_execution import (
 from tests.core.integration.test_work_agent_resume import continue_task
 from tests.core.unit.test_skill_package import archive, markdown
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.application.work.tools import WorkspaceTools
-from zhiheng.modules.skills.orm import SkillRevision
-from zhiheng.modules.skills.public import resolve_selection
-from zhiheng.shared.errors import AppError
 
 SLUG = 'package-report'
 SCRIPT = b"""from pathlib import Path

@@ -227,7 +227,7 @@ def application_processes(
                 output = stack.enter_context((artifacts / f'{name}.log').open('w'))
                 processes.append(
                     subprocess.Popen(
-                        [python, '-m', 'zhiheng', *command],
+                        [python, '-m', 'daip', *command],
                         env=env,
                         cwd='/tmp',
                         stdout=output,
@@ -280,9 +280,9 @@ def main() -> int:
         artifacts.mkdir(parents=True, exist_ok=True)
         asyncio.run(create_database(database_url, database_name))
         try:
-            subprocess.run([python, '-m', 'zhiheng', 'migrate'], env=env, cwd='/tmp', check=True)
+            subprocess.run([python, '-m', 'daip', 'migrate'], env=env, cwd='/tmp', check=True)
             subprocess.run(
-                [python, '-m', 'zhiheng', 'create-admin', '--username', 'admin', '--password-stdin'],
+                [python, '-m', 'daip', 'create-admin', '--username', 'admin', '--password-stdin'],
                 input='browser-test-password\n',
                 text=True,
                 env=env,

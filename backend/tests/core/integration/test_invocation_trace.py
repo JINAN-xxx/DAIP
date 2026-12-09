@@ -10,16 +10,16 @@ from fastapi import FastAPI
 from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.application.billing.trace import InvocationTraceService
+from daip.modules.billing.orm import CreditHold, CreditLedger, Invocation
+from daip.modules.billing.public import BillingTrace, BillingTraceQueries
+from daip.modules.chat.context_orm import SummaryTask
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
 from tests.core.integration.test_billing_runtime import prepare, reserve
 from tests.core.permission_support import account, grants
-from zhiheng.application.billing.trace import InvocationTraceService
-from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation
-from zhiheng.modules.billing.public import BillingTrace, BillingTraceQueries
-from zhiheng.modules.chat.context_orm import SummaryTask
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
 
 
 async def test_trace_is_read_only_exact_and_keeps_historical_missing_runs(

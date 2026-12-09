@@ -10,22 +10,22 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 
+from daip.modules.billing.orm import Invocation
+from daip.modules.chat.context_orm import SummaryTask
+from daip.modules.models.public import ModelMessage, ModelRequest
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.worker.execution import execute_run
 from tests.core.chat_support import admit, conversation, memory_head, wire_messages
 from tests.core.provider import ProviderHandler
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.chat.context_orm import SummaryTask
-from zhiheng.modules.models.public import ModelMessage, ModelRequest
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.worker.execution import execute_run
 
 if TYPE_CHECKING:
     import httpx
     from fastapi import FastAPI
 
+    from daip.bootstrap.container import Container
+    from daip.runtime.contracts import ClaimedRun
     from tests.core.provider import ProviderServer
-    from zhiheng.bootstrap.container import Container
-    from zhiheng.runtime.contracts import ClaimedRun
 
 
 async def claimed_parent(admin: httpx.AsyncClient, app: FastAPI, model_id: str) -> ClaimedRun:

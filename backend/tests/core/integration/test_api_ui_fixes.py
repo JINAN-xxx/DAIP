@@ -6,13 +6,13 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI
 
+from daip.api.inference.responses import CompletionResponse
 from tests.core.integration.test_developer import provision
 from tests.core.integration.test_public_protocol import drive
 from tests.core.integration.test_resource_files import auth, post
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.integration.test_resource_knowledge import setup
 from tests.core.provider import ProviderServer
-from zhiheng.api.inference.responses import CompletionResponse
 
 
 async def test_cancel_capability_matches_scope_and_resource_actions(

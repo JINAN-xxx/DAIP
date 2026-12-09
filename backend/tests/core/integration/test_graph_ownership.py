@@ -16,26 +16,26 @@ from pymilvus import MilvusClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.billing.orm import Invocation
+from daip.modules.knowledge.adapters.lightrag import sdk as boundary
+from daip.modules.knowledge.adapters.lightrag.factory import shutdown_rag
+from daip.modules.knowledge.adapters.lightrag.owned_loop import _CURRENT_TASKS
+from daip.modules.knowledge.adapters.lightrag.postgres import CURRENT_STORAGE, PostgresContext
+from daip.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
+from daip.modules.knowledge.adapters.lightrag.vector import CURRENT_VECTOR
+from daip.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration, GraphStep
+from daip.modules.knowledge.public import GraphSDKCall, GraphSDKOutcome, GraphVectorManifest, VectorIOControl
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
+from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
 from tests.core.graph_fixtures import empty_frozen, evidence, graph_base, graph_role
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.knowledge.adapters.lightrag import sdk as boundary
-from zhiheng.modules.knowledge.adapters.lightrag.factory import shutdown_rag
-from zhiheng.modules.knowledge.adapters.lightrag.owned_loop import _CURRENT_TASKS
-from zhiheng.modules.knowledge.adapters.lightrag.postgres import CURRENT_STORAGE, PostgresContext
-from zhiheng.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
-from zhiheng.modules.knowledge.adapters.lightrag.vector import CURRENT_VECTOR
-from zhiheng.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration, GraphStep
-from zhiheng.modules.knowledge.public import GraphSDKCall, GraphSDKOutcome, GraphVectorManifest, VectorIOControl
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.main import build_worker
 
 
 @pytest.mark.parametrize(

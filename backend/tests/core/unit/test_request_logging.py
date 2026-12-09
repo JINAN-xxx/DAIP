@@ -33,7 +33,7 @@ async def logging_server(protocol: Literal['h11', 'httptools']) -> AsyncIterator
 
         configuration = LOGGING_CONFIG
     else:
-        from zhiheng.api.request_logging import uvicorn_log_config
+        from daip.api.request_logging import uvicorn_log_config
 
         configuration = uvicorn_log_config()
     listener = socket.socket()
@@ -109,7 +109,7 @@ async def test_actual_uvicorn_logs_redact_share_targets_and_exceptions(
     ],
 )
 def test_access_redaction_preserves_other_requests(target: str, expected: str) -> None:
-    from zhiheng.api.request_logging import ShareTokenLogFilter
+    from daip.api.request_logging import ShareTokenLogFilter
 
     record = logging.LogRecord('uvicorn.access', logging.INFO, __file__, 1, '%s %s %s %s %s', (), None)
     record.args = ('127.0.0.1:12345', 'GET', target, '1.1', 204)
@@ -118,7 +118,7 @@ def test_access_redaction_preserves_other_requests(target: str, expected: str) -
 
 
 def test_exception_message_redacts_encoded_share_referer() -> None:
-    from zhiheng.api.request_logging import ShareTokenLogFilter
+    from daip.api.request_logging import ShareTokenLogFilter
 
     record = logging.LogRecord(
         'uvicorn.error', logging.ERROR, __file__, 1, 'QA Referer=%s', ('http://qa/%73hare/' + FAKE_SHARE_TOKEN,), None
@@ -128,7 +128,7 @@ def test_exception_message_redacts_encoded_share_referer() -> None:
 
 
 def test_serve_cli_passes_redacting_log_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    import zhiheng.cli.main as cli
+    import daip.cli.main as cli
 
     observed: list[dict[str, object]] = []
 
@@ -136,7 +136,7 @@ def test_serve_cli_passes_redacting_log_config(monkeypatch: pytest.MonkeyPatch) 
         observed.append(log_config)
 
     monkeypatch.setattr(cli, 'Settings', object)
-    monkeypatch.setattr('zhiheng.api.main.create_app', lambda settings: logging_probe_app)
+    monkeypatch.setattr('daip.api.main.create_app', lambda settings: logging_probe_app)
     monkeypatch.setattr('uvicorn.run', serve)
     assert cli.main(['serve']) == 0
     assert observed[0]['disable_existing_loggers'] is False

@@ -10,6 +10,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
+from daip.modules.developer.orm import APIRequest, DeveloperKey
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.integration.test_billing_http import mutation, point_rate
 from tests.core.integration.test_developer import admitted, provision
 from tests.core.integration.test_resource_files import auth, post
@@ -17,11 +22,6 @@ from tests.core.integration.test_resource_key_scopes import application, file_re
 from tests.core.integration.test_resource_knowledge import SCOPES, finish, setup
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
-from zhiheng.modules.developer.orm import APIRequest, DeveloperKey
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 async def remove(client: httpx.AsyncClient, app_id: str, key_id: str) -> httpx.Response:

@@ -1,9 +1,9 @@
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-from zhiheng.modules.chat.orm import ChatMessage
-from zhiheng.modules.chat.service import ChatService
-from zhiheng.shared.principal import Principal
+from daip.modules.chat.orm import ChatMessage
+from daip.modules.chat.service import ChatService
+from daip.shared.principal import Principal
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession

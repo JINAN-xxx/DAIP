@@ -8,15 +8,15 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select, text, update
 
+from daip.application.chat.context import PreparedContext
+from daip.modules.chat.orm import ChatMessage
+from daip.runtime.orm import Run
+from daip.shared.principal import Principal
+from daip.worker.execution import execute_run
 from tests.core.integration.test_chat_runs import admit
 from tests.core.integration.test_knowledge_failures import source
 from tests.core.integration.test_skills import install
 from tests.core.provider import ProviderServer
-from zhiheng.application.chat.context import PreparedContext
-from zhiheng.modules.chat.orm import ChatMessage
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.principal import Principal
-from zhiheng.worker.execution import execute_run
 
 
 async def completed_round(admin: httpx.AsyncClient, app: FastAPI, model_id: str) -> tuple[str, list[dict]]:

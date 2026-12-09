@@ -7,11 +7,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, text
 
+from daip.modules.files.orm import FileRecord, FileReference
+from daip.worker.execution import execute_run
 from tests.core.integration.test_assistant_conversations import assistant, conversation
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.files.orm import FileRecord, FileReference
-from zhiheng.worker.execution import execute_run
 
 
 async def upload(

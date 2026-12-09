@@ -9,17 +9,17 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.bootstrap.settings import Settings
+from daip.modules.agents.orm import AgentRunAudit, AssistantConversation, AssistantSummary
+from daip.modules.billing.orm import Invocation
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.chat_support import wire_messages
 from tests.core.integration.test_agents import issue_agent_key
 from tests.core.integration.test_assistant_langchain import assistant, execute
 from tests.core.integration.test_public_protocol import drive, provision
 from tests.core.provider import ProviderServer
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.agents.orm import AgentRunAudit, AssistantConversation, AssistantSummary
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 @pytest.fixture
@@ -236,7 +236,7 @@ async def test_api_conversation_uses_same_summary_and_charges_its_original_key(
     application, _ = await provision(admin, model_id)
     agent = await assistant(admin, model_id, application_id=application)
     clock = utcnow()
-    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: clock)
+    monkeypatch.setattr('daip.modules.developer.limits.utcnow', lambda: clock)
     key = await issue_agent_key(admin, agent, concurrency_limit=1, rpm_limit=rpm_limit)
     headers = {'Authorization': 'Bearer ' + key['api_key']}
     path = f'/v1/agents/{agent["id"]}/chat/completions'

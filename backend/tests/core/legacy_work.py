@@ -16,10 +16,10 @@ import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel, ValidationError
 
+from daip.modules.work.public import AddMember, CreateTask, UpdateTask, UpgradeMember, WorkTurn
+from daip.shared.errors import AppError
+from daip.shared.platform_permissions import require_capability
 from tests.core.integration.test_agents import config
-from zhiheng.modules.work.public import AddMember, CreateTask, UpdateTask, UpgradeMember, WorkTurn
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.platform_permissions import require_capability
 
 
 async def published(admin: httpx.AsyncClient, model_id: str, **kwargs: Any) -> dict[str, Any]:
@@ -36,7 +36,7 @@ async def published(admin: httpx.AsyncClient, model_id: str, **kwargs: Any) -> d
 
 @asynccontextmanager
 async def member_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    from zhiheng.api.common.dependencies import COOKIE_NAME
+    from daip.api.common.dependencies import COOKIE_NAME
 
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test')
     result = await client.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})

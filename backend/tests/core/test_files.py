@@ -5,12 +5,12 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.bootstrap.container import Container
+from daip.shared.principal import Principal
+from daip.shared.storage import StorageEntry, StorageInspection
 from tests.core.permission_support import member_file_permissions  # noqa: F401 - pytest fixture by name
 from tests.core.provider import ProviderServer
 from tests.core.storage import age_objects, overwrite_object
-from zhiheng.bootstrap.container import Container
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.storage import StorageEntry, StorageInspection
 
 
 async def test_files_upload_permissions_range_cas_and_retention(admin: httpx.AsyncClient, app: FastAPI) -> None:
@@ -141,7 +141,7 @@ async def test_real_image_wire_and_snapshot_replay(
 
     from PIL import Image
 
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     image = Image.new('RGB', (40, 30), 'blue')
     stream = BytesIO()
@@ -214,7 +214,7 @@ async def test_reconcile_missing_and_orphan_and_reminder(admin: httpx.AsyncClien
 
     from sqlalchemy import select
 
-    from zhiheng.modules.files.orm import FileRecord
+    from daip.modules.files.orm import FileRecord
 
     upload = await admin.post(
         '/api/files?filename=missing.txt', content=b'missing', headers={'Content-Type': 'application/octet-stream'}
@@ -257,7 +257,7 @@ async def test_purge_reservation_blocks_new_references_and_crash_reenters(
 ) -> None:
     from uuid import UUID
 
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     container = app.state.container
     upload = await admin.post(
@@ -299,7 +299,7 @@ async def test_manual_periodic_mutex_and_cancelled_job_fact(
 ) -> None:
     import asyncio
 
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     container = app.state.container
     principal = await _principal(container)
@@ -396,7 +396,7 @@ async def test_chat_lifecycle_cas_busy_delete_releases_refs(
 ) -> None:
     from uuid import UUID
 
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     info = (await admin.post('/api/chat/conversations', json={})).json()
     cid = info['id']
@@ -440,7 +440,7 @@ async def test_chat_lifecycle_cas_busy_delete_releases_refs(
 async def test_reminder_batches_progress_past_already_reminded_files(admin: httpx.AsyncClient, app: FastAPI) -> None:
     from datetime import datetime, timedelta, timezone
 
-    from zhiheng.modules.files.orm import FileRecord
+    from daip.modules.files.orm import FileRecord
 
     container = app.state.container
     principal = await _principal(container)
@@ -582,7 +582,7 @@ async def test_chat_attachment_total_size_is_checked_before_parsing(admin: httpx
 async def test_quarantine_survives_missing_then_healthy_reconcile(admin: httpx.AsyncClient, app: FastAPI) -> None:
     from uuid import UUID
 
-    from zhiheng.modules.files.orm import FileRecord
+    from daip.modules.files.orm import FileRecord
 
     container = app.state.container
     fid = (
@@ -626,8 +626,8 @@ async def test_file_name_queries_keep_all_matching_identities_beyond_picker_limi
 ) -> None:
     from uuid import UUID, uuid4
 
-    from zhiheng.modules.files.orm import FileGrant, FileRecord
-    from zhiheng.modules.identity.orm import IdentityUser
+    from daip.modules.files.orm import FileGrant, FileRecord
+    from daip.modules.identity.orm import IdentityUser
 
     container = app.state.container
     admin_id = UUID((await admin.get('/api/auth/me')).json()['id'])
@@ -673,7 +673,7 @@ async def test_derived_artifact_maintenance_recovers_verified_bytes_without_publ
 ) -> None:
     from uuid import UUID
 
-    from zhiheng.modules.files.orm import FileRecord
+    from daip.modules.files.orm import FileRecord
 
     container = app.state.container
     fid = (
@@ -720,7 +720,7 @@ async def test_historical_and_new_images_share_admitted_context_budget(
     from PIL import Image
     from sqlalchemy import text
 
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     image = Image.frombytes('RGB', (1400, 1400), random.Random(47).randbytes(1400 * 1400 * 3))
     stream = BytesIO()
@@ -791,7 +791,7 @@ async def test_lost_job_connection_fences_stale_scan_and_success_cursor(
 
     from sqlalchemy import select, text
 
-    from zhiheng.modules.files.orm import FileJob, FileRecord
+    from daip.modules.files.orm import FileJob, FileRecord
 
     container = app.state.container
     fid = (
@@ -856,7 +856,7 @@ async def test_manual_delete_conservatively_blocks_entire_family_refs(
     from datetime import datetime, timedelta, timezone
     from uuid import UUID
 
-    from zhiheng.modules.files.orm import FileReference
+    from daip.modules.files.orm import FileReference
 
     source = (
         await admin.post(
@@ -893,7 +893,7 @@ async def test_duplicate_delete_keeps_retention_and_expiry_dispose_after_sweep(
 
     from sqlalchemy import func, select
 
-    from zhiheng.modules.files.orm import FileReference
+    from daip.modules.files.orm import FileReference
 
     source = (
         await admin.post(
@@ -953,8 +953,8 @@ async def test_reminder_kind_is_current_and_obsolete_expiry_keys_are_hidden(
 
     from sqlalchemy import select
 
-    from zhiheng.modules.files import lifecycle as files_lifecycle
-    from zhiheng.modules.files.orm import FileReminder
+    from daip.modules.files import lifecycle as files_lifecycle
+    from daip.modules.files.orm import FileReminder
 
     now = datetime.now(timezone.utc)
     ids = []

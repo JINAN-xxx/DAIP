@@ -16,15 +16,15 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import ConnectionPoolEntry
 
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 Api = tuple[FastAPI, httpx.AsyncClient]
 
 
 def test_operations_module_exposes_explicit_schema_inventory() -> None:
-    assert find_spec('zhiheng.modules.operations') is not None, 'operations domain must be implemented'
-    from zhiheng.modules.operations.schema import schema_tables
+    assert find_spec('daip.modules.operations') is not None, 'operations domain must be implemented'
+    from daip.modules.operations.schema import schema_tables
 
     assert {table.name for table in schema_tables()} == {
         'operations_configs',
@@ -35,7 +35,7 @@ def test_operations_module_exposes_explicit_schema_inventory() -> None:
 
 @pytest_asyncio.fixture
 async def session(tmp_path: Path) -> AsyncIterator[AsyncSession]:
-    from zhiheng.modules.operations.schema import schema_tables
+    from daip.modules.operations.schema import schema_tables
 
     engine = create_async_engine(f'sqlite+aiosqlite:///{tmp_path / "operations.db"}')
 
@@ -65,7 +65,7 @@ def admin() -> Principal:
 
 
 async def test_published_notice_visibility_follows_status(session: AsyncSession, admin: Principal) -> None:
-    from zhiheng.modules.operations.public import (
+    from daip.modules.operations.public import (
         CreateNotice,
         OperationsService,
         PatchNotice,
@@ -86,7 +86,7 @@ async def test_published_notice_visibility_follows_status(session: AsyncSession,
 
 
 async def test_permissions_enforced_for_every_operations_area(session: AsyncSession, admin: Principal) -> None:
-    from zhiheng.modules.operations.public import CreateNotice, OperationsService
+    from daip.modules.operations.public import CreateNotice, OperationsService
 
     service = OperationsService()
     member = Principal(uuid4(), 'member', False)
@@ -106,8 +106,8 @@ async def test_permissions_enforced_for_every_operations_area(session: AsyncSess
 
 
 async def test_logs_filter_page_and_sanitize_external_messages(session: AsyncSession, admin: Principal) -> None:
-    from zhiheng.modules.operations.orm import OperationLog
-    from zhiheng.modules.operations.public import CreateNotice, OperationsService
+    from daip.modules.operations.orm import OperationLog
+    from daip.modules.operations.public import CreateNotice, OperationsService
 
     service = OperationsService()
     await service.record(
@@ -144,7 +144,7 @@ async def test_logs_filter_page_and_sanitize_external_messages(session: AsyncSes
 async def test_operation_logs_share_transaction_and_rollback_with_write(
     session: AsyncSession, admin: Principal
 ) -> None:
-    from zhiheng.modules.operations.public import CreateNotice, OperationsService
+    from daip.modules.operations.public import CreateNotice, OperationsService
 
     service = OperationsService()
     await service.create_notice(session, admin, CreateNotice(title='事务', content='正文'))
@@ -157,10 +157,10 @@ async def test_operation_logs_share_transaction_and_rollback_with_write(
 async def api(session: AsyncSession, admin: Principal) -> AsyncIterator[Api]:
     from types import SimpleNamespace
 
-    from zhiheng.api.common.dependencies import get_principal, get_session
-    from zhiheng.api.common.errors import install_error_handlers
-    from zhiheng.api.console.admin_operations import router
-    from zhiheng.modules.operations.public import OperationsService
+    from daip.api.common.dependencies import get_principal, get_session
+    from daip.api.common.errors import install_error_handlers
+    from daip.api.console.admin_operations import router
+    from daip.modules.operations.public import OperationsService
 
     app = FastAPI()
     app.state.container = SimpleNamespace(operations=OperationsService())
@@ -221,7 +221,7 @@ async def test_http_logs_readonly_filters_and_body_extra_rejection(api: Api) -> 
 
 
 async def test_cas_rejects_stale_snapshot_from_a_separate_session(session: AsyncSession, admin: Principal) -> None:
-    from zhiheng.modules.operations.public import CreateNotice, OperationsService, PatchNotice
+    from daip.modules.operations.public import CreateNotice, OperationsService, PatchNotice
 
     service = OperationsService()
     original = await service.create_notice(session, admin, CreateNotice(title='原公告', content='正文'))
@@ -268,7 +268,7 @@ async def test_http_notice_detail_filter_update_and_delete_cas(api: Api) -> None
 
 
 def test_patch_contracts_require_version_nonnull_and_plain_text_limits() -> None:
-    from zhiheng.modules.operations.public import CreateNotice, PatchNotice
+    from daip.modules.operations.public import CreateNotice, PatchNotice
 
     for body in (
         {'title': '缺版本'},
@@ -297,8 +297,8 @@ def test_patch_contracts_require_version_nonnull_and_plain_text_limits() -> None
 async def test_logs_support_chinese_search_without_changing_audit_codes(
     session: AsyncSession, admin: Principal, keyword: str, expected_action: str
 ) -> None:
-    from zhiheng.modules.operations.orm import OperationLog
-    from zhiheng.modules.operations.public import OperationsService
+    from daip.modules.operations.orm import OperationLog
+    from daip.modules.operations.public import OperationsService
 
     service = OperationsService()
     for action, resource in [
@@ -320,8 +320,8 @@ async def test_logs_support_chinese_search_without_changing_audit_codes(
 async def test_knowledge_maintenance_audit_localizes_legacy_records_and_finds_resource_ids(
     session: AsyncSession, admin: Principal
 ) -> None:
-    from zhiheng.modules.operations.orm import OperationLog
-    from zhiheng.modules.operations.public import OperationsService
+    from daip.modules.operations.orm import OperationLog
+    from daip.modules.operations.public import OperationsService
 
     service = OperationsService()
     base_id = str(uuid4())
@@ -351,7 +351,7 @@ async def test_knowledge_maintenance_audit_localizes_legacy_records_and_finds_re
 async def test_unknown_log_identifiers_remain_visible_instead_of_being_mistranslated(
     session: AsyncSession, admin: Principal
 ) -> None:
-    from zhiheng.modules.operations.public import OperationsService
+    from daip.modules.operations.public import OperationsService
 
     service = OperationsService()
     await service.record(session, principal=admin, action='extension.custom', resource_type='extension')

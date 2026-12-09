@@ -5,13 +5,13 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.worker.execution import execute_run
 from tests.core.integration.test_developer import provision
 from tests.core.integration.test_skills import install
 from tests.core.legacy_schema import reconstruct
 from tests.core.schema_support import assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.worker.execution import execute_run
 
 
 async def test_0003_upgrade_keeps_existing_columns_and_backfills_billing(

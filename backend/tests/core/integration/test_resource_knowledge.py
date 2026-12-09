@@ -8,14 +8,14 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.billing.orm import Invocation
+from daip.modules.knowledge.orm import KnowledgeJob
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.provider import ProviderServer
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.knowledge.orm import KnowledgeJob
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 SCOPES = ['files:read', 'files:write', 'knowledge:read', 'knowledge:write', 'knowledge:query']
 

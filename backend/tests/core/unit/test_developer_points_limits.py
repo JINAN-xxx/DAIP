@@ -6,10 +6,10 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import Select
 
-from zhiheng.modules.billing.public import KeyUsageFacts
-from zhiheng.modules.developer.limits import reserve_limits
-from zhiheng.modules.developer.orm import DeveloperKey, KeyMinuteBucket
-from zhiheng.shared.errors import AppError
+from daip.modules.billing.public import KeyUsageFacts
+from daip.modules.developer.limits import reserve_limits
+from daip.modules.developer.orm import DeveloperKey, KeyMinuteBucket
+from daip.shared.errors import AppError
 
 
 class LimitSession:

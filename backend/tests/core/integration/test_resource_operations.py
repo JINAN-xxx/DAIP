@@ -9,6 +9,13 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.bootstrap.container import Container
+from daip.modules.billing.orm import Invocation
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeJob
+from daip.modules.knowledge.public import BuildClaim
+from daip.modules.models.public import ModelBinding
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_key_scopes import application, issue
@@ -17,13 +24,6 @@ from tests.core.knowledge_support import legacy_grant
 from tests.core.legacy_work import member_client
 from tests.core.permission_support import grant_member, grants
 from tests.core.provider import ProviderServer
-from zhiheng.bootstrap.container import Container
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeJob
-from zhiheng.modules.knowledge.public import BuildClaim
-from zhiheng.modules.models.public import ModelBinding
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def revoke(admin: httpx.AsyncClient, owner_app: dict, key: dict) -> None:
@@ -79,7 +79,7 @@ async def test_unbilled_native_model_steps_do_not_require_price_or_usage_budget(
 ) -> None:
     from sqlalchemy import delete
 
-    from zhiheng.modules.models.orm import RateCard
+    from daip.modules.models.orm import RateCard
 
     owner_app, key, base = await setup(admin, provider, app)
     if change == 'no_rate':
@@ -150,8 +150,8 @@ async def test_real_milvus_query_only_current_shared_source_acl_and_expired_snap
 ) -> None:
     from datetime import timedelta
 
-    from zhiheng.modules.developer.orm import APIRequest
-    from zhiheng.shared.time import utcnow
+    from daip.modules.developer.orm import APIRequest
+    from daip.shared.time import utcnow
 
     real_store = app.state.container.knowledge_jobs.vectors
     _owner_app, key, base = await setup(admin, provider, app)
@@ -281,7 +281,7 @@ async def test_native_build_locks_kb_before_job_under_real_pg_contention(
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
 
-    from zhiheng.modules.knowledge.orm import KnowledgeBase
+    from daip.modules.knowledge.orm import KnowledgeBase
 
     _owner_app, key, base = await setup(admin, provider, app)
     file = await post(admin, key)
@@ -465,7 +465,7 @@ async def test_shared_query_cannot_be_cancelled_without_write_access_to_its_libr
 async def test_cancelled_parent_projects_cancel_requested_until_native_child_stops(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
-    from zhiheng.runtime.contracts import RunUsage
+    from daip.runtime.contracts import RunUsage
 
     _owner_app, key, base = await setup(admin, provider, app)
     c = app.state.container
@@ -509,8 +509,8 @@ async def test_admin_query_implicit_foreign_source_checks_current_acl_and_filter
 ) -> None:
     from datetime import timedelta
 
-    from zhiheng.modules.files.orm import FileGrant
-    from zhiheng.shared.time import utcnow
+    from daip.modules.files.orm import FileGrant
+    from daip.shared.time import utcnow
 
     owner_app, key, base = await setup(admin, provider, app)
     c = app.state.container

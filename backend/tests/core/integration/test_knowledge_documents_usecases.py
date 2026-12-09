@@ -8,11 +8,11 @@ from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.util.concurrency import await_only
 
+from daip.modules.files.orm import FileRecord
+from daip.modules.knowledge.orm import KnowledgeUpload
+from daip.shared.errors import AppError
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.provider import ProviderServer
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.modules.knowledge.orm import KnowledgeUpload
-from zhiheng.shared.errors import AppError
 
 
 async def test_staged_upload_keeps_committed_object_when_commit_acknowledgement_is_lost(

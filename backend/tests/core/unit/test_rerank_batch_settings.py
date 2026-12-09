@@ -2,7 +2,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from zhiheng.bootstrap.settings import Settings
+from daip.bootstrap.settings import Settings
 
 
 def test_rerank_batch_budget_is_an_explicit_setting_without_a_lifetime_quota() -> None:

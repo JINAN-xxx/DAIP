@@ -8,16 +8,16 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.application.execution.admission import AdmissionIdentity
+from daip.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
+from daip.modules.billing.public import CreditAdjustment, CreditRateCreate, lock_billing_admission
+from daip.modules.developer.orm import KeyMinuteBucket
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.models.public import ModelImage, ModelMessage, ModelOptions, ModelRequest
+from daip.runtime.orm import Outbox, Run
+from daip.shared.errors import AppError
 from tests.core.integration.test_billing_runtime import issue, prepare
 from tests.core.provider import ProviderServer
-from zhiheng.application.execution.admission import AdmissionIdentity
-from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation, UsageAccount
-from zhiheng.modules.billing.public import CreditAdjustment, CreditRateCreate, lock_billing_admission
-from zhiheng.modules.developer.orm import KeyMinuteBucket
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.models.public import ModelImage, ModelMessage, ModelOptions, ModelRequest
-from zhiheng.runtime.orm import Outbox, Run
-from zhiheng.shared.errors import AppError
 
 
 async def test_failed_reservation_leaves_no_orphan_run_outbox_or_key_bucket_even_when_caught(

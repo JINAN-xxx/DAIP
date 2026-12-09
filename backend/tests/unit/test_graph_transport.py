@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
+from daip.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
+from daip.modules.knowledge.public import VectorIOControl
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.unit.test_milvus_lifecycle import delayed_milvus_transport
-from zhiheng.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
-from zhiheng.modules.knowledge.public import VectorIOControl
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 
 @pytest.mark.parametrize('stop', ['deadline', 'cancel', 'lease'])

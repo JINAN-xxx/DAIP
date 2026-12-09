@@ -3,14 +3,14 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.api.inference.streaming import terminal_error
-from zhiheng.application.execution import timeouts
-from zhiheng.application.execution.executor import InferenceExecutor, InferenceProgress, retrieval_execution_error
-from zhiheng.application.execution.timeouts import ModelExecutionClock, ModelExecutionTimeout
-from zhiheng.modules.models.adapters.agent_tools import _Response
-from zhiheng.modules.models.public import ModelDelta, ProviderError
-from zhiheng.runtime.contracts import ClaimedRun, RunError, RunSnapshot
-from zhiheng.shared.time import utcnow
+from daip.api.inference.streaming import terminal_error
+from daip.application.execution import timeouts
+from daip.application.execution.executor import InferenceExecutor, InferenceProgress, retrieval_execution_error
+from daip.application.execution.timeouts import ModelExecutionClock, ModelExecutionTimeout
+from daip.modules.models.adapters.agent_tools import _Response
+from daip.modules.models.public import ModelDelta, ProviderError
+from daip.runtime.contracts import ClaimedRun, RunError, RunSnapshot
+from daip.shared.time import utcnow
 
 
 @pytest.fixture

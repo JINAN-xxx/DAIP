@@ -5,9 +5,9 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.modules.models.public import ModelBinding, ModelMessage, ModelRequest
-from zhiheng.runtime.contracts import RunSnapshot
+from daip.bootstrap.schema import schema_metadata
+from daip.modules.models.public import ModelBinding, ModelMessage, ModelRequest
+from daip.runtime.contracts import RunSnapshot
 
 
 def binding(**extra) -> ModelBinding:
@@ -62,7 +62,7 @@ def test_internal_summary_run_has_its_own_resource_type() -> None:
 def test_memory_settings_validate_trigger_above_retention() -> None:
     from cryptography.fernet import Fernet
 
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.settings import Settings
 
     values = dict(  # noqa: C408 - readable constructor keyword fixture
         database_url='postgresql+asyncpg://local/test',

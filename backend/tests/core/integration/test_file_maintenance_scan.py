@@ -8,16 +8,16 @@ from uuid import UUID
 import pytest
 from sqlalchemy import event, select
 
+from daip.modules.files.orm import FileReconcileIssue, FileRecord
+from daip.shared.storage import StorageInspection, StorageStat
 from tests.core.storage import age_objects, overwrite_object
-from zhiheng.modules.files.orm import FileReconcileIssue, FileRecord
-from zhiheng.shared.storage import StorageInspection, StorageStat
 
 if TYPE_CHECKING:
     import httpx
     from fastapi import FastAPI
 
-    from zhiheng.bootstrap.container import Container
-    from zhiheng.shared.principal import Principal
+    from daip.bootstrap.container import Container
+    from daip.shared.principal import Principal
 
 
 async def _principal(container: 'Container') -> 'Principal':
@@ -44,7 +44,7 @@ def _record(principal: 'Principal', key: str, index: int, content: bytes = b'bou
 async def test_reconcile_pages_stream_records_and_only_stats_old_orphans(
     app: 'FastAPI', monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zhiheng.modules.files import jobs
+    from daip.modules.files import jobs
 
     container = app.state.container
     principal = await _principal(container)
@@ -182,8 +182,8 @@ async def test_reconcile_does_not_restore_state_after_concurrent_purge(
 async def test_reconcile_and_repair_detect_same_size_corruption_without_reading_content(
     app: 'FastAPI', monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zhiheng.modules.files.contracts import IssueAction
-    from zhiheng.shared.errors import AppError
+    from daip.modules.files.contracts import IssueAction
+    from daip.shared.errors import AppError
 
     container = app.state.container
     principal = await _principal(container)
@@ -286,7 +286,7 @@ async def test_rescan_projects_observed_size_and_closes_recovered_issues(
 async def test_object_storage_outage_does_not_mark_registered_files_missing(
     app: 'FastAPI', monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     container = app.state.container
     principal = await _principal(container)

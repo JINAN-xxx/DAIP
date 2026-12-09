@@ -7,13 +7,13 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, text
 
+from daip.modules.chat.orm import ChatMessage, Conversation
+from daip.shared.errors import AppError
+from daip.worker.execution import execute_run
 from tests.core.billing_support import enable_free_billing
 from tests.core.chat_support import execute_with_summaries
 from tests.core.integration.test_chat_runs import admit
 from tests.core.provider import ProviderServer
-from zhiheng.modules.chat.orm import ChatMessage, Conversation
-from zhiheng.shared.errors import AppError
-from zhiheng.worker.execution import execute_run
 
 
 async def test_chat_model_test_and_summary_share_run_admission(

@@ -9,6 +9,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.modules.agents.orm import Agent
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeDefaults, RetrievalIntent
 from tests.core.integration.test_agents import config
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model, finish_preparation
 from tests.core.integration.test_knowledge_failures import finish_job, ready_base, source
@@ -17,8 +19,6 @@ from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_turn as turn
 from tests.core.legacy_work import legacy_work_request, published
 from tests.core.provider import ProviderHandler, ProviderServer
-from zhiheng.modules.agents.orm import Agent
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeDefaults, RetrievalIntent
 
 
 async def test_policy_reports_real_selection_and_authorizes_every_library(

@@ -8,6 +8,9 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.infrastructure.database import SCHEMA_REVISION
 from tests.core.legacy_schema import reconstruct
 from tests.core.schema_support import (
     RENAMED_COLUMNS,
@@ -16,9 +19,6 @@ from tests.core.schema_support import (
     active_migration_context,
     assert_original_rows,
 )
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.infrastructure.database import SCHEMA_REVISION
 
 
 async def test_schema5_rows_and_column_types_preserved(app: FastAPI, model_id: str, admin: httpx.AsyncClient) -> None:

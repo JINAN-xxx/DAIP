@@ -6,9 +6,9 @@ from uuid import uuid4
 
 import pytest
 
+from daip.modules.knowledge.adapters.milvus import MilvusStore
+from daip.modules.knowledge.vector import VectorSpec
 from tests.core.resources import resource
-from zhiheng.modules.knowledge.adapters.milvus import MilvusStore
-from zhiheng.modules.knowledge.vector import VectorSpec
 
 
 async def test_real_milvus_chinese_bm25_and_dense_fusion() -> None:

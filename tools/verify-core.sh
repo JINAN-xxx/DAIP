@@ -40,7 +40,7 @@ case "$COMMAND" in
     python -m ruff format --check --config ruff.toml src tests/unit ../tools
     python -m mypy --config-file pyproject.toml
     MYPYPATH=src python -m mypy --config-file pyproject.toml ../tools/export_openapi.py
-    python ../tools/check_architecture.py src/zhiheng
+    python ../tools/check_architecture.py src/daip
     python ../tools/export_source.py --check
     python -m pytest tests/unit -q
     ;;

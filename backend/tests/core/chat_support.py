@@ -8,9 +8,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from zhiheng.modules.chat.context_orm import ContextSnapshot, ContextState
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
+from daip.modules.chat.context_orm import ContextSnapshot, ContextState
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 
 if TYPE_CHECKING:
     import httpx

@@ -9,6 +9,9 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_agents import config
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job
@@ -18,9 +21,6 @@ from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_work_request, member_client, published
 from tests.core.permission_support import grant_member, grants
 from tests.core.provider import ProviderServer
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def test_token_only_api_needs_no_currency_rate(admin: httpx.AsyncClient, model_id: str, app: FastAPI) -> None:
@@ -82,7 +82,7 @@ async def test_retired_lifetime_quota_is_absent_and_cannot_change_historical_acc
 ) -> None:
     from sqlalchemy import func
 
-    from zhiheng.modules.billing.orm import TokenCommand, UsageAccount
+    from daip.modules.billing.orm import TokenCommand, UsageAccount
 
     owner = UUID((await admin.get('/api/auth/me')).json()['id'])
     async with app.state.container.database.sessions.begin() as session:
@@ -112,7 +112,7 @@ async def test_retired_lifetime_quota_is_absent_and_cannot_change_historical_acc
 async def test_usage_server_pagination_and_filters_keep_old_records(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str
 ) -> None:
-    from zhiheng.modules.billing.orm import Invocation
+    from daip.modules.billing.orm import Invocation
 
     owner = UUID((await admin.get('/api/auth/me')).json()['id'])
     async with app.state.container.database.sessions.begin() as session:
@@ -338,8 +338,8 @@ async def test_schema25_upgrade_preserves_existing_usage_and_agent_data(
     from alembic.config import Config
     from sqlalchemy import text
 
+    from daip.bootstrap.migrations import migrate, migration_directory
     from tests.core.legacy_schema import reconstruct
-    from zhiheng.bootstrap.migrations import migrate, migration_directory
 
     c = app.state.container
     accepted = await admin.post(

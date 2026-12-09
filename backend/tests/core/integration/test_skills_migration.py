@@ -12,8 +12,8 @@ from tests.core.schema_support import assert_original_rows
 async def test_0002_upgrade_retains_existing_users_models_apps_keys_runs_and_ledger(
     admin: httpx.AsyncClient, app: object, model_id: str
 ) -> None:
-    from zhiheng.bootstrap.migrations import migrate, migration_directory
-    from zhiheng.worker.execution import execute_run
+    from daip.bootstrap.migrations import migrate, migration_directory
+    from daip.worker.execution import execute_run
 
     application = (
         await admin.post('/api/developer/applications', json={'code': 'preserved', 'name': 'Preserved'})

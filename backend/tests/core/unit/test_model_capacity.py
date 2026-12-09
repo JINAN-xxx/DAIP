@@ -2,10 +2,10 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.api.console.models import console_model
-from zhiheng.modules.models.contracts import ModelConfiguration, ModelInfo
-from zhiheng.modules.models.public import chat_input_budget, input_budget_for
-from zhiheng.shared.errors import AppError
+from daip.api.console.models import console_model
+from daip.modules.models.contracts import ModelConfiguration, ModelInfo
+from daip.modules.models.public import chat_input_budget, input_budget_for
+from daip.shared.errors import AppError
 
 
 @pytest.mark.parametrize(

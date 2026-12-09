@@ -6,6 +6,8 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import finish_preparation
 from tests.core.integration.test_knowledge_failures import ready_base
 from tests.core.knowledge_support import legacy_grant
@@ -17,8 +19,6 @@ from tests.core.permission_support import (
     member_knowledge_permissions,  # noqa: F401 - pytest fixture by name
 )
 from tests.core.provider import ProviderServer
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def query_result(client: httpx.AsyncClient, app: FastAPI, base_id: str) -> dict[str, Any]:

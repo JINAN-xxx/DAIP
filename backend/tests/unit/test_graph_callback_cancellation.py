@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from zhiheng.modules.knowledge.adapters.lightrag.sdk import _callbacks
-from zhiheng.modules.knowledge.public import GraphSDKCall, VectorIOControl
-from zhiheng.shared.errors import AppError
+from daip.modules.knowledge.adapters.lightrag.sdk import _callbacks
+from daip.modules.knowledge.public import GraphSDKCall, VectorIOControl
+from daip.shared.errors import AppError
 
 
 async def test_cancelled_bridge_observes_model_error_raised_during_cancellation() -> None:

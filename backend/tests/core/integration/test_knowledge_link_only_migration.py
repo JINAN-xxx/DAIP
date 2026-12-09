@@ -14,6 +14,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
 from tests.core.integration.test_knowledge_failures import ready_base
 from tests.core.integration.test_knowledge_materials_v2 import reader
 from tests.core.legacy_schema import reconstruct
@@ -24,8 +26,6 @@ from tests.core.permission_support import (  # noqa: F401 - pytest fixture by na
 )
 from tests.core.provider import ProviderServer
 from tests.core.schema_support import active_migration_context, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
 
 
 @pytest.mark.usefixtures('member_knowledge_permissions')

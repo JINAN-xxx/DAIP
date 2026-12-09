@@ -6,10 +6,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.database import SCHEMA_REVISION
 from tests.core.integration.test_personal_skill_migration import _version
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.database import SCHEMA_REVISION
 
 GOVERNANCE_REVISION = '0029_application_governance'
 

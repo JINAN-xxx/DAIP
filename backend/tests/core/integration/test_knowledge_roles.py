@@ -138,7 +138,7 @@ async def indexed_reference(
 ) -> tuple[str, dict]:
     from sqlalchemy import select, text
 
-    from zhiheng.modules.knowledge.orm import IndexGeneration, KnowledgeBase
+    from daip.modules.knowledge.orm import IndexGeneration, KnowledgeBase
 
     embedding = await embedding_model(admin, provider)
     base = (await admin.post('/api/knowledge/bases', json={'name': 'Roles', 'embed_model_id': embedding})).json()

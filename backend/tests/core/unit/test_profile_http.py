@@ -11,19 +11,19 @@ from fastapi import FastAPI, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from zhiheng.api.common.dependencies import get_container, get_principal, get_session
-from zhiheng.api.common.errors import install_error_handlers
-from zhiheng.api.console.auth import router
-from zhiheng.modules.identity.admin_orm import (
+from daip.api.common.dependencies import get_container, get_principal, get_session
+from daip.api.common.errors import install_error_handlers
+from daip.api.console.auth import router
+from daip.modules.identity.admin_orm import (
     IdentityDepartment,
     IdentityRole,
     IdentityUserRole,
 )
-from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.identity.schema import schema_tables
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.public import IdentityService
+from daip.modules.identity.schema import schema_tables
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 PASSWORD = 'a-long-test-password'
 NEW_PASSWORD = 'a-different-test-password'

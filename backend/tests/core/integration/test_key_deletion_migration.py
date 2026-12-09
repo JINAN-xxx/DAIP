@@ -7,9 +7,9 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.database import SCHEMA_REVISION
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.database import SCHEMA_REVISION
 
 
 async def test_key_deletion_upgrade_downgrade_and_reupgrade_preserve_existing_keys(settings: Settings) -> None:

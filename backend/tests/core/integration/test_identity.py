@@ -2,15 +2,15 @@ import httpx
 import pytest
 from sqlalchemy import text
 
+from daip.shared.errors import AppError
+from daip.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES, PERMISSION_CODES
 from tests.core.permission_support import grants
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import DEPARTMENT_USAGE_SCOPE_CODES, MEMBER_SCOPE_CODES, PERMISSION_CODES
 
 
 @pytest.mark.asyncio
 async def test_empty_database_is_not_initialized_by_api(settings: object) -> None:
-    from zhiheng.infrastructure.database import Database
-    from zhiheng.shared.errors import AppError
+    from daip.infrastructure.database import Database
+    from daip.shared.errors import AppError
 
     database = Database(settings.database_url.get_secret_value())
     try:

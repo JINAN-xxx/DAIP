@@ -1,12 +1,12 @@
 import pytest
 from cryptography.fernet import Fernet
 
-from zhiheng.bootstrap.settings import Settings
+from daip.bootstrap.settings import Settings
 
 
 @pytest.mark.parametrize('failure', ['construction', 'worker_close'])
 async def test_worker_always_releases_its_container(monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
-    from zhiheng.worker import main
+    from daip.worker import main
 
     settings = Settings(
         database_url='postgresql+asyncpg://user:password@localhost/core',

@@ -12,11 +12,11 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.modules.skills.orm import SkillDraft, SkillRevision
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.integration.test_skills import install
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.skills.orm import SkillDraft, SkillRevision
 
 SCOPES = ['files:read', 'files:write', 'skills:read', 'skills:write']
 
@@ -186,7 +186,7 @@ async def test_skill_zip_revisions_keep_native_bytes_and_chronological_cursor(
     endpoint = '/api/v1/skills/' + skill['id']
     draft = await preview(admin, key, markdown(body='New instruction'))
     assert draft.status_code == 201 and draft.json()['action'] == 'update', draft.text
-    monkeypatch.setattr('zhiheng.modules.skills.service.uuid4', lambda: UUID(int=1))
+    monkeypatch.setattr('daip.modules.skills.service.uuid4', lambda: UUID(int=1))
     updated = await admin.post(
         '/api/v1/skill-imports/' + draft.json()['draft_id'] + '/confirm', headers=auth(key, uuid4())
     )
@@ -210,10 +210,10 @@ async def test_skill_confirmation_parses_package_outside_app_and_source_row_lock
     from sqlalchemy.exc import DBAPIError
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    from zhiheng.modules.developer.orm import DeveloperApplication
-    from zhiheng.modules.files.orm import FileRecord
-    from zhiheng.modules.skills.package import ParsedSkillPackage
-    from zhiheng.modules.skills.public import SkillPackageParser
+    from daip.modules.developer.orm import DeveloperApplication
+    from daip.modules.files.orm import FileRecord
+    from daip.modules.skills.package import ParsedSkillPackage
+    from daip.modules.skills.public import SkillPackageParser
 
     owner_app, key = await setup(admin)
     file = await post(admin, key, files={'file': ('SKILL.md', markdown(), 'text/markdown')}, data={'purpose': 'skill'})
@@ -316,8 +316,8 @@ async def test_resource_skill_waits_for_native_slug_without_locking_target(
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
 
-    from zhiheng.modules.files.orm import FileRecord
-    from zhiheng.modules.skills.orm import Skill
+    from daip.modules.files.orm import FileRecord
+    from daip.modules.skills.orm import Skill
 
     owner_app, key = await setup(admin)
     draft = await preview(admin, key)

@@ -10,12 +10,12 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.worker.execution import execute_run
 from tests.core.integration.test_assistant_attachments import send, upload
 from tests.core.integration.test_assistant_conversations import assistant, conversation, submit
 from tests.core.legacy_schema import reconstruct
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.worker.execution import execute_run
 
 
 async def test_populated40_upgrade_preserves_original_rows_and_refuses_attachment_loss(

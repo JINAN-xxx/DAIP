@@ -3,12 +3,12 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from sqlalchemy import text
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.infrastructure.database import SCHEMA_REVISION
 from tests.core.integration.test_agents import config, provision
 from tests.core.legacy_schema import reconstruct
 from tests.core.schema_support import active_migration_context, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.infrastructure.database import SCHEMA_REVISION
 
 
 async def test_0004_upgrade_preserves_data_and_matches_metadata(admin: object, model_id: str, app: object) -> None:

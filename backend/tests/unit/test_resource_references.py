@@ -3,11 +3,11 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.shared.principal import Principal
+from daip.shared.principal import Principal
 
 
 def test_own_dependency_details_preserve_resource_navigation() -> None:
-    module = import_module('zhiheng.shared.references')
+    module = import_module('daip.shared.references')
     resource_id, owner_id = uuid4(), uuid4()
     reference = module.ResourceReference('agent', resource_id, '客服助手', 'published', owner_id, '/agents/example')
     error = module.reference_conflict(
@@ -29,7 +29,7 @@ def test_own_dependency_details_preserve_resource_navigation() -> None:
 
 @pytest.mark.parametrize('admin', [False, True])
 def test_delegated_manager_cannot_learn_private_dependency_identity(admin: bool) -> None:
-    module = import_module('zhiheng.shared.references')
+    module = import_module('daip.shared.references')
     actor_id, private_id = uuid4(), uuid4()
     references = [
         module.ResourceReference('work', private_id, '保密项目', 'active', uuid4(), '/work/private'),
@@ -46,7 +46,7 @@ def test_delegated_manager_cannot_learn_private_dependency_identity(admin: bool)
 
 
 def test_global_dependency_can_be_named_without_private_owner() -> None:
-    module = import_module('zhiheng.shared.references')
+    module = import_module('daip.shared.references')
     reference = module.ResourceReference('model', uuid4(), '公开模型', 'enabled', path='/models')
     error = module.reference_conflict(
         'connection_referenced', '连接仍被使用', Principal(uuid4(), 'manager', False), [reference]

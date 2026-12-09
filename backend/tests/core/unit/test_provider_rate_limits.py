@@ -5,9 +5,9 @@ import httpx2
 import pytest
 from openai import APIStatusError
 
+from daip.modules.models.adapters.errors import provider_error
+from daip.modules.models.contracts import ModelMessage, ProviderError
 from tests.core.unit.test_provider_diagnostics import mock_transport, provider
-from zhiheng.modules.models.adapters.errors import provider_error
-from zhiheng.modules.models.contracts import ModelMessage, ProviderError
 
 PRIVATE_DETAIL = 'private-provider-message-header-url-credential'
 GENERIC_FAILURE_MESSAGE = '模型调用失败，请稍后重试。'
@@ -137,7 +137,7 @@ def test_vendor_code_is_not_guessed_on_unknown_or_conflicting_responses(url: str
 
 
 async def test_real_sdk_zhipu_balance_response_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zhiheng.modules.models.adapters.openai_chat import OpenAIChatProvider
+    from daip.modules.models.adapters.openai_chat import OpenAIChatProvider
 
     requests = mock_transport(
         monkeypatch, lambda _: httpx2.Response(429, json={'error': {'code': '1113', 'message': PRIVATE_DETAIL}})

@@ -6,16 +6,16 @@ import pytest
 from langchain.agents.middleware import TodoListMiddleware
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from tests.unit.test_workspace_tools import make_tools
-from zhiheng.infrastructure.agents.adapters.workspace import (
+from daip.infrastructure.agents.adapters.workspace import (
     _ExecutionContext,
     _ExecutionMiddleware,
     _recover_toolsets,
     _tools,
 )
-from zhiheng.modules.models.public import estimate_tool_schemas
-from zhiheng.modules.work.public import WORK_TOOLSETS
-from zhiheng.shared.errors import AppError
+from daip.modules.models.public import estimate_tool_schemas
+from daip.modules.work.public import WORK_TOOLSETS
+from daip.shared.errors import AppError
+from tests.unit.test_workspace_tools import make_tools
 
 
 def selection(code: bool = True) -> _ExecutionMiddleware:

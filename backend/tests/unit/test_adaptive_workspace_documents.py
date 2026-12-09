@@ -8,18 +8,18 @@ from xml.sax.saxutils import escape
 
 import pytest
 
-from tests.unit.test_workspace_tools import make_tools
-from zhiheng.application.work.document_budget import document_allowance, tool_result_tokens
-from zhiheng.modules.files.adapters import workspace as reader_module
-from zhiheng.modules.files.adapters.workspace import WorkspaceFileReader
-from zhiheng.modules.models.public import (
+from daip.application.work.document_budget import document_allowance, tool_result_tokens
+from daip.modules.files.adapters import workspace as reader_module
+from daip.modules.files.adapters.workspace import WorkspaceFileReader
+from daip.modules.models.public import (
     AgentModelMessage,
     ModelBinding,
     ModelMessage,
     estimate_messages,
     estimate_tool_schemas,
 )
-from zhiheng.shared.errors import AppError
+from daip.shared.errors import AppError
+from tests.unit.test_workspace_tools import make_tools
 
 
 def word_blocks(blocks: list[str], *, table: bool = False) -> bytes:

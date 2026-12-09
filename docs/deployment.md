@@ -35,6 +35,8 @@ PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redi
 
 旧部署的环境文件若没有 `CORE_COMPOSE_PROJECT`，则继续使用 `zhiheng-core` 和原数据卷。升级时保留原项目名、数据库账号、业务桶名和密钥。只修改项目名再执行 `up` 会创建另一套容器和数据卷。已投入使用的实例如需更换前缀，应安排停机备份并迁移数据库、Redis、MinIO 和向量数据。
 
+后端镜像内的 Python 包和服务启动入口均使用 `daip`。从仍使用 `python -m zhiheng` 的版本升级时，先沿用原部署的环境文件和构建选项重新构建镜像，再启动 API、Worker 和迁移服务。
+
 ## 阿里云镜像部署
 
 Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像仓库拉取 Python、Node.js、Nginx 和 PostgreSQL、Redis、Milvus、etcd、MinIO 等依赖。镜像可匿名拉取。API 与网页在部署机器上从源码构建，后端和沙盒使用清华 PyPI 源。

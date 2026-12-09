@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from zhiheng.runtime.orm import Run
+from daip.runtime.orm import Run
 
 
 @pytest.mark.parametrize('encoding', ['utf-8', 'utf-8-sig', 'gbk', 'gb18030'])

@@ -9,11 +9,11 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 
+from daip.bootstrap.settings import Settings
+from daip.modules.agents.orm import AgentRunAudit, AssistantConversation, AssistantSummary
+from daip.modules.billing.orm import Invocation
+from daip.worker.execution import execute_run
 from tests.core.chat_support import wire_messages
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.agents.orm import AgentRunAudit, AssistantConversation, AssistantSummary
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.worker.execution import execute_run
 
 if TYPE_CHECKING:
     import httpx
@@ -184,9 +184,9 @@ async def test_disabled_assistant_rejects_queued_execution_without_upstream_call
 async def test_retrieval_context_is_temporary_and_removed_historical_sources_block_reuse(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer, settings: Settings
 ) -> None:
+    from daip.infrastructure.agents.adapters.checkpoints import CheckpointStore
     from tests.core.integration.test_knowledge import finish_preparation
     from tests.core.integration.test_knowledge_failures import ready_base
-    from zhiheng.infrastructure.agents.adapters.checkpoints import CheckpointStore
 
     base = await ready_base(admin, app, provider)
     agent = await assistant(admin, model_id, knowledge_base_ids=[base['id']])
@@ -230,8 +230,8 @@ async def test_retrieval_context_is_temporary_and_removed_historical_sources_blo
 async def test_checkpoint_failure_preserves_raw_usage_without_advancing_memory_or_replaying(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zhiheng.infrastructure.agents.adapters.agent import AgentProvider
-    from zhiheng.shared.errors import AppError
+    from daip.infrastructure.agents.adapters.agent import AgentProvider
+    from daip.shared.errors import AppError
 
     agent = await assistant(admin, model_id)
     chat = await conversation(admin, agent['id'])
@@ -303,7 +303,7 @@ async def test_deletion_cleans_only_sdk_state_and_keeps_run_and_usage_facts(
 ) -> None:
     from sqlalchemy import text
 
-    from zhiheng.runtime.orm import Run
+    from daip.runtime.orm import Run
 
     agent = await assistant(admin, model_id)
     chat = await conversation(admin, agent['id'])
@@ -323,7 +323,7 @@ async def test_deletion_cleans_only_sdk_state_and_keeps_run_and_usage_facts(
 async def test_cancel_during_summary_cancels_child_without_starting_main_or_changing_head(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer
 ) -> None:
-    from zhiheng.runtime.orm import Run
+    from daip.runtime.orm import Run
 
     agent = await assistant(admin, model_id)
     chat = await conversation(admin, agent['id'])
@@ -364,10 +364,10 @@ async def test_cancel_during_summary_cancels_child_without_starting_main_or_chan
 async def test_queued_public_call_rechecks_activation_and_preserves_original_key(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer
 ) -> None:
+    from daip.modules.agents.public import AgentPublicRequest
+    from daip.modules.billing.orm import Invocation
     from tests.core.integration.test_agents import issue_agent_key
     from tests.core.integration.test_public_protocol import provision
-    from zhiheng.modules.agents.public import AgentPublicRequest
-    from zhiheng.modules.billing.orm import Invocation
 
     application, _ = await provision(admin, model_id)
     agent = await assistant(admin, model_id, application_id=application)

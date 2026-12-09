@@ -4,11 +4,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from zhiheng.api.console.chat import ChatRequest
-from zhiheng.application.files.inputs import MAX_TOTAL_ATTACHMENT_BYTES, FileInputService
-from zhiheng.modules.files.public import AttachmentSummary, PreparedAttachment
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.api.console.chat import ChatRequest
+from daip.application.files.inputs import MAX_TOTAL_ATTACHMENT_BYTES, FileInputService
+from daip.modules.files.public import AttachmentSummary, PreparedAttachment
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 
 def inputs(

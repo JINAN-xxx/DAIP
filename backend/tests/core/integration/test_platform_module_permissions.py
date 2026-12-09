@@ -8,13 +8,13 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.identity.admin_orm import IdentityRole, IdentityUserRole
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.work.orm import WorkTask
+from daip.shared.platform_permissions import PLATFORM_PERMISSION_CODES
+from daip.worker.execution import execute_run
 from tests.core.permission_support import grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.work.orm import WorkTask
-from zhiheng.shared.platform_permissions import PLATFORM_PERMISSION_CODES
-from zhiheng.worker.execution import execute_run
 
 
 async def grant(app: FastAPI, *permissions: str) -> UUID:
@@ -295,7 +295,7 @@ async def test_legacy_work_deletion_requires_current_permission_and_ownership(
 async def test_api_cannot_issue_scope_outside_enabled_modules_and_queued_key_is_rechecked(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer
 ) -> None:
-    from zhiheng.modules.models.public import ModelMessage
+    from daip.modules.models.public import ModelMessage
 
     role_id = await grant(
         app,

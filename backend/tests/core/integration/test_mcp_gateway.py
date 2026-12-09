@@ -9,9 +9,9 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.mcp.orm import McpServer
 from tests.core.integration.test_mcp_workspace import QUERY, TOKEN, TestServer, register_endpoint, running_mcp_endpoint
 from tests.core.integration.test_mcp_workspace import mcp_endpoint as mcp_endpoint  # noqa: PLC0414
-from zhiheng.modules.mcp.orm import McpServer
 
 
 @pytest.fixture
@@ -244,10 +244,10 @@ async def test_mcp_tool_concurrency_and_resource_rpm_return_retry_after(
     assert 'result' in (await admin.post('/v1/mcp', headers=replacement, json=call)).json()
     assert len(mcp_endpoint.calls) == 2
 
-    from zhiheng.shared.time import utcnow
+    from daip.shared.time import utcnow
 
     clock = utcnow()
-    monkeypatch.setattr('zhiheng.modules.developer.resource_limits.utcnow', lambda: clock)
+    monkeypatch.setattr('daip.modules.developer.resource_limits.utcnow', lambda: clock)
     rpm_key = (await admin.post(endpoint + '/keys', json={**key_body, 'resource_rpm_limit': 1})).json()
     rpm_auth = {'Authorization': 'Bearer ' + rpm_key['api_key']}
     listing = {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}

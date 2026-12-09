@@ -5,9 +5,9 @@ import zipfile
 import httpx
 import pytest
 
-from zhiheng.modules.files.adapters.mineru import MinerUClient, MinerUFailure, unpack_result
-from zhiheng.modules.files.public import ParsingSettingsPatch
-from zhiheng.shared.errors import AppError
+from daip.modules.files.adapters.mineru import MinerUClient, MinerUFailure, unpack_result
+from daip.modules.files.public import ParsingSettingsPatch
+from daip.shared.errors import AppError
 
 
 def result_package(text: str = '# Parsed document\nExample OCR text.') -> bytes:
@@ -142,7 +142,7 @@ async def test_native_fallback_refuses_mixed_text_and_image_only_pages() -> None
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 
-    from zhiheng.modules.files.adapters.native import NativeParser
+    from daip.modules.files.adapters.native import NativeParser
 
     writer = PdfWriter()
     page = writer.add_blank_page(200, 200)

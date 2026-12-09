@@ -8,12 +8,12 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.api.inference.schemas import ChatBody
+from daip.modules.agents.public import AgentConfig
+from daip.modules.chat.public import ChatGenerationSettings
+from daip.modules.models.orm import ModelDefinition
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.api.inference.schemas import ChatBody
-from zhiheng.modules.agents.public import AgentConfig
-from zhiheng.modules.chat.public import ChatGenerationSettings
-from zhiheng.modules.models.orm import ModelDefinition
 
 
 async def configuration(admin: httpx.AsyncClient, provider: ProviderServer) -> dict[str, object]:
@@ -181,7 +181,7 @@ async def test_save_trial_total_timeout_leaves_catalog_unchanged(
 ) -> None:
     body = await configuration(admin, provider)
     provider.catalog_models = []
-    monkeypatch.setattr('zhiheng.application.models.configuration.PROBE_TIMEOUT_SECONDS', 0.75)
+    monkeypatch.setattr('daip.application.models.configuration.PROBE_TIMEOUT_SECONDS', 0.75)
     try:
         response = await admin.post('/api/models', json={**body, 'upstream_model': 'silent'})
     finally:

@@ -5,10 +5,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.modules.knowledge.public import VectorSpec
 from tests.core.legacy_work import legacy_work_request
 from tests.core.permission_support import member_knowledge_permissions  # noqa: F401 - pytest fixture by name
 from tests.core.provider import ProviderServer
-from zhiheng.modules.knowledge.public import VectorSpec
 
 
 class VectorFixture:
@@ -156,8 +156,8 @@ async def test_index_tick_returns_for_children_and_publishes_complete_generation
 
     from sqlalchemy import select
 
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     container = app.state.container
     container.knowledge_jobs.vectors = VectorFixture()
@@ -225,8 +225,8 @@ async def finish_preparation(
 ) -> dict:
     from sqlalchemy import select
 
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     container = app.state.container
     url = preparation.get('polling_url') or f'/api/knowledge/preparations/{preparation["id"]}'

@@ -11,16 +11,16 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.application.work.execution import ExecutionProgress, WorkAgentExecutor
+from daip.modules.models.public import AgentModelMessage
+from daip.modules.work.public import ModelTurn
+from daip.runtime.contracts import ClaimedRun
+from daip.shared.errors import AppError
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_work_agent_execution import consume, turn
 from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
 from tests.core.integration.test_work_agent_resume import continue_task
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.application.work.execution import ExecutionProgress, WorkAgentExecutor
-from zhiheng.modules.models.public import AgentModelMessage
-from zhiheng.modules.work.public import ModelTurn
-from zhiheng.runtime.contracts import ClaimedRun
-from zhiheng.shared.errors import AppError
 
 
 class DocumentResponder:

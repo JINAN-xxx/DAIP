@@ -15,13 +15,13 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
+from daip.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration
+from daip.modules.knowledge.public import GraphVectorManifest
+from daip.runtime.orm import Run
+from daip.worker.main import build_worker
 from tests.core.integration.test_knowledge_failures import ready_base
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration
-from zhiheng.modules.knowledge.public import GraphVectorManifest
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.main import build_worker
 
 
 async def test_actual_worker_kill_interruption_and_explicit_retry_use_new_namespace(  # noqa: PLR0912, PLR0915 - preserve the actual worker kill, recovery and retry sequence

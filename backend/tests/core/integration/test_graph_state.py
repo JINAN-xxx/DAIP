@@ -8,22 +8,22 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.core.integration.test_knowledge_failures import ready_base
-from tests.core.provider import ProviderServer
-from zhiheng.application.knowledge.graph.runs import GraphModelCall
-from zhiheng.modules.knowledge.graph.contracts import (
+from daip.application.knowledge.graph.runs import GraphModelCall
+from daip.modules.knowledge.graph.contracts import (
     GraphBuildRequest,
     GraphConfig,
     GraphConfigPatch,
     GraphPreviewRequest,
 )
-from zhiheng.modules.knowledge.graph.orm import GraphAttempt, GraphConfiguration, GraphGeneration, GraphJob
-from zhiheng.modules.knowledge.graph.service import GraphService
-from zhiheng.modules.knowledge.public import GraphClaim, VectorIOControl
-from zhiheng.modules.models.orm import ConnectionRevision
-from zhiheng.modules.models.public import ModelMessage
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
+from daip.modules.knowledge.graph.orm import GraphAttempt, GraphConfiguration, GraphGeneration, GraphJob
+from daip.modules.knowledge.graph.service import GraphService
+from daip.modules.knowledge.public import GraphClaim, VectorIOControl
+from daip.modules.models.orm import ConnectionRevision
+from daip.modules.models.public import ModelMessage
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
+from tests.core.integration.test_knowledge_failures import ready_base
+from tests.core.provider import ProviderServer
 
 
 def test_graph_job_budget_scales_by_batch_and_keeps_queries_bounded() -> None:

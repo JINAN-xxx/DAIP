@@ -3,7 +3,7 @@ requires = ["setuptools==80.9.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "zhiheng-platform"
+name = "daip-platform"
 version = "1.0.0"
 description = "DAIP private AI application platform"
 requires-python = ">=3.11"
@@ -12,8 +12,8 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dynamic = ["dependencies"]
 
 [project.scripts]
-daip = "zhiheng.cli.main:main"
-zhiheng = "zhiheng.cli.main:main"
+daip = "daip.cli.main:main"
+zhiheng = "daip.cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -22,11 +22,11 @@ where = ["src"]
 dependencies = {file = ["requirements-core.in"]}
 
 [tool.setuptools.package-data]
-zhiheng = ["py.typed", "modules/agents/LICENSE", "modules/knowledge/adapters/lightrag/catalog.json", "modules/knowledge/adapters/lightrag/sdk_hashes.json", "modules/knowledge/adapters/lightrag/LICENSE", "modules/knowledge/adapters/lightrag/TIKTOKEN_LICENSE", "modules/knowledge/adapters/lightrag/tokenizer_spec.json", "modules/knowledge/adapters/lightrag/o200k_base.tiktoken"]
+daip = ["py.typed", "modules/agents/LICENSE", "modules/knowledge/adapters/lightrag/catalog.json", "modules/knowledge/adapters/lightrag/sdk_hashes.json", "modules/knowledge/adapters/lightrag/LICENSE", "modules/knowledge/adapters/lightrag/TIKTOKEN_LICENSE", "modules/knowledge/adapters/lightrag/tokenizer_spec.json", "modules/knowledge/adapters/lightrag/o200k_base.tiktoken"]
 
 [tool.setuptools.data-files]
-"share/zhiheng/migrations" = ["migrations/env.py"]
-"share/zhiheng/migrations/versions" = ["migrations/versions/*.py"]
+"share/daip/migrations" = ["migrations/env.py"]
+"share/daip/migrations/versions" = ["migrations/versions/*.py"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -38,4 +38,4 @@ testpaths = ["tests/unit", "tests/core"]
 python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src/zhiheng", "../tools/check_architecture.py", "../tools/check_core_wheel.py", "../tools/export_source.py"]
+files = ["src/daip", "../tools/check_architecture.py", "../tools/check_core_wheel.py", "../tools/export_source.py"]

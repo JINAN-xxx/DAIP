@@ -10,6 +10,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.modules.knowledge.orm import RetrievalIntent
+from daip.runtime.orm import Run
 from tests.core.auth_personal_support import identity_client, ids
 from tests.core.integration import test_message_actions
 from tests.core.integration.test_agents import config
@@ -22,8 +24,6 @@ from tests.core.legacy_work import legacy_turn as turn
 from tests.core.legacy_work import legacy_work_request, published
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.knowledge.orm import RetrievalIntent
-from zhiheng.runtime.orm import Run
 
 saved_chat = test_message_actions.saved_chat
 
@@ -644,7 +644,7 @@ async def test_knowledge_owner_only_management_and_private_read_matrix(
 async def test_link_membership_reads_library_copies_without_exposing_original_files(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
-    from zhiheng.modules.knowledge.orm import KnowledgeDocument
+    from daip.modules.knowledge.orm import KnowledgeDocument
 
     base = await ready_base(admin, app, provider)
     path = '/api/knowledge/bases/' + base['id']
@@ -802,8 +802,8 @@ async def test_graph_job_secondary_id_cannot_cross_existing_bases(
 async def test_storage_governance_permissions_do_not_grant_private_file_access(
     admin: httpx.AsyncClient, app: FastAPI, operation: str
 ) -> None:
+    from daip.modules.files.orm import FileJob, FileReconcileIssue, FileRecord
     from tests.core.permission_support import account, grants
-    from zhiheng.modules.files.orm import FileJob, FileReconcileIssue, FileRecord
 
     file = await source(admin, 'audit-governed.txt', b'Owned private file')
     created = await admin.post('/api/files/policies', json={'resource_type': 'audit_matrix', 'retention_days': 30})
@@ -870,8 +870,8 @@ async def test_storage_governance_permissions_do_not_grant_private_file_access(
 async def test_file_reminders_follow_current_file_owner(admin: httpx.AsyncClient, app: FastAPI) -> None:
     from datetime import timedelta
 
-    from zhiheng.modules.files.orm import FileRecord, FileReminder
-    from zhiheng.shared.time import utcnow
+    from daip.modules.files.orm import FileRecord, FileReminder
+    from daip.shared.time import utcnow
 
     file = await source(admin, 'audit-reminder.txt', b'Owned reminder')
     expires = utcnow() + timedelta(days=1)
@@ -900,9 +900,9 @@ async def test_sse_reauthenticates_before_later_snapshots_without_starting_serve
     from sqlalchemy import text
     from starlette.requests import Request
 
+    from daip.api.console import runs as run_routes
+    from daip.api.console import work as work_routes
     from tests.core.integration.test_chat_runs import admit
-    from zhiheng.api.console import runs as run_routes
-    from zhiheng.api.console import work as work_routes
 
     container = app.state.container
     if origin == 'chat':

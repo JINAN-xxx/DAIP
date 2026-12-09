@@ -6,7 +6,7 @@ from pathlib import Path
 
 def test_core_cli_lists_independent_process_commands() -> None:
     result = subprocess.run(
-        [sys.executable, '-m', 'zhiheng', '--help'],
+        [sys.executable, '-m', 'daip', '--help'],
         env=os.environ
         | {
             'PYTHONPATH': str(Path(__file__).resolve().parents[3] / 'src'),
@@ -21,7 +21,7 @@ def test_core_cli_lists_independent_process_commands() -> None:
 
 def test_invalid_configuration_does_not_echo_secret_values() -> None:
     result = subprocess.run(
-        [sys.executable, '-m', 'zhiheng', 'migrate'],
+        [sys.executable, '-m', 'daip', 'migrate'],
         env=os.environ
         | {
             'PYTHONPATH': str(Path(__file__).resolve().parents[3] / 'src'),

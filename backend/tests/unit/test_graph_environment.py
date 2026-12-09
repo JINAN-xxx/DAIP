@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize('entry', ['zhiheng.api.main', 'zhiheng.cli.main'])
+@pytest.mark.parametrize('entry', ['daip.api.main', 'daip.cli.main'])
 def test_import_in_legacy_working_directory_never_loads_dotenv(tmp_path: Path, entry: str) -> None:
     (tmp_path / 'config.ini').write_text('malformed legacy INI sentinel without section headers\n')
     (tmp_path / '.env').write_text('GRAPH_LEGACY_ENV_SENTINEL=must_not_load\nZHIHENG_WORKER_QUEUE=legacy_poison\n')
@@ -19,10 +19,10 @@ import importlib,os
 importlib.import_module(ENTRY)
 assert os.environ.get('GRAPH_LEGACY_ENV_SENTINEL') is None
 assert os.environ.get('ZHIHENG_WORKER_QUEUE') is None
-if ENTRY == 'zhiheng.cli.main':
+if ENTRY == 'daip.cli.main':
     assert os.environ['PYTHON_DOTENV_DISABLED']=='0'
-from zhiheng.modules.knowledge.adapters.lightrag.registry import register
-from zhiheng.modules.knowledge.adapters.lightrag import policy
+from daip.modules.knowledge.adapters.lightrag.registry import register
+from daip.modules.knowledge.adapters.lightrag import policy
 assert os.environ['PYTHON_DOTENV_DISABLED']=='1'
 import configparser,threading
 from pathlib import Path

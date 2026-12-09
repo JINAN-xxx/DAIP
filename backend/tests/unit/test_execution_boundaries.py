@@ -3,7 +3,7 @@
 import ast
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[2] / 'src/zhiheng'
+SOURCE = Path(__file__).resolve().parents[2] / 'src/daip'
 
 
 def test_execution_use_cases_have_one_application_home() -> None:

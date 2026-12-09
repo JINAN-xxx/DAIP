@@ -5,9 +5,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import PERMISSION_CODES, effective_permissions, is_granted
-from zhiheng.shared.principal import Principal
+from daip.shared.errors import AppError
+from daip.shared.permission_policy import PERMISSION_CODES, effective_permissions, is_granted
+from daip.shared.principal import Principal
 
 
 def test_existing_super_admin_has_console_permissions() -> None:
@@ -97,7 +97,7 @@ def test_super_admin_keeps_existing_unrestricted_authority() -> None:
 
 
 def test_production_authorization_uses_canonical_codes_including_formatted_requests() -> None:
-    source = Path(__file__).resolve().parents[2] / 'src' / 'zhiheng'
+    source = Path(__file__).resolve().parents[2] / 'src' / 'daip'
     permission_calls = {
         'require_permission',
         'require_any_permission',

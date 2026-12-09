@@ -8,10 +8,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.chat.orm import ChatMessage, Conversation
+from daip.modules.identity.orm import IdentityUser
+from daip.runtime.orm import Run
 from tests.core.permission_support import grant_member, grants
-from zhiheng.modules.chat.orm import ChatMessage, Conversation
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.runtime.orm import Run
 
 
 async def test_conversations_page_search_activity_and_scope(admin: httpx.AsyncClient, app: FastAPI) -> None:

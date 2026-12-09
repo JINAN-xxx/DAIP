@@ -12,16 +12,16 @@ from fastapi import FastAPI
 from langchain.agents.middleware import SummarizationMiddleware
 from sqlalchemy import select
 
+from daip.infrastructure.agents.adapters import workspace as adapter
+from daip.modules.models.public import ModelMessage, estimate_messages
+from daip.modules.work.public import ModelInvoker
+from daip.runtime.orm import Run
 from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
 from tests.core.integration.test_work_agent_execution import (
     workspace_provider as workspace_provider,  # noqa: PLC0414 - register shared fixture
 )
 from tests.core.integration.test_work_agent_resume import continue_task
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.infrastructure.agents.adapters import workspace as adapter
-from zhiheng.modules.models.public import ModelMessage, estimate_messages
-from zhiheng.modules.work.public import ModelInvoker
-from zhiheng.runtime.orm import Run
 
 MARKERS = ('REPORT_HEAD', 'REPORT_MIDDLE', 'REPORT_TAIL')
 TRUNCATED_SUMMARY = '这段摘要没有结束'

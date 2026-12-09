@@ -10,17 +10,17 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.files.orm import FileRecord, FileReference
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeUpload, KnowledgeUploadReceipt
+from daip.modules.models.orm import ModelConnection
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job, ready_base
 from tests.core.integration.test_knowledge_materials_v2 import library, reader
 from tests.core.provider import ProviderServer
-from zhiheng.modules.files.orm import FileRecord, FileReference
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeUpload, KnowledgeUploadReceipt
-from zhiheng.modules.models.orm import ModelConnection
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 def settings_body(base: dict, model: str | None = None, **extra: object) -> dict:

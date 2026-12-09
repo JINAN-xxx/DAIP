@@ -9,14 +9,14 @@ import pytest_asyncio
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from zhiheng.modules.identity import public
-from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
-from zhiheng.modules.identity.admin_permissions import PERMISSION_CODES
-from zhiheng.modules.identity.builtin_roles import ensure_builtin_roles
-from zhiheng.modules.identity.schema import schema_tables
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.permission_policy import MEMBER_SCOPE_CODES
-from zhiheng.shared.principal import Principal
+from daip.modules.identity import public
+from daip.modules.identity.admin_orm import IdentityRole, IdentityUserRole
+from daip.modules.identity.admin_permissions import PERMISSION_CODES
+from daip.modules.identity.builtin_roles import ensure_builtin_roles
+from daip.modules.identity.schema import schema_tables
+from daip.shared.errors import AppError
+from daip.shared.permission_policy import MEMBER_SCOPE_CODES
+from daip.shared.principal import Principal
 
 
 @pytest_asyncio.fixture

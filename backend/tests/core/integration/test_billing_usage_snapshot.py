@@ -7,8 +7,8 @@ from typing import Any
 
 from sqlalchemy import event, text
 
+from daip.modules.billing.public import lock_billing_admission
 from tests.core.integration.test_platform_credits import fund, reserve
-from zhiheng.modules.billing.public import lock_billing_admission
 
 pytest_plugins = ('tests.core.integration.test_platform_credits',)
 
@@ -76,7 +76,7 @@ async def test_search_unit_settlement_keeps_missing_token_counts_optional(credit
 
 async def test_state_refreshes_committed_mode_with_a_warm_session(credit_env: tuple[Any, ...]) -> None:
     factory, service, c, actor, *_ = credit_env
-    orm = import_module('zhiheng.modules.billing.orm')
+    orm = import_module('daip.modules.billing.orm')
     async with factory.begin() as session:
         await service.set_state(
             session,

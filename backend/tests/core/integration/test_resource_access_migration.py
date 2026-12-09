@@ -9,11 +9,11 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.infrastructure.database import SCHEMA_REVISION
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.legacy_schema import reconstruct
 from tests.core.schema_support import RETIRED_TABLES, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.infrastructure.database import SCHEMA_REVISION
 
 
 async def test_0014_upgrade_preserves_legacy_key_financial_and_model_facts(

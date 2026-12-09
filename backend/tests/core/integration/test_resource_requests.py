@@ -10,15 +10,15 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.application.access import CallerContext
+from daip.bootstrap.container import Container
+from daip.modules.developer.public import APIRequestInfo, ResourceGrantInfo
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.core.integration.test_resource_key_scopes import application, file_reader, issue
 from tests.core.knowledge_support import share_library
 from tests.core.permission_support import account, grant_member, grants
 from tests.core.provider import ProviderServer
-from zhiheng.application.access import CallerContext
-from zhiheng.bootstrap.container import Container
-from zhiheng.modules.developer.public import APIRequestInfo, ResourceGrantInfo
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 
 async def setup_access(
@@ -72,7 +72,7 @@ async def test_permanent_identity_concurrency_conflict_expiry_and_cross_key(
         with pytest.raises(AppError) as mismatch:
             await c.api_requests.begin(session, caller.identity, 'files.create', external, {'a': 2}, scope='files:read')
         assert mismatch.value.status_code == 409
-    from zhiheng.modules.developer.orm import APIRequest
+    from daip.modules.developer.orm import APIRequest
 
     async with c.database.sessions.begin() as session:
         row = await session.get(APIRequest, request.id)
@@ -97,8 +97,8 @@ async def test_resource_rpm_does_not_use_token_buckets(admin: httpx.AsyncClient,
         with pytest.raises(AppError) as limited:
             await c.resource_limits.consume(session, caller.identity)
         assert limited.value.status_code == 429 and limited.value.details['retry_after'] > 0
-    from zhiheng.modules.billing.orm import Invocation
-    from zhiheng.modules.developer.orm import KeyMinuteBucket
+    from daip.modules.billing.orm import Invocation
+    from daip.modules.developer.orm import KeyMinuteBucket
 
     async with c.database.sessions() as session:
         assert await session.scalar(select(func.count()).select_from(Invocation)) == 0
@@ -327,7 +327,7 @@ async def test_request_replay_authorizes_current_targets_before_expired_referenc
         await c.api_requests.complete(
             session, original.id, result_kind='file', result_id=UUID(file['id']), snapshot={'name': 'x'}
         )
-    from zhiheng.modules.developer.orm import APIRequest
+    from daip.modules.developer.orm import APIRequest
 
     async with c.database.sessions.begin() as session:
         row = await session.get(APIRequest, original.id)
@@ -367,7 +367,7 @@ async def test_bearer_dependency_is_strict_and_cookie_context_is_frozen(admin: h
 
     from starlette.requests import Request
 
-    from zhiheng.api.resources.dependencies import resource_caller
+    from daip.api.resources.dependencies import resource_caller
 
     c, _owner_app, key, caller = await setup_access(admin, app)
     dependency = resource_caller('files:read')
@@ -387,8 +387,8 @@ async def test_bearer_dependency_is_strict_and_cookie_context_is_frozen(admin: h
 async def test_rejected_resource_scope_consumes_only_resource_rpm(admin: httpx.AsyncClient, app: FastAPI) -> None:
     from starlette.requests import Request
 
-    from zhiheng.api.resources.dependencies import resource_caller
-    from zhiheng.modules.developer.orm import KeyMinuteBucket, ResourceMinuteBucket
+    from daip.api.resources.dependencies import resource_caller
+    from daip.modules.developer.orm import KeyMinuteBucket, ResourceMinuteBucket
 
     owner_app = await application(admin)
     key = await file_reader(admin, owner_app['id'])
@@ -505,7 +505,7 @@ async def test_autobind_never_claims_shared_knowledge_but_explicit_read_query_bi
 async def test_expired_snapshot_does_not_block_authorized_native_fact_reads(
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:
-    from zhiheng.modules.developer.orm import APIRequest
+    from daip.modules.developer.orm import APIRequest
 
     c, owner_app, _key, caller = await setup_access(admin, app)
     file = await upload(admin)
@@ -584,7 +584,7 @@ async def test_idempotency_semantics_include_target_resource_identity(admin: htt
 async def test_file_transfer_invalidates_old_binding_even_when_acl_remains_and_owner_returns(
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:
-    from zhiheng.modules.identity.public import IdentityService
+    from daip.modules.identity.public import IdentityService
 
     c = app.state.container
     file = await upload(admin)

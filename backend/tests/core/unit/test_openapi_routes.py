@@ -4,9 +4,9 @@ from cryptography.fernet import Fernet
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 
-from zhiheng.api.common.openapi import install_openapi
-from zhiheng.api.main import create_app
-from zhiheng.bootstrap.settings import Settings
+from daip.api.common.openapi import install_openapi
+from daip.api.main import create_app
+from daip.bootstrap.settings import Settings
 
 METHODS = {'get', 'post', 'put', 'patch', 'delete'}
 

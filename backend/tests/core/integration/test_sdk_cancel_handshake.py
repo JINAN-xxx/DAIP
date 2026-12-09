@@ -12,16 +12,16 @@ from uuid import uuid4
 
 import pytest
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.knowledge.adapters.lightrag.owned_loop import _CURRENT_TASKS, OwnedSDKLoop
+from daip.modules.knowledge.adapters.lightrag.postgres import CURRENT_STORAGE, PostgresContext
+from daip.modules.knowledge.adapters.lightrag.sdk import GraphSDK
+from daip.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
+from daip.modules.knowledge.adapters.lightrag.vector import CURRENT_VECTOR
+from daip.modules.knowledge.public import GraphSDKCall, GraphVectorManifest, VectorIOControl
+from daip.shared.errors import AppError
 from tests.core.graph_fixtures import empty_frozen, evidence, graph_role
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.knowledge.adapters.lightrag.owned_loop import _CURRENT_TASKS, OwnedSDKLoop
-from zhiheng.modules.knowledge.adapters.lightrag.postgres import CURRENT_STORAGE, PostgresContext
-from zhiheng.modules.knowledge.adapters.lightrag.sdk import GraphSDK
-from zhiheng.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
-from zhiheng.modules.knowledge.adapters.lightrag.vector import CURRENT_VECTOR
-from zhiheng.modules.knowledge.public import GraphSDKCall, GraphVectorManifest, VectorIOControl
-from zhiheng.shared.errors import AppError
 
 
 def awaiting(task: asyncio.Task[Any]) -> list[dict[str, object]]:

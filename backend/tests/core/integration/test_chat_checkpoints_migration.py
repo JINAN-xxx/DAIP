@@ -13,10 +13,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.agents.adapters.checkpoints import CheckpointStore
-from zhiheng.shared.errors import AppError
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.agents.adapters.checkpoints import CheckpointStore
+from daip.shared.errors import AppError
 
 CHECKPOINT_VERSION = 9
 BUSINESS_COLUMNS = {

@@ -6,14 +6,14 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select, update
 
+from daip.modules.knowledge.orm import IndexGeneration, KnowledgeDocument, KnowledgeJob, KnowledgeUpload
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.time import utcnow
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job, ready_base, source
 from tests.core.legacy_work import member_client
 from tests.core.provider import ProviderServer
-from zhiheng.modules.knowledge.orm import IndexGeneration, KnowledgeDocument, KnowledgeJob, KnowledgeUpload
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.time import utcnow
 
 
 @pytest.mark.parametrize(
@@ -220,7 +220,7 @@ async def test_personal_upload_rejects_other_admin_and_preserves_owner_and_uploa
             headers={'content-type': 'application/octet-stream'},
         )
         assert rejected.status_code == 404, rejected.text
-        from zhiheng.modules.files.orm import FileRecord
+        from daip.modules.files.orm import FileRecord
 
         async with app.state.container.database.sessions() as session:
             assert await session.scalar(select(func.count()).select_from(FileRecord)) == 0

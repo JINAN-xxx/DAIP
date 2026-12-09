@@ -22,8 +22,8 @@ def archive(entries: list[tuple[str | zipfile.ZipInfo, bytes]]) -> bytes:
 
 
 def parser() -> object:
-    assert importlib.util.find_spec('zhiheng.modules.skills') is not None, 'Skills package parser is missing'
-    from zhiheng.modules.skills.package import SkillPackageParser
+    assert importlib.util.find_spec('daip.modules.skills') is not None, 'Skills package parser is missing'
+    from daip.modules.skills.package import SkillPackageParser
 
     return SkillPackageParser()
 
@@ -60,7 +60,7 @@ def test_single_directory_zip_uses_same_relative_tree_as_flat_package(directory:
 
 @pytest.mark.parametrize('layout', ['missing', 'multiple', 'mixed', 'nested'])
 def test_unsupported_zip_layout_explains_main_document_placement(layout: str) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     entries = {
         'missing': [('README.md', b'No main file')],
@@ -76,7 +76,7 @@ def test_unsupported_zip_layout_explains_main_document_placement(layout: str) ->
 
 @pytest.mark.parametrize('unsafe', ['writing-assistant/../bad', '../outside', 'writing-assistant/./bad'])
 def test_wrapper_never_hides_unsafe_original_paths(unsafe: str) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError):
         parser().parse(archive([('writing-assistant/SKILL.md', markdown()), (unsafe, b'bad')]), filename='skill.zip')
@@ -84,7 +84,7 @@ def test_wrapper_never_hides_unsafe_original_paths(unsafe: str) -> None:
 
 @pytest.mark.parametrize('violation', ['main_size', 'file_count', 'symlink'])
 def test_single_directory_archive_keeps_original_package_limits(violation: str) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     entries: list[tuple[str | zipfile.ZipInfo, bytes]] = [('folder/SKILL.md', markdown())]
     if violation == 'main_size':
@@ -115,7 +115,7 @@ def test_minimal_frontmatter_without_display_name_uses_skill_name(filename: str)
 
 @pytest.mark.parametrize('display_name', [b'null', b'""', b'123', b'"\\0"', b'x' * 101])
 def test_explicit_invalid_display_name_does_not_silently_fall_back(display_name: bytes) -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     raw = b'---\nname: sample\ndescription: A test\ndisplay_name: ' + display_name + b'\n---\nInstruction'
     with pytest.raises(AppError) as error:
@@ -126,7 +126,7 @@ def test_explicit_invalid_display_name_does_not_silently_fall_back(display_name:
 @pytest.mark.parametrize('path', ['/etc/a', '../a', 'a/../b', 'a\\b', 'a:b', 'a//b', './a'])
 def test_unsafe_zip_paths_are_rejected(path: str) -> None:
     value = parser()
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError) as error:
         value.parse(archive([('SKILL.md', markdown()), (path, b'x')]), filename='a.zip')
@@ -136,7 +136,7 @@ def test_unsafe_zip_paths_are_rejected(path: str) -> None:
 @pytest.mark.parametrize('kind', ['duplicate', 'case', 'conflict', 'link', 'special', 'files', 'bomb'])
 def test_invalid_zip_members_are_rejected(kind: str) -> None:
     value = parser()
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     entries: list[tuple[str | zipfile.ZipInfo, bytes]] = [('SKILL.md', markdown())]
     if kind == 'duplicate':
@@ -173,7 +173,7 @@ def test_invalid_zip_members_are_rejected(kind: str) -> None:
 )
 def test_metadata_errors_have_stable_domain_error(raw: bytes) -> None:
     value = parser()
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError) as error:
         value.parse(raw, filename='SKILL.md')
@@ -183,7 +183,7 @@ def test_metadata_errors_have_stable_domain_error(raw: bytes) -> None:
 @pytest.mark.parametrize('entries', [[('A/x', b'x'), ('a/y', b'y')], [('a/B/', b''), ('a/b/c', b'c')]])
 def test_implicit_directories_cannot_have_conflicting_case(entries: list[tuple[str, bytes]]) -> None:
     value = parser()
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError):
         value.parse(archive([('SKILL.md', markdown()), *entries]), filename='a.zip')
@@ -200,14 +200,14 @@ def test_implicit_directories_cannot_have_conflicting_case(entries: list[tuple[s
 )
 def test_upload_and_main_file_and_filename_limits(payload: bytes, filename: str) -> None:
     value = parser()
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError):
         value.parse(payload, filename=filename)
 
 
 def test_zip_encryption_and_corruption_are_stable_errors() -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     value = parser()
     raw = bytearray(archive([('SKILL.md', markdown())]))
@@ -227,7 +227,7 @@ def test_no_skill_fingerprint_remains_compatible_with_previous_runs() -> None:
     import json
     from uuid import uuid4
 
-    from zhiheng.application.chat.runs import ChatRunService
+    from daip.application.chat.runs import ChatRunService
 
     resource, model = uuid4(), uuid4()
     previous = hashlib.sha256(
@@ -247,7 +247,7 @@ def test_tree_hash_distinguishes_file_boundaries() -> None:
 
 
 def test_main_content_nul_is_rejected_before_postgresql_text_storage() -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError) as error:
         parser().parse(markdown(body='instructions\x00hidden'), filename='SKILL.md')
@@ -264,7 +264,7 @@ def corrupt_deflate() -> bytes:
 
 
 def test_corrupt_deflate_is_a_stable_package_error() -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError) as error:
         parser().parse(corrupt_deflate(), filename='broken.zip')
@@ -275,7 +275,7 @@ def test_corrupt_deflate_is_a_stable_package_error() -> None:
 def test_corrupt_other_zip_codecs_are_stable_errors(compression: int, delta: int) -> None:
     import struct
 
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     data = io.BytesIO()
     with zipfile.ZipFile(data, 'w', compression=compression) as zipped:
@@ -289,7 +289,7 @@ def test_corrupt_other_zip_codecs_are_stable_errors(compression: int, delta: int
 
 
 def test_directory_entries_cannot_hide_oversized_compressed_data() -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     payload = archive([('SKILL.md', markdown()), ('directory/', b'x' * (31 * 1024 * 1024))])
     with pytest.raises(AppError) as error:
@@ -303,14 +303,14 @@ def test_chat_skill_slug_contract_rejects_invalid_identifiers(slug: str) -> None
 
     from pydantic import ValidationError
 
-    from zhiheng.api.console.chat import ChatRequest
+    from daip.api.console.chat import ChatRequest
 
     with pytest.raises(ValidationError):
         ChatRequest(model_id=uuid4(), message='hello', client_request_id=uuid4(), skill_slugs=[slug])
 
 
 def test_skill_package_slug_length_has_same_selection_boundary() -> None:
-    from zhiheng.shared.errors import AppError
+    from daip.shared.errors import AppError
 
     assert parser().parse(markdown(slug='a' * 255), filename='SKILL.md').slug == 'a' * 255
     with pytest.raises(AppError):

@@ -5,13 +5,13 @@ import pytest
 from fastapi import FastAPI
 from pydantic import ValidationError
 
-from zhiheng.shared.errors import AppError
+from daip.shared.errors import AppError
 
 
 async def test_summary_result_is_an_immutable_chat_fact_with_idempotent_completion(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str
 ) -> None:
-    from zhiheng.modules.chat.public import ContextMemory, SummaryTaskDraft
+    from daip.modules.chat.public import ContextMemory, SummaryTaskDraft
 
     container = app.state.container
     conversation = (await admin.post('/api/chat/conversations', json={})).json()

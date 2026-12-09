@@ -9,10 +9,9 @@ from httpx import AsyncClient
 from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from tests.core.permission_support import account, grants
-from zhiheng.modules.files.public import FileInfo
-from zhiheng.modules.work.orm import WorkTask
-from zhiheng.modules.work.public import (
+from daip.modules.files.public import FileInfo
+from daip.modules.work.orm import WorkTask
+from daip.modules.work.public import (
     AgentTurn,
     CreateAgentTask,
     TaskDetail,
@@ -21,11 +20,12 @@ from zhiheng.modules.work.public import (
     WorkbenchWork,
     WorkPlanItem,
 )
-from zhiheng.runtime.contracts import ClaimedRun, RunUsage
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
+from daip.runtime.contracts import ClaimedRun, RunUsage
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
+from tests.core.permission_support import account, grants
 
 
 async def owned_task(app: FastAPI, goal: str = '分析资料') -> tuple[WorkAgentStore, Principal, TaskDetail]:

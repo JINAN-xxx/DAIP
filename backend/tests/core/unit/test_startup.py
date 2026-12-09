@@ -14,7 +14,7 @@ def test_importing_api_does_not_load_configuration_or_legacy_runtime() -> None:
             sys.executable,
             '-c',
             (
-                'import sys; import zhiheng.api.main; '
+                'import sys; import daip.api.main; '
                 "assert not any(n == 'plugins' or n.startswith(('plugins.', 'config.', 'legacy.')) for n in sys.modules)"
             ),
         ],
@@ -28,14 +28,14 @@ def test_importing_api_does_not_load_configuration_or_legacy_runtime() -> None:
 
 
 def test_settings_require_explicit_new_platform_credentials() -> None:
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.settings import Settings
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None, database_url='sqlite:///old.db', redis_url='redis://localhost', credential_key='bad')
 
 
 def test_settings_hide_database_password_and_credential_key() -> None:
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.settings import Settings
 
     key = Fernet.generate_key().decode()
     settings = Settings(
@@ -48,8 +48,8 @@ def test_settings_hide_database_password_and_credential_key() -> None:
 
 
 def test_app_has_a_health_route_without_initializing_database() -> None:
-    from zhiheng.api.main import create_app
-    from zhiheng.bootstrap.settings import Settings
+    from daip.api.main import create_app
+    from daip.bootstrap.settings import Settings
 
     settings = Settings(
         database_url='postgresql+asyncpg://user:password@localhost/platform',

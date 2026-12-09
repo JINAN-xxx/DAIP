@@ -242,11 +242,11 @@ curl "$ORIGIN/v1/chat/completions" \
 
 ~~~text
 backend/
-  src/zhiheng/api/          Console、推理、资源三组 HTTP 协议
-  src/zhiheng/application/  用例、事务和跨模块协作
-  src/zhiheng/modules/      领域规则与供应商适配
-  src/zhiheng/runtime/      持久运行、租约与 Outbox
-  src/zhiheng/worker/       独立任务执行与恢复
+  src/daip/api/          Console、推理、资源三组 HTTP 协议
+  src/daip/application/  用例、事务和跨模块协作
+  src/daip/modules/      领域规则与供应商适配
+  src/daip/runtime/      持久运行、租约与 Outbox
+  src/daip/worker/       独立任务执行与恢复
   migrations/              数据库迁移
   tests/                   单元与集成测试
 frontend/

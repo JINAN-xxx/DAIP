@@ -2,9 +2,9 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from zhiheng.modules.knowledge.contracts import Hit
-from zhiheng.modules.knowledge.ranking import balance_candidates, rank_candidates
-from zhiheng.shared.errors import AppError
+from daip.modules.knowledge.contracts import Hit
+from daip.modules.knowledge.ranking import balance_candidates, rank_candidates
+from daip.shared.errors import AppError
 
 
 def hit(base: UUID | None = None, score: float = 0.8, text: str = 'original') -> Hit:
@@ -63,9 +63,9 @@ def test_malformed_ranking_is_rejected(rows: list) -> None:
 
 
 def test_provider_fallback_only_allows_temporary_rerank_failures() -> None:
-    from zhiheng.application.execution.executor import retrieval_provider_error
-    from zhiheng.modules.models.public import ModelBinding, ModelMessage, ModelRequest, ProviderError
-    from zhiheng.runtime.contracts import ClaimedRun
+    from daip.application.execution.executor import retrieval_provider_error
+    from daip.modules.models.public import ModelBinding, ModelMessage, ModelRequest, ProviderError
+    from daip.runtime.contracts import ClaimedRun
 
     binding = ModelBinding(
         model_id=uuid4(), connection_id=uuid4(), upstream_model='mock', max_output_tokens=10, model_type='rerank'
@@ -103,9 +103,9 @@ def test_provider_fallback_only_allows_temporary_rerank_failures() -> None:
 
 
 def test_explicit_upstream_denial_cannot_be_mislabeled_as_transport_fallback() -> None:
-    from zhiheng.application.execution.executor import retrieval_provider_error
-    from zhiheng.modules.models.public import ModelBinding, ModelMessage, ModelRequest, ProviderError
-    from zhiheng.runtime.contracts import ClaimedRun
+    from daip.application.execution.executor import retrieval_provider_error
+    from daip.modules.models.public import ModelBinding, ModelMessage, ModelRequest, ProviderError
+    from daip.runtime.contracts import ClaimedRun
 
     binding = ModelBinding(
         model_id=uuid4(), connection_id=uuid4(), upstream_model='mock', max_output_tokens=10, model_type='rerank'

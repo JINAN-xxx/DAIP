@@ -2,9 +2,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.knowledge.retrieval_payload import validate_pending_payload, version_dependencies
-from zhiheng.modules.models.public import ModelBinding, ModelRequest
-from zhiheng.shared.errors import AppError
+from daip.modules.knowledge.retrieval_payload import validate_pending_payload, version_dependencies
+from daip.modules.models.public import ModelBinding, ModelRequest
+from daip.shared.errors import AppError
 
 
 def payload(kind: str) -> tuple[dict[str, object], dict[str, object]]:

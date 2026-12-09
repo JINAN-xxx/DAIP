@@ -6,8 +6,8 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.chat.public import SummaryBudget, SummaryPolicy
+from daip.bootstrap.settings import Settings
+from daip.modules.chat.public import SummaryBudget, SummaryPolicy
 
 
 def resolve(

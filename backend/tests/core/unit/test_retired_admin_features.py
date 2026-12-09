@@ -6,16 +6,16 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import update
 
+from daip.api.console.admin_operations import router as operations_router
+from daip.bootstrap.schema import schema_metadata
+from daip.modules.identity.admin_contracts import UserCreate, UserPatch
+from daip.modules.identity.admin_orm import IdentityRole
+from daip.modules.identity.admin_permissions import PERMISSION_CODES, permission_catalog
+from daip.modules.identity.profile_contracts import ProfileInfo
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 from tests.core.unit.test_admin_identity import context as _identity_context
 from tests.core.unit.test_admin_identity_http import api as _identity_api
-from zhiheng.api.console.admin_operations import router as operations_router
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.modules.identity.admin_contracts import UserCreate, UserPatch
-from zhiheng.modules.identity.admin_orm import IdentityRole
-from zhiheng.modules.identity.admin_permissions import PERMISSION_CODES, permission_catalog
-from zhiheng.modules.identity.profile_contracts import ProfileInfo
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
 
 context = _identity_context
 api = _identity_api

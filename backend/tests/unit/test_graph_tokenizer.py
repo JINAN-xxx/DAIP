@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 
-from zhiheng.modules.knowledge.adapters.lightrag.tokenizer import OfficialBPETokenizer
+from daip.modules.knowledge.adapters.lightrag.tokenizer import OfficialBPETokenizer
 
 
 def test_official_packaged_bpe_is_thread_safe_and_matches_reference_tokens() -> None:
@@ -28,7 +28,7 @@ def test_empty_tokenizer_cache_and_blocked_http_need_no_download(tmp_path: Path)
     script = """
 import requests,tiktoken,tiktoken.load
 from copy import deepcopy
-from zhiheng.modules.knowledge.adapters.lightrag.tokenizer import OfficialBPETokenizer
+from daip.modules.knowledge.adapters.lightrag.tokenizer import OfficialBPETokenizer
 
 def blocked(*args,**kwargs):raise AssertionError('Unexpected tokenizer HTTP/cache registry access')
 requests.get=blocked

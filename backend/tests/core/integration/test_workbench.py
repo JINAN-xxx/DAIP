@@ -11,16 +11,16 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.application.overview import WorkbenchService
+from daip.modules.billing.orm import CreditControl, CreditHold, CreditRate, Invocation
+from daip.modules.developer.orm import DeveloperApplication, DeveloperKey
+from daip.modules.overview.public import WorkbenchOverview
+from daip.runtime.orm import Run
+from daip.shared.principal import Principal
 from tests.core.integration.test_agents import config
 from tests.core.legacy_work import legacy_work_request
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.application.overview import WorkbenchService
-from zhiheng.modules.billing.orm import CreditControl, CreditHold, CreditRate, Invocation
-from zhiheng.modules.developer.orm import DeveloperApplication, DeveloperKey
-from zhiheng.modules.overview.public import WorkbenchOverview
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.principal import Principal
 
 NOW = datetime(2026, 11, 16, 4, tzinfo=timezone.utc)
 MIDNIGHT = datetime(2026, 11, 15, 16, tzinfo=timezone.utc)
@@ -28,7 +28,7 @@ MIDNIGHT = datetime(2026, 11, 15, 16, tzinfo=timezone.utc)
 
 @pytest.fixture(autouse=True)
 def fixed_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr('zhiheng.application.overview.utcnow', lambda: NOW)
+    monkeypatch.setattr('daip.application.overview.utcnow', lambda: NOW)
 
 
 async def actor_id(client: httpx.AsyncClient) -> UUID:
@@ -255,12 +255,12 @@ async def test_real_resource_metadata_and_recent_calls_survive_without_exposing_
     model_id: str,
     provider: ProviderServer,
 ) -> None:
+    from daip.modules.agents.orm import AgentRunAudit
+    from daip.modules.chat.orm import ChatMessage, Conversation
+    from daip.modules.skills.orm import Skill
     from tests.core.integration.test_knowledge import VectorFixture, embedding_model
     from tests.core.integration.test_knowledge_failures import finish_job, source
     from tests.core.integration.test_skills import install
-    from zhiheng.modules.agents.orm import AgentRunAudit
-    from zhiheng.modules.chat.orm import ChatMessage, Conversation
-    from zhiheng.modules.skills.orm import Skill
 
     owner = await actor_id(admin)
     skill = await install(admin, 'workbench-personal', 'PRIVATE SKILL BODY')
@@ -309,7 +309,7 @@ async def test_real_resource_metadata_and_recent_calls_survive_without_exposing_
         )
         row = await session.get(Skill, UUID(skill['id']))
         row.updated_at = NOW + timedelta(days=1)
-    from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeJob
+    from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeJob
 
     async with app.state.container.database.sessions.begin() as session:
         stale = KnowledgeJob(
@@ -368,8 +368,8 @@ async def test_revoking_model_module_hides_previously_used_model_immediately(
 async def test_shared_library_recent_use_disappears_after_access_revocation(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
 ) -> None:
+    from daip.modules.knowledge.orm import KnowledgeGrant, RetrievalIntent
     from tests.core.integration.test_knowledge import embedding_model
-    from zhiheng.modules.knowledge.orm import KnowledgeGrant, RetrievalIntent
 
     embed = await embedding_model(admin, provider)
     base = (
@@ -409,14 +409,14 @@ async def test_real_assistant_conversation_usage_appears_from_native_run_snapsho
 ) -> None:
     from sqlalchemy import func, select
 
+    from daip.modules.agents.orm import Agent, AgentRunAudit
+    from daip.modules.skills.orm import Skill
+    from daip.shared.time import utcnow
+    from daip.worker.execution import execute_run
     from tests.core.integration.test_assistant_conversations import assistant, conversation, submit
     from tests.core.integration.test_skills import install
-    from zhiheng.modules.agents.orm import Agent, AgentRunAudit
-    from zhiheng.modules.skills.orm import Skill
-    from zhiheng.shared.time import utcnow
-    from zhiheng.worker.execution import execute_run
 
-    monkeypatch.setattr('zhiheng.application.overview.utcnow', utcnow)
+    monkeypatch.setattr('daip.application.overview.utcnow', utcnow)
     skill = await install(admin, 'real-conversation-recent', 'PRIVATE WORKBENCH SKILL')
     agent = await assistant(
         admin,
@@ -471,12 +471,12 @@ async def test_real_assistant_conversation_usage_appears_from_native_run_snapsho
 async def test_assistant_recent_usage_uses_each_turn_publication_skills_and_frozen_name(
     admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from daip.shared.time import utcnow
+    from daip.worker.execution import execute_run
     from tests.core.integration.test_assistant_conversations import assistant, conversation, submit
     from tests.core.integration.test_skills import install
-    from zhiheng.shared.time import utcnow
-    from zhiheng.worker.execution import execute_run
 
-    monkeypatch.setattr('zhiheng.application.overview.utcnow', utcnow)
+    monkeypatch.setattr('daip.application.overview.utcnow', utcnow)
     first_skill = await install(admin, 'first-publication-skill')
     second_skill = await install(admin, 'second-publication-skill')
     agent = await assistant(admin, model_id, name='First accepted name', skill_slugs=[first_skill['slug']])
@@ -523,12 +523,12 @@ async def test_assistant_recent_usage_uses_each_turn_publication_skills_and_froz
 
 
 async def work_recent_fixture(admin: httpx.AsyncClient, app: FastAPI, model_id: str) -> tuple[dict, dict, dict]:
+    from daip.modules.agents.orm import Agent
+    from daip.modules.skills.orm import Skill
+    from daip.shared.time import utcnow
     from tests.core.integration.test_skills import install
     from tests.core.legacy_work import legacy_task as task
     from tests.core.legacy_work import published
-    from zhiheng.modules.agents.orm import Agent
-    from zhiheng.modules.skills.orm import Skill
-    from zhiheng.shared.time import utcnow
 
     frozen = await install(admin, 'workbench-work-frozen', 'WORK FROZEN SKILL ONLY MARKER')
     future = await install(admin, 'workbench-work-future', 'WORK FUTURE SKILL MUST NOT APPEAR')
@@ -563,8 +563,8 @@ async def work_recent_fixture(admin: httpx.AsyncClient, app: FastAPI, model_id: 
 async def work_recent_native_facts(app: FastAPI, run_id: UUID, agent: dict, frozen: dict) -> tuple[datetime, datetime]:
     from sqlalchemy import func, select
 
-    from zhiheng.modules.agents.orm import AgentRunAudit
-    from zhiheng.modules.work.orm import WorkMessage
+    from daip.modules.agents.orm import AgentRunAudit
+    from daip.modules.work.orm import WorkMessage
 
     async with app.state.container.database.sessions() as session:
         row = await session.get(Run, run_id)
@@ -622,13 +622,13 @@ async def test_real_work_recent_uses_frozen_turn_refs_and_respects_owner_and_del
     provider: ProviderServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from daip.shared.time import utcnow
+    from daip.worker.execution import execute_run
     from tests.core.legacy_work import legacy_turn as turn
-    from zhiheng.shared.time import utcnow
-    from zhiheng.worker.execution import execute_run
 
     # test_workbench.py has an autouse fixed-time fixture for seeded calendar
     # cases. Native execution creates current timestamps, so use its real clock.
-    monkeypatch.setattr('zhiheng.application.overview.utcnow', utcnow)
+    monkeypatch.setattr('daip.application.overview.utcnow', utcnow)
     agent, work, frozen = await work_recent_fixture(admin, app, model_id)
     ids = {agent['id'], frozen['id']}
     before = await admin.get('/api/overview')

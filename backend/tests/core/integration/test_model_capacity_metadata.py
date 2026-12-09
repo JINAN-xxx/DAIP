@@ -11,11 +11,11 @@ from alembic.operations import Operations
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from daip.modules.models.orm import ModelDefinition
+from daip.shared.errors import AppError
 from tests.core.integration.test_model_save_validation import configuration
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
-from zhiheng.modules.models.orm import ModelDefinition
-from zhiheng.shared.errors import AppError
 
 
 async def saved_model(admin: httpx.AsyncClient, provider: ProviderServer) -> dict:

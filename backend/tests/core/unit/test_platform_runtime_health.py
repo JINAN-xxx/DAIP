@@ -4,9 +4,9 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 
-from zhiheng.api.main import create_app
-from zhiheng.bootstrap.container import Container
-from zhiheng.bootstrap.settings import Settings
+from daip.api.main import create_app
+from daip.bootstrap.container import Container
+from daip.bootstrap.settings import Settings
 
 
 @pytest.mark.parametrize('failures', [(), ('graph',), ('redis',), ('database',), ('graph', 'redis', 'database')])
@@ -58,7 +58,7 @@ async def test_all_resources_close_when_any_closer_fails(failures: tuple[str, ..
 async def test_readiness_requires_finite_nonfuture_recent_heartbeat(
     monkeypatch: pytest.MonkeyPatch, heartbeat: str | None, status: int
 ) -> None:
-    monkeypatch.setattr('zhiheng.infrastructure.worker_heartbeat.time', lambda: 1000.0)
+    monkeypatch.setattr('daip.infrastructure.worker_heartbeat.time', lambda: 1000.0)
 
     async def ok() -> None:
         pass

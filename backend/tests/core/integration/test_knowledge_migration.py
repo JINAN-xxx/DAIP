@@ -11,13 +11,13 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.legacy_schema import reconstruct
 from tests.core.schema_support import RETIRED_TABLES, active_migration_context, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def test_schema6_history_survives_and_unfrozen_chat_fails_before_provider(

@@ -11,13 +11,13 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.modules.billing.orm import Invocation, UsageAccount
+from daip.modules.models.public import ModelMessage, ModelRequest
+from daip.runtime.contracts import RunUsage
+from daip.runtime.runs import RunStore
 from tests.core.legacy_schema import insert_historical, reconstruct
 from tests.core.schema_support import assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.modules.billing.orm import Invocation, UsageAccount
-from zhiheng.modules.models.public import ModelMessage, ModelRequest
-from zhiheng.runtime.contracts import RunUsage
-from zhiheng.runtime.runs import RunStore
 
 
 async def settle_historical_run(

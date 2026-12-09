@@ -11,12 +11,12 @@ from argon2 import PasswordHasher
 from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
-from zhiheng.modules.identity.orm import IdentitySession, IdentityUser
-from zhiheng.modules.identity.public import IdentityAdminService, IdentityService
-from zhiheng.modules.identity.schema import schema_tables
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.modules.identity.admin_orm import IdentityRole, IdentityUserRole
+from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.public import IdentityAdminService, IdentityService
+from daip.modules.identity.schema import schema_tables
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 
 @pytest_asyncio.fixture

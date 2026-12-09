@@ -12,6 +12,11 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.modules.knowledge.orm import KnowledgeBase
+from daip.shared.time import utcnow
 from tests.core.integration.test_knowledge import VectorFixture
 from tests.core.integration.test_knowledge_failures import finish_job
 from tests.core.integration.test_knowledge_materials_v2 import library
@@ -25,11 +30,6 @@ from tests.core.schema_support import (
     assert_original_rows,
     assert_private_base_backfill,
 )
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.modules.knowledge.orm import KnowledgeBase
-from zhiheng.shared.time import utcnow
 
 
 async def test_populated_schema19_upgrade_keeps_original_knowledge_and_acl(  # noqa: PLR0915 - keep populated upgrade and preservation in one fixture lifecycle

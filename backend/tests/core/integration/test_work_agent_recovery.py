@@ -8,13 +8,13 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, text, update
 
+from daip.application.execution.admission import AdmissionIdentity
+from daip.bootstrap.container import Container
+from daip.modules.models.public import ModelMessage, ModelRequest
+from daip.runtime.contracts import ClaimedRun, RunUsage
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
 from tests.core.billing_support import enable_free_billing
-from zhiheng.application.execution.admission import AdmissionIdentity
-from zhiheng.bootstrap.container import Container
-from zhiheng.modules.models.public import ModelMessage, ModelRequest
-from zhiheng.runtime.contracts import ClaimedRun, RunUsage
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
 
 
 async def parent_run(admin: httpx.AsyncClient, app: FastAPI, model_id: str) -> tuple[dict[str, object], ClaimedRun]:

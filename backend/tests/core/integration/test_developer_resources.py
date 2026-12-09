@@ -65,8 +65,8 @@ async def test_owned_unindexed_and_disabled_candidates_and_shared_acl(
     c = app.state.container
     from sqlalchemy import select
 
-    from zhiheng.modules.identity.orm import IdentityUser
-    from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant
+    from daip.modules.identity.orm import IdentityUser
+    from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant
 
     async with c.database.sessions.begin() as session:
         member = await session.scalar(select(IdentityUser).where(IdentityUser.username == 'member'))

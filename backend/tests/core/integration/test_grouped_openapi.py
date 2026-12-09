@@ -45,7 +45,7 @@ async def test_grouped_resources_contract_matches_registered_routes(admin: httpx
             assert operation['responses']['422']['content']['application/json']['schema']['$ref'].endswith(
                 '/ResourceErrorEnvelope'
             )
-    from zhiheng.api.common.examples import EXAMPLE_BODIES
+    from daip.api.common.examples import EXAMPLE_BODIES
 
     routes = [
         context.original_route

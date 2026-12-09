@@ -6,10 +6,10 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 
+from daip.bootstrap.settings import Settings
+from daip.modules.chat.context_orm import SummaryTask
+from daip.modules.chat.public import ChatExecutionSpec
 from tests.core.chat_support import admit, completed, conversation, execute_with_summaries, frozen_context
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.chat.context_orm import SummaryTask
-from zhiheng.modules.chat.public import ChatExecutionSpec
 
 if TYPE_CHECKING:
     import httpx
@@ -86,7 +86,7 @@ async def test_manual_trigger_still_summarizes_a_large_window_without_changing_o
         summaries = list(await session.scalars(select(SummaryTask)))
         assert summaries and all(item.status == 'published' for item in summaries)
     calls = len(provider.requests)
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     await execute_run(app.state.container, UUID(second['id']))
     assert len(provider.requests) == calls
@@ -153,9 +153,9 @@ async def _assert_model_switch_native_charges(
 
     from sqlalchemy import func
 
-    from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation
-    from zhiheng.modules.models.public import ModelRequest
-    from zhiheng.runtime.orm import Run
+    from daip.modules.billing.orm import CreditHold, CreditLedger, Invocation
+    from daip.modules.models.public import ModelRequest
+    from daip.runtime.orm import Run
 
     container = app.state.container
     async with container.database.sessions() as session:
@@ -187,9 +187,9 @@ async def _assert_model_switch_native_charges(
 async def _assert_preserved_model_switch_checkpoint(
     app: 'FastAPI', cid: str, first_snapshot: dict, original_text: str
 ) -> None:
+    from daip.infrastructure.agents.adapters.checkpoints import CheckpointStore
+    from daip.modules.chat.public import ContextSnapshotValue
     from tests.core.chat_support import memory_head
-    from zhiheng.infrastructure.agents.adapters.checkpoints import CheckpointStore
-    from zhiheng.modules.chat.public import ContextSnapshotValue
 
     first_head = first_snapshot['agent_checkpoint_id']
     first_input = first_snapshot['agent_context']['chat_context_model_checkpoint_id']
@@ -216,11 +216,11 @@ async def test_switching_distinct_models_recomputes_policy_and_charges_each_nati
 
     from sqlalchemy import func
 
+    from daip.modules.billing.orm import CreditLedger, Invocation
+    from daip.modules.chat.public import ContextSnapshotValue
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
     from tests.core.chat_support import memory_head
-    from zhiheng.modules.billing.orm import CreditLedger, Invocation
-    from zhiheng.modules.chat.public import ContextSnapshotValue
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
 
     small_id, owner_id = await _create_priced_distinct_models(admin, app, provider, model_id)
     provider.chat_summary_output = 'Retained the original historical facts.'

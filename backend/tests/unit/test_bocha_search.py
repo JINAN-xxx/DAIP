@@ -4,8 +4,8 @@ import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from zhiheng.modules.search.adapters.bocha import ENDPOINT, MAX_RESPONSE_BYTES, BochaSearch
-from zhiheng.modules.search.public import WebSearchError, WebSearchRequest
+from daip.modules.search.adapters.bocha import ENDPOINT, MAX_RESPONSE_BYTES, BochaSearch
+from daip.modules.search.public import WebSearchError, WebSearchRequest
 
 KEY = 'test-search-credential'
 

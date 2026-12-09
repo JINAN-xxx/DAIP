@@ -8,8 +8,8 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.infrastructure.database import SCHEMA_REVISION
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.infrastructure.database import SCHEMA_REVISION
 
 
 @pytest.mark.asyncio
@@ -95,11 +95,11 @@ async def test_upgrade_from_0001_preserves_identity_connection_and_pending_run(s
 async def test_explicit_metadata_matches_fresh_migration(app: object) -> None:
     from importlib.util import find_spec
 
-    assert find_spec('zhiheng.bootstrap.schema') is not None
+    assert find_spec('daip.bootstrap.schema') is not None
     from alembic.autogenerate import compare_metadata
 
+    from daip.bootstrap.schema import schema_metadata
     from tests.core.schema_support import active_migration_context
-    from zhiheng.bootstrap.schema import schema_metadata
 
     metadata = schema_metadata()
     assert {

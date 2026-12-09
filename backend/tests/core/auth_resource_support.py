@@ -10,13 +10,7 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from tests.core.integration.test_resource_files import auth, post
-from tests.core.integration.test_resource_key_scopes import application, issue
-from tests.core.integration.test_resource_knowledge import finish, setup
-from tests.core.integration.test_resource_skills import preview
-from tests.core.provider import ProviderServer
-from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.billing.orm import (
+from daip.modules.billing.orm import (
     CreditAccount,
     CreditHold,
     CreditKeyMonth,
@@ -24,17 +18,23 @@ from zhiheng.modules.billing.orm import (
     Invocation,
     UsageAccount,
 )
-from zhiheng.modules.developer.orm import APIRequest, ResourceGrant
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.modules.knowledge.orm import (
+from daip.modules.developer.orm import APIRequest, ResourceGrant
+from daip.modules.files.orm import FileRecord
+from daip.modules.knowledge.orm import (
     KnowledgeBase,
     KnowledgeDocument,
     KnowledgeFolder,
     KnowledgeJob,
     RetrievalIntent,
 )
-from zhiheng.modules.skills.orm import Skill, SkillDraft, SkillRevision
-from zhiheng.runtime.orm import Run
+from daip.modules.skills.orm import Skill, SkillDraft, SkillRevision
+from daip.runtime.orm import Run
+from tests.core.integration.test_resource_files import auth, post
+from tests.core.integration.test_resource_key_scopes import application, issue
+from tests.core.integration.test_resource_knowledge import finish, setup
+from tests.core.integration.test_resource_skills import preview
+from tests.core.provider import ProviderServer
+from tests.core.unit.test_skill_package import markdown
 
 RESOURCE_SCOPES = [
     'files:read',
@@ -99,7 +99,7 @@ async def resource_world(
         async with app.state.container.database.sessions.begin() as session:
             row = await session.get(KnowledgeBase, UUID(base['id']))
             row.document_policy = 'legacy'
-    from zhiheng.modules.knowledge.orm import KnowledgeDefaults
+    from daip.modules.knowledge.orm import KnowledgeDefaults
 
     async with app.state.container.database.sessions() as session:
         defaults = await session.get(KnowledgeDefaults, 1)

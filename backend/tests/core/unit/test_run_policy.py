@@ -4,10 +4,10 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.application.execution import run_policy as policies
-from zhiheng.application.execution.authorization import ModelExecutionAuthorization
-from zhiheng.runtime.contracts import ClaimedRun, RunResourceType
-from zhiheng.shared.errors import AppError
+from daip.application.execution import run_policy as policies
+from daip.application.execution.authorization import ModelExecutionAuthorization
+from daip.runtime.contracts import ClaimedRun, RunResourceType
+from daip.shared.errors import AppError
 
 
 def test_every_persisted_run_type_declares_its_execution_and_projection() -> None:

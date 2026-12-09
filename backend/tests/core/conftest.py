@@ -23,7 +23,7 @@ BACKEND_SOURCE_PATH = str(Path(__file__).resolve().parents[2] / 'src')
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.settings import Settings
 
 
 @pytest.fixture
@@ -72,8 +72,8 @@ async def schema_template(tmp_path_factory: pytest.TempPathFactory) -> AsyncIter
     if os.getenv('ZHIHENG_TEST_SCHEMA_TEMPLATE') != '1' or not database_url or not redis_url:
         yield None
         return
-    from zhiheng.bootstrap.migrations import migrate
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.migrations import migrate
+    from daip.bootstrap.settings import Settings
 
     name = f'core_test_schema_{uuid4().hex}'
     resource('intent', 'postgres_database', name)
@@ -118,7 +118,7 @@ async def settings(  # noqa: PLR0912, PLR0915 - keep ownership registration and 
     schema_template: str | None,
     object_store: dict[str, str],
 ) -> AsyncIterator['Settings']:
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.settings import Settings
 
     # Native parser subprocesses must import the same source tree as pytest.
     monkeypatch.setenv('PYTHONPATH', BACKEND_SOURCE_PATH)
@@ -140,7 +140,7 @@ async def settings(  # noqa: PLR0912, PLR0915 - keep ownership registration and 
     from redis.asyncio import Redis
     from sqlalchemy import event
 
-    from zhiheng.runtime.orm import Outbox
+    from daip.runtime.orm import Outbox
 
     instance = Settings(
         **object_store,
@@ -184,7 +184,7 @@ async def settings(  # noqa: PLR0912, PLR0915 - keep ownership registration and 
         return await original(queue, *args, **kwargs)
 
     monkeypatch.setattr(ArqRedis, 'enqueue_job', register_enqueue)
-    from zhiheng.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
+    from daip.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
 
     original_rpc = GraphVectorRPC._invoke
 
@@ -263,8 +263,8 @@ def object_store() -> Iterator[dict[str, str]]:
 
 @pytest_asyncio.fixture
 async def app(settings: 'Settings') -> AsyncIterator['FastAPI']:
-    from zhiheng.api.main import create_app
-    from zhiheng.bootstrap.migrations import migrate
+    from daip.api.main import create_app
+    from daip.bootstrap.migrations import migrate
 
     await migrate(settings)
     application = create_app(settings)

@@ -11,14 +11,14 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ModelProvider
+from daip.modules.work.orm import WorkSandboxLease
+from daip.runtime.orm import Run
 from tests.core.integration.test_model_timeouts import ScriptedProvider
 from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
 from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
 from tests.core.integration.test_workspace_search import SOURCE_URL, search_provider
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ModelProvider
-from zhiheng.modules.work.orm import WorkSandboxLease
-from zhiheng.runtime.orm import Run
 
 
 async def create_task(admin: httpx.AsyncClient, model_id: str, goal: str) -> dict[str, object]:

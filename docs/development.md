@@ -23,7 +23,7 @@ cd backend
 python -m ruff check --config ruff.toml src tests/unit tests/core ../tools
 python -m ruff format --check --config ruff.toml src tests/unit tests/core ../tools
 python -m mypy --config-file pyproject.toml
-python ../tools/check_architecture.py src/zhiheng
+python ../tools/check_architecture.py src/daip
 python -m pytest tests/unit -q
 ~~~
 

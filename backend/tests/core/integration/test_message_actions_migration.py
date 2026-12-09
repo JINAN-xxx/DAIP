@@ -6,13 +6,13 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.modules.chat.orm import Conversation
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.schema_support import RENAMED_COLUMNS, RETIRED_COLUMNS, RETIRED_TABLES, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.modules.chat.orm import Conversation
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
 
 
 def quoted(name: str) -> str:

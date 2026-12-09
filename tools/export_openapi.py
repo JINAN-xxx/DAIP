@@ -9,8 +9,8 @@ import httpx
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
-from zhiheng.api.main import create_app
-from zhiheng.bootstrap.settings import Settings
+from daip.api.main import create_app
+from daip.bootstrap.settings import Settings
 
 SCHEMAS = ('resources-v1.json', 'inference-v1.json')
 

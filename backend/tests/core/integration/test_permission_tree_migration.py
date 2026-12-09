@@ -7,9 +7,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from daip.bootstrap.settings import Settings
 from tests.core.integration.test_admin_console_migration import _version
 from tests.core.permission_support import grants
-from zhiheng.bootstrap.settings import Settings
 
 
 async def test_0034_converts_stored_grants_and_preserves_role_identity(settings: Settings) -> None:

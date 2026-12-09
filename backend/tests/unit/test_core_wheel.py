@@ -11,172 +11,172 @@ SOURCE_ROOT = Path(__file__).resolve().parents[3]
 CHECKER_PATH = SOURCE_ROOT / 'tools/check_core_wheel.py'
 BACKEND_ROOT = SOURCE_ROOT / 'backend'
 MIGRATION_ROOT = BACKEND_ROOT / 'migrations'
-DATABASE_MODULE = 'zhiheng/infrastructure/database.py'
-MIGRATION_PREFIX = 'zhiheng_platform-0.1.0.data/data/share/zhiheng/migrations/'
+DATABASE_MODULE = 'daip/infrastructure/database.py'
+MIGRATION_PREFIX = 'daip_platform-0.1.0.data/data/share/daip/migrations/'
 MIGRATION_FILES = {
     MIGRATION_PREFIX + path.relative_to(MIGRATION_ROOT).as_posix(): path
     for path in [MIGRATION_ROOT / 'env.py', *sorted((MIGRATION_ROOT / 'versions').glob('*.py'))]
 }
-DIST_INFO = 'zhiheng_platform-0.1.0.dist-info'
+DIST_INFO = 'daip_platform-0.1.0.dist-info'
 METADATA_MEMBER = DIST_INFO + '/METADATA'
 LICENSE_METADATA = (
-    'Metadata-Version: 2.4\nName: zhiheng-platform\nVersion: 0.1.0\n'
+    'Metadata-Version: 2.4\nName: daip-platform\nVersion: 0.1.0\n'
     'License-Expression: MIT\nLicense-File: LICENSE\nLicense-File: THIRD_PARTY_NOTICES.md\n'
 )
 REQUIRED_MEMBERS = (
-    'zhiheng/cli/main.py',
-    'zhiheng/__init__.py',
-    'zhiheng/py.typed',
+    'daip/cli/main.py',
+    'daip/__init__.py',
+    'daip/py.typed',
     DATABASE_MODULE,
-    'zhiheng/shared/references.py',
-    'zhiheng/application/developer/management.py',
-    'zhiheng/modules/billing/public.py',
-    'zhiheng/modules/billing/contracts.py',
-    'zhiheng/modules/billing/orm.py',
-    'zhiheng/modules/billing/service.py',
-    'zhiheng/modules/billing/queries.py',
-    'zhiheng/modules/billing/projections.py',
-    'zhiheng/modules/billing/rates.py',
-    'zhiheng/modules/billing/commands.py',
-    'zhiheng/modules/billing/pricing.py',
-    'zhiheng/modules/billing/usage.py',
-    'zhiheng/modules/billing/ports.py',
-    'zhiheng/modules/billing/gate.py',
-    'zhiheng/application/billing/management.py',
-    'zhiheng/api/console/billing.py',
-    'zhiheng/api/main.py',
-    'zhiheng/api/common/openapi.py',
-    'zhiheng/api/common/examples.py',
-    'zhiheng/api/console/router.py',
-    'zhiheng/api/resources/router.py',
-    'zhiheng/api/inference/router.py',
-    'zhiheng/api/inference/schemas.py',
-    'zhiheng/api/inference/streaming.py',
-    'zhiheng/api/resources/schemas/files.py',
-    'zhiheng/api/resources/schemas/knowledge.py',
-    'zhiheng/api/resources/schemas/skills.py',
-    'zhiheng/api/resources/schemas/operations.py',
-    'zhiheng/application/developer/resources.py',
-    'zhiheng/application/identity/__init__.py',
-    'zhiheng/application/identity/accounts.py',
-    'zhiheng/modules/skills/public.py',
-    'zhiheng/modules/skills/package.py',
-    'zhiheng/modules/skills/validation.py',
-    'zhiheng/api/console/skills.py',
-    'zhiheng/modules/agents/public.py',
-    'zhiheng/modules/agents/LICENSE',
-    'zhiheng/application/agents/runs.py',
-    'zhiheng/application/agents/execution.py',
-    'zhiheng/modules/agents/execution.py',
-    'zhiheng/shared/agent.py',
-    'zhiheng/modules/models/summary.py',
-    'zhiheng/modules/work/history.py',
-    'zhiheng/api/console/agents.py',
-    'zhiheng/api/inference/agents.py',
-    'zhiheng/modules/work/public.py',
-    'zhiheng/application/work/runs.py',
-    'zhiheng/application/work/agent.py',
-    'zhiheng/application/work/context.py',
-    'zhiheng/application/work/execution.py',
-    'zhiheng/application/work/snapshots.py',
-    'zhiheng/application/work/tools.py',
-    'zhiheng/modules/work/agent.py',
-    'zhiheng/modules/work/agent_contracts.py',
-    'zhiheng/modules/work/agent_ports.py',
-    'zhiheng/infrastructure/agents/adapters/workspace.py',
-    'zhiheng/infrastructure/sandbox/__init__.py',
-    'zhiheng/infrastructure/sandbox/contracts.py',
-    'zhiheng/infrastructure/sandbox/paths.py',
-    'zhiheng/infrastructure/sandbox/adapters/opensandbox.py',
-    'zhiheng/bootstrap/sandbox.py',
-    'zhiheng/application/files/objects.py',
-    'zhiheng/modules/files/workspace_contracts.py',
-    'zhiheng/modules/files/adapters/workspace.py',
-    'zhiheng/modules/files/adapters/workspace_worker.py',
-    'zhiheng/application/chat/agent.py',
-    'zhiheng/application/models/trials.py',
-    'zhiheng/modules/models/capacity.py',
-    'zhiheng/modules/models/connections.py',
-    'zhiheng/modules/models/catalog.py',
-    'zhiheng/modules/models/bindings.py',
-    'zhiheng/modules/models/configuration.py',
-    'zhiheng/modules/models/rates.py',
-    'zhiheng/modules/models/projections.py',
-    'zhiheng/bootstrap/preflight.py',
-    'zhiheng/modules/files/parsing.py',
-    'zhiheng/modules/files/parsing_contracts.py',
-    'zhiheng/modules/files/parsing_orm.py',
-    'zhiheng/modules/files/adapters/native.py',
-    'zhiheng/modules/files/adapters/mineru.py',
-    'zhiheng/modules/files/adapters/mineru_cloud.py',
-    'zhiheng/infrastructure/agents/adapters/agent.py',
-    'zhiheng/modules/chat/execution.py',
-    'zhiheng/infrastructure/agents/adapters/checkpoints.py',
-    'zhiheng/application/execution/__init__.py',
-    'zhiheng/application/execution/admission.py',
-    'zhiheng/application/execution/authorization.py',
-    'zhiheng/application/execution/executor.py',
-    'zhiheng/application/execution/lifecycle.py',
-    'zhiheng/application/execution/recovery.py',
-    'zhiheng/api/console/work.py',
-    'zhiheng/api/console/files.py',
-    'zhiheng/modules/files/public.py',
-    'zhiheng/modules/files/jobs.py',
-    'zhiheng/modules/files/service.py',
-    'zhiheng/modules/files/queries.py',
-    'zhiheng/modules/files/lifecycle.py',
-    'zhiheng/modules/files/references.py',
-    'zhiheng/modules/files/metadata.py',
-    'zhiheng/infrastructure/file_storage.py',
-    'zhiheng/bootstrap/file_storage.py',
-    'zhiheng/cli/files.py',
-    'zhiheng/cli/legacy_files.py',
-    'zhiheng/modules/files/storage_migration.py',
-    'zhiheng/modules/files/adapters/native_worker.py',
-    'zhiheng/modules/knowledge/adapters/milvus.py',
-    'zhiheng/modules/knowledge/adapters/milvus_rpc.py',
-    'zhiheng/modules/knowledge/build.py',
-    'zhiheng/modules/knowledge/service.py',
-    'zhiheng/modules/knowledge/materials.py',
-    'zhiheng/modules/knowledge/build_admission.py',
-    'zhiheng/modules/knowledge/migration.py',
-    'zhiheng/modules/knowledge/references.py',
-    'zhiheng/modules/knowledge/values.py',
-    'zhiheng/modules/knowledge/retrieval.py',
-    'zhiheng/modules/knowledge/generations.py',
-    'zhiheng/application/knowledge/preparation.py',
-    'zhiheng/application/knowledge/jobs.py',
-    'zhiheng/api/console/knowledge.py',
-    'zhiheng/api/console/knowledge_graph.py',
-    'zhiheng/application/knowledge/graph/jobs.py',
-    'zhiheng/application/knowledge/graph/runs.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/LICENSE',
-    'zhiheng/modules/knowledge/adapters/lightrag/tokenizer.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/TIKTOKEN_LICENSE',
-    'zhiheng/modules/knowledge/adapters/lightrag/tokenizer_spec.json',
-    'zhiheng/modules/knowledge/adapters/lightrag/o200k_base.tiktoken',
-    'zhiheng/modules/knowledge/adapters/lightrag/__init__.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/policy.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/catalog.json',
-    'zhiheng/modules/knowledge/adapters/lightrag/factory.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/gc.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/managed.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/owned_loop.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/postgres.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/registry.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/results.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/schema.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/sdk.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/sdk_hashes.json',
-    'zhiheng/modules/knowledge/adapters/lightrag/storage.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/transport.py',
-    'zhiheng/modules/knowledge/adapters/lightrag/vector.py',
-    'zhiheng/modules/knowledge/graph/contracts.py',
-    'zhiheng/modules/knowledge/graph/lifecycle.py',
-    'zhiheng/modules/knowledge/graph/orm.py',
-    'zhiheng/modules/knowledge/graph/service.py',
-    'zhiheng/modules/knowledge/graph/store.py',
-    'zhiheng/worker/graph_runner.py',
+    'daip/shared/references.py',
+    'daip/application/developer/management.py',
+    'daip/modules/billing/public.py',
+    'daip/modules/billing/contracts.py',
+    'daip/modules/billing/orm.py',
+    'daip/modules/billing/service.py',
+    'daip/modules/billing/queries.py',
+    'daip/modules/billing/projections.py',
+    'daip/modules/billing/rates.py',
+    'daip/modules/billing/commands.py',
+    'daip/modules/billing/pricing.py',
+    'daip/modules/billing/usage.py',
+    'daip/modules/billing/ports.py',
+    'daip/modules/billing/gate.py',
+    'daip/application/billing/management.py',
+    'daip/api/console/billing.py',
+    'daip/api/main.py',
+    'daip/api/common/openapi.py',
+    'daip/api/common/examples.py',
+    'daip/api/console/router.py',
+    'daip/api/resources/router.py',
+    'daip/api/inference/router.py',
+    'daip/api/inference/schemas.py',
+    'daip/api/inference/streaming.py',
+    'daip/api/resources/schemas/files.py',
+    'daip/api/resources/schemas/knowledge.py',
+    'daip/api/resources/schemas/skills.py',
+    'daip/api/resources/schemas/operations.py',
+    'daip/application/developer/resources.py',
+    'daip/application/identity/__init__.py',
+    'daip/application/identity/accounts.py',
+    'daip/modules/skills/public.py',
+    'daip/modules/skills/package.py',
+    'daip/modules/skills/validation.py',
+    'daip/api/console/skills.py',
+    'daip/modules/agents/public.py',
+    'daip/modules/agents/LICENSE',
+    'daip/application/agents/runs.py',
+    'daip/application/agents/execution.py',
+    'daip/modules/agents/execution.py',
+    'daip/shared/agent.py',
+    'daip/modules/models/summary.py',
+    'daip/modules/work/history.py',
+    'daip/api/console/agents.py',
+    'daip/api/inference/agents.py',
+    'daip/modules/work/public.py',
+    'daip/application/work/runs.py',
+    'daip/application/work/agent.py',
+    'daip/application/work/context.py',
+    'daip/application/work/execution.py',
+    'daip/application/work/snapshots.py',
+    'daip/application/work/tools.py',
+    'daip/modules/work/agent.py',
+    'daip/modules/work/agent_contracts.py',
+    'daip/modules/work/agent_ports.py',
+    'daip/infrastructure/agents/adapters/workspace.py',
+    'daip/infrastructure/sandbox/__init__.py',
+    'daip/infrastructure/sandbox/contracts.py',
+    'daip/infrastructure/sandbox/paths.py',
+    'daip/infrastructure/sandbox/adapters/opensandbox.py',
+    'daip/bootstrap/sandbox.py',
+    'daip/application/files/objects.py',
+    'daip/modules/files/workspace_contracts.py',
+    'daip/modules/files/adapters/workspace.py',
+    'daip/modules/files/adapters/workspace_worker.py',
+    'daip/application/chat/agent.py',
+    'daip/application/models/trials.py',
+    'daip/modules/models/capacity.py',
+    'daip/modules/models/connections.py',
+    'daip/modules/models/catalog.py',
+    'daip/modules/models/bindings.py',
+    'daip/modules/models/configuration.py',
+    'daip/modules/models/rates.py',
+    'daip/modules/models/projections.py',
+    'daip/bootstrap/preflight.py',
+    'daip/modules/files/parsing.py',
+    'daip/modules/files/parsing_contracts.py',
+    'daip/modules/files/parsing_orm.py',
+    'daip/modules/files/adapters/native.py',
+    'daip/modules/files/adapters/mineru.py',
+    'daip/modules/files/adapters/mineru_cloud.py',
+    'daip/infrastructure/agents/adapters/agent.py',
+    'daip/modules/chat/execution.py',
+    'daip/infrastructure/agents/adapters/checkpoints.py',
+    'daip/application/execution/__init__.py',
+    'daip/application/execution/admission.py',
+    'daip/application/execution/authorization.py',
+    'daip/application/execution/executor.py',
+    'daip/application/execution/lifecycle.py',
+    'daip/application/execution/recovery.py',
+    'daip/api/console/work.py',
+    'daip/api/console/files.py',
+    'daip/modules/files/public.py',
+    'daip/modules/files/jobs.py',
+    'daip/modules/files/service.py',
+    'daip/modules/files/queries.py',
+    'daip/modules/files/lifecycle.py',
+    'daip/modules/files/references.py',
+    'daip/modules/files/metadata.py',
+    'daip/infrastructure/file_storage.py',
+    'daip/bootstrap/file_storage.py',
+    'daip/cli/files.py',
+    'daip/cli/legacy_files.py',
+    'daip/modules/files/storage_migration.py',
+    'daip/modules/files/adapters/native_worker.py',
+    'daip/modules/knowledge/adapters/milvus.py',
+    'daip/modules/knowledge/adapters/milvus_rpc.py',
+    'daip/modules/knowledge/build.py',
+    'daip/modules/knowledge/service.py',
+    'daip/modules/knowledge/materials.py',
+    'daip/modules/knowledge/build_admission.py',
+    'daip/modules/knowledge/migration.py',
+    'daip/modules/knowledge/references.py',
+    'daip/modules/knowledge/values.py',
+    'daip/modules/knowledge/retrieval.py',
+    'daip/modules/knowledge/generations.py',
+    'daip/application/knowledge/preparation.py',
+    'daip/application/knowledge/jobs.py',
+    'daip/api/console/knowledge.py',
+    'daip/api/console/knowledge_graph.py',
+    'daip/application/knowledge/graph/jobs.py',
+    'daip/application/knowledge/graph/runs.py',
+    'daip/modules/knowledge/adapters/lightrag/LICENSE',
+    'daip/modules/knowledge/adapters/lightrag/tokenizer.py',
+    'daip/modules/knowledge/adapters/lightrag/TIKTOKEN_LICENSE',
+    'daip/modules/knowledge/adapters/lightrag/tokenizer_spec.json',
+    'daip/modules/knowledge/adapters/lightrag/o200k_base.tiktoken',
+    'daip/modules/knowledge/adapters/lightrag/__init__.py',
+    'daip/modules/knowledge/adapters/lightrag/policy.py',
+    'daip/modules/knowledge/adapters/lightrag/catalog.json',
+    'daip/modules/knowledge/adapters/lightrag/factory.py',
+    'daip/modules/knowledge/adapters/lightrag/gc.py',
+    'daip/modules/knowledge/adapters/lightrag/managed.py',
+    'daip/modules/knowledge/adapters/lightrag/owned_loop.py',
+    'daip/modules/knowledge/adapters/lightrag/postgres.py',
+    'daip/modules/knowledge/adapters/lightrag/registry.py',
+    'daip/modules/knowledge/adapters/lightrag/results.py',
+    'daip/modules/knowledge/adapters/lightrag/schema.py',
+    'daip/modules/knowledge/adapters/lightrag/sdk.py',
+    'daip/modules/knowledge/adapters/lightrag/sdk_hashes.json',
+    'daip/modules/knowledge/adapters/lightrag/storage.py',
+    'daip/modules/knowledge/adapters/lightrag/transport.py',
+    'daip/modules/knowledge/adapters/lightrag/vector.py',
+    'daip/modules/knowledge/graph/contracts.py',
+    'daip/modules/knowledge/graph/lifecycle.py',
+    'daip/modules/knowledge/graph/orm.py',
+    'daip/modules/knowledge/graph/service.py',
+    'daip/modules/knowledge/graph/store.py',
+    'daip/worker/graph_runner.py',
     *MIGRATION_FILES,
 )
 
@@ -203,7 +203,7 @@ def write_wheel(
     for filename in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         entries[f'{DIST_INFO}/licenses/{filename}'] = (SOURCE_ROOT / filename).read_bytes()
     entries.update(contents or {})
-    path = directory / 'zhiheng_platform-0.1.0-py3-none-any.whl'
+    path = directory / 'daip_platform-0.1.0-py3-none-any.whl'
     with zipfile.ZipFile(path, 'w') as archive:
         for member, content in entries.items():
             if member not in omit:
@@ -221,17 +221,17 @@ def test_accepts_core_and_builtin_cli(verify_wheel: Callable[[Path], Path], tmp_
     'forbidden',
     [
         '.env',
-        'zhiheng/.env.production',
+        'daip/.env.production',
         'config/env.py',
         'plugins/ai/hooks.py',
         'legacy/backend/app.py',
         'cli/main.py',
-        'zhiheng/modules/models/adapters/chat_agent.py',
-        'zhiheng/modules/agents/context.py',
-        'zhiheng/modules/agents/history.py',
-        'zhiheng/modules/chat/summary_policy.py',
-        'zhiheng/modules/chat/adapters/agent.py',
-        'zhiheng/modules/chat/adapters/checkpoints.py',
+        'daip/modules/models/adapters/chat_agent.py',
+        'daip/modules/agents/context.py',
+        'daip/modules/agents/history.py',
+        'daip/modules/chat/summary_policy.py',
+        'daip/modules/chat/adapters/agent.py',
+        'daip/modules/chat/adapters/checkpoints.py',
     ],
 )
 def test_rejects_environment_or_legacy_files(
@@ -244,9 +244,9 @@ def test_rejects_environment_or_legacy_files(
 
 
 def test_rejects_a_wheel_missing_the_cli(verify_wheel: Callable[[Path], Path], tmp_path: Path) -> None:
-    write_wheel(tmp_path, ('zhiheng/__init__.py', 'zhiheng/py.typed'))
+    write_wheel(tmp_path, ('daip/__init__.py', 'daip/py.typed'))
 
-    with pytest.raises(ValueError, match=r'zhiheng/cli/main\.py'):
+    with pytest.raises(ValueError, match=r'daip/cli/main\.py'):
         verify_wheel(tmp_path)
 
 
@@ -282,14 +282,14 @@ def test_rejects_wheel_with_mismatched_runtime_schema_version(
         verify_wheel(tmp_path)
 
 
-@pytest.mark.parametrize('member', ['zhiheng/modules/billing/public.py', 'zhiheng/api/console/billing.py'])
+@pytest.mark.parametrize('member', ['daip/modules/billing/public.py', 'daip/api/console/billing.py'])
 def test_requires_platform_billing_resources(verify_wheel: Callable[[Path], Path], tmp_path: Path, member: str) -> None:
     write_wheel(tmp_path, tuple(name for name in REQUIRED_MEMBERS if name != member))
     with pytest.raises(ValueError, match='missing'):
         verify_wheel(tmp_path)
 
 
-@pytest.mark.parametrize('member', ['zhiheng/shared/references.py', 'zhiheng/application/developer/management.py'])
+@pytest.mark.parametrize('member', ['daip/shared/references.py', 'daip/application/developer/management.py'])
 def test_requires_resource_lifecycle_services(
     verify_wheel: Callable[[Path], Path], tmp_path: Path, member: str
 ) -> None:
@@ -301,10 +301,10 @@ def test_requires_resource_lifecycle_services(
 @pytest.mark.parametrize(
     'member',
     [
-        'zhiheng/application/work/tools.py',
-        'zhiheng/infrastructure/agents/adapters/workspace.py',
-        'zhiheng/infrastructure/sandbox/adapters/opensandbox.py',
-        'zhiheng/modules/files/adapters/workspace_worker.py',
+        'daip/application/work/tools.py',
+        'daip/infrastructure/agents/adapters/workspace.py',
+        'daip/infrastructure/sandbox/adapters/opensandbox.py',
+        'daip/modules/files/adapters/workspace_worker.py',
     ],
 )
 def test_requires_workspace_execution_resources(
@@ -370,7 +370,7 @@ def test_rejects_backend_license_copy_drift(tmp_path: Path, filename: str) -> No
 
 def fixture_source_package(directory: Path) -> None:
     for member in REQUIRED_MEMBERS:
-        if member.startswith('zhiheng/') and member.endswith('.py'):
+        if member.startswith('daip/') and member.endswith('.py'):
             path = directory / member
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((BACKEND_ROOT / 'src' / member).read_bytes() if member == DATABASE_MODULE else b'')
@@ -410,7 +410,7 @@ def test_rejects_source_with_mismatched_runtime_schema_version(tmp_path: Path) -
 def test_rejects_deleted_module_left_in_build_cache(tmp_path: Path) -> None:
     source = tmp_path / 'src'
     fixture_source_package(source)
-    write_wheel(tmp_path, (*REQUIRED_MEMBERS, 'zhiheng/obsolete_cached_module.py'))
+    write_wheel(tmp_path, (*REQUIRED_MEMBERS, 'daip/obsolete_cached_module.py'))
     verifier = cast('Callable[..., Path]', runpy.run_path(str(CHECKER_PATH))['verify_core_wheel'])
     with pytest.raises(ValueError, match='unexpected'):
         verifier(tmp_path, source_root=source)
@@ -419,7 +419,7 @@ def test_rejects_deleted_module_left_in_build_cache(tmp_path: Path) -> None:
 def test_rejects_missing_new_source_file_in_wheel(tmp_path: Path) -> None:
     source = tmp_path / 'src'
     fixture_source_package(source)
-    (source / 'zhiheng/new_module.py').write_text('# new source')
+    (source / 'daip/new_module.py').write_text('# new source')
     write_wheel(tmp_path, REQUIRED_MEMBERS)
     verifier = cast('Callable[..., Path]', runpy.run_path(str(CHECKER_PATH))['verify_core_wheel'])
     with pytest.raises(ValueError, match='missing'):
@@ -429,7 +429,7 @@ def test_rejects_missing_new_source_file_in_wheel(tmp_path: Path) -> None:
 def test_rejects_stale_contents_under_an_existing_module_name(tmp_path: Path) -> None:
     source = tmp_path / 'src'
     fixture_source_package(source)
-    (source / 'zhiheng/cli/main.py').write_text('# updated source')
+    (source / 'daip/cli/main.py').write_text('# updated source')
     write_wheel(tmp_path, REQUIRED_MEMBERS)
     verifier = cast('Callable[..., Path]', runpy.run_path(str(CHECKER_PATH))['verify_core_wheel'])
     with pytest.raises(ValueError, match='content differs'):

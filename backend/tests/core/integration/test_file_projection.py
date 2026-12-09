@@ -6,12 +6,12 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import event, select
 
-from zhiheng.modules.files.orm import FileGrant, FileRecord, FileReference
-from zhiheng.modules.files.public import FileBinding, FileQuery, resource_page
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
+from daip.modules.files.orm import FileGrant, FileRecord, FileReference
+from daip.modules.files.public import FileBinding, FileQuery, resource_page
+from daip.modules.identity.orm import IdentityUser
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
 
 
 def file_record(owner_id: UUID, index: int) -> FileRecord:

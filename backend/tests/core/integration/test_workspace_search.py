@@ -10,6 +10,8 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import func, select
 
+from daip.modules.search.adapters.bocha import BochaSearch
+from daip.modules.work.orm import WorkSandboxLease
 from tests.core.integration.test_platform_module_permissions import grant, member
 from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
 from tests.core.integration.test_work_agent_execution import (
@@ -17,8 +19,6 @@ from tests.core.integration.test_work_agent_execution import (
 )
 from tests.core.permission_support import grants
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.modules.search.adapters.bocha import BochaSearch
-from zhiheng.modules.work.orm import WorkSandboxLease
 
 SEARCH_KEY = 'fixture-search-credential'
 SOURCE_URL = 'https://example.org/official-docs'

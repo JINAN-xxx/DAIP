@@ -4,9 +4,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.knowledge.adapters import milvus
-from zhiheng.modules.knowledge.vector import VectorSpec
-from zhiheng.shared.errors import AppError
+from daip.modules.knowledge.adapters import milvus
+from daip.modules.knowledge.vector import VectorSpec
+from daip.shared.errors import AppError
 
 
 def spec(version: int = 2) -> VectorSpec:

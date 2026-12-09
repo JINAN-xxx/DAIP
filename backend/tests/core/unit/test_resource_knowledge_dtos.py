@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.api.resources.schemas.knowledge import CreateRequest, FolderPatchRequest, PatchRequest, QueryBody
+from daip.api.resources.schemas.knowledge import CreateRequest, FolderPatchRequest, PatchRequest, QueryBody
 
 
 def test_knowledge_wire_text_cleaning_none_and_query_whitespace() -> None:

@@ -14,14 +14,14 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy.engine import make_url
 
+from daip.bootstrap.settings import Settings
+from daip.modules.knowledge.graph.contracts import GraphConfig, GraphFrozen
+from daip.modules.knowledge.orm import KnowledgeBase
+from daip.modules.models.public import ModelBinding
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job, source
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.knowledge.graph.contracts import GraphConfig, GraphFrozen
-from zhiheng.modules.knowledge.orm import KnowledgeBase
-from zhiheng.modules.models.public import ModelBinding
 
 
 def evidence(name: str, value: object) -> None:

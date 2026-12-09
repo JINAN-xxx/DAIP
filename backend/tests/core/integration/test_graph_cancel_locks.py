@@ -8,15 +8,15 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.modules.knowledge.adapters.milvus import MilvusStore
+from daip.modules.knowledge.graph.contracts import GraphFrozen
+from daip.modules.knowledge.orm import KnowledgeBase
+from daip.shared.principal import Principal
 from tests.core.graph_fixtures import evidence, graph_base, graph_role
 from tests.core.integration.test_knowledge_milvus import (
     real_vectors as real_vectors,  # noqa: PLC0414 - explicitly export the value-bearing pytest fixture under its original name
 )
 from tests.core.provider import ProviderServer
-from zhiheng.modules.knowledge.adapters.milvus import MilvusStore
-from zhiheng.modules.knowledge.graph.contracts import GraphFrozen
-from zhiheng.modules.knowledge.orm import KnowledgeBase
-from zhiheng.shared.principal import Principal
 
 MODE = ContextVar('graph_lock_test_mode', default='')
 

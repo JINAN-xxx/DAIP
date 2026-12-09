@@ -76,8 +76,8 @@ async def test_rate_cards_freeze_public_reservations(admin: httpx.AsyncClient, m
 
     from sqlalchemy import select
 
-    from zhiheng.modules.billing.orm import Invocation
-    from zhiheng.worker.execution import execute_run
+    from daip.modules.billing.orm import Invocation
+    from daip.worker.execution import execute_run
 
     rate = await admin.post(
         f'/api/models/{model_id}/rate-cards',
@@ -153,7 +153,7 @@ async def provision(admin: httpx.AsyncClient, model_id: str, **limits: object) -
 
 
 async def admitted(container: object, secret: str, model_id: str) -> object:
-    from zhiheng.modules.models.public import ModelMessage
+    from daip.modules.models.public import ModelMessage
 
     async with container.database.sessions.begin() as session:
         return await container.public_runs.admit(
@@ -168,7 +168,7 @@ async def admitted(container: object, secret: str, model_id: str) -> object:
 
 @pytest.mark.asyncio
 async def test_rotation_zero_grace_and_owner_disable(admin: httpx.AsyncClient, model_id: str, app: object) -> None:
-    from zhiheng.modules.identity.orm import IdentityUser
+    from daip.modules.identity.orm import IdentityUser
 
     application_id, key = await provision(admin, model_id)
     base = f'/api/developer/applications/{application_id}/keys/{key["id"]}'
@@ -195,17 +195,17 @@ async def test_atomic_admission_unknown_usage_and_recovery(
 
     from sqlalchemy import func, select
 
-    from zhiheng.modules.billing.orm import Invocation, UsageAccount
-    from zhiheng.shared.errors import AppError
-    from zhiheng.shared.time import utcnow
-    from zhiheng.worker.execution import execute_run
+    from daip.modules.billing.orm import Invocation, UsageAccount
+    from daip.shared.errors import AppError
+    from daip.shared.time import utcnow
+    from daip.worker.execution import execute_run
 
     assert (await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'no-usage'})).status_code == 200
     application_id, key = await provision(admin, model_id, rpm_limit=1)
     container = app.state.container
     # This assertion concerns competing requests within a single RPM window.
     now = utcnow()
-    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: now)
+    monkeypatch.setattr('daip.modules.developer.limits.utcnow', lambda: now)
     outcomes = await asyncio.gather(
         *(admitted(container, key['api_key'], model_id) for _ in range(6)), return_exceptions=True
     )
@@ -233,7 +233,7 @@ async def test_atomic_admission_unknown_usage_and_recovery(
 
 @pytest.mark.asyncio
 async def test_budget_zero_currency_and_input_validation(admin: httpx.AsyncClient, model_id: str, app: object) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     _, key = await provision(admin, model_id, monthly_budget='0')
     run, _ = await admitted(app.state.container, key['api_key'], model_id)
@@ -258,9 +258,9 @@ async def test_model_key_reference_guard_and_frozen_connection(
 ) -> None:
     from sqlalchemy import select
 
-    from zhiheng.modules.models.orm import ConnectionRevision
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
+    from daip.modules.models.orm import ConnectionRevision
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
 
     _, key = await provision(admin, model_id)
     run, _ = await admitted(app.state.container, key['api_key'], model_id)
@@ -357,7 +357,7 @@ async def test_cached_tokens_use_frozen_cache_price(admin: httpx.AsyncClient, mo
     await prepare(admin, app, model_id)
     from decimal import Decimal
 
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'cached'})
     application_id, key = await provision(admin, model_id)
@@ -407,7 +407,7 @@ async def test_key_validation_and_database_secret_boundary(
 
     from sqlalchemy import select
 
-    from zhiheng.modules.developer.orm import DeveloperKey
+    from daip.modules.developer.orm import DeveloperKey
 
     application = (
         await admin.post('/api/developer/applications', json={'code': uuid4().hex, 'name': 'Validation'})
@@ -447,11 +447,11 @@ async def test_concurrency_release_and_original_minute_settlement(
 
     from sqlalchemy import select
 
-    from zhiheng.modules.billing.orm import Invocation
-    from zhiheng.modules.developer.orm import KeyMinuteBucket
-    from zhiheng.shared.errors import AppError
-    from zhiheng.shared.time import utcnow
-    from zhiheng.worker.execution import execute_run
+    from daip.modules.billing.orm import Invocation
+    from daip.modules.developer.orm import KeyMinuteBucket
+    from daip.shared.errors import AppError
+    from daip.shared.time import utcnow
+    from daip.worker.execution import execute_run
 
     _, key = await provision(admin, model_id, concurrency_limit=1)
     container = app.state.container
@@ -464,7 +464,7 @@ async def test_concurrency_release_and_original_minute_settlement(
         await container.usage.settle(session, first.id, rejected_before_execution=True)
     second, _ = await admitted(container, key['api_key'], model_id)
     future = utcnow() + timedelta(days=32, minutes=2)
-    monkeypatch.setattr('zhiheng.modules.developer.limits.utcnow', lambda: future)
+    monkeypatch.setattr('daip.modules.developer.limits.utcnow', lambda: future)
     await execute_run(container, second.id)
     third, _ = await admitted(container, key['api_key'], model_id)
     async with container.database.sessions.begin() as session:

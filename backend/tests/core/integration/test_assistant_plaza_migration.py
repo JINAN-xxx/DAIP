@@ -7,11 +7,11 @@ from alembic.config import Config
 from fastapi import FastAPI
 from sqlalchemy import Connection, text
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.database import SCHEMA_REVISION, Database
+from daip.shared.errors import AppError
 from tests.core.integration.test_assistant_langchain import assistant, conversation
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.database import SCHEMA_REVISION, Database
-from zhiheng.shared.errors import AppError
 
 
 async def test_previous_release_upgrades_existing_private_assistants(settings: Settings) -> None:

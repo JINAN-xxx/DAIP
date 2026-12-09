@@ -6,6 +6,14 @@ from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.agents.public import AgentConfig
+from daip.modules.identity.public import IdentityService
+from daip.modules.skills.orm import Skill, SkillRevision
+from daip.modules.skills.public import SkillService, require_frozen_available, resolve_selection
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
 from tests.core.integration.test_assistant_langchain import assistant, execute, send
 from tests.core.integration.test_assistant_plaza import approve_plaza
 from tests.core.integration.test_builtin_role_migration import _version
@@ -13,14 +21,6 @@ from tests.core.integration.test_skills import install
 from tests.core.permission_support import account, grants
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_skill_package import archive, markdown
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.agents.public import AgentConfig
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.skills.orm import Skill, SkillRevision
-from zhiheng.modules.skills.public import SkillService, require_frozen_available, resolve_selection
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
 
 APPLICATIONS = '/api/skills/platform/applications'
 

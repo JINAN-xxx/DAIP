@@ -4,14 +4,14 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.bootstrap.settings import Settings
+from daip.modules.identity.public import IdentityService
+from daip.modules.skills.orm import Skill, SkillRevision
+from daip.modules.skills.package import SkillPackageParser
+from daip.shared.time import utcnow
 from tests.core.integration.test_builtin_role_migration import _version
 from tests.core.legacy_schema import insert_historical
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.identity.public import IdentityService
-from zhiheng.modules.skills.orm import Skill, SkillRevision
-from zhiheng.modules.skills.package import SkillPackageParser
-from zhiheng.shared.time import utcnow
 
 NEW_SKILLS = {'meeting-minutes', 'requirements-clarification', 'writing-polish'}
 

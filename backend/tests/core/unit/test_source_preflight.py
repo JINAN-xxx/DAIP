@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from zhiheng.bootstrap.preflight import require_dependencies
-from zhiheng.shared.errors import AppError
+from daip.bootstrap.preflight import require_dependencies
+from daip.shared.errors import AppError
 
 
 def test_dependency_preflight_rejects_missing_or_wrong_versions_without_importing_them(
@@ -37,11 +37,11 @@ def test_cli_help_does_not_import_api_worker_or_supplier_sdks() -> None:
 import importlib.abc, runpy, sys
 class BlockSDK(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path, target=None):
-        if fullname.startswith(('zhiheng.api', 'zhiheng.worker', 'openai', 'langchain', 'langgraph', 'pymilvus')):
+        if fullname.startswith(('daip.api', 'daip.worker', 'openai', 'langchain', 'langgraph', 'pymilvus')):
             raise AssertionError('help imported ' + fullname)
 sys.meta_path.insert(0, BlockSDK())
-sys.argv = ['zhiheng', '--help']
-runpy.run_module('zhiheng', run_name='__main__')
+sys.argv = ['daip', '--help']
+runpy.run_module('daip', run_name='__main__')
 """
     result = subprocess.run(
         [sys.executable, '-c', code],

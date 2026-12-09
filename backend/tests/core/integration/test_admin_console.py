@@ -3,7 +3,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from zhiheng.infrastructure.database import SCHEMA_REVISION
+from daip.infrastructure.database import SCHEMA_REVISION
 
 
 async def test_role_permissions_apply_to_existing_sessions_and_monitor(admin: httpx.AsyncClient, app: FastAPI) -> None:

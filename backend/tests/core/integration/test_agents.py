@@ -5,12 +5,12 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_public_protocol import drive, provision
 from tests.core.permission_support import (
     member_agent_work_permissions,  # noqa: F401 - registered by pytest through usefixtures
 )
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 def config(model_id: str, **changes: object) -> dict[str, object]:
@@ -229,8 +229,8 @@ async def test_reasoning_projects_before_content_and_survives_cancel(
 async def test_admin_cannot_manage_foreign_agent_and_owner_preview_keeps_own_billing(
     admin: httpx.AsyncClient, model_id: str, app: object, provider: object
 ) -> None:
-    from zhiheng.modules.agents.orm import AgentRunAudit
-    from zhiheng.modules.billing.orm import Invocation
+    from daip.modules.agents.orm import AgentRunAudit
+    from daip.modules.billing.orm import Invocation
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
         await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
@@ -385,9 +385,9 @@ async def test_reasoning_partial_terminal_results_keep_bounded_utf8(
     from collections.abc import AsyncIterator
     from datetime import timedelta
 
-    from zhiheng.application.execution.executor import InferenceExecutor
-    from zhiheng.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ProviderError
-    from zhiheng.shared.time import utcnow
+    from daip.application.execution.executor import InferenceExecutor
+    from daip.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ProviderError
+    from daip.shared.time import utcnow
 
     container = app.state.container
     agent = (await admin.post('/api/agents', json=config(model_id))).json()
@@ -464,8 +464,8 @@ async def test_public_governance_precedes_knowledge_context(
     plain = (await admin.post('/api/agents', json=config(model_id, application_id=application))).json()
     await admin.post(f'/api/agents/{plain["id"]}/enable', json={'expected_version': 1})
     limited = await issue_agent_key(admin, plain, rpm_limit=1)
-    from zhiheng.modules.developer.orm import KeyMinuteBucket
-    from zhiheng.shared.time import utcnow
+    from daip.modules.developer.orm import KeyMinuteBucket
+    from daip.shared.time import utcnow
 
     async with app.state.container.database.sessions.begin() as session:
         session.add(
@@ -543,7 +543,7 @@ async def test_available_directory_excludes_unusable_configs_and_hides_prompt(
 async def test_queue_freezes_model_connection_and_skill_audit(
     admin: httpx.AsyncClient, model_id: str, app: object, provider: object
 ) -> None:
-    from zhiheng.modules.agents.orm import AgentRunAudit
+    from daip.modules.agents.orm import AgentRunAudit
 
     agent = (
         await admin.post('/api/agents', json=config(model_id, system_prompt='FROZEN', skill_slugs=['document-summary']))
@@ -612,7 +612,7 @@ async def test_stale_agent_cas_precedes_changed_dependency_errors(admin: httpx.A
 
 
 async def switch_current_skill_revision(app: object, skill: dict, replacement: dict) -> None:
-    from zhiheng.modules.skills.orm import Skill, SkillRevision
+    from daip.modules.skills.orm import Skill, SkillRevision
 
     container = app.state.container
     async with container.database.sessions.begin() as session:
@@ -629,9 +629,9 @@ async def switch_current_skill_revision(app: object, skill: dict, replacement: d
 async def test_next_public_call_uses_latest_skill_revision_and_revocation_blocks_queued_run(
     admin: httpx.AsyncClient, model_id: str, app: object, provider: object
 ) -> None:
+    from daip.modules.agents.orm import AgentRunAudit
+    from daip.modules.agents.public import AgentPublicRequest
     from tests.core.integration.test_skills import install
-    from zhiheng.modules.agents.orm import AgentRunAudit
-    from zhiheng.modules.agents.public import AgentPublicRequest
 
     original = await install(admin, 'published-original', 'PUBLISHED SKILL CONTENT')
     current = await install(admin, 'future-current', 'CURRENT SKILL CONTENT')

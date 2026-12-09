@@ -11,13 +11,13 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.schema import schema_metadata
+from daip.modules.knowledge.orm import KnowledgeGrant
 from tests.core.integration.test_knowledge_failures import ready_base
 from tests.core.legacy_schema import reconstruct
 from tests.core.provider import ProviderServer
 from tests.core.schema_support import active_migration_context, assert_original_rows
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.schema import schema_metadata
-from zhiheng.modules.knowledge.orm import KnowledgeGrant
 
 
 async def test_invitation_upgrade_preserves_existing_installation(

@@ -32,7 +32,7 @@ async def test_rotation_state_and_revoke_clear_retirement(
 async def test_connection_deletion_keeps_frozen_run_reference_after_rebinding(
     admin: httpx.AsyncClient, model_id: str, app: object, provider: object
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     _, key = await provision(admin, model_id)
     run, _ = await admitted(app.state.container, key['api_key'], model_id)
@@ -64,7 +64,7 @@ async def test_connection_deletion_keeps_frozen_run_reference_after_rebinding(
 async def test_connection_delete_serializes_with_admission(
     admin: httpx.AsyncClient, model_id: str, app: object
 ) -> None:
-    from zhiheng.modules.models.public import ModelMessage
+    from daip.modules.models.public import ModelMessage
 
     _, key = await provision(admin, model_id)
     connection_a = (await admin.get('/api/models')).json()[0]['connection_id']
@@ -107,7 +107,7 @@ async def test_empty_actions_reject_unknown_fields_before_mutation(
 ) -> None:
     from sqlalchemy import func, select
 
-    from zhiheng.modules.models.orm import ConnectionRevision
+    from daip.modules.models.orm import ConnectionRevision
 
     app_id, key = await provision(admin, model_id)
     connection_id = (await admin.get('/api/models')).json()[0]['connection_id']

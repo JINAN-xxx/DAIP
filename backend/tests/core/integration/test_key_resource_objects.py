@@ -6,6 +6,7 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.billing.orm import Invocation
 from tests.core.auth_resource_support import without_grants
 from tests.core.integration.test_resource_files import auth, envelope, post
 from tests.core.integration.test_resource_key_scopes import application
@@ -13,7 +14,6 @@ from tests.core.integration.test_resource_knowledge import finish, setup
 from tests.core.integration.test_resource_skills import preview
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.billing.orm import Invocation
 
 
 async def issue(admin: httpx.AsyncClient, application_id: str, **policy: object) -> dict:

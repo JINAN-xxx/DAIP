@@ -4,10 +4,10 @@ import json
 
 import pytest
 
+from daip.modules.models.adapters.openai_chat import OpenAIChatProvider
+from daip.modules.models.adapters.structured import StructuredProvider
+from daip.modules.models.contracts import ModelMessage, ProviderError
 from tests.core.provider import ProviderHandler, ProviderServer
-from zhiheng.modules.models.adapters.openai_chat import OpenAIChatProvider
-from zhiheng.modules.models.adapters.structured import StructuredProvider
-from zhiheng.modules.models.contracts import ModelMessage, ProviderError
 
 
 def chat_chunk(text: str = '', *, finish: str | None = None) -> dict[str, object]:

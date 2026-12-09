@@ -9,11 +9,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeDocument, KnowledgeMigration
 from tests.core.integration.test_knowledge import VectorFixture
 from tests.core.integration.test_knowledge_failures import finish_job
 from tests.core.integration.test_knowledge_materials_v2 import library
 from tests.core.provider import ProviderServer
-from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeDocument, KnowledgeMigration
 
 
 async def test_concurrent_migration_confirmation_reuses_one_copy_and_job(

@@ -10,15 +10,15 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.developer.limits import check_limits
-from zhiheng.modules.developer.orm import DeveloperKey
-from zhiheng.shared.errors import AppError
+from daip.modules.developer.limits import check_limits
+from daip.modules.developer.orm import DeveloperKey
+from daip.shared.errors import AppError
 
 
 @pytest.mark.parametrize('name', ['UsageAccount', 'Invocation'])
 def test_billing_owns_meter_storage_without_developer_forwarders(name: str) -> None:
-    billing = import_module('zhiheng.modules.billing.orm')
-    developer = import_module('zhiheng.modules.developer.orm')
+    billing = import_module('daip.modules.billing.orm')
+    developer = import_module('daip.modules.developer.orm')
     assert hasattr(billing, name), f'{name} must be declared by billing'
     assert getattr(billing, name).__module__ == billing.__name__
     assert not hasattr(developer, name)
@@ -28,16 +28,16 @@ def test_billing_owns_meter_storage_without_developer_forwarders(name: str) -> N
     'name', ['UsageOutcome', 'UsageRecord', 'UsageSummary', 'ApplicationUsage', 'MeterReservation']
 )
 def test_billing_owns_all_usage_contracts(name: str) -> None:
-    billing = import_module('zhiheng.modules.billing.contracts')
-    developer = import_module('zhiheng.modules.developer.contracts')
+    billing = import_module('daip.modules.billing.contracts')
+    developer = import_module('daip.modules.developer.contracts')
     assert hasattr(billing, name), f'{name} must be declared by billing'
     assert getattr(billing, name).__module__ == billing.__name__
     assert not hasattr(developer, name)
 
 
 def test_schema_inventory_assigns_meter_tables_to_billing_only() -> None:
-    billing = import_module('zhiheng.modules.billing.schema')
-    developer = import_module('zhiheng.modules.developer.schema')
+    billing = import_module('daip.modules.billing.schema')
+    developer = import_module('daip.modules.developer.schema')
     names = {'developer_accounts', 'developer_invocations'}
     table_names = [table.name for table in billing.schema_tables()]
     assert len(table_names) == len(set(table_names)), 'Billing migration inventory must not repeat tables'
@@ -46,12 +46,12 @@ def test_schema_inventory_assigns_meter_tables_to_billing_only() -> None:
 
 
 def test_access_policy_and_metering_do_not_import_each_others_storage() -> None:
-    root = Path(__file__).parents[3] / 'src/zhiheng/modules'
+    root = Path(__file__).parents[3] / 'src/daip/modules'
     for owner, other in [('billing', 'developer'), ('developer', 'billing')]:
         for path in (root / owner).glob('*.py'):
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.ImportFrom):
-                    assert node.module != f'zhiheng.modules.{other}.orm', path.name
+                    assert node.module != f'daip.modules.{other}.orm', path.name
 
 
 @pytest.mark.parametrize(

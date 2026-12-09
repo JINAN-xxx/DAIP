@@ -8,9 +8,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.application.execution.dispatch import MODEL_TYPE_PATH
-from zhiheng.runtime.outbox import OutboxDelivery
-from zhiheng.worker.publisher import publish_outbox
+from daip.application.execution.dispatch import MODEL_TYPE_PATH
+from daip.runtime.outbox import OutboxDelivery
+from daip.worker.publisher import publish_outbox
 
 
 @asynccontextmanager

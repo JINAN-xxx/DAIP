@@ -6,11 +6,11 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.modules.knowledge.adapters.lightrag.results import query_result
-from zhiheng.modules.knowledge.control import VectorIOControl
-from zhiheng.modules.knowledge.graph.contracts import GraphChunk, sdk_chunk_id
-from zhiheng.modules.models.public import ModelBinding
-from zhiheng.shared.errors import AppError
+from daip.modules.knowledge.adapters.lightrag.results import query_result
+from daip.modules.knowledge.control import VectorIOControl
+from daip.modules.knowledge.graph.contracts import GraphChunk, sdk_chunk_id
+from daip.modules.models.public import ModelBinding
+from daip.shared.errors import AppError
 
 
 def chunk(text: str) -> GraphChunk:
@@ -45,7 +45,7 @@ def test_graph_sources_keep_retrieval_order_and_validate_sdk_text() -> None:
 
 
 async def test_graph_ranker_is_real_controlled_callback_and_rejects_unknown_text() -> None:
-    from zhiheng.modules.knowledge.adapters.lightrag.sdk import _rerank_callback
+    from daip.modules.knowledge.adapters.lightrag.sdk import _rerank_callback
 
     calls = []
     first, second = chunk('first'), chunk('second')
@@ -73,7 +73,7 @@ async def test_graph_ranker_is_real_controlled_callback_and_rejects_unknown_text
 
 
 async def test_graph_diagnostics_share_complete_shape_even_without_candidates() -> None:
-    from zhiheng.modules.knowledge.adapters.lightrag.factory import run_operation
+    from daip.modules.knowledge.adapters.lightrag.factory import run_operation
 
     base = uuid4()
     frozen = SimpleNamespace(chunks=[], base_id=base)
@@ -95,7 +95,7 @@ async def test_graph_diagnostics_share_complete_shape_even_without_candidates() 
 
 
 async def test_graph_query_without_ranker_fails_before_sdk_recall() -> None:
-    from zhiheng.modules.knowledge.adapters.lightrag.factory import run_operation
+    from daip.modules.knowledge.adapters.lightrag.factory import run_operation
 
     calls = []
 
@@ -112,7 +112,7 @@ async def test_graph_query_without_ranker_fails_before_sdk_recall() -> None:
 
 
 async def test_graph_transient_ranker_failure_is_retained_as_fatal() -> None:
-    from zhiheng.modules.knowledge.adapters.lightrag.sdk import _rerank_callback
+    from daip.modules.knowledge.adapters.lightrag.sdk import _rerank_callback
 
     diagnostics, failures = {}, []
 

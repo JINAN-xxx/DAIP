@@ -12,9 +12,9 @@ from minio import Minio
 from minio.error import S3Error
 from urllib3.exceptions import HTTPError
 
-from zhiheng.cli.legacy_files import LegacyFileSource
-from zhiheng.infrastructure.file_storage import INSPECTION_CHUNK_BYTES, MAX_FILE_BYTES, S3FileStorage
-from zhiheng.shared.errors import AppError
+from daip.cli.legacy_files import LegacyFileSource
+from daip.infrastructure.file_storage import INSPECTION_CHUNK_BYTES, MAX_FILE_BYTES, S3FileStorage
+from daip.shared.errors import AppError
 
 KEY = 'a' * 32
 

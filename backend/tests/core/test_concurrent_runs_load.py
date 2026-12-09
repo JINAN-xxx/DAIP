@@ -18,13 +18,13 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import event
 
+from daip.bootstrap.container import Container
+from daip.bootstrap.settings import Settings
+from daip.runtime.contracts import TERMINAL_STATUSES
+from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
 from tests.core.permission_support import grants
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.bootstrap.container import Container
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.runtime.contracts import TERMINAL_STATUSES
-from zhiheng.worker.main import build_worker
 
 pytestmark = pytest.mark.skipif(os.getenv('ZHIHENG_LOAD_TEST') != '1', reason='Opt-in isolated load test')
 

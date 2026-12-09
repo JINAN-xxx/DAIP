@@ -10,14 +10,14 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.knowledge.graph.contracts import GraphBuildRequest, GraphConfigPatch, GraphQueryRequest
+from daip.modules.knowledge.graph.orm import GraphGeneration, GraphJob, GraphStep
+from daip.runtime.orm import Run
+from daip.worker.main import build_worker
 from tests.core.graph_fixtures import graph_role
 from tests.core.integration.test_knowledge_retrieval_v2 import ready
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.modules.knowledge.graph.contracts import GraphBuildRequest, GraphConfigPatch, GraphQueryRequest
-from zhiheng.modules.knowledge.graph.orm import GraphGeneration, GraphJob, GraphStep
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.main import build_worker
 
 
 async def pump(container: Any, job_id: UUID) -> None:
@@ -116,7 +116,7 @@ async def test_real_lightrag_query_calls_governed_ranker_and_keeps_sources(
                 await container.graph.job(session, owner, base_id, query.id)
             assert len([body for body in provider.requests if body['model'] == 'ranker']) == 1
         finally:
-            from zhiheng.modules.knowledge.graph.contracts import GraphVectorManifest
+            from daip.modules.knowledge.graph.contracts import GraphVectorManifest
 
             for manifest in manifests:
                 value = GraphVectorManifest.load(manifest)

@@ -200,11 +200,11 @@ async def test_platform_suspend_stops_admitted_execution_without_consuming_quota
 ) -> None:
     from sqlalchemy import select
 
+    from daip.modules.billing.orm import Invocation, UsageAccount
+    from daip.runtime.orm import Run
+    from daip.worker.execution import execute_run
     from tests.core.billing_support import enable_free_billing
     from tests.core.integration.test_developer import admitted
-    from zhiheng.modules.billing.orm import Invocation, UsageAccount
-    from zhiheng.runtime.orm import Run
-    from zhiheng.worker.execution import execute_run
 
     if metered:
         await enable_free_billing(admin)

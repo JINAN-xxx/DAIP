@@ -8,6 +8,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_agents import config
 from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_turn as turn
@@ -15,8 +17,6 @@ from tests.core.legacy_work import legacy_work_request, member_client, published
 from tests.core.permission_support import (
     member_agent_work_permissions,  # noqa: F401 - registered by pytest through usefixtures
 )
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 @pytest.mark.asyncio
@@ -295,9 +295,9 @@ async def test_legacy_partial_reasoning_terminal_cancel_recovery_and_fencing(  #
 ) -> None:
     from datetime import timedelta
 
-    from zhiheng.application.execution.executor import InferenceExecutor
-    from zhiheng.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ProviderError
-    from zhiheng.shared.time import utcnow
+    from daip.application.execution.executor import InferenceExecutor
+    from daip.modules.models.public import ModelBinding, ModelDelta, ModelMessage, ProviderError
+    from daip.shared.time import utcnow
 
     container = app.state.container
     a = await published(admin, model_id)
@@ -403,7 +403,7 @@ async def test_legacy_frozen_skill_model_parameters_and_internal_application_ind
     assert provider.requests[-1]['temperature'] == 0.3
     assert provider.requests[-1]['max_completion_tokens'] == 32
     async with app.state.container.database.sessions() as session:
-        from zhiheng.modules.work.orm import WorkMessage
+        from daip.modules.work.orm import WorkMessage
 
         audit = await session.scalar(
             select(WorkMessage).where(WorkMessage.run_id == UUID(r.json()['id']), WorkMessage.role == 'assistant')
@@ -427,7 +427,7 @@ async def test_legacy_frozen_skill_model_parameters_and_internal_application_ind
 async def test_legacy_batch_freeze_locks_all_models_before_shared_connection(
     admin: httpx.AsyncClient, model_id: str, app: object
 ) -> None:
-    from zhiheng.modules.models.orm import ModelDefinition
+    from daip.modules.models.orm import ModelDefinition
 
     container = app.state.container
     first_model = (await admin.get('/api/models')).json()[0]
@@ -513,8 +513,8 @@ async def test_legacy_latest_publication_unavailable_cannot_be_bypassed_by_froze
 async def test_legacy_finish_account_wait_does_not_block_busy_admission(
     admin: httpx.AsyncClient, model_id: str, app: object
 ) -> None:
-    from zhiheng.application.execution.executor import InferenceExecutor, InferenceProgress
-    from zhiheng.modules.billing.orm import UsageAccount
+    from daip.application.execution.executor import InferenceExecutor, InferenceProgress
+    from daip.modules.billing.orm import UsageAccount
 
     container = app.state.container
     a = await published(admin, model_id)
@@ -562,7 +562,7 @@ async def test_legacy_finish_account_wait_does_not_block_busy_admission(
 async def test_legacy_bounded_context_preserves_last_user_and_full_audit_history(
     admin: httpx.AsyncClient, model_id: str, app: object
 ) -> None:
-    from zhiheng.modules.work.orm import WorkMessage
+    from daip.modules.work.orm import WorkMessage
 
     a = await published(admin, model_id)
     t = await task(admin, a)
@@ -610,7 +610,7 @@ async def test_legacy_bounded_context_preserves_last_user_and_full_audit_history
 async def test_legacy_identical_key_reserves_once_and_generic_cancel_projects_work(
     admin: httpx.AsyncClient, model_id: str, app: object
 ) -> None:
-    from zhiheng.modules.billing.orm import Invocation
+    from daip.modules.billing.orm import Invocation
 
     a = await published(admin, model_id)
     t = await task(admin, a)
@@ -770,8 +770,8 @@ async def test_legacy_work_runtime_key_collision_preserves_authorization_and_adm
 
     from sqlalchemy import func
 
-    from zhiheng.modules.billing.orm import Invocation
-    from zhiheng.runtime.orm import Outbox
+    from daip.modules.billing.orm import Invocation
+    from daip.runtime.orm import Outbox
 
     async with member_client(app) as member:
         creator = member if delegated else admin

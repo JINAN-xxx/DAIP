@@ -41,7 +41,7 @@ create_agent 内部使用 LangGraph 运行时，直接使用其官方 checkpoint
 
 首版 tools=[]。SKILL 包的主文件作为冻结指令使用，脚本执行仍需独立沙箱与单独授权的工具设计。
 
-| 路径（相对 backend/src/zhiheng） | 职责 |
+| 路径（相对 backend/src/daip） | 职责 |
 | --- | --- |
 | infrastructure/agents/adapters/agent.py | 官方 Agent、消息/模型桥接、Middleware、流与结果转换 |
 | infrastructure/agents/adapters/checkpoints.py | 官方 Saver 连接、版本检查和原子线程清理 |

@@ -8,8 +8,8 @@ import pytest
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from zhiheng.api.common.preconditions import idempotency_header
-from zhiheng.shared.errors import AppError
+from daip.api.common.preconditions import idempotency_header
+from daip.shared.errors import AppError
 
 
 @pytest.fixture

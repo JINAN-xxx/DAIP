@@ -11,13 +11,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.runtime.orm import Run
 from tests.core.integration.test_platform_module_permissions import grant, member
 from tests.core.integration.test_work_agent_execution import consume, workspace_model
 from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
 from tests.core.integration.test_workspace_search import create_task
 from tests.core.permission_support import account, grants
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.runtime.orm import Run
 
 TOKEN = 'fixture-mcp-secret'
 QUERY = {'query': '办公制度'}

@@ -7,9 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.infrastructure.sandbox.adapters.opensandbox import OpenSandboxFactory
-from zhiheng.infrastructure.sandbox.contracts import SandboxInput
-from zhiheng.shared.errors import AppError
+from daip.infrastructure.sandbox.adapters.opensandbox import OpenSandboxFactory
+from daip.infrastructure.sandbox.contracts import SandboxInput
+from daip.shared.errors import AppError
 
 
 @pytest.fixture

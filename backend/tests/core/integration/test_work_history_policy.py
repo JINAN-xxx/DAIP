@@ -5,12 +5,12 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.work.orm import WorkMember, WorkMessage
+from daip.worker.execution import execute_run
 from tests.core.integration.test_agents import config
 from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_work_request, published
 from tests.core.provider import ProviderServer
-from zhiheng.modules.work.orm import WorkMember, WorkMessage
-from zhiheng.worker.execution import execute_run
 
 
 def conversation() -> list[dict[str, str]]:

@@ -3,8 +3,8 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.modules.models.public import ModelMessage
-from zhiheng.modules.work import public as work
+from daip.modules.models.public import ModelMessage
+from daip.modules.work import public as work
 
 
 def test_legacy_work_snapshot_defaults_to_twenty_history_rounds() -> None:

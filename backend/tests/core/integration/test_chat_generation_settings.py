@@ -5,11 +5,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
+from daip.runtime.orm import Outbox, Run
+from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge_failures import source
 from tests.core.integration.test_skills import install
 from tests.core.provider import ProviderServer
-from zhiheng.runtime.orm import Outbox, Run
-from zhiheng.worker.execution import execute_run
 
 
 @pytest.mark.parametrize('with_dependencies', [False, True])

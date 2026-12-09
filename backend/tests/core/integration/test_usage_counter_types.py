@@ -8,11 +8,11 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from daip.modules.billing.orm import Invocation, UsageAccount
+from daip.modules.developer.orm import KeyMinuteBucket
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_public_protocol import drive
 from tests.core.provider import ProviderHandler
-from zhiheng.modules.billing.orm import Invocation, UsageAccount
-from zhiheng.modules.developer.orm import KeyMinuteBucket
 
 
 @pytest.mark.asyncio

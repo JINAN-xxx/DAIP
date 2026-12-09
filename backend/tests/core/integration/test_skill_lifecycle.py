@@ -7,14 +7,14 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import select, text
 
+from daip.modules.skills.orm import Skill, SkillRevision
+from daip.modules.skills.package import SkillPackageParser
+from daip.shared.errors import AppError
 from tests.core.integration.test_agents import config
 from tests.core.integration.test_skills import install, prepare
 from tests.core.legacy_schema import reconstruct
 from tests.core.legacy_work import legacy_work_request
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.skills.orm import Skill, SkillRevision
-from zhiheng.modules.skills.package import SkillPackageParser
-from zhiheng.shared.errors import AppError
 
 
 async def confirm(admin: httpx.AsyncClient, draft: dict) -> httpx.Response:
@@ -146,7 +146,7 @@ async def test_active_agent_reference_is_listed_but_deleted_agent_history_does_n
 async def test_inflight_chat_blocks_deletion_and_old_messages_keep_revision_after_update(
     admin: httpx.AsyncClient, app: object, model_id: str, provider: object
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     skill = await install(admin, 'chat-history', 'OLD CHAT INSTRUCTION')
     conversation = (await admin.post('/api/chat/conversations', json={})).json()['id']
@@ -237,12 +237,12 @@ async def test_removed_work_member_and_old_publication_keep_history_without_bloc
 async def test_package_update_affects_next_assistant_run_but_preserves_work_input(
     admin: httpx.AsyncClient, app: object, model_id: str, provider: object
 ) -> None:
+    from daip.modules.agents.orm import AgentRunAudit
+    from daip.modules.work.orm import WorkMember
+    from daip.worker.execution import execute_run
     from tests.core.legacy_work import legacy_task as task
     from tests.core.legacy_work import legacy_turn as turn
     from tests.core.legacy_work import published
-    from zhiheng.modules.agents.orm import AgentRunAudit
-    from zhiheng.modules.work.orm import WorkMember
-    from zhiheng.worker.execution import execute_run
 
     original = await install(admin, 'frozen-package', 'ORIGINAL INSTRUCTION')
     agent = await published(admin, model_id, skill_slugs=[original['slug']])
@@ -287,7 +287,7 @@ async def test_package_update_affects_next_assistant_run_but_preserves_work_inpu
 async def test_downgrade_rejects_multiple_revisions_without_losing_history(
     admin: httpx.AsyncClient, app: object
 ) -> None:
-    from zhiheng.bootstrap.migrations import migration_directory
+    from daip.bootstrap.migrations import migration_directory
 
     skill = await install(admin, 'migration-history')
     assert (await confirm(admin, await prepare(admin, skill['slug'], 'NEW REVISION'))).status_code == 201
@@ -325,13 +325,13 @@ async def test_0012_upgrade_freezes_legacy_confirmation_and_rejects_stale_legacy
 ) -> None:
     from datetime import timedelta
 
-    from zhiheng.bootstrap.migrations import migrate, migration_directory
-    from zhiheng.shared.time import utcnow
+    from daip.bootstrap.migrations import migrate, migration_directory
+    from daip.shared.time import utcnow
 
     container = app.state.container
     original = (await admin.get('/api/skills/available')).json()[0]
     async with container.database.sessions() as session:
-        from zhiheng.modules.skills.orm import SkillLegacyBinding
+        from daip.modules.skills.orm import SkillLegacyBinding
 
         binding = await session.scalar(
             select(SkillLegacyBinding).where(SkillLegacyBinding.personal_skill_id == UUID(original['id']))

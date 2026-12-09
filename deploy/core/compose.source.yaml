@@ -9,7 +9,7 @@ services:
       - "${CORE_SOURCE_ROOT:?Set CORE_SOURCE_ROOT}/backend/src:/app/src:ro"
       - "${CORE_SOURCE_ROOT:?Set CORE_SOURCE_ROOT}/backend/migrations:/app/migrations:ro"
     command:
-      [python, -m, zhiheng, serve, --host, 0.0.0.0, --port, "19090", --reload]
+      [python, -m, daip, serve, --host, 0.0.0.0, --port, "19090", --reload]
   worker:
     environment:
       PYTHONPATH: /app/src

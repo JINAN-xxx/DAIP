@@ -16,20 +16,20 @@ from psycopg.errors import RaiseException
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.application.chat import agent as chat_agent_module
+from daip.application.chat.agent import ChatAgentService
+from daip.bootstrap.migrations import migrate
+from daip.infrastructure.agents.adapters.checkpoints import CheckpointStore
+from daip.modules.chat.context_memory import ContextMemory
+from daip.modules.chat.context_orm import ContextState
+from daip.modules.chat.orm import Conversation
+from daip.modules.identity.orm import IdentityUser
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
 from tests.core.chat_support import admit, completed, conversation
-from zhiheng.application.chat import agent as chat_agent_module
-from zhiheng.application.chat.agent import ChatAgentService
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.infrastructure.agents.adapters.checkpoints import CheckpointStore
-from zhiheng.modules.chat.context_memory import ContextMemory
-from zhiheng.modules.chat.context_orm import ContextState
-from zhiheng.modules.chat.orm import Conversation
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
 
 if TYPE_CHECKING:
-    from zhiheng.bootstrap.settings import Settings
+    from daip.bootstrap.settings import Settings
 
 
 async def test_deleted_checkpoint_candidates_are_due_tombstones_and_bounded(settings: Settings) -> None:

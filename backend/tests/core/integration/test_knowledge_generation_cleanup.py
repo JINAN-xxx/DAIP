@@ -12,13 +12,10 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 
-from tests.core.integration.test_knowledge import VectorFixture
-from tests.core.integration.test_knowledge_failures import finish_job, ready_base, source
-from tests.core.integration.test_knowledge_required_rerank import finish_query
-from zhiheng.modules.files.orm import FileRecord, FileReference
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.modules.knowledge.generations import GenerationStore
-from zhiheng.modules.knowledge.orm import (
+from daip.modules.files.orm import FileRecord, FileReference
+from daip.modules.identity.orm import IdentityUser
+from daip.modules.knowledge.generations import GenerationStore
+from daip.modules.knowledge.orm import (
     GenerationPin,
     IndexGeneration,
     KnowledgeBase,
@@ -28,9 +25,12 @@ from zhiheng.modules.knowledge.orm import (
     KnowledgeStep,
     RetrievalIntent,
 )
-from zhiheng.modules.knowledge.parsing_orm import ParsingJob
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
+from daip.modules.knowledge.parsing_orm import ParsingJob
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
+from tests.core.integration.test_knowledge import VectorFixture
+from tests.core.integration.test_knowledge_failures import finish_job, ready_base, source
+from tests.core.integration.test_knowledge_required_rerank import finish_query
 
 if TYPE_CHECKING:
     import httpx

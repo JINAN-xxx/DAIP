@@ -10,16 +10,16 @@ from fastapi import FastAPI
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
+from daip.modules.knowledge.graph.contracts import GraphBuildRequest, GraphConfigPatch
+from daip.modules.knowledge.graph.orm import GraphAttempt, GraphConfiguration
+from daip.modules.knowledge.orm import KnowledgeBase
+from daip.modules.models.orm import ModelDefinition
+from daip.shared.errors import AppError
 from tests.core.graph_fixtures import evidence, graph_base
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.knowledge_support import legacy_grant, remove_library_member, share_library
 from tests.core.permission_support import member_knowledge_permissions  # noqa: F401 - pytest fixture by name
 from tests.core.provider import ProviderServer
-from zhiheng.modules.knowledge.graph.contracts import GraphBuildRequest, GraphConfigPatch
-from zhiheng.modules.knowledge.graph.orm import GraphAttempt, GraphConfiguration
-from zhiheng.modules.knowledge.orm import KnowledgeBase
-from zhiheng.modules.models.orm import ModelDefinition
-from zhiheng.shared.errors import AppError
 
 
 @pytest.mark.usefixtures('real_vectors')
@@ -40,7 +40,7 @@ async def test_graph_waits_for_models_without_owning_knowledge_base(  # noqa: PL
             )
             claim = await container.graph_store.claim(session, job.id)
     if operation == 'finish':
-        from zhiheng.modules.knowledge.public import GraphVectorManifest
+        from daip.modules.knowledge.public import GraphVectorManifest
 
         assert claim is not None
         manifest = GraphVectorManifest(
@@ -261,9 +261,9 @@ async def test_pin_rechecks_active_generation_after_waiting_for_its_fence(
     provider: ProviderServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from zhiheng.modules.knowledge.graph.lifecycle import retire_base_graph
-    from zhiheng.modules.knowledge.graph.orm import GraphPin
-    from zhiheng.modules.knowledge.public import GraphVectorManifest
+    from daip.modules.knowledge.graph.lifecycle import retire_base_graph
+    from daip.modules.knowledge.graph.orm import GraphPin
+    from daip.modules.knowledge.public import GraphVectorManifest
 
     container = app.state.container
     base = await graph_base(admin, app, provider)
@@ -382,7 +382,7 @@ async def test_callback_guard_refreshes_fence_after_waiting_for_models(
             else:
                 from datetime import timedelta
 
-                from zhiheng.shared.time import utcnow
+                from daip.shared.time import utcnow
 
                 attempt = await holder.get(GraphAttempt, claim.attempt_id)
                 attempt.lease_until = utcnow() - timedelta(seconds=1)
@@ -402,8 +402,8 @@ async def test_callback_guard_refreshes_fence_after_waiting_for_models(
 async def test_freeze_refreshes_cached_base_grant_after_waiting_for_models(
     admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer, revocation: str
 ) -> None:
+    from daip.modules.knowledge.orm import KnowledgeGrant
     from tests.core.legacy_work import member_client
-    from zhiheng.modules.knowledge.orm import KnowledgeGrant
 
     container = app.state.container
     base = await graph_base(admin, app, provider, legacy=revocation == 'deny')

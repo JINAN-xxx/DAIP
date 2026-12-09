@@ -2,9 +2,9 @@ import asyncio
 
 import pytest
 
-from zhiheng.modules.knowledge.adapters.lightrag.sdk import _callbacks
-from zhiheng.modules.knowledge.public import GraphSDKCall, VectorIOControl
-from zhiheng.shared.errors import AppError
+from daip.modules.knowledge.adapters.lightrag.sdk import _callbacks
+from daip.modules.knowledge.public import GraphSDKCall, VectorIOControl
+from daip.shared.errors import AppError
 
 
 async def test_cancelled_control_cannot_submit_a_new_actual_model_bridge() -> None:

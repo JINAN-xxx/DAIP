@@ -7,8 +7,8 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI
 
+from daip.modules.identity.admin_orm import IdentityRole, IdentityUserRole
 from tests.core.permission_support import grants
-from zhiheng.modules.identity.admin_orm import IdentityRole, IdentityUserRole
 
 # Ownership audits grant functional rights explicitly so their denials reach the ACL.
 PERSONAL_FUNCTIONS = (
@@ -85,8 +85,8 @@ async def graph_inputs(owner: httpx.AsyncClient, app: FastAPI, provider: object,
     """Admit a real frozen graph job without starting the optional graph SDK process."""
     from uuid import UUID
 
+    from daip.modules.knowledge.public import GraphBuildRequest
     from tests.core.integration.test_knowledge_failures import ready_base
-    from zhiheng.modules.knowledge.public import GraphBuildRequest
 
     base = await ready_base(owner, app, provider)
     response = await owner.patch(

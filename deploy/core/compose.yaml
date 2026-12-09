@@ -35,7 +35,7 @@ x-core-environment: &core-environment
   ZHIHENG_MCP_ALLOWED_ENDPOINTS: '${CORE_MCP_ALLOWED_ENDPOINTS:-[]}'
   ZHIHENG_WEB_SEARCH_TIMEOUT_SECONDS: ${CORE_WEB_SEARCH_TIMEOUT_SECONDS:-15}
   ZHIHENG_SANDBOX_API_KEY: ${CORE_SANDBOX_API_KEY:-}
-  ZHIHENG_SANDBOX_IMAGE: ${CORE_SANDBOX_RUNTIME_REFERENCE:-${CORE_SANDBOX_RUNTIME_IMAGE:-zhiheng-workspace-runtime:0.2.0}}
+  ZHIHENG_SANDBOX_IMAGE: ${CORE_SANDBOX_RUNTIME_REFERENCE:-${CORE_SANDBOX_RUNTIME_IMAGE:-daip-workspace-runtime:0.2.0}}
   ZHIHENG_SANDBOX_CPU: ${CORE_SANDBOX_CPU:-1}
   ZHIHENG_SANDBOX_MEMORY_MB: ${CORE_SANDBOX_MEMORY_MB:-1024}
   ZHIHENG_SANDBOX_RUN_SECONDS: ${CORE_SANDBOX_RUN_SECONDS:-600}
@@ -43,7 +43,7 @@ x-core-environment: &core-environment
   ZHIHENG_SANDBOX_PIP_INDEX_URL: ${CORE_SANDBOX_PIP_INDEX_URL:-https://pypi.org/simple}
 
 x-core-backend: &core-backend
-  image: ${CORE_BACKEND_IMAGE:-zhiheng-core-api:1.0.0}
+  image: ${CORE_BACKEND_IMAGE:-daip-core-api:1.0.0}
   build:
     context: ../../backend
     dockerfile: Dockerfile.core
@@ -59,7 +59,7 @@ x-core-backend: &core-backend
 services:
   sandbox-runtime:
     profiles: [workspace]
-    image: ${CORE_SANDBOX_RUNTIME_IMAGE:-zhiheng-workspace-runtime:0.2.0}
+    image: ${CORE_SANDBOX_RUNTIME_IMAGE:-daip-workspace-runtime:0.2.0}
     build:
       context: ../sandbox/runtime
       args:
@@ -71,7 +71,7 @@ services:
 
   sandbox-manager:
     profiles: [workspace]
-    image: ${CORE_SANDBOX_MANAGER_IMAGE:-zhiheng-sandbox-manager:1.2.1}
+    image: ${CORE_SANDBOX_MANAGER_IMAGE:-daip-sandbox-manager:1.2.1}
     build:
       context: ../sandbox/manager
       args:
@@ -248,7 +248,7 @@ services:
 
   migrator:
     <<: *core-backend
-    command: [python, -m, zhiheng, migrate]
+    command: [python, -m, daip, migrate]
     depends_on:
       postgres:
         condition: service_healthy
@@ -263,7 +263,7 @@ services:
       <<: *core-environment
       ZHIHENG_WORKER_GENERATION_SLOTS: ${CORE_WORKER_GENERATION_SLOTS:-15}
       ZHIHENG_WORKER_WORKSPACE_SLOTS: ${CORE_WORKER_WORKSPACE_SLOTS:-2}
-    command: [python, -m, zhiheng, worker]
+    command: [python, -m, daip, worker]
     depends_on:
       file-objects-init:
         condition: service_completed_successfully
@@ -276,7 +276,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: [CMD, python, -m, zhiheng.worker.healthcheck]
+      test: [CMD, python, -m, daip.worker.healthcheck]
       interval: 5s
       timeout: 3s
       start_period: 15s
@@ -295,7 +295,7 @@ services:
       login-proxy:
         aliases: [api-proxy]
         ipv4_address: ${CORE_LOGIN_PROXY_API_IP:-172.30.63.3}
-    command: [python, -m, zhiheng, serve, --host, 0.0.0.0, --port, '19090']
+    command: [python, -m, daip, serve, --host, 0.0.0.0, --port, '19090']
     depends_on:
       file-objects-init:
         condition: service_completed_successfully
@@ -322,7 +322,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${CORE_FRONTEND_IMAGE:-zhiheng-core-web:1.0.0}
+    image: ${CORE_FRONTEND_IMAGE:-daip-core-web:1.0.0}
     build:
       context: ../../frontend
       dockerfile: Dockerfile.core

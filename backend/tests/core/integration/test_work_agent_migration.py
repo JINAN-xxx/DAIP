@@ -7,14 +7,14 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.modules.work.orm import WorkMessage
-from zhiheng.modules.work.public import WorkService
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.modules.work.orm import WorkMessage
+from daip.modules.work.public import WorkService
+from daip.runtime.orm import Run
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
 
 
 async def legacy_task(settings: Settings, *, active: bool = False) -> tuple[object, object, object]:

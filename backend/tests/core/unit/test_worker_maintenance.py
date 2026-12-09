@@ -12,7 +12,7 @@ from tests.core.unit.test_worker_process import process_fixture
 async def test_failed_file_sweep_does_not_stop_consumers_dispatch_or_heartbeat(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, failure: str
 ) -> None:
-    from zhiheng.worker import process
+    from daip.worker import process
 
     worker, events, _ = process_fixture(monkeypatch)
     times = iter((0.0, 1e20))
@@ -51,7 +51,7 @@ async def test_failed_file_sweep_does_not_stop_consumers_dispatch_or_heartbeat(
 
 
 async def test_shutdown_still_cancels_an_active_file_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
-    from zhiheng.worker import process
+    from daip.worker import process
 
     worker, _, _ = process_fixture(monkeypatch)
     monkeypatch.setattr(process.WorkerProcess, '_next_file_sweep', staticmethod(lambda: 0.0))
@@ -76,7 +76,7 @@ async def test_shutdown_still_cancels_an_active_file_sweep(monkeypatch: pytest.M
 
 @pytest.mark.parametrize('routine', ['housekeeping', 'file_maintenance'])
 async def test_slow_cleanup_does_not_delay_run_recovery(monkeypatch: pytest.MonkeyPatch, routine: str) -> None:
-    from zhiheng.worker import process
+    from daip.worker import process
 
     worker, _, _ = process_fixture(monkeypatch)
     monkeypatch.setattr(process, 'MAINTENANCE_INTERVAL_SECONDS', 0.01)
@@ -113,7 +113,7 @@ async def test_slow_cleanup_does_not_delay_run_recovery(monkeypatch: pytest.Monk
 async def test_housekeeping_isolates_failures_within_one_pass(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, failure: str
 ) -> None:
-    from zhiheng.worker import maintenance
+    from daip.worker import maintenance
 
     monkeypatch.setattr(maintenance, 'HOUSEKEEPING_TIMEOUT_SECONDS', 0.01)
     cancelled = asyncio.Event()
@@ -145,7 +145,7 @@ async def test_housekeeping_isolates_failures_within_one_pass(
 async def test_burst_drains_while_housekeeping_is_busy_and_skips_file_sweeps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from zhiheng.worker import process
+    from daip.worker import process
 
     worker, _, _ = process_fixture(monkeypatch)
     worker.burst = True

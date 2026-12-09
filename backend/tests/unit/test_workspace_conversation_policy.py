@@ -5,14 +5,14 @@ from uuid import uuid4
 import pytest
 from langchain_core.messages import AIMessage
 
+from daip.application.work.execution import ExecutionProgress, WorkAgentExecutor
+from daip.application.work.search_policy import SearchPolicy
+from daip.modules.search.public import WebSearchError, WebSearchResult
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from daip.shared.time import utcnow
 from tests.unit.test_workspace_tool_selection import selection
 from tests.unit.test_workspace_tools import make_tools, workspace_state
-from zhiheng.application.work.execution import ExecutionProgress, WorkAgentExecutor
-from zhiheng.application.work.search_policy import SearchPolicy
-from zhiheng.modules.search.public import WebSearchError, WebSearchResult
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
-from zhiheng.shared.time import utcnow
 
 
 async def test_quota_failure_stops_parallel_followup_requests_and_hides_search_until_a_new_turn() -> None:

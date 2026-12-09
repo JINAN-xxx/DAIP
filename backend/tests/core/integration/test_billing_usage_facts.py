@@ -9,10 +9,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from daip.modules.billing.public import CreditReconcile
+from daip.shared.errors import AppError
 from tests.core.integration.test_billing_http import mutation, point_rate
 from tests.core.integration.test_platform_credits import fund, reserve
-from zhiheng.modules.billing.public import CreditReconcile
-from zhiheng.shared.errors import AppError
 
 pytest_plugins = ('tests.core.integration.test_platform_credits',)
 

@@ -8,13 +8,13 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.billing.orm import Invocation, UsageAccount
+from daip.modules.billing.public import InvocationIdentity, KeyUsageFacts
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_developer import admitted, provision
 from tests.core.knowledge_support import knowledge_models
-from zhiheng.modules.billing.orm import Invocation, UsageAccount
-from zhiheng.modules.billing.public import InvocationIdentity, KeyUsageFacts
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
 
 
 async def test_read_only_key_facts_preserve_unknown_holds_and_original_month(
@@ -111,12 +111,12 @@ async def test_paid_resource_knowledge_replay_keeps_original_key_and_both_ledger
 ) -> None:
     from uuid import uuid4
 
+    from daip.modules.billing.orm import CreditHold
+    from daip.modules.developer.orm import KeyMinuteBucket
     from tests.core.integration.test_billing_http import mutation, point_rate
     from tests.core.integration.test_resource_files import auth, post
     from tests.core.integration.test_resource_key_scopes import issue
     from tests.core.integration.test_resource_knowledge import SCOPES, finish, setup
-    from zhiheng.modules.billing.orm import CreditHold
-    from zhiheng.modules.developer.orm import KeyMinuteBucket
 
     owner_app, key, base = await setup(admin, provider, app)
     model = base['embed_model_id']

@@ -14,6 +14,14 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select, text
 
+from daip.bootstrap.container import Container
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.agents.adapters.checkpoints import CheckpointStore
+from daip.modules.billing.orm import CreditHold, CreditLedger, Invocation
+from daip.modules.chat.context_orm import SummaryTask
+from daip.modules.models.public import ModelRequest
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.chat_support import (
     admit,
     completed,
@@ -25,14 +33,6 @@ from tests.core.chat_support import (
 )
 from tests.core.integration.test_billing_runtime import prepare as prepare_points
 from tests.core.provider import ProviderHandler
-from zhiheng.bootstrap.container import Container
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.agents.adapters.checkpoints import CheckpointStore
-from zhiheng.modules.billing.orm import CreditHold, CreditLedger, Invocation
-from zhiheng.modules.chat.context_orm import SummaryTask
-from zhiheng.modules.models.public import ModelRequest
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 if TYPE_CHECKING:
     import httpx

@@ -44,7 +44,7 @@ async def test_same_slug_is_independent_and_owner_can_restore(admin: httpx.Async
 
 
 async def test_administrator_cannot_read_or_mutate_another_users_skill(admin: httpx.AsyncClient, app: object) -> None:
-    from zhiheng.modules.identity.public import IdentityService
+    from daip.modules.identity.public import IdentityService
 
     async with app.state.container.database.sessions.begin() as session:
         await IdentityService().create_user(
@@ -81,7 +81,7 @@ async def test_new_accounts_install_their_own_skills_independently_of_the_admin_
 
     from sqlalchemy import select
 
-    from zhiheng.modules.skills.orm import SkillRevision
+    from daip.modules.skills.orm import SkillRevision
 
     mine = (await admin.get('/api/skills/available')).json()
     async with account(admin, app, *grants('platform:skills', 'use', 'create', 'toggle')) as (member, _, _):
@@ -186,9 +186,9 @@ async def test_account_resources_share_the_account_transaction_and_reads_do_not_
     import pytest
     from sqlalchemy import func, select, text
 
-    from zhiheng.modules.identity.orm import IdentityUser
-    from zhiheng.modules.identity.public import IdentityService
-    from zhiheng.modules.skills.orm import Skill
+    from daip.modules.identity.orm import IdentityUser
+    from daip.modules.identity.public import IdentityService
+    from daip.modules.skills.orm import Skill
 
     container = app.state.container
     async with container.database.sessions.begin() as session:
@@ -219,10 +219,10 @@ async def test_administrator_preview_and_work_use_agent_owner_and_frozen_revisio
 ) -> None:
     from uuid import UUID, uuid4
 
+    from daip.worker.execution import execute_run
     from tests.core.legacy_work import legacy_task as task
     from tests.core.legacy_work import legacy_turn as turn
     from tests.core.legacy_work import published
-    from zhiheng.worker.execution import execute_run
 
     await install(admin, 'owned-execution', 'ACTOR MUST NOT SUPPLY THIS CONTENT')
     async with account(

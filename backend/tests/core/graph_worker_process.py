@@ -12,12 +12,12 @@ from arq.connections import ArqRedis
 from arq.jobs import Job
 from sqlalchemy import event
 
+from daip.bootstrap.container import Container
+from daip.bootstrap.settings import Settings
+from daip.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
+from daip.runtime.orm import Outbox
+from daip.worker.main import build_worker
 from tests.core.resources import resource
-from zhiheng.bootstrap.container import Container
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
-from zhiheng.runtime.orm import Outbox
-from zhiheng.worker.main import build_worker
 
 
 def register_job(job_id: str) -> None:

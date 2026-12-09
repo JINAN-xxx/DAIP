@@ -1,6 +1,6 @@
 """Valid frozen execution inputs for unit fixtures; no model or persistence shortcuts."""
 
-from zhiheng.modules.chat.execution import ChatExecutionSpec
+from daip.modules.chat.execution import ChatExecutionSpec
 
 
 def execution_spec(**changes: object) -> ChatExecutionSpec:

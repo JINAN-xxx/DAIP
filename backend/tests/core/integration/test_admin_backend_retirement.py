@@ -8,7 +8,7 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import select, text, update
 
-from zhiheng.modules.identity.admin_orm import IdentityRole
+from daip.modules.identity.admin_orm import IdentityRole
 
 ARCHIVED = (
     'identity_menus',

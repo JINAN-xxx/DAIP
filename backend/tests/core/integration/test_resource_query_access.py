@@ -8,16 +8,16 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.application.knowledge.preparation import PreparationStart
+from daip.modules.billing.orm import Invocation
+from daip.runtime.orm import Run
+from daip.worker.execution import execute_run
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job, source
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.integration.test_resource_key_scopes import application, issue
 from tests.core.provider import ProviderServer
-from zhiheng.application.knowledge.preparation import PreparationStart
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.execution import execute_run
 
 
 async def issue_query_key(admin: httpx.AsyncClient, owner_app: dict, base_id: str) -> dict:

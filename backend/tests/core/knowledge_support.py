@@ -45,8 +45,8 @@ async def legacy_grant(app: object, base_id: str, user_id: str | None = None, *,
 
     from sqlalchemy import select, text
 
-    from zhiheng.modules.identity.orm import IdentityUser
-    from zhiheng.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant
+    from daip.modules.identity.orm import IdentityUser
+    from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeGrant
 
     async with app.state.container.database.sessions.begin() as session:
         name = await session.scalar(text('SELECT current_database()'))

@@ -10,14 +10,14 @@ import asyncpg
 import pytest
 from sqlalchemy.engine import make_url
 
+from daip.bootstrap.migrations import migrate
+from daip.bootstrap.settings import Settings
+from daip.modules.knowledge.adapters.lightrag.sdk import GraphSDK
+from daip.modules.knowledge.graph.contracts import GraphChunk, GraphConfig, GraphFrozen, sdk_chunk_id
+from daip.modules.knowledge.public import GraphSDKCall, GraphVectorManifest, VectorIOControl
+from daip.modules.models.public import ModelBinding
+from daip.shared.errors import AppError
 from tests.core.resources import resource
-from zhiheng.bootstrap.migrations import migrate
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.knowledge.adapters.lightrag.sdk import GraphSDK
-from zhiheng.modules.knowledge.graph.contracts import GraphChunk, GraphConfig, GraphFrozen, sdk_chunk_id
-from zhiheng.modules.knowledge.public import GraphSDKCall, GraphVectorManifest, VectorIOControl
-from zhiheng.modules.models.public import ModelBinding
-from zhiheng.shared.errors import AppError
 
 
 @pytest.mark.parametrize('concurrency', [1, 4])

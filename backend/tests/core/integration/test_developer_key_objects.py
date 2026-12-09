@@ -11,10 +11,10 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.shared.errors import AppError
 from tests.core.integration.test_agents import config
 from tests.core.integration.test_billing_runtime import issue, prepare, reserve
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.shared.errors import AppError
 
 
 async def test_issue_retry_and_public_diagnostics(admin: AsyncClient, model_id: str) -> None:

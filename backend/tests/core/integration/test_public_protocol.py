@@ -6,9 +6,9 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from daip.modules.billing.orm import Invocation
+from daip.worker.execution import execute_run
 from tests.core.integration.test_developer import provision
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.worker.execution import execute_run
 
 
 async def drive(container: object, task: asyncio.Task[httpx.Response]) -> httpx.Response:
@@ -110,7 +110,7 @@ async def test_embedding_and_rerank_use_worker_and_actual_usage(
         response = await drive(app.state.container, task)
         assert response.status_code == 200, response.text
         assert response.json()['model'] == model['id']
-        from zhiheng.api.inference.responses import EmbeddingResponse, RerankResponse
+        from daip.api.inference.responses import EmbeddingResponse, RerankResponse
 
         (EmbeddingResponse if kind == 'embedding' else RerankResponse).model_validate(response.json())
         if kind == 'embedding':
@@ -134,9 +134,9 @@ async def test_embedding_and_rerank_use_worker_and_actual_usage(
 async def test_disconnect_and_header_failure_cancel_pending_reservation(
     admin: httpx.AsyncClient, model_id: str, app: object
 ) -> None:
+    from daip.api.inference.streaming import LifecycleStream, cancel, snapshots
+    from daip.modules.billing.orm import UsageAccount
     from tests.core.integration.test_developer import admitted
-    from zhiheng.api.inference.streaming import LifecycleStream, cancel, snapshots
-    from zhiheng.modules.billing.orm import UsageAccount
 
     _, key = await provision(admin, model_id)
     container = app.state.container
@@ -202,7 +202,7 @@ async def test_unbilled_structured_missing_usage_stays_unknown_without_reservati
 ) -> None:
     from uuid import uuid4
 
-    from zhiheng.modules.billing.orm import UsageAccount
+    from daip.modules.billing.orm import UsageAccount
 
     connection = (await admin.get('/api/models')).json()[0]['connection_id']
     model = (

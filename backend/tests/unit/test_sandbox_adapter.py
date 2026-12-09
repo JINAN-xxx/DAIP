@@ -10,13 +10,13 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from zhiheng.infrastructure.sandbox.adapters.opensandbox import (
+from daip.infrastructure.sandbox.adapters.opensandbox import (
     CollectedFile,
     OpenSandboxFactory,
     OpenSandboxSession,
 )
-from zhiheng.infrastructure.sandbox.paths import MAX_FILE_BYTES, sandbox_path
-from zhiheng.shared.errors import AppError
+from daip.infrastructure.sandbox.paths import MAX_FILE_BYTES, sandbox_path
+from daip.shared.errors import AppError
 
 
 @pytest.mark.parametrize(

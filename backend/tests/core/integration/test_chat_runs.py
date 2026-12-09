@@ -27,7 +27,7 @@ async def test_chat_persists_result_and_known_usage(
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     conversation_id, run = await admit(admin, model_id)
     await execute_run(app.state.container, UUID(run['id']))
@@ -52,7 +52,7 @@ async def test_duplicate_delivery_and_request_do_not_repeat_model_call(
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     key = str(uuid4())
     conversation_id, run = await admit(admin, model_id, client_request_id=key)
@@ -105,7 +105,7 @@ async def test_pending_cancel_releases_reservation_without_calling_provider(
     app: object,
     provider: ProviderServer,
 ) -> None:
-    from zhiheng.worker.execution import execute_run
+    from daip.worker.execution import execute_run
 
     _conversation_id, run = await admit(admin, model_id)
     cancelled = await admin.post(f'/api/runs/{run["id"]}/cancel', json={})

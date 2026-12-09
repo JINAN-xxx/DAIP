@@ -3,9 +3,9 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.modules.work.agent_contracts import AgentTaskConfiguration, AgentTurn, CreateAgentTask, UpdateAgentTask
-from zhiheng.modules.work.public import normalize_work_fact
-from zhiheng.shared.errors import AppError
+from daip.modules.work.agent_contracts import AgentTaskConfiguration, AgentTurn, CreateAgentTask, UpdateAgentTask
+from daip.modules.work.public import normalize_work_fact
+from daip.shared.errors import AppError
 
 
 def test_upload_first_draft_has_model_without_task_local_execution_policy() -> None:

@@ -8,10 +8,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from daip.modules.models.public import ModelBinding
 from tests.core.integration.test_developer import provision
 from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_work_request, published
-from zhiheng.modules.models.public import ModelBinding
 
 
 async def test_disabled_application_can_rename_and_active_application_can_delete(

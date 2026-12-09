@@ -8,12 +8,12 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import update
 
+from daip.infrastructure.worker_heartbeat import WORKER_HEARTBEAT_TTL_SECONDS, worker_heartbeat_age
+from daip.runtime.orm import Outbox
+from daip.shared.time import utcnow
+from daip.worker.main import build_worker
 from tests.core.integration.test_chat_runs import admit
 from tests.core.integration.test_knowledge_failures import ready_base, source
-from zhiheng.infrastructure.worker_heartbeat import WORKER_HEARTBEAT_TTL_SECONDS, worker_heartbeat_age
-from zhiheng.runtime.orm import Outbox
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.main import build_worker
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

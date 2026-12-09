@@ -46,7 +46,7 @@ async def test_generated_application_code_survives_rename_and_retains_key_bindin
 async def test_generated_application_code_collision_retries_inside_transaction(
     admin: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from zhiheng.modules.developer import applications as domain
+    from daip.modules.developer import applications as domain
 
     collision, replacement = uuid4(), uuid4()
     legacy = await admin.post('/api/developer/applications', json={'code': f'app_{collision.hex}', 'name': '已有应用'})

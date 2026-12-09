@@ -16,8 +16,7 @@ from sqlalchemy import Column, MetaData, Table, Uuid, text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from tests.core.permission_support import grants
-from zhiheng.modules.billing.orm import (
+from daip.modules.billing.orm import (
     CreditAccount,
     CreditCommand,
     CreditControl,
@@ -26,15 +25,16 @@ from zhiheng.modules.billing.orm import (
     CreditLedger,
     CreditRate,
 )
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
+from tests.core.permission_support import grants
 
 CREDIT_MODELS = (CreditAccount, CreditControl, CreditRate, CreditCommand, CreditKeyMonth, CreditHold, CreditLedger)
 
 
 @pytest_asyncio.fixture
 async def credit_env() -> AsyncIterator[tuple[Any, ...]]:
-    path = Path(__file__).parents[3] / 'src/zhiheng/modules/billing/service.py'
+    path = Path(__file__).parents[3] / 'src/daip/modules/billing/service.py'
     assert path.is_file(), 'Platform credit service is not implemented'
     url = os.getenv('ZHIHENG_TEST_DATABASE_URL')
     if not url:
@@ -45,10 +45,10 @@ async def credit_env() -> AsyncIterator[tuple[Any, ...]]:
         await connection.execute(text(f'CREATE DATABASE "{database}"'))
     engine = create_async_engine(make_url(url).set(database=database))
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    service_module = import_module('zhiheng.modules.billing.service')
+    service_module = import_module('daip.modules.billing.service')
     for owner in ('identity', 'models', 'developer'):
-        import_module(f'zhiheng.modules.{owner}.orm')
-    c = import_module('zhiheng.modules.billing.contracts')
+        import_module(f'daip.modules.{owner}.orm')
+    c = import_module('daip.modules.billing.contracts')
     actor = Principal(uuid4(), 'credit-admin', True)
     user_id, model_id, key_a, key_b = uuid4(), uuid4(), uuid4(), uuid4()
     try:
@@ -333,7 +333,7 @@ async def test_key_month_is_shanghai_time_and_settlement_stays_in_original_month
     credit_env: tuple[Any, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await fund(credit_env)
-    module = import_module('zhiheng.modules.billing.service')
+    module = import_module('daip.modules.billing.service')
     monkeypatch.setattr(module, 'utcnow', lambda: datetime(2026, 10, 31, 16, 1, tzinfo=timezone.utc))
     factory, service, _, _, _, _, key_a, _ = credit_env
     first = await reserve(credit_env, key_id=key_a, key_limit=Decimal('0.7'))

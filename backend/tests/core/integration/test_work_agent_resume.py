@@ -6,6 +6,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.application.work.tools import WorkspaceTools
+from daip.shared.errors import AppError
 from tests.core.integration.test_work_agent_execution import (
     consume,
     turn,
@@ -18,8 +20,6 @@ from tests.core.integration.test_work_agent_execution import (
     workspace_settings as workspace_settings,  # noqa: PLC0414 - explicitly register shared pytest fixtures
 )
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.application.work.tools import WorkspaceTools
-from zhiheng.shared.errors import AppError
 
 
 async def continue_task(admin: httpx.AsyncClient, task_id: str) -> dict[str, object]:

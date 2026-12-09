@@ -13,6 +13,12 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.modules.developer.orm import DeveloperApplication, DeveloperKey
+from daip.modules.identity.orm import IdentityUser
+from daip.runtime.orm import Run
+from daip.shared.permission_policy import OPERATIONS
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.auth_resource_support import (
     ResourceWorld,
     domain_facts,
@@ -34,12 +40,6 @@ from tests.core.legacy_work import legacy_work_request
 from tests.core.legacy_work import member_client as unconfigured_member_client
 from tests.core.provider import ProviderServer
 from tests.core.unit.test_skill_package import markdown
-from zhiheng.modules.developer.orm import DeveloperApplication, DeveloperKey
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.permission_policy import OPERATIONS
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 @asynccontextmanager
@@ -169,7 +169,7 @@ async def make_world(
 ) -> ResourceWorld:
     world = await resource_world(admin, app, provider, existing_model_id=existing_model_id, legacy=legacy)
     async with app.state.container.database.sessions() as session:
-        from zhiheng.modules.developer.orm import APIRequest
+        from daip.modules.developer.orm import APIRequest
 
         request = await session.scalar(select(APIRequest).where(APIRequest.result_id == UUID(world.draft['draft_id'])))
         assert request is not None

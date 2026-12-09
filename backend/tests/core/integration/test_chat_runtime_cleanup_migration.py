@@ -10,11 +10,11 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.chat.orm import ChatMessage, Conversation
-from zhiheng.modules.identity.orm import IdentityUser
-from zhiheng.runtime.orm import Run
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.settings import Settings
+from daip.modules.chat.orm import ChatMessage, Conversation
+from daip.modules.identity.orm import IdentityUser
+from daip.runtime.orm import Run
 
 
 async def _upgrade_to(settings: Settings, revision: str) -> None:

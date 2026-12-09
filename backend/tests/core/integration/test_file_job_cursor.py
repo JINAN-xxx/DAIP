@@ -11,13 +11,13 @@ from sqlalchemy import insert, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from daip.bootstrap.migrations import migrate, migration_directory
+from daip.bootstrap.settings import Settings
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.modules.files.jobs import BATCH_SIZE
+from daip.modules.files.orm import FileJob, FileReconcileIssue, FileRecord
+from daip.shared.time import utcnow
 from tests.core.storage import age_objects
-from zhiheng.bootstrap.migrations import migrate, migration_directory
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.modules.files.jobs import BATCH_SIZE
-from zhiheng.modules.files.orm import FileJob, FileReconcileIssue, FileRecord
-from zhiheng.shared.time import utcnow
 
 
 async def test_reconcile_checkpoints_both_sources_without_repeating_or_skipping(

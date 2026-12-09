@@ -1,7 +1,7 @@
 import pytest
 
-from zhiheng.modules.models.adapters.openai_chat import OpenAIChatProvider
-from zhiheng.modules.models.public import ModelMessage
+from daip.modules.models.adapters.openai_chat import OpenAIChatProvider
+from daip.modules.models.public import ModelMessage
 
 
 @pytest.mark.asyncio

@@ -4,11 +4,11 @@ from fastapi import FastAPI
 from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 
+from daip.bootstrap.migrations import migration_directory
+from daip.infrastructure.database import SCHEMA_REVISION
+from daip.modules.identity.admin_orm import IdentityRole
+from daip.shared.permission_policy import effective_permissions
 from tests.core.permission_support import grants
-from zhiheng.bootstrap.migrations import migration_directory
-from zhiheng.infrastructure.database import SCHEMA_REVISION
-from zhiheng.modules.identity.admin_orm import IdentityRole
-from zhiheng.shared.permission_policy import effective_permissions
 
 
 async def test_role_migration_preserves_existing_operations_and_gates(app: FastAPI) -> None:

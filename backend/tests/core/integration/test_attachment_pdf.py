@@ -4,10 +4,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from daip.modules.files.public import ATTACHMENT_PARSER_VERSION
+from daip.runtime.orm import Run
+from daip.shared.errors import AppError
 from tests.unit.test_attachment_pdf import mixed_pdf
-from zhiheng.modules.files.public import ATTACHMENT_PARSER_VERSION
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.errors import AppError
 
 
 async def test_chat_keeps_warning_in_history_and_model_input_without_reusing_partial_cache_for_strict_reader(

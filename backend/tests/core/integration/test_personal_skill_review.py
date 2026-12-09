@@ -7,6 +7,11 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from daip.modules.knowledge.orm import RetrievalIntent
+from daip.modules.skills.orm import SkillLegacyBinding, SkillRevision
+from daip.modules.work.public import WorkTurn
+from daip.shared.time import utcnow
+from daip.worker.execution import execute_run
 from tests.core.integration.test_skills import install
 from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_turn as turn
@@ -16,11 +21,6 @@ from tests.core.permission_support import (
     grants,
     member_agent_work_permissions,  # noqa: F401 - pytest fixture by name
 )
-from zhiheng.modules.knowledge.orm import RetrievalIntent
-from zhiheng.modules.skills.orm import SkillLegacyBinding, SkillRevision
-from zhiheng.modules.work.public import WorkTurn
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.execution import execute_run
 
 
 @pytest.mark.usefixtures('member_agent_work_permissions')

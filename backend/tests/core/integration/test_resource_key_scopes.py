@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from zhiheng.shared.errors import AppError
+from daip.shared.errors import AppError
 
 
 async def application(admin: httpx.AsyncClient) -> dict:
@@ -43,7 +43,7 @@ async def issue(admin: httpx.AsyncClient, app_id: str, *, scopes: list[str], **b
 
 async def file_reader(admin: httpx.AsyncClient, app_id: str, **limits: object) -> dict:
     """Seed one private file as test data so read-only credentials have a real selected object."""
-    from zhiheng.api.common.dependencies import COOKIE_NAME
+    from daip.api.common.dependencies import COOKIE_NAME
 
     container = admin._transport.app.state.container
     async with container.database.sessions.begin() as session:
@@ -154,7 +154,7 @@ async def test_locked_identity_refreshes_cached_key_after_revocation(
 
     from sqlalchemy import select
 
-    from zhiheng.modules.developer.orm import DeveloperKey
+    from daip.modules.developer.orm import DeveloperKey
 
     owner_app = await application(admin)
     key = await issue(admin, owner_app['id'], scopes=['models:invoke'], model_ids=[model_id])
@@ -185,7 +185,7 @@ async def test_current_resource_caller_rejects_disabled_app_or_owner(
     if disable == 'application':
         assert (await admin.post(f'/api/developer/applications/{owner_app["id"]}/disable', json={})).status_code == 200
     else:
-        from zhiheng.modules.identity.orm import IdentityUser
+        from daip.modules.identity.orm import IdentityUser
 
         async with c.database.sessions.begin() as session:
             row = await session.get(IdentityUser, caller.principal.id)
@@ -227,8 +227,8 @@ async def test_resource_key_cannot_invoke_public_agent(admin: httpx.AsyncClient,
 async def test_key_preparation_rejects_a_foreign_owner_before_admission(admin: httpx.AsyncClient, app: FastAPI) -> None:
     from sqlalchemy import select
 
-    from zhiheng.application.knowledge.preparation import PreparationStart
-    from zhiheng.modules.identity.orm import IdentityUser
+    from daip.application.knowledge.preparation import PreparationStart
+    from daip.modules.identity.orm import IdentityUser
 
     owner_app = await application(admin)
     key = await issue(
@@ -261,9 +261,9 @@ async def test_application_admission_lock_allows_settlement_and_fences_writes(
     from sqlalchemy import select, text
     from sqlalchemy.exc import DBAPIError
 
+    from daip.modules.billing.orm import Invocation
+    from daip.modules.developer.orm import DeveloperApplication
     from tests.core.integration.test_developer import admitted
-    from zhiheng.modules.billing.orm import Invocation
-    from zhiheng.modules.developer.orm import DeveloperApplication
 
     owned = await application(admin)
     app_id = UUID(owned['id'])
@@ -309,7 +309,7 @@ async def test_locked_identity_refreshes_cached_application_after_disable(
 
     from sqlalchemy import select
 
-    from zhiheng.modules.developer.orm import DeveloperApplication
+    from daip.modules.developer.orm import DeveloperApplication
 
     owner_app = await application(admin)
     key = await file_reader(admin, owner_app['id'])

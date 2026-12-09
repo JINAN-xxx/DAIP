@@ -6,10 +6,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from zhiheng.cli.legacy_files import LegacyFileSource
-from zhiheng.modules.files.orm import FileRecord
-from zhiheng.modules.files.public import FileStorageMigration
-from zhiheng.shared.errors import AppError
+from daip.cli.legacy_files import LegacyFileSource
+from daip.modules.files.orm import FileRecord
+from daip.modules.files.public import FileStorageMigration
+from daip.shared.errors import AppError
 
 
 async def register_legacy(app: FastAPI, directory: Path, content: bytes = b'original') -> tuple[str, object]:

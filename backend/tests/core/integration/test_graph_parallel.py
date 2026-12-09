@@ -11,17 +11,17 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
+from daip.modules.billing.orm import Invocation
+from daip.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration, GraphStep
+from daip.modules.knowledge.public import GraphVectorManifest
+from daip.runtime.orm import Run
+from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_knowledge import embedding_model
 from tests.core.integration.test_knowledge_failures import finish_job, source
 from tests.core.integration.test_knowledge_milvus import real_vectors  # noqa: F401
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration, GraphStep
-from zhiheng.modules.knowledge.public import GraphVectorManifest
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.main import build_worker
 
 
 @pytest.mark.usefixtures('real_vectors')

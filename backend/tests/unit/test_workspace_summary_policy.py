@@ -9,13 +9,13 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.runtime import Runtime
 from langgraph.types import StateSnapshot
 
-from zhiheng.application.work.context import WorkspacePolicy
-from zhiheng.application.work.execution import ExecutionProgress, WorkAgentExecutor
-from zhiheng.infrastructure.agents.adapters.workspace import _restore_summary_history, _summary_middleware, _tokens
-from zhiheng.modules.models.public import AgentModelMessage, ModelBinding
-from zhiheng.modules.work.public import ModelTurn, valid_work_summary
-from zhiheng.runtime.contracts import ClaimedRun
-from zhiheng.shared.errors import AppError
+from daip.application.work.context import WorkspacePolicy
+from daip.application.work.execution import ExecutionProgress, WorkAgentExecutor
+from daip.infrastructure.agents.adapters.workspace import _restore_summary_history, _summary_middleware, _tokens
+from daip.modules.models.public import AgentModelMessage, ModelBinding
+from daip.modules.work.public import ModelTurn, valid_work_summary
+from daip.runtime.contracts import ClaimedRun
+from daip.shared.errors import AppError
 
 
 def pair(number: int, content: str) -> list[BaseMessage]:

@@ -14,6 +14,14 @@ from fastapi import FastAPI
 from sqlalchemy import event, func, select
 from sqlalchemy.engine import make_url
 
+from daip.application.knowledge.graph.runs import GraphModelCall
+from daip.modules.billing.orm import Invocation
+from daip.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration, GraphPin, GraphStep
+from daip.modules.knowledge.public import GraphClaim
+from daip.runtime.contracts import RunSnapshot
+from daip.runtime.orm import Run
+from daip.shared.time import utcnow
+from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_knowledge_failures import finish_job, ready_base, source
 from tests.core.knowledge_support import legacy_grant
@@ -21,14 +29,6 @@ from tests.core.legacy_work import member_client
 from tests.core.permission_support import member_knowledge_permissions  # noqa: F401 - pytest fixture by name
 from tests.core.provider import ProviderServer
 from tests.core.resources import resource
-from zhiheng.application.knowledge.graph.runs import GraphModelCall
-from zhiheng.modules.billing.orm import Invocation
-from zhiheng.modules.knowledge.graph.orm import GraphAttempt, GraphGeneration, GraphPin, GraphStep
-from zhiheng.modules.knowledge.public import GraphClaim
-from zhiheng.runtime.contracts import RunSnapshot
-from zhiheng.runtime.orm import Run
-from zhiheng.shared.time import utcnow
-from zhiheng.worker.main import build_worker
 
 
 @pytest.mark.usefixtures('member_knowledge_permissions')
@@ -124,7 +124,7 @@ async def test_real_single_arq_slot_graph_runs_and_atomic_publish(  # noqa: PLR0
         admitted = await admin.post(endpoint + '/build', json=request)
         assert admitted.status_code == 202, admitted.text
         job = admitted.json()
-        from zhiheng.modules.knowledge.public import GraphVectorManifest
+        from daip.modules.knowledge.public import GraphVectorManifest
 
         async with container.database.sessions() as session:
             attempt = await session.get(GraphAttempt, UUID(job['attempt_id']))
@@ -354,10 +354,10 @@ async def test_real_single_arq_slot_graph_runs_and_atomic_publish(  # noqa: PLR0
         )
         from pymilvus import CollectionSchema, FieldSchema
 
+        from daip.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
+        from daip.modules.knowledge.public import VectorIOControl
+        from daip.shared.errors import AppError
         from tests.core.graph_transport import delayed_commit_transport
-        from zhiheng.modules.knowledge.adapters.lightrag.transport import GraphVectorRPC
-        from zhiheng.modules.knowledge.public import VectorIOControl
-        from zhiheng.shared.errors import AppError
 
         description = milvus.describe_collection(cancel_manifest.collection('entities'))
         schema = CollectionSchema(
@@ -627,7 +627,7 @@ async def test_real_single_arq_slot_graph_runs_and_atomic_publish(  # noqa: PLR0
         )
         assert removal.status_code == 202, removal.text
         async with container.database.sessions.begin() as session:
-            from zhiheng.modules.knowledge.graph.orm import GraphConfiguration
+            from daip.modules.knowledge.graph.orm import GraphConfiguration
 
             config = await session.get(GraphConfiguration, UUID(base['id']))
             assert config.active_revision is None

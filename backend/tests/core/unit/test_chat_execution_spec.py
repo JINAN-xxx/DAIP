@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
+from daip.modules.chat.execution import ChatExecutionSpec
 from tests.core.chat_spec_support import execution_spec
-from zhiheng.modules.chat.execution import ChatExecutionSpec
 
 
 @pytest.mark.parametrize(

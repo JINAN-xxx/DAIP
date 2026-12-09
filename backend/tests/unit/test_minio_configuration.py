@@ -7,9 +7,9 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from zhiheng.bootstrap.file_storage import create_file_storage
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.shared.errors import AppError
+from daip.bootstrap.file_storage import create_file_storage
+from daip.bootstrap.settings import Settings
+from daip.shared.errors import AppError
 
 ROOT = Path(__file__).resolve().parents[3]
 

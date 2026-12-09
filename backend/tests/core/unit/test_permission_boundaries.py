@@ -6,12 +6,12 @@ from uuid import uuid4
 
 import pytest
 
+from daip.application.billing.management import BillingManagementService
+from daip.modules.billing.queries import CreditQueries
+from daip.modules.files.queries import FileCatalog
+from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 from tests.core.permission_support import grants
-from zhiheng.application.billing.management import BillingManagementService
-from zhiheng.modules.billing.queries import CreditQueries
-from zhiheng.modules.files.queries import FileCatalog
-from zhiheng.shared.errors import AppError
-from zhiheng.shared.principal import Principal
 
 
 @pytest.mark.parametrize(

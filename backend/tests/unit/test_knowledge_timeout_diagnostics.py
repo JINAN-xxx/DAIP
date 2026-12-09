@@ -1,7 +1,7 @@
 from uuid import uuid4
 
-from zhiheng.application.execution.executor import retrieval_execution_error
-from zhiheng.runtime.contracts import ClaimedRun
+from daip.application.execution.executor import retrieval_execution_error
+from daip.runtime.contracts import ClaimedRun
 
 
 def test_index_timeout_is_actionable_without_changing_chat_diagnostics() -> None:

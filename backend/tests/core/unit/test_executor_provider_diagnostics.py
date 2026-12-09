@@ -4,9 +4,9 @@ from uuid import uuid4
 
 import pytest
 
-from zhiheng.application.execution.executor import InferenceExecutor, InferenceProgress
-from zhiheng.modules.models.contracts import ProviderError
-from zhiheng.runtime.contracts import ClaimedRun
+from daip.application.execution.executor import InferenceExecutor, InferenceProgress
+from daip.modules.models.contracts import ProviderError
+from daip.runtime.contracts import ClaimedRun
 
 
 @pytest.mark.parametrize(('status', 'metric'), [(503, 'unknown'), (429, 'unknown'), (429, 'tpm')])
@@ -81,7 +81,7 @@ async def test_provider_failure_is_correlated_without_changing_settlement(
 async def test_timeout_is_transient_only_for_started_rerank(
     monkeypatch: pytest.MonkeyPatch, resource_type: str, rerank: bool, provider_started: bool
 ) -> None:
-    from zhiheng.modules.models.public import ModelBinding, ModelMessage, ModelRequest
+    from daip.modules.models.public import ModelBinding, ModelMessage, ModelRequest
 
     payload = {}
     if rerank:
@@ -128,8 +128,8 @@ async def test_timeout_is_transient_only_for_started_rerank(
 
 
 def test_upstream_balance_exhaustion_is_not_a_transient_rerank_failure() -> None:
-    from zhiheng.application.execution.executor import retrieval_provider_error
-    from zhiheng.modules.models.public import ModelBinding, ModelMessage, ModelRequest
+    from daip.application.execution.executor import retrieval_provider_error
+    from daip.modules.models.public import ModelBinding, ModelMessage, ModelRequest
 
     payload = ModelRequest(
         binding=ModelBinding(

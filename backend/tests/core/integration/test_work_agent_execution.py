@@ -17,14 +17,14 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import select, text
 
+from daip.bootstrap.settings import Settings
+from daip.modules.work.orm import WorkSandboxLease
+from daip.runtime.orm import Run
+from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_platform_module_permissions import grant, member
 from tests.core.permission_support import grants
 from tests.core.workspace_provider import WorkspaceProvider
-from zhiheng.bootstrap.settings import Settings
-from zhiheng.modules.work.orm import WorkSandboxLease
-from zhiheng.runtime.orm import Run
-from zhiheng.worker.main import build_worker
 
 SANDBOX_VARIABLES = ('ZHIHENG_TEST_SANDBOX_URL', 'ZHIHENG_TEST_SANDBOX_API_KEY', 'ZHIHENG_TEST_SANDBOX_IMAGE')
 

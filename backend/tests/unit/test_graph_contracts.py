@@ -5,13 +5,13 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from zhiheng.modules.knowledge.graph.contracts import (
+from daip.modules.knowledge.graph.contracts import (
     GraphConfigPatch,
     GraphPreviewResult,
     GraphQueryRequest,
     GraphSubgraphRequest,
 )
-from zhiheng.modules.models.public import ModelBinding, ModelOptions, ModelRequest
+from daip.modules.models.public import ModelBinding, ModelOptions, ModelRequest
 
 
 def test_graph_requests_forbid_unknown_and_bound_paid_parameters() -> None:
@@ -30,7 +30,7 @@ def test_graph_requests_forbid_unknown_and_bound_paid_parameters() -> None:
 async def test_preview_persists_bounded_graph_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
     from lightrag.types import KnowledgeGraph, KnowledgeGraphEdge, KnowledgeGraphNode
 
-    from zhiheng.modules.knowledge.adapters.lightrag import factory
+    from daip.modules.knowledge.adapters.lightrag import factory
 
     nodes = [
         KnowledgeGraphNode(
@@ -102,8 +102,8 @@ def test_absent_generation_options_preserve_published_vector_binding_fingerprint
 
 @pytest.mark.parametrize('port', ['0', '-1', '65536'])
 def test_explicit_graph_port_never_falls_back_to_default(port: str) -> None:
-    from zhiheng.modules.knowledge.adapters.lightrag.postgres import PostgresContext
-    from zhiheng.shared.errors import AppError
+    from daip.modules.knowledge.adapters.lightrag.postgres import PostgresContext
+    from daip.shared.errors import AppError
 
     with pytest.raises(AppError):
         PostgresContext(
@@ -115,7 +115,7 @@ def test_explicit_graph_port_never_falls_back_to_default(port: str) -> None:
 
 
 def test_native_graph_url_preserves_explicit_database_identity() -> None:
-    from zhiheng.modules.knowledge.adapters.lightrag.postgres import PostgresContext
+    from daip.modules.knowledge.adapters.lightrag.postgres import PostgresContext
 
     context = PostgresContext(
         url='postgresql://runtime:local@localhost/named%20database',
