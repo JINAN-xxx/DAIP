@@ -2,14 +2,17 @@
 import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref, watch } from 'vue'
 import {
+  DeleteOutlined,
+  EditOutlined,
+  FileExcelOutlined,
+  FilePdfOutlined,
   FileTextOutlined,
   FileWordOutlined,
-  FilePdfOutlined,
-  FileExcelOutlined,
-  FolderOutlined,
   FolderAddOutlined,
+  FolderOutlined,
   MoreOutlined,
-  SearchOutlined
+  SearchOutlined,
+  SettingOutlined
 } from '@ant-design/icons-vue'
 import {
   Alert as AAlert,
@@ -306,13 +309,13 @@ watch(search, (value) => emit('search', value))
                     key="rename"
                     :disabled="busy"
                     @click="emit('rename-folder', record)"
-                    >重命名</a-menu-item
+                    ><EditOutlined aria-hidden="true" />重命名</a-menu-item
                   ><a-menu-item
                     v-else
                     key="rechunk"
                     :disabled="busy"
                     @click="emit('rechunk', record)"
-                    >高级：处理参数</a-menu-item
+                    ><SettingOutlined aria-hidden="true" />高级：处理参数</a-menu-item
                   ><a-menu-item
                     v-if="canUseCapability('knowledge', 'delete')"
                     key="remove"
@@ -323,7 +326,7 @@ watch(search, (value) => emit('search', value))
                         ? emit('remove-folder', record)
                         : emit('remove-document', record)
                     "
-                    >移除</a-menu-item
+                    ><DeleteOutlined aria-hidden="true" />移除</a-menu-item
                   ></a-menu
                 ></template
               ></WorkspaceDropdown

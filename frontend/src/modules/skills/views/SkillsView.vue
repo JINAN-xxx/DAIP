@@ -7,8 +7,12 @@
           <a-button>上架管理</a-button>
           <template #overlay>
             <a-menu>
-              <a-menu-item key="review" @click="applicationMode = 'review'">上架审批</a-menu-item>
-              <a-menu-item key="mine" @click="applicationMode = 'mine'">我的上架申请</a-menu-item>
+              <a-menu-item key="review" @click="applicationMode = 'review'"
+                ><AuditOutlined aria-hidden="true" />上架审批</a-menu-item
+              >
+              <a-menu-item key="mine" @click="applicationMode = 'mine'"
+                ><FileTextOutlined aria-hidden="true" />我的上架申请</a-menu-item
+              >
             </a-menu>
           </template>
         </WorkspaceDropdown>
@@ -202,7 +206,12 @@ import {
   Tabs as ATabs,
   TabPane as ATabPane
 } from 'ant-design-vue'
-import { SearchOutlined, UploadOutlined } from '@ant-design/icons-vue'
+import {
+  AuditOutlined,
+  FileTextOutlined,
+  SearchOutlined,
+  UploadOutlined
+} from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import ListRefreshWarning from '../../../shared/components/ListRefreshWarning.vue'
 import ResourceReferences from '../../../shared/components/ResourceReferences.vue'

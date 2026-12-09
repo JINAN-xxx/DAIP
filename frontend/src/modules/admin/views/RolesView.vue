@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DeleteOutlined } from '@ant-design/icons-vue'
 import AdminRowActions from '../components/AdminRowActions.vue'
 import AdminState from '../components/AdminState.vue'
 import AdminToggle from '../components/AdminToggle.vue'
@@ -377,6 +378,7 @@ const columns = [
           :more="[
             {
               key: 'delete',
+              icon: DeleteOutlined,
               label: '删除',
               danger: true,
               disabled: !canManage(record) || !hasAdminPermission(identity, 'roles', 'delete')

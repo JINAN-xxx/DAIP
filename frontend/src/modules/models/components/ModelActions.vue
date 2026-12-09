@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
-import { EllipsisOutlined } from '@ant-design/icons-vue'
+import {
+  DeleteOutlined,
+  DollarOutlined,
+  EditOutlined,
+  EllipsisOutlined,
+  ExperimentOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined
+} from '@ant-design/icons-vue'
 import type { ChatModel } from '../api/index.ts'
 
 const props = withDefaults(
@@ -86,27 +94,32 @@ function control(action: 'enable' | 'disable' | 'delete'): void {
       <template #overlay>
         <AMenu>
           <AMenuItem v-if="canUpdate ?? canWrite" :disabled="mutating" @click="edit"
-            >编辑模型</AMenuItem
+            ><EditOutlined aria-hidden="true" />编辑模型</AMenuItem
           >
-          <AMenuItem v-if="canReadRates" :disabled="mutating" @click="rates">费率配置</AMenuItem>
+          <AMenuItem v-if="canReadRates" :disabled="mutating" @click="rates"
+            ><DollarOutlined aria-hidden="true" />费率配置</AMenuItem
+          >
           <AMenuItem
             v-if="canTest"
             :disabled="mutating || !model.enabled || testDisabled"
             @click="test"
-            >测试模型</AMenuItem
+            ><ExperimentOutlined aria-hidden="true" />测试模型</AMenuItem
           >
           <AMenuItem
             v-if="canToggle ?? canWrite"
             :disabled="mutating"
             @click="control(model.enabled ? 'disable' : 'enable')"
-            >{{ model.enabled ? '停用' : '启用' }}</AMenuItem
+            ><PauseCircleOutlined v-if="model.enabled" aria-hidden="true" /><PlayCircleOutlined
+              v-else
+              aria-hidden="true"
+            />{{ model.enabled ? '停用' : '启用' }}</AMenuItem
           >
           <AMenuItem
             v-if="canDelete ?? canWrite"
             danger
             :disabled="mutating"
             @click="control('delete')"
-            >删除模型</AMenuItem
+            ><DeleteOutlined aria-hidden="true" />删除模型</AMenuItem
           >
         </AMenu>
       </template>

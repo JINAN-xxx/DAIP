@@ -1,6 +1,12 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal } from 'ant-design-vue'
+import {
+  CloudUploadOutlined,
+  SyncOutlined,
+  VerticalAlignBottomOutlined
+} from '@ant-design/icons-vue'
 import { canUseCapability, identity } from '../../identity/public.ts'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
@@ -296,6 +302,7 @@ export function useSkillsPage() {
     const actions: {
       command: 'publish' | 'withdraw'
       label: string
+      icon: Component
       danger?: boolean
       disabledReason?: string
     }[] = []
@@ -304,11 +311,17 @@ export function useSkillsPage() {
       actions.push({
         command: 'publish',
         label: item.platformRevisionId ? '申请更新上架版本' : '申请上架',
+        icon: item.platformRevisionId ? SyncOutlined : CloudUploadOutlined,
         disabledReason: item.status !== 'enabled' ? '请先启用技能' : ''
       })
     }
     if (item.sourceType === 'platform' || item.platformRevisionId) {
-      actions.push({ command: 'withdraw', label: '下架平台技能', danger: true })
+      actions.push({
+        command: 'withdraw',
+        label: '下架平台技能',
+        icon: VerticalAlignBottomOutlined,
+        danger: true
+      })
     }
     return actions
   }

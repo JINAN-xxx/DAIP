@@ -2,6 +2,7 @@
 import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
 import { EllipsisOutlined } from '@ant-design/icons-vue'
+import type { Component } from 'vue'
 export interface RowAction {
   key: string
   label: string
@@ -9,7 +10,11 @@ export interface RowAction {
   danger?: boolean
 }
 const props = withDefaults(
-  defineProps<{ primary?: RowAction | null; more?: RowAction[]; busy?: boolean }>(),
+  defineProps<{
+    primary?: RowAction | null
+    more?: (RowAction & { icon: Component })[]
+    busy?: boolean
+  }>(),
   { primary: null, more: () => [], busy: false }
 )
 const emit = defineEmits<{ select: [key: string] }>()
@@ -46,7 +51,7 @@ function select(key: string) {
             :key="item.key"
             :danger="item.danger ?? false"
             :disabled="busy || Boolean(item.disabled)"
-            >{{ item.label }}</AMenuItem
+            ><component :is="item.icon" aria-hidden="true" />{{ item.label }}</AMenuItem
           ></AMenu
         ></template
       >

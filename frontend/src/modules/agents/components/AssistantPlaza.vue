@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button as AButton, Pagination as APagination } from 'ant-design-vue'
-import { MessageOutlined } from '@ant-design/icons-vue'
+import { MessageOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons-vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import ResourceCard from '../../../shared/components/ResourceCard.vue'
 import ResourceCardGrid from '../../../shared/components/ResourceCardGrid.vue'
@@ -17,7 +17,9 @@ const emit = defineEmits<{
   loading: [value: boolean]
   unpublish: [assistant: PlazaAssistant]
 }>()
-const moderationActions = [{ command: 'unpublish', label: '紧急下架', danger: true }]
+const moderationActions = [
+  { command: 'unpublish', label: '紧急下架', icon: VerticalAlignBottomOutlined, danger: true }
+]
 const scope = new RequestScope()
 const search = ref('')
 const page = ref(1)

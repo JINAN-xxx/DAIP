@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DeleteOutlined, EditOutlined } from '@ant-design/icons-vue'
 import AdminRowActions from '../components/AdminRowActions.vue'
 import { computed, reactive, ref } from 'vue'
 import {
@@ -141,6 +142,7 @@ const columns = [
               ? [
                   {
                     key: 'edit',
+                    icon: EditOutlined,
                     label: '编辑',
                     disabled:
                       !hasAdminPermission(identity, 'notices', 'update') &&
@@ -148,6 +150,7 @@ const columns = [
                   },
                   {
                     key: 'delete',
+                    icon: DeleteOutlined,
                     label: '删除',
                     danger: true,
                     disabled: !hasAdminPermission(identity, 'notices', 'delete')

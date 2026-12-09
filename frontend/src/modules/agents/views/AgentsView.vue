@@ -8,8 +8,12 @@
             <a-button>上架管理</a-button>
             <template #overlay>
               <a-menu>
-                <a-menu-item key="review" @click="openApplications(true)">上架审批</a-menu-item>
-                <a-menu-item key="mine" @click="openApplications(false)">我的上架申请</a-menu-item>
+                <a-menu-item key="review" @click="openApplications(true)"
+                  ><AuditOutlined aria-hidden="true" />上架审批</a-menu-item
+                >
+                <a-menu-item key="mine" @click="openApplications(false)"
+                  ><FileTextOutlined aria-hidden="true" />我的上架申请</a-menu-item
+                >
               </a-menu>
             </template>
           </WorkspaceDropdown>
@@ -225,11 +229,17 @@ import {
 } from 'ant-design-vue'
 import {
   ApiOutlined,
+  AuditOutlined,
+  BugOutlined,
+  CloudUploadOutlined,
   DatabaseOutlined,
+  FileTextOutlined,
   ThunderboltOutlined,
   MessageOutlined,
   PlusOutlined,
-  SearchOutlined
+  SearchOutlined,
+  SyncOutlined,
+  VerticalAlignBottomOutlined
 } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
@@ -342,17 +352,18 @@ function agentActions(agent: Agent): MenuAction[] {
             ? [
                 {
                   command: 'plaza-publish',
-                  label: agent.plazaVersion ? '申请更新' : '申请上架'
+                  label: agent.plazaVersion ? '申请更新' : '申请上架',
+                  icon: agent.plazaVersion ? SyncOutlined : CloudUploadOutlined
                 }
               ]
             : [])
         ]
       : []),
     ...(agent.plazaVersion && identity.value?.id === agent.ownerId
-      ? [{ command: 'plaza-unpublish', label: '下架广场' }]
+      ? [{ command: 'plaza-unpublish', label: '下架广场', icon: VerticalAlignBottomOutlined }]
       : []),
     ...(canUseCapability('agents', 'debug')
-      ? [{ command: 'preview', label: '调试', icon: MessageOutlined }]
+      ? [{ command: 'preview', label: '调试', icon: BugOutlined }]
       : []),
     ...(canUseModule('developer') && agent.status === 'enabled'
       ? [{ command: 'api', label: 'API', icon: ApiOutlined }]

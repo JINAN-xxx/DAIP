@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DeleteOutlined, KeyOutlined, SafetyCertificateOutlined } from '@ant-design/icons-vue'
 import UserPermissionsDialog from '../components/UserPermissionsDialog.vue'
 import AdminRowActions from '../components/AdminRowActions.vue'
 import { multipleSelection } from '../formValues.ts'
@@ -328,9 +329,10 @@ const columns = [
               )
           }"
           :more="[
-            { key: 'permissions', label: '有效权限' },
+            { key: 'permissions', icon: SafetyCertificateOutlined, label: '有效权限' },
             {
               key: 'password',
+              icon: KeyOutlined,
               label: '重置密码',
               disabled:
                 departmentScoped ||
@@ -339,6 +341,7 @@ const columns = [
             },
             {
               key: 'delete',
+              icon: DeleteOutlined,
               label: '删除',
               danger: true,
               disabled:

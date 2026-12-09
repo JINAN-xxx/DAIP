@@ -18,7 +18,12 @@ import {
   Modal as AModal,
   Select as ASelect
 } from 'ant-design-vue'
-import { MoreOutlined } from '@ant-design/icons-vue'
+import {
+  DatabaseOutlined,
+  DownloadOutlined,
+  EyeOutlined,
+  MoreOutlined
+} from '@ant-design/icons-vue'
 import { RouterLink } from 'vue-router'
 import { downloadFile, getFile } from '../../files/public.ts'
 import { addChatAttachment, listBases } from '../../knowledge/public.ts'
@@ -244,13 +249,17 @@ onBeforeUnmount(() => {
           </a-button>
           <template #overlay>
             <a-menu>
-              <a-menu-item key="view" @click="selectedId = file.id">查看</a-menu-item>
-              <a-menu-item key="download" @click="download(file)">下载</a-menu-item>
+              <a-menu-item key="view" @click="selectedId = file.id"
+                ><EyeOutlined aria-hidden="true" />查看</a-menu-item
+              >
+              <a-menu-item key="download" @click="download(file)"
+                ><DownloadOutlined aria-hidden="true" />下载</a-menu-item
+              >
               <a-menu-item
                 v-if="canJoin(filesById.get(file.id)!)"
                 key="join"
                 @click="openJoin(filesById.get(file.id)!)"
-                >加入知识库</a-menu-item
+                ><DatabaseOutlined aria-hidden="true" />加入知识库</a-menu-item
               >
             </a-menu>
           </template>

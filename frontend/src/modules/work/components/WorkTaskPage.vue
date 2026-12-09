@@ -15,10 +15,15 @@ import {
   Textarea as ATextarea
 } from 'ant-design-vue'
 import {
+  AppstoreOutlined,
+  CheckCircleOutlined,
   EditOutlined,
+  FileSearchOutlined,
   FileTextOutlined,
   MoreOutlined,
-  AppstoreOutlined
+  ReloadOutlined,
+  RobotOutlined,
+  ThunderboltOutlined
 } from '@ant-design/icons-vue'
 import type {
   UpdateWorkBody,
@@ -285,29 +290,30 @@ async function removeInput(file: WorkInput): Promise<void> {
           ><AButton type="text" aria-label="更多任务操作"><MoreOutlined /></AButton
           ><template #overlay
             ><AMenu
-              ><AMenuItem @click="infoOpen = true">查看完整目标</AMenuItem
+              ><AMenuItem @click="infoOpen = true"
+                ><FileSearchOutlined aria-hidden="true" />查看完整目标</AMenuItem
               ><AMenuItem v-if="isAgent && canEdit" :disabled="locked" @click="openEditor"
-                ><EditOutlined />编辑任务信息</AMenuItem
+                ><EditOutlined aria-hidden="true" />编辑任务信息</AMenuItem
               ><AMenuItem
                 v-if="isAgent && canEdit && !showComposer"
                 :disabled="locked || mutating"
                 @click="modelOpen = true"
-                >选择模型</AMenuItem
+                ><RobotOutlined aria-hidden="true" />选择模型</AMenuItem
               ><AMenuItem
                 v-if="isAgent && canEdit && !showComposer && canUseCapability('skills', 'use')"
                 :disabled="locked || mutating"
                 @click="skillsOpen = true"
-                >选择技能</AMenuItem
+                ><ThunderboltOutlined aria-hidden="true" />选择技能</AMenuItem
               ><AMenuItem
                 v-if="isAgent && canEdit && task.status === 'active'"
                 :disabled="locked"
                 @click="emit('status', 'completed')"
-                >结束任务</AMenuItem
+                ><CheckCircleOutlined aria-hidden="true" />结束任务</AMenuItem
               ><AMenuItem
                 v-if="isAgent && canEdit && task.status === 'completed'"
                 :disabled="locked"
                 @click="emit('status', 'active')"
-                >重新打开</AMenuItem
+                ><ReloadOutlined aria-hidden="true" />重新打开</AMenuItem
               ></AMenu
             ></template
           ></WorkspaceDropdown

@@ -5,7 +5,13 @@ import { numberInput } from '../formValues.ts'
 import AdminToggle from '../components/AdminToggle.vue'
 import { computed, reactive, ref } from 'vue'
 import { Modal, Input as AInput, InputNumber as AInputNumber } from 'ant-design-vue'
-import { FileOutlined, MinusSquareOutlined, PlusSquareOutlined } from '@ant-design/icons-vue'
+import {
+  DeleteOutlined,
+  FileOutlined,
+  MinusSquareOutlined,
+  PlusOutlined,
+  PlusSquareOutlined
+} from '@ant-design/icons-vue'
 import { identity } from '../../identity/public.ts'
 import { hasAdminPermission } from '../access.ts'
 import { decodeDepartment } from '../api/index.ts'
@@ -228,11 +234,13 @@ const columns = [
           :more="[
             {
               key: 'child',
+              icon: PlusOutlined,
               label: '新增下级',
               disabled: !hasAdminPermission(identity, 'departments', 'create')
             },
             {
               key: 'delete',
+              icon: DeleteOutlined,
               label: '删除',
               danger: true,
               disabled:

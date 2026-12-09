@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import type { Component } from 'vue'
 import {
   Alert as AAlert,
   Button as AButton,
@@ -18,7 +19,13 @@ import {
   Tooltip as ATooltip
 } from 'ant-design-vue'
 import type { TableColumnsType } from 'ant-design-vue'
-import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons-vue'
+import {
+  CheckCircleOutlined,
+  DownOutlined,
+  EyeInvisibleOutlined,
+  InfoCircleOutlined,
+  LockOutlined
+} from '@ant-design/icons-vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import ResourceDrawer from '../../../shared/components/ResourceDrawer.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
@@ -51,11 +58,20 @@ const issues = ref<ReconcileIssue[]>([]),
 const stats = ref<Awaited<ReturnType<typeof getReconcileStats>> | null>(null)
 const form = reactive({ action: 'ignore' as Action, reason: '' })
 type Action = 'ignore' | 'quarantine' | 'repair'
-const actionDetails: Record<Action, { label: string; effect: string }> = {
-  ignore: { label: '忽略异常', effect: '该记录会移到“已忽略”，文件的存储状态保持原样。' },
-  quarantine: { label: '隔离文件', effect: '隔离后，平台将阻止该文件被下载或使用。' },
+const actionDetails: Record<Action, { label: string; effect: string; icon: Component }> = {
+  ignore: {
+    label: '忽略异常',
+    icon: EyeInvisibleOutlined,
+    effect: '该记录会移到“已忽略”，文件的存储状态保持原样。'
+  },
+  quarantine: {
+    label: '隔离文件',
+    icon: LockOutlined,
+    effect: '隔离后，平台将阻止该文件被下载或使用。'
+  },
   repair: {
     label: '验证恢复',
+    icon: CheckCircleOutlined,
     effect: '请先在存储端恢复原文件。内容校验通过后，平台会将文件标为正常。'
   }
 }
@@ -355,9 +371,11 @@ defineExpose({ open })
                 >处理 <DownOutlined /></a-button
               ><template #overlay
                 ><a-menu @click="({ key }) => handleCommand(key, row)"
-                  ><a-menu-item v-for="action in actions(row)" :key="action">{{
-                    actionDetails[action].label
-                  }}</a-menu-item></a-menu
+                  ><a-menu-item v-for="action in actions(row)" :key="action"
+                    ><component :is="actionDetails[action].icon" aria-hidden="true" />{{
+                      actionDetails[action].label
+                    }}</a-menu-item
+                  ></a-menu
                 ></template
               ></WorkspaceDropdown
             >

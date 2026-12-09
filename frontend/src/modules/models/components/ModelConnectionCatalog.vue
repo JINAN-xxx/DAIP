@@ -9,7 +9,15 @@ import {
   MenuItem as AMenuItem
 } from 'ant-design-vue'
 import { feedback as message } from '../../../shared/feedback.ts'
-import { ApiOutlined, CopyOutlined, EllipsisOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import {
+  ApiOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  EllipsisOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  SearchOutlined
+} from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import type { ChatModel, ModelConnection } from '../api/index.ts'
 
@@ -140,14 +148,19 @@ async function copyAddress(connection: ModelConnection) {
                     v-if="canToggle ?? canWrite"
                     :disabled="busy"
                     @click="control(connection, connection.enabled ? 'disable' : 'enable')"
-                    >{{ connection.enabled ? '停用' : '启用' }}</AMenuItem
+                    ><PauseCircleOutlined
+                      v-if="connection.enabled"
+                      aria-hidden="true"
+                    /><PlayCircleOutlined v-else aria-hidden="true" />{{
+                      connection.enabled ? '停用' : '启用'
+                    }}</AMenuItem
                   >
                   <AMenuItem
                     v-if="canDelete ?? canWrite"
                     :disabled="busy"
                     danger
                     @click="control(connection, 'delete')"
-                    >删除凭据</AMenuItem
+                    ><DeleteOutlined aria-hidden="true" />删除凭据</AMenuItem
                   >
                 </AMenu>
               </template>

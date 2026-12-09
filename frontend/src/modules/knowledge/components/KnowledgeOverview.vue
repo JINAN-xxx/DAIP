@@ -3,12 +3,15 @@ import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
 import { computed, ref } from 'vue'
 import {
   DatabaseOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  FileTextOutlined,
+  LinkOutlined,
+  LockOutlined,
+  MoreOutlined,
   PlusOutlined,
   SearchOutlined,
-  MoreOutlined,
-  LinkOutlined,
-  FileTextOutlined,
-  LockOutlined,
+  SettingOutlined,
   TeamOutlined
 } from '@ant-design/icons-vue'
 import {
@@ -103,7 +106,7 @@ function sharing(base: KnowledgeBase): string {
           <template #overlay>
             <a-menu>
               <a-menu-item key="defaults" @click="router.push('/knowledge/settings')"
-                >默认配置</a-menu-item
+                ><SettingOutlined aria-hidden="true" />默认配置</a-menu-item
               >
             </a-menu>
           </template>
@@ -240,13 +243,13 @@ function sharing(base: KnowledgeBase): string {
                       v-if="canUseCapability('knowledge', 'share')"
                       key="share"
                       @click="emit('acl', base)"
-                      >共享</a-menu-item
+                      ><TeamOutlined aria-hidden="true" />共享</a-menu-item
                     >
                     <a-menu-item
                       v-if="canUseCapability('knowledge', 'update')"
                       key="edit"
                       @click="emit('edit', base)"
-                      >名称与描述</a-menu-item
+                      ><EditOutlined aria-hidden="true" />名称与描述</a-menu-item
                     >
                     <a-menu-item
                       v-if="canUseCapability('knowledge', 'delete')"
@@ -254,7 +257,7 @@ function sharing(base: KnowledgeBase): string {
                       :disabled="!!base.active_job_id"
                       danger
                       @click="emit('remove', base)"
-                      >删除知识库</a-menu-item
+                      ><DeleteOutlined aria-hidden="true" />删除知识库</a-menu-item
                     >
                   </a-menu></template
                 >

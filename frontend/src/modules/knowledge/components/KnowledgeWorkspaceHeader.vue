@@ -4,9 +4,12 @@ import { computed } from 'vue'
 import {
   ArrowLeftOutlined,
   BookOutlined,
+  DeleteOutlined,
   MoreOutlined,
   PlusOutlined,
+  ReloadOutlined,
   SettingOutlined,
+  SwapOutlined,
   TeamOutlined
 } from '@ant-design/icons-vue'
 import { Button as AButton, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
@@ -109,14 +112,14 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
                 key="settings"
                 :disabled="busy"
                 @click="emit('settings')"
-                >知识库设置</AMenuItem
+                ><SettingOutlined aria-hidden="true" />知识库设置</AMenuItem
               >
               <AMenuItem
                 v-if="canUseCapability('knowledge', 'rebuild')"
                 key="rebuild"
                 :disabled="busy"
                 @click="emit('rebuild')"
-                >重新处理全部资料</AMenuItem
+                ><ReloadOutlined aria-hidden="true" />重新处理全部资料</AMenuItem
               >
               <AMenuItem
                 v-if="
@@ -127,7 +130,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
                 key="migration"
                 :disabled="busy"
                 @click="emit('migration')"
-                >迁移资料与共享</AMenuItem
+                ><SwapOutlined aria-hidden="true" />迁移资料与共享</AMenuItem
               >
               <AMenuItem
                 v-if="owner && canUseCapability('knowledge', 'delete')"
@@ -135,7 +138,7 @@ const sharing = computed(() => (props.database.sharing_scope === 'users' ? '成�
                 :disabled="busy"
                 danger
                 @click="emit('remove')"
-                >删除知识库</AMenuItem
+                ><DeleteOutlined aria-hidden="true" />删除知识库</AMenuItem
               >
             </AMenu></template
           >

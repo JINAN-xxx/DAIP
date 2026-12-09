@@ -12,6 +12,7 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
+  DollarOutlined,
   EditOutlined,
   EllipsisOutlined,
   ExperimentOutlined
@@ -261,7 +262,7 @@ function control(action: 'delete'): void {
                 <EditOutlined aria-hidden="true" /> 编辑模型
               </AMenuItem>
               <AMenuItem v-if="canReadRates" key="rates" :disabled="pending" @click="rates">
-                费率配置
+                <DollarOutlined aria-hidden="true" /> 费率配置
               </AMenuItem>
               <AMenuItem
                 v-if="canDelete ?? canWrite"

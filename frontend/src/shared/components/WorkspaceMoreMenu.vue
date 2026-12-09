@@ -22,7 +22,7 @@
         >
           <span class="workspace-more-popup__item">
             <span class="workspace-more-popup__icon" aria-hidden="true">
-              <component :is="item.icon" v-if="item.icon" />
+              <component :is="item.icon" />
             </span>
             <span class="workspace-more-popup__label">
               {{ item.label }}
@@ -45,7 +45,7 @@ import type { Component } from 'vue'
 export interface MenuAction {
   command: string
   label: string
-  icon?: Component
+  icon: Component
   danger?: boolean
   divided?: boolean
   disabledReason?: string

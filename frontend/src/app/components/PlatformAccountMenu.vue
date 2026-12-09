@@ -2,7 +2,7 @@
 import WorkspaceDropdown from '../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
 import { Avatar as AAvatar, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
-import { DownOutlined } from '@ant-design/icons-vue'
+import { DownOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { identity } from '../../modules/identity/public.ts'
 import { canAccessAdmin } from '../../modules/admin/public.ts'
 import { RouterLink } from 'vue-router'
@@ -42,10 +42,17 @@ const avatarLetter = computed(() => [...displayName.value][0]?.toUpperCase())
             <span class="platform-account-menu__name" :title="displayName">{{
               displayName
             }}</span> </AMenuItem
-          ><AMenuItem key="profile"><RouterLink to="/profile">个人资料</RouterLink></AMenuItem
+          ><AMenuItem key="profile"
+            ><RouterLink to="/profile"
+              ><UserOutlined aria-hidden="true" />个人资料</RouterLink
+            ></AMenuItem
           ><AMenuItem v-if="canAccessAdmin(identity)" key="admin"
-            ><RouterLink to="/admin">后台管理</RouterLink></AMenuItem
-          ><AMenuItem key="logout" @click="emit('logout')">退出登录</AMenuItem></AMenu
+            ><RouterLink to="/admin"
+              ><SettingOutlined aria-hidden="true" />后台管理</RouterLink
+            ></AMenuItem
+          ><AMenuItem key="logout" @click="emit('logout')"
+            ><LogoutOutlined aria-hidden="true" />退出登录</AMenuItem
+          ></AMenu
         ></template
       >
     </WorkspaceDropdown>
