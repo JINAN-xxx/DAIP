@@ -159,9 +159,13 @@ defineProps<{ title: string; description?: string }>()
 
 .auth-shell__panel {
   width: 100%;
-  max-width: 380px;
+  max-width: 440px;
   min-width: 0;
   justify-self: center;
+  padding: clamp(22px, 4vw, 34px);
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
+  background: var(--bg-container);
 }
 
 .auth-shell__heading {

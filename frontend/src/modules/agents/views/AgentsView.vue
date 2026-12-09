@@ -124,10 +124,9 @@
                 :title="agent.name"
                 :status="agent.status === 'enabled' ? '已启用' : '未启用'"
                 :tone="agent.status === 'enabled' ? 'positive' : 'neutral'"
-                interactive
-                :open-label="`${canEdit(agent) ? '编辑' : '查看'}${agent.name}`"
-                @open="openEditor(agent)"
+                compact
               >
+                <template #icon><RobotOutlined /></template>
                 <p class="agent-card__description" :title="agent.description || '暂无描述'">
                   {{ agent.description || '暂无描述，添加一段说明，让团队了解智能助手的用途。' }}
                 </p>
@@ -143,23 +142,21 @@
                 </template>
                 <template #actions>
                   <a-button
-                    v-if="canUseCapability('agents', 'use')"
-                    size="small"
-                    type="text"
-                    class="resource-card-primary"
-                    :loading="openingId === agent.agentId"
-                    aria-label="使用"
-                    @click="router.push(`/agents/${encodeURIComponent(agent.agentId)}/chat`)"
-                    ><MessageOutlined />使用</a-button
-                  >
-                  <a-button
                     v-if="canUseCapability('agents', 'read')"
                     size="small"
                     type="text"
-                    class="agent-card__edit"
+                    class="resource-card-primary"
                     :aria-label="canEdit(agent) ? '编辑智能助手' : '查看智能助手配置'"
                     @click="openEditor(agent)"
                     >{{ canEdit(agent) ? '编辑' : '查看' }}</a-button
+                  >
+                  <a-button
+                    v-if="!canEdit(agent) && canUseCapability('agents', 'use')"
+                    size="small"
+                    type="text"
+                    aria-label="使用"
+                    @click="openAgentChat(agent)"
+                    >使用</a-button
                   >
                   <WorkspaceMoreMenu
                     v-if="agentActions(agent).length"
@@ -234,11 +231,14 @@ import {
   CloudUploadOutlined,
   DatabaseOutlined,
   FileTextOutlined,
-  ThunderboltOutlined,
   MessageOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
   PlusOutlined,
+  RobotOutlined,
   SearchOutlined,
   SyncOutlined,
+  ThunderboltOutlined,
   VerticalAlignBottomOutlined
 } from '@ant-design/icons-vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
@@ -249,7 +249,14 @@ import ResourceCardGrid from '../../../shared/components/ResourceCardGrid.vue'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import type { MenuAction } from '../../../shared/components/WorkspaceMoreMenu.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
-import { getAgent, listAgents, unpublishAssistant } from '../api/index.ts'
+import {
+  disableAgent,
+  enableAgent,
+  getAgent,
+  getAgentKnowledgePolicy,
+  listAgents,
+  unpublishAssistant
+} from '../api/index.ts'
 import type { Agent, PlazaAssistant } from '../api/index.ts'
 import { identity, canUseCapability, canUseModule } from '../../identity/public.ts'
 import AgentPreviewDrawer from '../components/AgentPreviewDrawer.vue'
@@ -328,11 +335,15 @@ function refreshActive(): void {
 const previewOpen = ref(false),
   apiOpen = ref(false),
   toolAgent = ref<Agent | null>(null),
-  openingId = ref('')
+  statusChangingId = ref('')
 const listScope = new RequestScope(),
-  toolScope = new RequestScope()
+  toolScope = new RequestScope(),
+  statusScope = new RequestScope()
 function canEdit(agent: Agent): boolean {
   return canUseCapability('agents', 'update') && identity.value?.id === agent.ownerId
+}
+function canToggleAgent(agent: Agent): boolean {
+  return canUseCapability('agents', 'publish') && identity.value?.id === agent.ownerId
 }
 function canManagePublication(agent: Agent): boolean {
   return canApplyToPlaza.value && identity.value?.id === agent.ownerId
@@ -346,6 +357,19 @@ function formatUpdatedAt(value: string, full = false): string {
 }
 function agentActions(agent: Agent): MenuAction[] {
   return [
+    ...(canEdit(agent) && canUseCapability('agents', 'use')
+      ? [{ command: 'chat', label: '使用', icon: MessageOutlined }]
+      : []),
+    ...(canToggleAgent(agent)
+      ? [
+          {
+            command: 'toggle-status',
+            label: agent.status === 'enabled' ? '停用' : '启用',
+            icon: agent.status === 'enabled' ? PauseCircleOutlined : PlayCircleOutlined,
+            disabledReason: statusChangingId.value ? '正在更新状态' : ''
+          }
+        ]
+      : []),
     ...(canManagePublication(agent)
       ? [
           ...(agent.status === 'enabled'
@@ -371,12 +395,33 @@ function agentActions(agent: Agent): MenuAction[] {
   ]
 }
 function agentCommand(command: string, agent: Agent): void {
-  if (command === 'preview') void openAgentTool(agent, 'preview')
+  if (command === 'chat' && canUseCapability('agents', 'use')) openAgentChat(agent)
+  else if (command === 'toggle-status') void toggleAgentStatus(agent)
+  else if (command === 'preview') void openAgentTool(agent, 'preview')
   else if (command === 'api' && agent.status === 'enabled') void openAgentTool(agent, 'api')
   else if (command === 'plaza-unpublish' && identity.value?.id === agent.ownerId) {
     void removePublication(agent)
   } else if (canManagePublication(agent)) {
     if (command === 'plaza-publish' && agent.status === 'enabled') publishingAgent.value = agent
+  }
+}
+async function toggleAgentStatus(agent: Agent): Promise<void> {
+  if (!canToggleAgent(agent) || statusChangingId.value) return
+  const context = statusScope.replace()
+  const disabling = agent.status === 'enabled'
+  statusChangingId.value = agent.agentId
+  try {
+    if (disabling && !(await confirm('停用后将暂停新的正式对话和 API 调用。继续停用？'))) return
+    if (!disabling && agent.knowledgeBaseIds.length)
+      await getAgentKnowledgePolicy(agent.knowledgeBaseIds, context.signal)
+    if (!context.isCurrent() || !canToggleAgent(agent)) return
+    const change = disabling ? disableAgent : enableAgent
+    await change(agent.agentId, agent.version, context.signal)
+    if (context.isCurrent()) await load()
+  } catch (reason) {
+    if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
+  } finally {
+    if (context.isCurrent()) statusChangingId.value = ''
   }
 }
 function emergencyUnpublish(assistant: PlazaAssistant): void {
@@ -417,7 +462,6 @@ async function changePublication(
 }
 async function load(): Promise<void> {
   toolScope.replace()
-  openingId.value = ''
   const context = listScope.replace()
   const filter = statusFilter.value
   const requestedQuery = {
@@ -492,6 +536,9 @@ function searchActive(): void {
   if (tab.value === 'mine') searchMine()
   else searchPlaza()
 }
+function openAgentChat(agent: Agent): void {
+  void router.push('/agents/' + encodeURIComponent(agent.agentId) + '/chat')
+}
 function openEditor(agent?: Agent): void {
   if (!canUseCapability('agents', 'read')) {
     if (agent && canUseCapability('agents', 'use'))
@@ -500,12 +547,10 @@ function openEditor(agent?: Agent): void {
   }
   if (!agent && !canUseCapability('agents', 'create')) return
   toolScope.replace()
-  openingId.value = ''
   void router.push(agent ? `/agents/${encodeURIComponent(agent.agentId)}` : '/agents/new')
 }
 async function openAgentTool(agent: Agent, tool: 'preview' | 'api'): Promise<void> {
   const context = toolScope.replace()
-  openingId.value = agent.agentId
   error.value = ''
   try {
     const item = await getAgent(agent.agentId, context.signal)
@@ -516,8 +561,6 @@ async function openAgentTool(agent: Agent, tool: 'preview' | 'api'): Promise<voi
     }
   } catch (reason) {
     if (context.isCurrent() && !isAborted(reason)) error.value = errorMessage(reason)
-  } finally {
-    if (context.isCurrent()) openingId.value = ''
   }
 }
 watch(
@@ -550,6 +593,8 @@ watch(
       plazaKeyword.value = ''
       plazaLoading.value = false
       plazaScope.replace()
+      statusScope.replace()
+      statusChangingId.value = ''
       publicationError.value = ''
       publishingAgent.value = null
       applicationsOpen.value = false
@@ -574,6 +619,7 @@ onBeforeUnmount(() => {
   listScope.dispose()
   toolScope.dispose()
   plazaScope.dispose()
+  statusScope.dispose()
   toolAgent.value = null
 })
 </script>
@@ -586,7 +632,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex-direction: column;
   color: var(--color-text);
-  background: var(--bg-container);
+  background: var(--bg-page);
   font-family: var(--workspace-font-family);
 }
 .agent-toolbar {
@@ -605,10 +651,6 @@ onBeforeUnmount(() => {
 .agent-toolbar :deep(.workspace-toolbar__title) {
   font-size: 24px;
   font-weight: 600;
-}
-.agent-toolbar :deep(.ant-btn-primary) {
-  border-radius: 10px;
-  box-shadow: 0 3px 8px rgb(97 85 238 / 16%);
 }
 .agent-content {
   height: 100%;
@@ -710,14 +752,13 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .agent-content :deep(.agent-grid) {
-  gap: 18px;
+  gap: 14px;
 }
 .agent-card {
-  min-height: 208px;
-  padding: 18px 18px 12px;
-  border-color: var(--gray-200);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgb(36 39 51 / 3%);
+  min-height: 160px;
+  padding: 12px 14px 10px;
+  border-color: var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
 }
 .agent-card :deep(.resource-card__header) {
   gap: 10px;
@@ -741,12 +782,13 @@ onBeforeUnmount(() => {
 }
 .agent-card :deep(.resource-card__body) {
   min-height: 0;
-  margin: 12px 0 10px;
+  margin: 7px 0;
 }
 .agent-card :deep(.resource-card__footer) {
   min-height: 32px;
   gap: 5px;
-  padding-top: 8px;
+  padding-top: 2px;
+  border-top: 0;
 }
 .agent-card :deep(.resource-card__footer-info) {
   color: var(--color-text-tertiary);
@@ -762,12 +804,6 @@ onBeforeUnmount(() => {
   background: var(--main-50);
   font-size: 12px;
 }
-.agent-card :deep(.agent-card__edit) {
-  height: 27px;
-  padding: 0 6px;
-  color: var(--gray-700);
-  font-size: 12px;
-}
 .agent-card :deep(.workspace-more-menu) {
   width: 22px;
   height: 27px;
@@ -776,7 +812,7 @@ onBeforeUnmount(() => {
 .agent-card__description {
   display: -webkit-box;
   min-height: 40px;
-  margin: 0 0 12px;
+  margin: 0 0 5px;
   overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);
@@ -799,12 +835,12 @@ onBeforeUnmount(() => {
 }
 .create-agent-card {
   display: flex;
-  min-height: 208px;
+  min-height: 160px;
   align-items: center;
   justify-content: center;
   gap: 9px;
   flex-direction: column;
-  padding: 22px 16px;
+  padding: 16px;
   border: 1px dashed var(--gray-300);
   border-radius: 14px;
   background: transparent;

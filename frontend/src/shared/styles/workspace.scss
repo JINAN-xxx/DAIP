@@ -9,14 +9,14 @@
   --workspace-surface: var(--bg-container);
   --workspace-surface-elevated: var(--bg-elevated);
   --workspace-surface-muted: var(--gray-10);
-  --workspace-border: var(--gray-150);
-  --workspace-border-strong: var(--gray-200);
+  --workspace-border: var(--gray-200);
+  --workspace-border-strong: var(--gray-300);
   --workspace-text: var(--color-text);
   --workspace-text-secondary: var(--color-text-secondary);
   --workspace-text-muted: var(--color-text-tertiary);
   --workspace-success: var(--color-success-700);
   --workspace-success-soft: var(--color-success-50);
-  --workspace-warning: var(--color-warning-700);
+  --workspace-warning: var(--color-warning-900);
   --workspace-warning-soft: var(--color-warning-50);
   --workspace-danger: var(--color-error-700);
   --workspace-danger-soft: var(--color-error-50);
@@ -24,6 +24,7 @@
   --workspace-info-soft: var(--color-info-50);
   --workspace-radius-sm: 6px;
   --workspace-radius-md: 8px;
+  --workspace-radius-panel: 12px;
   --workspace-space-1: 4px;
   --workspace-space-2: 8px;
   --workspace-space-3: 12px;
@@ -51,7 +52,7 @@
   --workspace-font-size-helper: 13px;
   --workspace-font-size-body: 14px;
   --workspace-font-size-section: 16px;
-  --workspace-font-size-title: 22px;
+  --workspace-font-size-title: 24px;
   --workspace-font-size-chat: 14px;
   --workspace-font-weight-regular: 400;
   --workspace-font-weight-medium: 500;

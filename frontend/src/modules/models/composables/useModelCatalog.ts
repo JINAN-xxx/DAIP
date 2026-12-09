@@ -52,29 +52,12 @@ export function useModelCatalog(
   ]
   const { width } = useWindowSize()
   const isMobile = computed(() => width.value <= 760)
-  const lastSuccessAt = ref('')
-  const modelColumns = [
-    { title: '模型', key: 'model', width: 240 },
-    { title: '类型', key: 'type', width: 100 },
-    { title: '连接状态', key: 'binding', width: 120 },
-    { title: '启用状态', key: 'status', width: 100 },
-    { title: '输出上限', key: 'output', width: 110 },
-    { title: '操作', key: 'actions', width: 240 }
-  ]
-  const visibleModelColumns = computed<TableColumnsType<ChatModel>>(() =>
-    isMobile.value
-      ? [
-          { title: '模型代码', key: 'model' },
-          ...(hasModelActions.value
-            ? [{ title: '操作', key: 'actions', width: 64, align: 'right' as const }]
-            : [])
-        ]
-      : modelColumns.filter(
-          (column) =>
-            (column.key !== 'binding' || canReadModels.value) &&
-            (column.key !== 'actions' || hasModelActions.value)
-        )
-  )
+  const mobileModelColumns = computed<TableColumnsType<ChatModel>>(() => [
+    { title: '模型', key: 'model' },
+    ...(hasModelActions.value
+      ? [{ title: '操作', key: 'actions', width: 64, align: 'right' as const }]
+      : [])
+  ])
   const connections = ref<ModelConnection[]>([])
   const connectionChoices = ref<ConnectionOption[]>([])
   const connectionData = computed(() =>
@@ -164,7 +147,6 @@ export function useModelCatalog(
         connections.value = items
         connectionChoices.value = options
         models.value = availableModels
-        lastSuccessAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
       }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) {
@@ -438,7 +420,6 @@ export function useModelCatalog(
         connectionChoices.value = []
         models.value = []
         closeDetails()
-        lastSuccessAt.value = ''
         void load()
       }
     }
@@ -449,13 +430,11 @@ export function useModelCatalog(
     modelType,
     modelFilters,
     isMobile,
-    lastSuccessAt,
-    visibleModelColumns,
+    mobileModelColumns,
     connections,
     connectionData,
     models,
     filteredModels,
-    connectionEnabled,
     connectionDisabled,
     loading,
     controllingConnection,

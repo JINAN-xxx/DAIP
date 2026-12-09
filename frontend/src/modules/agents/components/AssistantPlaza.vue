@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button as AButton, Pagination as APagination } from 'ant-design-vue'
-import { MessageOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons-vue'
+import { RobotOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons-vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import ResourceCard from '../../../shared/components/ResourceCard.vue'
 import ResourceCardGrid from '../../../shared/components/ResourceCardGrid.vue'
@@ -82,8 +82,15 @@ defineExpose({ refresh, applySearch })
       kind="empty"
       :title="search ? '没有匹配的助手' : '暂无上架助手'"
     />
-    <ResourceCardGrid v-else>
-      <ResourceCard v-for="assistant in rows" :key="assistant.agentId" :title="assistant.name">
+    <ResourceCardGrid v-else class="agent-grid">
+      <ResourceCard
+        v-for="assistant in rows"
+        :key="assistant.agentId"
+        :title="assistant.name"
+        class="plaza-card"
+        compact
+      >
+        <template #icon><RobotOutlined /></template>
         <p v-if="assistant.description" class="plaza-description">{{ assistant.description }}</p>
         <template #actions>
           <a-button
@@ -93,7 +100,7 @@ defineExpose({ refresh, applySearch })
             class="resource-card-primary"
             :aria-label="`使用${assistant.name}`"
             @click="openChat(assistant.agentId)"
-            ><MessageOutlined />开始对话</a-button
+            >使用</a-button
           >
           <WorkspaceMoreMenu
             v-if="identity?.is_admin && assistant.plazaVersion"
@@ -114,8 +121,26 @@ defineExpose({ refresh, applySearch })
 </template>
 
 <style scoped>
+.plaza-card {
+  min-height: 146px;
+}
+.plaza-card :deep(.resource-card__body) {
+  margin: 8px 0;
+}
+.plaza-card :deep(.resource-card__footer) {
+  border-top: 0;
+  padding-top: 2px;
+}
+.plaza-card :deep(.resource-card-primary) {
+  padding-inline: 10px;
+  background: var(--main-50);
+}
 .plaza-description {
+  display: -webkit-box;
   margin: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   color: var(--workspace-text-secondary);
   overflow-wrap: anywhere;
 }

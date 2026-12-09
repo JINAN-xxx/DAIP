@@ -73,10 +73,10 @@ defineEmits<{ open: [] }>()
   display: flex;
   flex-direction: column;
   padding: 20px;
-  border: 1px solid var(--gray-150, #e9eaf1);
-  border-radius: 10px;
-  background: var(--bg-container, #fff);
-  color: var(--color-text, #282c3c);
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
+  background: var(--bg-container);
+  color: var(--color-text);
   font-family: var(--workspace-font-family);
   transition: border-color 0.16s;
 }

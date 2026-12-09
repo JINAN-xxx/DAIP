@@ -92,6 +92,20 @@
   }
 }
 
+@mixin user-bubble {
+  margin: 0;
+  padding: 10px 18px;
+  max-width: 100%;
+  border: 1px solid var(--main-100);
+  border-radius: var(--workspace-radius-panel);
+  background: var(--main-50);
+  color: var(--main-1000);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--workspace-font-size-chat);
+  line-height: var(--workspace-line-height-chat);
+}
+
 @mixin messages {
   .message-row {
     display: flex;
@@ -117,17 +131,7 @@
     max-width: 85%;
   }
   .user-message {
-    margin: 0;
-    padding: 10px 18px;
-    max-width: 100%;
-    border: 0;
-    border-radius: 18px;
-    background: #262626;
-    color: #fff;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-size: var(--workspace-font-size-chat);
-    line-height: var(--workspace-line-height-chat);
+    @include user-bubble;
   }
   .message-meta {
     display: flex;

@@ -36,7 +36,14 @@ class SkillMarketRegressions(DeveloperBoundary):
             query = parse_qs(urlparse(request.url).query)
             source = query.get('source', [''])[0]
             self.reads.append(source)
-            rows = [item for item in self.items if not source or item['source'] == source]
+            keyword = query.get('search', [''])[0]
+            status = query.get('status', [''])[0]
+            rows = [
+                item for item in self.items
+                if (not source or item['source'] == source)
+                and (not status or item['status'] == status)
+                and keyword in (item['name'] + ' ' + item['description'])
+            ]
             await route.fulfill(json={'items': rows, 'total': len(rows), 'page': 1, 'page_size': 24})
         elif path == '/api/skills/import/prepare':
             self.uploads.append(request.post_data_buffer)
@@ -120,6 +127,35 @@ class SkillMarketRegressions(DeveloperBoundary):
         await expect(dialog.get_by_role('button', name='更多技能操作')).to_have_count(0)
         await expect(dialog.get_by_role('switch')).to_have_count(0)
         self.assertEqual(self.reads[0], 'platform')
+
+    async def test_search_debounces_clears_and_restores_each_tab_filters(self):
+        self.items.append({**self.published, 'id': 'published-2', 'slug': 'platform.notes',
+                           'name': '会议纪要', 'description': '归纳会议', 'status': 'disabled'})
+        await self.page.goto(self.origin + '/skills')
+        search = self.page.get_by_role('textbox', name='搜索技能', exact=True)
+        results = self.page.locator('.skill-item')
+        await expect(results).to_have_count(2)
+        async with self.page.expect_request(
+            lambda request: parse_qs(urlparse(request.url).query).get('search') == ['纪要']
+        ):
+            await search.fill('纪要')
+        await expect(results).to_have_count(1)
+        await expect(results.first).to_contain_text('会议纪要')
+        await self.page.locator('.skill-controls .ant-select-selector').click()
+        await self.page.locator('.ant-select-item-option').filter(has_text='已停用').click()
+
+        await self.page.get_by_role('tab', name='我的技能').click()
+        await expect(search).to_have_value('')
+        await expect(results.first).to_contain_text('团队笔记')
+        await search.fill('团队')
+        await self.page.get_by_role('tab', name='平台技能').click()
+        await expect(search).to_have_value('纪要')
+        await expect(results.first).to_contain_text('会议纪要')
+        await self.page.locator('.skill-controls .ant-input-clear-icon').click()
+        await expect(search).to_have_value('')
+        await expect(results).to_have_count(1)
+        await self.page.get_by_role('tab', name='我的技能').click()
+        await expect(search).to_have_value('团队')
 
     async def test_my_tab_upload_installs_only_in_my_list(self):
         self.items = [self.published]

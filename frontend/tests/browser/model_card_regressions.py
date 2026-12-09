@@ -140,7 +140,7 @@ class ModelCardRegressions(unittest.IsolatedAsyncioTestCase):
             await expect(item).not_to_contain_text('维度')
             await expect(item).not_to_contain_text('更新于')
             self.assertLessEqual((await item.inner_text()).count('已启用'), 1)
-        await self.save_evidence('model-cards-desktop.png')
+        await self.save_evidence('model-directory-desktop.png')
         for index, purpose in [(0, None), (1, '用于文本向量化与知识检索'), (2, '用于检索结果相关性排序')]:
             detail = await self.open_details(items.nth(index))
             if index == 0:
@@ -254,23 +254,28 @@ class ModelCardRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(detail).to_contain_text(MODEL_ID)
         self.assertFalse(any(path == '/api/models/connections' or '/rate' in path for _, path, _ in self.requests))
 
-    async def test_long_names_fit_three_and_two_columns_and_mobile_keeps_table_actions(self):
+    async def test_desktop_table_aligns_long_names_and_mobile_keeps_table_actions(self):
         self.rows.append({**self.rows[0], 'id': 'fourth-model', 'name': '第四个模型'})
         await self.open_models()
         items = self.page.locator('.model-item')
-        first, second, third, fourth = [await items.nth(i).bounding_box() for i in range(4)]
-        self.assertAlmostEqual(first['y'], third['y'], delta=1)
-        self.assertLess(first['x'], second['x'])
-        self.assertGreater(fourth['y'], first['y'])
-        await self.page.set_viewport_size({'width': 1920, 'height': 1080})
-        first, second, third, fourth = [await items.nth(i).bounding_box() for i in range(4)]
-        self.assertAlmostEqual(first['y'], fourth['y'], delta=1)
-        self.assertLess(third['x'], fourth['x'])
-        self.assertFalse(await self.page.evaluate('document.documentElement.scrollWidth > window.innerWidth'))
+        table = self.page.get_by_role('table', name='模型目录')
+        await expect(table.get_by_role('columnheader')).to_have_text(
+            ['模型名称', '类型', '模型连接', '上下文依据', '启用状态']
+        )
+        for width in (1920, 1440, 768):
+            await self.page.set_viewport_size({'width': width, 'height': 1080})
+            await expect(table).to_be_visible()
+            first, second = [await items.nth(i).bounding_box() for i in range(2)]
+            self.assertAlmostEqual(first['x'], second['x'], delta=1)
+            self.assertGreater(second['y'], first['y'])
+            self.assertTrue(await items.first.get_by_role('cell').evaluate_all(
+                '(cells) => cells.every((cell) => cell.scrollWidth <= cell.clientWidth + 1)'
+            ))
+            self.assertFalse(await self.page.evaluate('document.documentElement.scrollWidth > window.innerWidth'))
         detail = await self.open_details(items.first)
         await expect(detail).to_contain_text(LONG_NAME)
         await self.close_details()
-        await self.save_evidence('model-cards-four-columns.png')
+        await self.save_evidence('model-catalog-desktop-table.png')
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await expect(items).to_have_count(0)
         await expect(self.page.locator('.model-table')).to_be_visible()

@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import type { Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useTimeoutFn } from '@vueuse/core'
 import { Modal } from 'ant-design-vue'
 import {
   CloudUploadOutlined,
@@ -10,6 +10,7 @@ import {
 import { canUseCapability, identity } from '../../identity/public.ts'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
+import type { Component } from 'vue'
 import {
   deleteSkill,
   getSkill,
@@ -66,6 +67,11 @@ export function useSkillsPage() {
     pageSize: 24,
     source: activeTab.value === 'market' ? 'platform' : 'upload'
   })
+  const tabFilters = {
+    market: { keyword: '', status: undefined as SkillListQuery['status'] },
+    mine: { keyword: '', status: undefined as SkillListQuery['status'] }
+  }
+  const keywordSearch = useTimeoutFn(search, 300, { immediate: false })
   const listScope = new RequestScope(),
     detailScope = new RequestScope(),
     deletionScope = new RequestScope(),
@@ -81,12 +87,13 @@ export function useSkillsPage() {
   const queryKey = () => JSON.stringify(query)
 
   async function load(): Promise<void> {
+    keywordSearch.stop()
     const context = listScope.replace()
     requestedQuery = queryKey()
     loading.value = true
     error.value = ''
     try {
-      const result = await listSkills(query, context.signal)
+      const result = await listSkills({ ...query, keyword: query.keyword.trim() }, context.signal)
       if (context.isCurrent()) {
         skills.value = result.rows
         total.value = result.total
@@ -109,10 +116,10 @@ export function useSkillsPage() {
     setDetailOpen(false)
     uploadOpen.value = false
     uploadTarget.value = null
+    tabFilters[activeTab.value] = { keyword: query.keyword, status: query.status }
     activeTab.value = next
     query.source = next === 'market' ? 'platform' : 'upload'
-    query.keyword = ''
-    query.status = undefined
+    Object.assign(query, tabFilters[next])
     query.pageNum = 1
     skills.value = []
     total.value = 0
@@ -123,6 +130,18 @@ export function useSkillsPage() {
   function search(): void {
     query.pageNum = 1
     void load()
+  }
+
+  function changeKeyword(value: string): void {
+    if (value === query.keyword) return
+    query.keyword = value
+    if (!value.trim()) {
+      search()
+      return
+    }
+    listScope.replace()
+    loading.value = false
+    keywordSearch.start()
   }
 
   function changeStatus(value: unknown): void {
@@ -471,6 +490,7 @@ export function useSkillsPage() {
 
   onMounted(load)
   onBeforeUnmount(() => {
+    keywordSearch.stop()
     closeConfirmation?.()
     listScope.dispose()
     detailScope.dispose()
@@ -510,6 +530,7 @@ export function useSkillsPage() {
     uploadTarget,
     load,
     search,
+    changeKeyword,
     changeStatus,
     openDetail,
     setDetailOpen,

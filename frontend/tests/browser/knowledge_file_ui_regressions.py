@@ -78,11 +78,52 @@ class KnowledgeFileUIRegressions(KnowledgeBackgroundRegressions):
         await self.open_documents()
         task = self.page.locator('[aria-label="当前索引任务"]')
         await expect(task).to_contain_text('部分文档未完成')
-        await task.get_by_text('查看失败文档', exact=False).click()
+        await task.get_by_role('button', name='查看失败文档', exact=False).click()
         await expect(task).to_contain_text('业务说明.txt')
         await expect(task).to_contain_text('模型暂时不可用')
         await expect(self.page.get_by_text('索引任务历史', exact=False)).to_have_count(0)
         await expect(task.get_by_text('任务标识', exact=True)).to_have_count(0)
+
+    async def test_import_failure_summary_retries_off_page_document_and_keeps_other_failures(self):
+        failure = {'code': 'parse_failed', 'message': '文档暂时无法解析'}
+        self.documents[0].update(status='failed', job_id='job-active', error=failure)
+        second = {**self.documents[0], 'id': 'doc-2', 'file_id': 'file-2', 'file_name': '检查记录.docx'}
+        results = [
+            {'document_id': doc['id'], 'file_id': doc['file_id'], 'status': 'failed',
+             'chunk_count': None, 'error': failure} for doc in [self.documents[0], second]
+        ]
+        self.job.update(operation='import', status='partial', total_documents=10, completed_documents=8,
+                        failed_documents=2, cancel_allowed=False, document_results=results)
+        self.base.update(active_job_id=None)
+        requests = []
+
+        async def documents(route):
+            await route.fulfill(json={'items': [self.documents[0], second], 'total': 2})
+
+        async def retry(route):
+            requests.append(route.request.post_data_json)
+            second.update(status='ready', job_id='retry-2', error=None)
+            finished = {**self.job, 'id': 'retry-2', 'operation': 'rechunk', 'status': 'completed',
+                        'total_documents': 1, 'completed_documents': 1, 'failed_documents': 0,
+                        'document_results': [{**results[1], 'status': 'ready', 'error': None}]}
+            self.history = dict(self.job)
+            self.job = finished
+            await route.fulfill(status=202, json=finished)
+
+        await self.page.route('**/api/knowledge/bases/base-1/documents', documents)
+        await self.page.route('**/api/knowledge/bases/base-1/documents/doc-2/rechunk', retry)
+        await self.open_documents()
+        summary = self.page.get_by_role('region', name='当前索引任务')
+        await expect(summary).to_contain_text('8 份成功')
+        await summary.get_by_role('button', name='查看失败文档（2）', exact=True).click()
+        await summary.get_by_role('button', name='重试处理：检查记录.docx', exact=True).click()
+        await expect(summary).to_contain_text('9 份成功')
+        await summary.get_by_role('button', name='查看失败文档（1）', exact=True).click()
+        await expect(summary).to_contain_text('业务说明.txt')
+        await expect(summary).not_to_contain_text('检查记录.docx')
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0]['expected_version'], second['version'])
+        self.assertTrue(requests[0]['client_request_id'])
 
     async def test_previous_failure_is_not_shown_after_a_newer_success(self):
         self.job.update(status='completed', cancel_allowed=False)
@@ -122,8 +163,10 @@ class KnowledgeFileUIRegressions(KnowledgeBackgroundRegressions):
         self.documents[0].update(status='failed', job_id='job-active', error=failure)
         await self.open_documents()
         task = self.page.locator('[aria-label="当前索引任务"]')
-        await task.get_by_text('查看失败文档', exact=False).click()
-        await expect(task.locator('details')).to_contain_text('业务说明.txt · 后台处理已中断')
+        await task.get_by_role('button', name='查看失败文档', exact=False).click()
+        results = task.locator('#knowledge-job-results')
+        await expect(results).to_contain_text('业务说明.txt')
+        await expect(results).to_contain_text('后台处理已中断')
 
     async def test_failure_details_do_not_reuse_errors_from_another_task(self):
         self.job.update(status='interrupted', cancel_allowed=False,
@@ -136,7 +179,7 @@ class KnowledgeFileUIRegressions(KnowledgeBackgroundRegressions):
         await self.open_documents()
         task = self.page.locator('[aria-label="当前索引任务"]')
         await expect(task).to_contain_text('本次任务已中断')
-        await expect(task.get_by_text('查看失败文档', exact=False)).to_have_count(0)
+        await expect(task.get_by_role('button', name='查看失败文档', exact=False)).to_have_count(0)
         await expect(task.get_by_text('其他任务的错误', exact=False)).to_have_count(0)
 
 

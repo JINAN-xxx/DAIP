@@ -1,6 +1,18 @@
+<script lang="ts">
+type OverviewPosition = {
+  userId: string
+  search: string
+  scope: 'owned' | 'shared'
+  scrollTop: number
+}
+
+// The overview and each library use different route instances.
+let overviewPosition: OverviewPosition | undefined
+</script>
+
 <script setup lang="ts">
 import WorkspaceDropdown from '../../../shared/components/WorkspaceDropdown.vue'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   DatabaseOutlined,
   DeleteOutlined,
@@ -63,8 +75,12 @@ function joinFromLink() {
   void router.push(destination)
 }
 const defaultsAccess = computed(() => canUseCapability('knowledge_settings', 'read'))
-const search = ref(''),
-  scope = ref('owned')
+const userId = identity.value?.id
+if (overviewPosition?.userId !== userId) overviewPosition = undefined
+const search = ref(overviewPosition?.search ?? '')
+const scope = ref<OverviewPosition['scope']>(overviewPosition?.scope ?? 'owned')
+const content = ref<HTMLElement | null>(null)
+let restoreScrollTop = overviewPosition?.scrollTop ?? 0
 const ownedCount = computed(
   () => props.databases.filter((base) => base.owner_id === identity.value?.id).length
 )
@@ -80,6 +96,32 @@ const filtered = computed(() =>
         .includes(search.value.trim().toLowerCase())
   )
 )
+watch(
+  [search, scope],
+  () => {
+    restoreScrollTop = 0
+  },
+  { flush: 'sync' }
+)
+watch(
+  [content, filtered],
+  ([element, entries]) => {
+    if (!element || !entries.length || !restoreScrollTop) return
+    element.scrollTop = restoreScrollTop
+    restoreScrollTop = 0
+  },
+  { flush: 'post' }
+)
+onBeforeUnmount(() => {
+  if (userId && identity.value?.id === userId) {
+    overviewPosition = {
+      userId,
+      search: search.value,
+      scope: scope.value,
+      scrollTop: restoreScrollTop || content.value?.scrollTop || 0
+    }
+  }
+})
 function sharing(base: KnowledgeBase): string {
   return base.sharing_scope === 'users' ? '成员共享' : '仅自己'
 }
@@ -113,7 +155,7 @@ function sharing(base: KnowledgeBase): string {
         </WorkspaceDropdown>
       </template>
     </WorkspaceToolbar>
-    <div class="knowledge-overview__content">
+    <div ref="content" class="knowledge-overview__content">
       <div class="knowledge-controls">
         <div class="knowledge-scopes" role="group" aria-label="知识库范围">
           <button
@@ -324,7 +366,7 @@ function sharing(base: KnowledgeBase): string {
   height: 100%;
   min-height: 0;
   min-width: 0;
-  background: var(--bg-container);
+  background: var(--bg-page);
   font-family: var(--workspace-font-family);
 }
 .knowledge-overview__content {
@@ -397,15 +439,15 @@ function sharing(base: KnowledgeBase): string {
 .knowledge-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 12px 18px;
   margin-top: 22px;
 }
 .knowledge-entry {
   position: relative;
   min-width: 0;
   overflow: visible;
-  border: 1px solid var(--gray-150);
-  border-radius: 11px;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
   background: var(--bg-container);
   transition: border-color 0.15s ease;
 }
@@ -436,13 +478,13 @@ function sharing(base: KnowledgeBase): string {
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 20px;
+  gap: 10px;
   width: 100%;
-  min-height: 138px;
+  min-height: 106px;
   min-width: 0;
   border: 0;
   border-radius: 10px;
-  padding: 22px 22px 21px;
+  padding: 13px 15px;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -505,8 +547,8 @@ function sharing(base: KnowledgeBase): string {
 }
 .knowledge-entry .knowledge-entry__more {
   position: absolute;
-  top: 23px;
-  right: 17px;
+  top: 11px;
+  right: 11px;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -546,13 +588,6 @@ function sharing(base: KnowledgeBase): string {
   .knowledge-controls :deep(.ant-input-affix-wrapper) {
     width: 100%;
     margin-bottom: 0;
-  }
-  .knowledge-entry__body {
-    padding: 20px;
-  }
-  .knowledge-entry .knowledge-entry__more {
-    top: 21px;
-    right: 15px;
   }
 }
 </style>

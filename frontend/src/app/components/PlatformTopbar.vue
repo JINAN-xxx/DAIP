@@ -36,8 +36,8 @@ defineExpose({ focusMenu: () => menuButtonRef.value?.focus() })
   height: var(--platform-topbar-height);
   min-height: var(--platform-topbar-height);
   padding: 0 32px;
-  border-bottom: 0;
-  background: var(--bg-page);
+  border-bottom: 1px solid var(--gray-150);
+  background: var(--bg-container);
 }
 .platform-topbar__menu {
   display: grid;

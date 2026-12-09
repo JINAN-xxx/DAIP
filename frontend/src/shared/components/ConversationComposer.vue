@@ -168,8 +168,8 @@ defineExpose({
   flex: 0 1 auto;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--gray-200);
-  border-radius: 24px;
+  border: 1px solid var(--workspace-border-strong);
+  border-radius: 16px;
   background: var(--bg-container);
   box-shadow: none;
   transition:
@@ -178,10 +178,8 @@ defineExpose({
 }
 .composer-surface:focus-within,
 .composer-surface.is-selecting-skills {
-  border-color: var(--main-400);
-  box-shadow:
-    0 0 0 1px var(--main-50),
-    0 4px 20px rgb(0 0 0 / 3%);
+  border-color: var(--main-color);
+  box-shadow: 0 0 0 2px var(--main-100);
 }
 .composer-input-area {
   min-height: 0;
@@ -230,13 +228,13 @@ defineExpose({
   font-size: 19px;
 }
 .composer-submit:not(:disabled) {
-  border-color: #262626;
-  background: #262626;
-  color: #fff;
+  border-color: var(--main-color);
+  background: var(--main-color);
+  color: var(--gray-0);
 }
 .composer-submit:not(:disabled):hover {
-  border-color: #434343;
-  background: #434343;
+  border-color: var(--main-800);
+  background: var(--main-800);
 }
 .composer-actions :deep(.ant-btn-text) {
   border-radius: 9px;

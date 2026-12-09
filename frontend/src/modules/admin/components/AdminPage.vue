@@ -49,19 +49,21 @@ watch(
     </WorkspaceToolbar>
     <div class="admin-page__body">
       <AAlert v-if="error" :message="error" type="error" show-icon />
-      <div class="admin-tools">
-        <AInputSearch
-          v-if="!hideSearch"
-          v-model:value="query"
-          :placeholder="searchPlaceholder || '搜索名称或编码'"
-          aria-label="搜索"
-          allow-clear
-          @search="emit('search', query)"
-        />
-        <slot name="filters" />
-        <span class="admin-total">共 {{ total }} 条</span>
+      <div class="admin-results">
+        <div class="admin-tools">
+          <AInputSearch
+            v-if="!hideSearch"
+            v-model:value="query"
+            :placeholder="searchPlaceholder || '搜索名称或编码'"
+            aria-label="搜索"
+            allow-clear
+            @search="emit('search', query)"
+          />
+          <slot name="filters" />
+          <span class="admin-total">共 {{ total }} 条</span>
+        </div>
+        <slot />
       </div>
-      <slot />
       <APagination
         v-if="total > (pageSize || 20)"
         :current="page"
@@ -78,6 +80,28 @@ watch(
 .admin-page > :deep(.workspace-toolbar) {
   min-height: 72px;
   padding: 12px 32px 16px;
+}
+.admin-results {
+  min-width: 0;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
+  background: var(--bg-container);
+}
+.admin-results .admin-tools {
+  min-height: 52px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--workspace-border);
+}
+.admin-results :deep(.ant-table),
+.admin-results :deep(.ant-table-container) {
+  border-radius: 0 0 var(--workspace-radius-panel) var(--workspace-radius-panel);
+}
+.admin-results :deep(.ant-table-container) {
+  overflow: hidden;
+}
+.admin-results :deep(.ant-table-thead > tr > th) {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
 @media (max-width: 767px) {
   .admin-page > :deep(.workspace-toolbar) {

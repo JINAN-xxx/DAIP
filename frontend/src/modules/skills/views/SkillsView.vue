@@ -37,9 +37,11 @@
       </ATabs>
       <div class="skill-controls">
         <a-input
-          v-model:value="query.keyword"
+          :value="query.keyword"
           allow-clear
+          aria-label="搜索技能"
           placeholder="搜索技能"
+          @update:value="changeKeyword"
           @press-enter="search"
         >
           <template #prefix><SearchOutlined /></template>
@@ -272,6 +274,7 @@ const {
   uploadTarget,
   load,
   search,
+  changeKeyword,
   changeStatus,
   openDetail,
   setDetailOpen,
@@ -352,7 +355,7 @@ function publicationChanged(): void {
 .skill-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 28px;
+  gap: 12px 20px;
   align-content: start;
 }
 @container (min-width: 1360px) {
@@ -379,22 +382,25 @@ function publicationChanged(): void {
 .skill-item {
   display: flex;
   min-width: 0;
-  min-height: 88px;
+  min-height: 66px;
   align-items: center;
-  gap: 16px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
+  background: var(--bg-container);
 }
-.skill-item:hover {
-  background: var(--gray-25);
+.skill-item:hover,
+.skill-item:focus-within {
+  border-color: var(--main-300);
 }
 .skill-item__open {
   display: flex;
   min-width: 0;
   flex: 1;
   align-items: center;
-  gap: 14px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -412,7 +418,7 @@ function publicationChanged(): void {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .skill-item__heading {
   display: flex;

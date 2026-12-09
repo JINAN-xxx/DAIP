@@ -55,9 +55,10 @@ const authority = computed(() =>
 const canPlatform = computed(() =>
   hasAnyPermission(identity.value, 'platform:overview:platform_stats')
 )
-const metrics = computed(() => data.value?.metrics)
-const credits = computed(() => data.value?.credits)
-const periodLabel = computed(() => `近 ${data.value?.period_days ?? days.value} 日`)
+const statistics = computed(() => (data.value?.scope === scope.value ? data.value : null))
+const metrics = computed(() => statistics.value?.metrics)
+const credits = computed(() => statistics.value?.credits)
+const periodLabel = computed(() => `近 ${statistics.value?.period_days ?? days.value} 日`)
 const filteredResources = computed(() =>
   (data.value?.recent ?? [])
     .filter((item) => resourceFilter.value === 'all' || item.kind === resourceFilter.value)
@@ -81,7 +82,7 @@ const resourceIcons = {
   application: KeyOutlined
 }
 const peak = computed(() => {
-  const points = data.value?.metrics?.trend ?? []
+  const points = metrics.value?.trend ?? []
   return points.reduce<DailyCalls | null>(
     (best, item) => (!best || item.calls > best.calls ? item : best),
     null
@@ -99,14 +100,6 @@ const greeting = computed(() => {
 })
 const shortcuts = computed(() =>
   [
-    {
-      key: 'chat',
-      label: '开始对话',
-      description: '使用模型处理问题',
-      path: '/chat',
-      icon: MessageOutlined,
-      allowed: canUseCapability('chat', 'use')
-    },
     {
       key: 'agents',
       label: '创建智能助手',
@@ -159,7 +152,6 @@ function setPeriod(value: 7 | 30) {
 function setScope(value: 'mine' | 'platform') {
   if (scope.value !== value) {
     scope.value = value
-    data.value = null
     void load()
   }
 }
@@ -193,17 +185,10 @@ onBeforeUnmount(() => {
 <template>
   <section class="workbench" aria-label="工作台" :aria-busy="loading">
     <header class="workbench-hero">
-      <div>
-        <h1>{{ greeting }}，{{ identity?.username }}</h1>
-        <p>这里是你的 AI 资源与运行情况总览。</p>
-      </div>
+      <h1>{{ greeting }}，{{ identity?.username }}</h1>
       <div class="hero-actions">
-        <RefreshButton label="刷新工作台" :loading="loading" @click="load" /><RouterLink
-          v-if="canUseCapability('agents', 'create')"
-          class="hero-button"
-          to="/agents/new"
-          ><PlusOutlined />创建助手</RouterLink
-        ><RouterLink
+        <RefreshButton label="刷新工作台" :loading="loading" @click="load" />
+        <RouterLink
           v-if="canUseCapability('chat', 'use')"
           class="hero-button hero-button--primary"
           to="/chat"
@@ -225,7 +210,7 @@ onBeforeUnmount(() => {
       /></RouterLink>
     </nav>
     <div class="workbench-scope">
-      <span>{{ data?.scope === 'platform' ? '全平台运行统计' : '我的运行统计' }}</span>
+      <h2>{{ scope === 'platform' ? '全平台运行统计' : '我的运行统计' }}</h2>
       <div v-if="canPlatform" class="segmented" aria-label="统计范围">
         <button :aria-pressed="scope === 'mine'" @click="setScope('mine')">仅本人</button
         ><button :aria-pressed="scope === 'platform'" @click="setScope('platform')">全平台</button>
@@ -260,7 +245,7 @@ onBeforeUnmount(() => {
         ><strong :title="metrics?.today_known_tokens.toLocaleString()">{{
           metrics ? compactNumber(metrics.today_known_tokens) : '—'
         }}</strong
-        ><small>{{
+        ><small class="metric-token-note">{{
           metrics
             ? '今日已确认' +
               (metrics.today_unconfirmed_calls
@@ -295,19 +280,19 @@ onBeforeUnmount(() => {
         <header class="panel-heading">
           <div>
             <h2>调用趋势</h2>
-            <span>{{ data?.scope === 'platform' ? '全平台调用量' : '我的调用量' }}</span>
+            <span>{{ scope === 'platform' ? '全平台调用量' : '我的调用量' }}</span>
           </div>
           <div class="segmented" aria-label="趋势周期">
             <button :aria-pressed="days === 7" @click="setPeriod(7)">近7天</button
             ><button :aria-pressed="days === 30" @click="setPeriod(30)">近30天</button>
           </div>
         </header>
-        <WorkbenchTrend v-if="data?.metrics" :points="data.metrics.trend" />
+        <WorkbenchTrend v-if="metrics" :points="metrics.trend" />
         <div v-else class="panel-empty trend-empty">
           <LineChartOutlined /><strong>{{
-            loading ? '正在读取调用趋势' : '暂无可展示的用量统计'
+            loading ? '正在读取调用趋势' : error ? '调用趋势暂不可用' : '暂无可展示的用量统计'
           }}</strong
-          ><span v-if="!loading">开放用量与调用权限后可查看。</span>
+          ><span v-if="!loading && !error">开放用量与调用权限后可查看。</span>
         </div>
         <footer class="trend-footer">
           <span><i />调用次数</span
@@ -463,11 +448,6 @@ onBeforeUnmount(() => {
   font-weight: 650;
   letter-spacing: -0.4px;
 }
-.workbench-hero p {
-  margin: 5px 0 0;
-  font-size: 13px;
-  color: var(--color-text-tertiary);
-}
 .hero-actions {
   display: flex;
   gap: 10px;
@@ -480,9 +460,9 @@ onBeforeUnmount(() => {
   gap: 8px;
   height: 38px;
   padding: 0 16px;
-  border: 1px solid #dfe2ed;
+  border: 1px solid var(--gray-200);
   border-radius: 9px;
-  background: white;
+  background: var(--bg-container);
   color: var(--color-text);
   font-size: 13px;
   white-space: nowrap;
@@ -491,7 +471,6 @@ onBeforeUnmount(() => {
   background: var(--main-color);
   border-color: var(--main-color);
   color: white;
-  box-shadow: 0 4px 10px #6655ff20;
 }
 .hero-button:hover {
   border-color: var(--main-color);
@@ -502,8 +481,8 @@ onBeforeUnmount(() => {
 }
 .panel {
   background: var(--bg-container);
-  border: 1px solid #e5e8f2;
-  border-radius: 14px;
+  border: 1px solid var(--gray-150);
+  border-radius: 12px;
   min-width: 0;
 }
 .workbench-error {
@@ -567,7 +546,7 @@ onBeforeUnmount(() => {
 }
 .workbench-shortcuts a > .anticon {
   font-size: 11px;
-  color: #b2b7c7;
+  color: var(--color-text-tertiary);
   margin-left: auto;
 }
 .workbench-scope {
@@ -578,9 +557,15 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--color-text-secondary);
 }
+.workbench-scope h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+}
 .segmented {
   display: inline-flex;
-  background: #f2f3f8;
+  background: var(--gray-100);
   padding: 3px;
   border-radius: 8px;
   gap: 2px;
@@ -590,7 +575,7 @@ onBeforeUnmount(() => {
   min-height: 27px;
   padding: 3px 10px;
   background: transparent;
-  color: #8990a5;
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: 12px;
   border-radius: 6px;
@@ -598,8 +583,8 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .segmented button[aria-pressed='true'] {
-  background: white;
-  color: #434a61;
+  background: var(--bg-container);
+  color: var(--main-900);
   box-shadow: 0 1px 4px #1d234b0b;
 }
 .workbench-metrics {
@@ -618,8 +603,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #787f96;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 .metric-icon {
   display: grid;
@@ -646,7 +631,8 @@ onBeforeUnmount(() => {
   background: #fff5e6;
 }
 .metric > strong {
-  font-size: 29px;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.35;
   letter-spacing: -0.5px;
   font-weight: 650;
@@ -659,18 +645,18 @@ onBeforeUnmount(() => {
   font-style: normal;
   font-size: 11px;
   font-weight: 400;
-  color: #9198ac;
+  color: var(--color-text-tertiary);
   margin-left: 7px;
   letter-spacing: 0;
 }
 .metric > small {
-  text-align: right;
-  font-size: 11px;
-  color: #9299ad;
+  text-align: left;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
   min-height: 16px;
 }
 .metric > small.positive {
-  color: #009b83;
+  color: #087763;
 }
 .workbench-grid {
   display: grid;
@@ -687,7 +673,7 @@ onBeforeUnmount(() => {
 }
 .panel-heading h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -699,9 +685,10 @@ onBeforeUnmount(() => {
 .panel-heading span,
 .subtle-link {
   font-size: 11px;
-  color: #9299ad;
+  color: var(--color-text-tertiary);
 }
 .trend-panel {
+  --workbench-trend-height: 236px;
   padding-bottom: 13px;
 }
 .trend-panel > .workbench-chart {
@@ -715,7 +702,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid #f0f1f6;
   padding: 13px 20px 0;
   font-size: 11px;
-  color: #8e95a9;
+  color: var(--color-text-tertiary);
 }
 .trend-footer > span:first-child {
   display: flex;
@@ -726,7 +713,7 @@ onBeforeUnmount(() => {
   width: 15px;
   height: 3px;
   border-radius: 3px;
-  background: #6c5cff;
+  background: var(--main-color);
 }
 .trend-footer b {
   color: #525a72;
@@ -744,7 +731,7 @@ onBeforeUnmount(() => {
   height: 20px;
   border-radius: 50%;
   background: #fff5e6;
-  color: #d28e31 !important;
+  color: var(--color-warning-900) !important;
 }
 .alert-list {
   padding: 0 20px;
@@ -798,11 +785,11 @@ onBeforeUnmount(() => {
   margin: 5px 0 0;
   font-size: 11px;
   line-height: 1.6;
-  color: #939aaf;
+  color: var(--color-text-tertiary);
 }
 .alert-row > .anticon {
   font-size: 11px;
-  color: #a3a9ba;
+  color: var(--color-text-tertiary);
 }
 .panel-empty {
   display: flex;
@@ -813,7 +800,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 10px;
   text-align: center;
-  color: #929aaf;
+  color: var(--color-text-tertiary);
 }
 .panel-empty > .anticon {
   font-size: 27px;
@@ -833,7 +820,12 @@ onBeforeUnmount(() => {
   max-width: 290px;
 }
 .trend-empty {
-  height: 236px;
+  height: var(--workbench-trend-height);
+}
+@media (max-width: 600px) {
+  .trend-panel {
+    --workbench-trend-height: 210px;
+  }
 }
 .resource-heading {
   justify-content: flex-start;
@@ -857,7 +849,7 @@ onBeforeUnmount(() => {
   border-bottom: 2px solid transparent;
   padding: 0 0;
   background: transparent;
-  color: #9097aa;
+  color: var(--color-text-tertiary);
   cursor: pointer;
 }
 .resource-filters button[aria-pressed='true'] {
@@ -882,8 +874,8 @@ onBeforeUnmount(() => {
   table-layout: fixed;
 }
 .resource-table th {
-  font-weight: 400;
-  color: #969db0;
+  font-weight: 500;
+  color: var(--color-text-secondary);
   text-align: left;
   padding: 12px 0 9px;
 }
@@ -899,7 +891,7 @@ onBeforeUnmount(() => {
 .resource-table td {
   border-top: 1px solid #f0f1f6;
   padding: 10px 0;
-  color: #7a8298;
+  color: var(--color-text-tertiary);
   white-space: nowrap;
 }
 .resource-table td > a {
@@ -988,12 +980,12 @@ onBeforeUnmount(() => {
 .activity-row small {
   display: block;
   font-size: 11px;
-  color: #979fb3;
+  color: var(--color-text-tertiary);
   margin-top: 6px;
 }
 .activity-row > .anticon {
   font-size: 11px;
-  color: #acb2c2;
+  color: var(--color-text-tertiary);
 }
 .workbench-footnote {
   display: flex;
@@ -1002,7 +994,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   margin-top: 14px;
   font-size: 10px;
-  color: #969db0;
+  color: var(--color-text-tertiary);
   line-height: 1.7;
 }
 .workbench a:focus-visible,
@@ -1110,6 +1102,9 @@ onBeforeUnmount(() => {
   .metric > small {
     font-size: 10px;
     text-align: left;
+  }
+  .metric > .metric-token-note {
+    min-height: 2lh;
   }
   .panel-heading {
     padding: 16px;

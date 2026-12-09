@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
   min-height: 100%;
   margin: 0 auto;
   color: var(--color-text);
-  background: var(--bg-container);
+  background: var(--bg-page);
   font-family: var(--workspace-font-family);
 }
 .admin-navigation {
@@ -282,6 +282,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 18px 32px 8px;
+  background: var(--bg-container);
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -321,6 +322,8 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 22px;
   padding: 6px 46px 0;
+  border-bottom: 1px solid var(--workspace-border);
+  background: var(--bg-container);
   overflow-x: auto;
 }
 .admin-section-navigation a {

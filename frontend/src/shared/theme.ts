@@ -33,29 +33,33 @@ const sharedComponents = {
   },
   Table: {
     colorBorderSecondary: '#ECEEF3',
-    colorFillAlter: '#FBFCFF',
-    colorTextHeading: '#7A7F8E',
-    fontWeightStrong: 500
+    colorFillAlter: '#F5F6FA',
+    colorFillContent: '#F7F5FF',
+    colorTextHeading: '#434958',
+    fontWeightStrong: 600
   }
 }
 
 export const lightTheme = {
   token: {
-    colorPrimary: '#6155EE',
-    colorLink: '#6155EE',
-    colorLinkHover: '#5145D8',
+    colorPrimary: '#5547DB',
+    colorPrimaryHover: '#5E51E0',
+    colorPrimaryActive: '#4638BD',
+    colorLink: '#5547DB',
+    colorLinkHover: '#4638BD',
     colorInfo: '#1890FF',
     colorSuccess: '#52C41A',
     colorWarning: '#FAAD14',
     colorError: '#FF4D4F',
-    colorBgLayout: '#FFFFFF',
+    colorBgLayout: '#F5F6FA',
     colorBgContainer: '#FFFFFF',
     colorBgElevated: '#FFFFFF',
-    colorBorder: '#ECEEF3',
+    colorBorder: '#D6DAE4',
     colorBorderSecondary: '#ECEEF3',
     colorText: '#242733',
-    colorTextSecondary: '#7A7F8E',
-    colorTextTertiary: '#969CAB',
+    colorTextSecondary: '#526075',
+    colorTextTertiary: '#616C80',
+    colorTextPlaceholder: '#616C80',
     borderRadius: 6,
     borderRadiusLG: 8,
     controlHeight: 36,

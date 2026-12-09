@@ -57,12 +57,12 @@ class CompactModels(unittest.IsolatedAsyncioTestCase):
         await expect(self.page.get_by_role('button', name='紧凑视图', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('button', name='列表视图', exact=True)).to_have_count(0)
         await expect(self.page.locator('.model-card')).to_have_count(0)
-        await expect(self.page.locator('.model-grid')).not_to_contain_text(MODEL_ID)
-        await expect(self.page.locator('.model-grid')).not_to_contain_text('65,536')
-        for width, columns in [(1440, 3), (1920, 4)]:
-            await self.page.set_viewport_size({'width': width, 'height': 1000})
-            count = await self.page.locator('.model-grid').evaluate('(el)=>getComputedStyle(el).gridTemplateColumns.split(" ").length')
-            self.assertEqual(count, columns)
+        table = self.page.get_by_role('table', name='模型目录')
+        await expect(table).not_to_contain_text(MODEL_ID)
+        await expect(table).not_to_contain_text('65,536')
+        await expect(table.get_by_role('columnheader')).to_have_count(5)
+        await expect(table.locator('tbody tr')).to_have_count(3)
+        await self.page.set_viewport_size({'width': 1920, 'height': 1000})
         dialog = await self.detail()
         await expect(dialog).to_contain_text(MODEL_ID)
         await expect(dialog).to_contain_text('provider/chat-with-a-very-long-upstream-model-code')
@@ -314,6 +314,12 @@ class CompactModels(unittest.IsolatedAsyncioTestCase):
         await expect(row.get_by_text('已启用', exact=True)).to_be_visible()
         await expect(row.get_by_text('未发布', exact=True)).to_have_count(0)
         await expect(row).not_to_contain_text('512')
+        await expect(row).not_to_contain_text('rerank-id')
+        await expect(row.get_by_role('button', name='复制模型代码', exact=True)).to_have_count(0)
+        await row.get_by_role('button', name='查看模型详情：结果重排序', exact=True).click()
+        dialog = self.page.locator(fixture.DETAIL_SELECTOR)
+        await expect(dialog).to_contain_text('rerank-id')
+        await expect(dialog.get_by_role('button', name='复制模型代码', exact=True)).to_be_visible()
 
 
 if __name__ == '__main__':

@@ -171,6 +171,42 @@ class KnowledgeNavigationRegressions(KnowledgeRepairRegressions):
         await expect(passage).to_have_count(0)
         self.assertEqual(len(self.query_submissions), 1)
 
+    async def test_overview_restores_scope_search_and_scroll_on_return(self):
+        await self.page.set_viewport_size({'width': 1440, 'height': 650})
+        self.base.update(
+            name='接口资料 22', owner_id='shared-owner', owner_name='同事',
+            availability='available', can_manage=False, sharing_scope='users',
+        )
+        self.bases.extend(
+            {**self.base, 'id': f'shared-{number}', 'name': f'接口资料 {number:02d}'}
+            for number in range(1, 22)
+        )
+        self.bases.remove(self.base)
+        self.bases.append(self.base)
+
+        await self.page.goto(self.origin + '/knowledge')
+        shared = self.page.get_by_role('button', name='与我共享')
+        search = self.page.get_by_role('textbox', name='搜索知识库')
+        entry = self.page.get_by_role('button', name='打开知识库：接口资料 22', exact=True)
+        content = self.page.locator('.knowledge-overview__content')
+        await shared.click()
+        await search.fill('接口资料')
+        await entry.scroll_into_view_if_needed()
+        scroll_top = await content.evaluate('element => element.scrollTop')
+        self.assertGreater(scroll_top, 0)
+
+        for use_browser_back in (False, True):
+            await entry.click()
+            await expect(self.page.get_by_role('heading', name='接口资料 22', exact=True)).to_be_visible()
+            if use_browser_back:
+                await self.page.go_back()
+            else:
+                await self.page.get_by_role('button', name='返回知识库', exact=True).click()
+            await expect(shared).to_have_attribute('aria-pressed', 'true')
+            await expect(search).to_have_value('接口资料')
+            await expect(entry).to_be_in_viewport()
+            self.assertEqual(await content.evaluate('element => element.scrollTop'), scroll_top)
+
     async def test_browser_back_retains_state_but_another_library_starts_clean(self):
         await self.open_documents()
         await self.switch('检索测试')

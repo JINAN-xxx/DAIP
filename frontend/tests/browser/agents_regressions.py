@@ -306,7 +306,7 @@ class AgentsUIRegressions(DeveloperBoundary):
                     self.assertAlmostEqual(original[axis], plaza_position[axis], delta=1)
                 plaza_search = tab_search.get_by_role('textbox', name='搜索广场助手')
                 panel = self.page.get_by_role('tabpanel', name='助手广场')
-                await expect(panel.locator('.resource-card__icon')).to_have_count(0)
+                await expect(panel.locator('.resource-card__icon')).to_be_visible()
                 await expect(plaza_search).to_be_visible()
                 plaza_search_position = await plaza_search.bounding_box()
                 for axis in ('x', 'y'):
@@ -352,21 +352,24 @@ class AgentsUIRegressions(DeveloperBoundary):
         await self.page.locator('.agent-card').get_by_role('button', name='更多操作', exact=True).click()
         await self.page.get_by_role('menuitem', name=name, exact=True).click()
 
-    async def test_resource_card_keeps_use_primary_and_debug_in_more(self):
+    async def test_resource_card_keeps_edit_primary_and_use_in_more(self):
         self.agent.update(version=7, skill_slugs=['research', 'writing'], knowledge_base_ids=['kb-1'])
         await self.open_agents()
         card = self.page.locator('.agent-card.resource-card')
         await expect(card).to_contain_text('2 个技能')
-        await expect(card.locator('.resource-card__icon')).to_have_count(0)
+        await expect(card.locator('.resource-card__icon')).to_be_visible()
         await expect(card).to_contain_text('1 个知识库')
         await expect(card.locator('.resource-card__status')).to_have_text('未启用')
         self.assertNotRegex(await card.inner_text(), r'\bv\d+\b')
-        await expect(card.get_by_role('button', name='使用', exact=True)).to_be_visible()
+        await expect(card.get_by_role('button', name='编辑智能助手', exact=True)).to_be_visible()
+        await expect(card.get_by_role('button', name='使用', exact=True)).to_have_count(0)
         await expect(card.get_by_role('button', name='复制智能助手 ID', exact=True)).to_have_count(0)
         await card.get_by_role('button', name='更多操作', exact=True).click()
         await expect(self.page.get_by_role('menuitem', name='API', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('menuitem', name='复制 ID', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('menuitem', name='调试', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('menuitem', name='使用', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('menuitem', name='启用', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('menuitem', name='配置', exact=True)).to_have_count(0)
         await self.open_agent_editor()
         editor = self.page.locator('.agent-editor--page')
@@ -382,17 +385,36 @@ class AgentsUIRegressions(DeveloperBoundary):
         await expect(card).to_contain_text('最新保存的说明')
         await expect(card.locator('.agent-pending')).to_have_count(0)
 
-    async def test_long_agent_title_opens_configuration_with_keyboard_on_mobile(self):
+    async def test_long_agent_title_and_keyboard_edit_fit_on_mobile(self):
         self.agent['name'] = '很长的智能助手名称用于检查手机卡片标题省略和操作宽度' * 3
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await self.open_agents()
         card = self.page.locator('.agent-card.resource-card')
         await expect(self.page).to_have_url(self.origin + '/agents?tab=mine')
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
-        title = card.get_by_role('button', name='编辑' + self.agent['name'], exact=True)
-        await title.focus()
-        await title.press('Enter')
+        await expect(card.get_by_role('heading')).to_have_text(self.agent['name'])
+        edit = card.get_by_role('button', name='编辑智能助手', exact=True)
+        await edit.focus()
+        await edit.press('Enter')
         await expect(self.page).to_have_url(self.origin + '/agents/agent-1')
+
+    async def test_agent_menu_enables_and_disables_using_current_version(self):
+        self.agent.update(status='disabled', version=7)
+        await self.open_agents()
+        status = self.page.locator('.agent-card .resource-card__status')
+        await expect(status).to_have_text('未启用')
+        async with self.page.expect_request('**/api/agents/agent-1/enable') as enable:
+            await self.choose_agent_action('启用')
+        self.assertEqual((await enable.value).post_data_json, {'expected_version': 7})
+        await expect(status).to_have_text('已启用')
+
+        await self.choose_agent_action('停用')
+        dialog = self.page.get_by_role('dialog')
+        await expect(dialog).to_contain_text('继续停用')
+        async with self.page.expect_request('**/api/agents/agent-1/disable') as disable:
+            await dialog.get_by_role('button', name=re.compile(r'^确\s*定$')).click()
+        self.assertEqual((await disable.value).post_data_json, {'expected_version': 8})
+        await expect(status).to_have_text('未启用')
 
     async def test_reader_can_inspect_own_configuration_without_debug_or_mutations(self):
         permissions = granted_permissions('platform:agents:read', 'platform:agents:use')

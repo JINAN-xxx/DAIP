@@ -110,8 +110,12 @@ const {
   stopQuery,
   retryDocument,
   clearQuery
-} = useKnowledgeWorkspace(() => {
-  void notice.success('文档处理完成')
+} = useKnowledgeWorkspace((job) => {
+  void notice.success(
+    job.operation === 'import' && job.completed_documents > 1
+      ? job.completed_documents + ' 份资料导入成功'
+      : '文档处理完成'
+  )
 })
 const queryVisited = ref(view.value === 'query')
 watch(view, (value) => {
@@ -406,7 +410,9 @@ function queueUploadFile(file: File): boolean {
                   :jobs="jobs"
                   :documents="documents"
                   :busy="actionBusy"
+                  :can-retry="selected.can_manage && !busy"
                   @cancel="cancelJob"
+                  @retry="retryDocument"
                 />
               </template>
             </KnowledgeDocuments>

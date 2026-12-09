@@ -364,7 +364,9 @@ function composerKeydown(event: KeyboardEvent): void {
   </section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+@use '../../../shared/styles/conversation' as conversation;
+
 .attachment-input {
   display: none;
 }
@@ -485,17 +487,7 @@ button.chat-toolbar-action:focus-visible {
   text-align: left;
 }
 .user-message {
-  margin: 0;
-  padding: 10px 18px;
-  max-width: 100%;
-  border: 0;
-  border-radius: 18px;
-  background: #262626;
-  color: #fff;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: var(--workspace-font-size-chat);
-  line-height: var(--workspace-line-height-chat);
+  @include conversation.user-bubble;
 }
 .message-run-status {
   display: block;

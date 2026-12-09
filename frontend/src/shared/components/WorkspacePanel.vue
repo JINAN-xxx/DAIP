@@ -24,8 +24,8 @@ defineProps({
 .workspace-panel {
   overflow: hidden;
   background: var(--bg-container);
-  border: 1px solid var(--gray-150);
-  border-radius: 8px;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
 
   &__header {
     display: flex;
@@ -40,7 +40,7 @@ defineProps({
     margin: 0;
     color: var(--color-text);
     font-size: 16px;
-    font-weight: 500;
+    font-weight: var(--workspace-font-weight-semibold);
     line-height: 1.4;
   }
 

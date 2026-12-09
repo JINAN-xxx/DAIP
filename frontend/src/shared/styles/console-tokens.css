@@ -1,8 +1,8 @@
 :root {
   --main-1000: #1a1456;
   --main-900: #34258e;
-  --main-800: #5145d8;
-  --main-700: #6155ee;
+  --main-800: #4638bd;
+  --main-700: #5547db;
   --main-600: #7569f2;
   --main-500: #8c80f6;
   --main-400: #a699fa;
@@ -32,21 +32,21 @@
 
   --color-success-50: #e6f7e6;
   --color-success-500: #52c41a;
-  --color-success-700: #389e0d;
+  --color-success-700: #257044;
   --color-error-50: #fff2f0;
   --color-error-500: #ff4d4f;
   --color-error-700: #cf1322;
   --color-warning-50: #fffbe6;
   --color-warning-500: #faad14;
   --color-warning-700: #d48806;
-  --color-warning-900: #ad6800;
+  --color-warning-900: #865100;
   --color-info-50: #e6f7ff;
   --color-info-500: #1890ff;
   --color-info-700: #096dd9;
 
   --color-text: var(--gray-1000);
-  --color-text-secondary: var(--gray-600);
-  --color-text-tertiary: var(--gray-500);
+  --color-text-secondary: #526075;
+  --color-text-tertiary: #616c80;
   --bg-page: var(--bg-container);
   --bg-container: var(--gray-0);
   --bg-elevated: var(--gray-0);

@@ -12,10 +12,15 @@ const target = ref<HTMLElement | null>(null)
 let chart: EChartsType | null = null
 let observer: ResizeObserver | null = null
 function render() {
-  chart?.setOption(
+  if (!chart || !target.value) return
+  const palette = getComputedStyle(target.value)
+  const accent = palette.getPropertyValue('--main-color').trim()
+  const labelColor = palette.getPropertyValue('--color-text-tertiary').trim()
+  const gridColor = palette.getPropertyValue('--gray-150').trim()
+  chart.setOption(
     {
       animation: false,
-      color: ['#6c5cff'],
+      color: [accent],
       grid: { left: 42, right: 18, top: 20, bottom: 30 },
       tooltip: {
         trigger: 'axis',
@@ -28,14 +33,14 @@ function render() {
         data: props.points.map((p) => p.day.slice(5).replace('-', '/')),
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#9299ad', fontSize: 11, margin: 14 }
+        axisLabel: { color: labelColor, fontSize: 11, margin: 14 }
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
         splitNumber: 3,
-        axisLabel: { color: '#9299ad', fontSize: 11 },
-        splitLine: { lineStyle: { color: '#f0f1f7' } }
+        axisLabel: { color: labelColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: gridColor } }
       },
       series: [
         {
@@ -44,8 +49,8 @@ function render() {
           smooth: 0.25,
           symbol: 'circle',
           symbolSize: 7,
-          lineStyle: { width: 2.5, color: '#6c5cff' },
-          itemStyle: { borderWidth: 2, borderColor: '#6c5cff', color: '#fff' },
+          lineStyle: { width: 2.5, color: accent },
+          itemStyle: { borderWidth: 2, borderColor: accent, color: '#fff' },
           areaStyle: {
             color: {
               type: 'linear',
@@ -54,8 +59,8 @@ function render() {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: 'rgba(108,92,255,0.19)' },
-                { offset: 1, color: 'rgba(108,92,255,0.015)' }
+                { offset: 0, color: 'rgba(85,71,219,0.14)' },
+                { offset: 1, color: 'rgba(85,71,219,0.01)' }
               ]
             }
           }
@@ -89,12 +94,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .workbench-chart {
   width: 100%;
-  height: 236px;
+  height: var(--workbench-trend-height);
   min-width: 0;
-}
-@media (max-width: 600px) {
-  .workbench-chart {
-    height: 210px;
-  }
 }
 </style>

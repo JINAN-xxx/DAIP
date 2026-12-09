@@ -207,6 +207,49 @@ class WorkbenchRegressions(DeveloperBoundary):
         await expect(self.page.locator(".metric").first).to_contain_text("42")
         self.assertIn(("mine", 30), self.calls)
 
+    async def test_scope_switch_keeps_personal_panels_and_reserves_chart_space(self):
+        for width in (1440, 390):
+            with self.subTest(width=width):
+                await self.page.set_viewport_size({"width": width, "height": 1050})
+                requested = asyncio.Event()
+                release = asyncio.Event()
+
+                async def hold_personal_statistics(route):
+                    if parse_qs(urlparse(route.request.url).query).get("scope") == ["mine"]:
+                        requested.set()
+                        await release.wait()
+                    await route.fallback()
+
+                pattern = "**/api/overview?*"
+                await self.page.route(pattern, hold_personal_statistics)
+                try:
+                    await self.open()
+                    metrics = self.page.get_by_role("region", name="运行指标")
+                    await expect(metrics).to_contain_text("12,840")
+                    chart = self.page.locator(".workbench-chart")
+                    chart_height = (await chart.bounding_box())["height"]
+                    recent = self.page.get_by_role("region", name="最近调用资源")
+                    await expect(recent.locator(".resource-table")).to_be_visible()
+                    recent_before = await recent.bounding_box()
+
+                    await self.page.get_by_role("button", name="仅本人", exact=True).click()
+                    await asyncio.wait_for(requested.wait(), timeout=5)
+                    await expect(self.page.get_by_role("heading", name="我的运行统计")).to_be_visible()
+                    await expect(metrics).not_to_contain_text("12,840")
+                    placeholder = self.page.get_by_text("正在读取调用趋势", exact=True).locator("..")
+                    self.assertEqual((await placeholder.bounding_box())["height"], chart_height)
+                    self.assertEqual(await recent.bounding_box(), recent_before)
+                    await expect(self.page.locator(".alert-list")).to_be_visible()
+                    await expect(self.page.locator(".activity-list")).to_be_visible()
+
+                    release.set()
+                    await expect(metrics).to_contain_text("42")
+                    await expect(chart).to_be_visible()
+                    self.assertEqual(await recent.bounding_box(), recent_before)
+                finally:
+                    release.set()
+                    await self.page.unroute(pattern, hold_personal_statistics)
+
     async def test_late_period_response_never_overwrites_the_new_scope(self):
         await self.open()
         self.hold_30 = True

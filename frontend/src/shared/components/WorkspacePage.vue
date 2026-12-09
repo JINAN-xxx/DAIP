@@ -47,7 +47,7 @@ defineProps({
     margin: 0;
     color: var(--workspace-text);
     font-size: var(--workspace-font-size-title);
-    font-weight: var(--workspace-font-weight-medium);
+    font-weight: var(--workspace-font-weight-semibold);
     line-height: 1.35;
   }
 

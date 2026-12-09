@@ -8,6 +8,7 @@ const props = defineProps<{
   models: ChatModel[]
   connectionLabels: Record<string, string>
   connectionIssues: Record<string, string>
+  showConnection: boolean
   errors: Record<string, string>
   canWrite: boolean
   pending: Record<string, boolean>
@@ -24,163 +25,170 @@ function toggle(model: ChatModel): void {
 
 <template>
   <div class="model-catalog">
-    <div class="model-grid">
-      <article v-for="model in models" :key="model.id" class="model-item">
-        <button
-          type="button"
-          class="model-item__open"
-          :aria-label="`查看模型详情：${model.name}`"
-          @click="emit('open', model)"
-        >
-          <ModelIdentityIcon :type="model.model_type" />
-          <span class="model-item__text">
-            <strong :title="model.name">{{ model.name }}</strong>
-            <span class="model-item__description" :title="connectionLabels[model.id]">
-              {{ modelTypeLabel(model.model_type) }}模型<template v-if="connectionLabels[model.id]">
-                · {{ connectionLabels[model.id] }}</template
-              >
-            </span>
-            <span v-if="model.model_type === 'chat'" class="model-item__description">{{
-              modelCapacityLabel(model)
-            }}</span>
-            <span
-              v-if="(!model.enabled && !canWrite) || connectionIssues[model.id]"
-              class="model-item__notices"
+    <table class="model-catalog__table" aria-label="模型目录">
+      <colgroup>
+        <col />
+        <col class="model-catalog__type" />
+        <col v-if="showConnection" class="model-catalog__connection" />
+        <col class="model-catalog__capacity" />
+        <col class="model-catalog__enabled" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">模型名称</th>
+          <th scope="col">类型</th>
+          <th v-if="showConnection" scope="col">模型连接</th>
+          <th scope="col">上下文依据</th>
+          <th scope="col">启用状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="model in models" :key="model.id" class="model-item">
+          <td>
+            <button
+              type="button"
+              class="model-item__open"
+              :aria-label="'查看模型详情：' + model.name"
+              @click="emit('open', model)"
             >
-              <span v-if="!model.enabled && !canWrite" class="model-item__disabled">已停用</span>
-              <span
-                v-if="connectionIssues[model.id]"
-                class="model-item__connection-issue"
-                :title="connectionIssues[model.id]"
-                >连接异常 · {{ connectionIssues[model.id] }}</span
-              >
+              <ModelIdentityIcon :type="model.model_type" />
+              <span class="model-item__text" :title="model.name">{{ model.name }}</span>
+            </button>
+            <p v-if="errors[model.id]" class="model-item__error" role="alert">
+              {{ errors[model.id] }}
+            </p>
+          </td>
+          <td>{{ modelTypeLabel(model.model_type) }}模型</td>
+          <td v-if="showConnection">
+            <span class="model-item__connection" :title="connectionLabels[model.id]">
+              {{ connectionLabels[model.id] || '—' }}
             </span>
-          </span>
-        </button>
-        <ASwitch
-          v-if="canWrite"
-          :checked="model.enabled"
-          :aria-label="`启用模型“${model.name}”`"
-          :loading="pending[model.id] ?? false"
-          :disabled="pending[model.id] ?? false"
-          @change="toggle(model)"
-        />
-        <p v-if="errors[model.id]" class="model-item__error" role="alert">
-          {{ errors[model.id] }}
-        </p>
-      </article>
-    </div>
+            <span v-if="connectionIssues[model.id]" class="model-item__connection-issue">
+              {{ connectionIssues[model.id] }}
+            </span>
+          </td>
+          <td>{{ model.model_type === 'chat' ? modelCapacityLabel(model) : '—' }}</td>
+          <td>
+            <ASwitch
+              v-if="canWrite"
+              size="small"
+              :checked="model.enabled"
+              :aria-label="'启用模型“' + model.name + '”'"
+              :loading="pending[model.id] ?? false"
+              :disabled="pending[model.id] ?? false"
+              @change="toggle(model)"
+            />
+            <span v-else>{{ model.enabled ? '已启用' : '已停用' }}</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </template>
 
 <style scoped>
 .model-catalog {
   min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius-panel);
+  background: var(--bg-container);
   container-type: inline-size;
 }
-.model-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 28px;
-  align-content: start;
+.model-catalog__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
-@container (min-width: 1360px) {
-  .model-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.model-catalog__type {
+  width: 16%;
 }
-@container (max-width: 960px) {
-  .model-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.model-catalog__connection {
+  width: 22%;
 }
-@container (max-width: 560px) {
-  .model-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.model-catalog__capacity {
+  width: 19%;
 }
-.model-item {
-  display: grid;
-  min-width: 0;
-  min-height: 88px;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 10px 12px;
-  border-radius: 10px;
+.model-catalog__enabled {
+  width: 12%;
 }
-.model-item:hover {
+.model-catalog__table th,
+.model-catalog__table td {
+  padding: 7px 16px;
+  text-align: left;
+}
+.model-catalog__table th {
+  height: 38px;
+  background: var(--gray-25);
+  font-size: 12px;
+  font-weight: 500;
+}
+.model-catalog__table td {
+  height: 44px;
+  border-top: 1px solid var(--workspace-border);
+  vertical-align: middle;
+}
+.model-item:hover,
+.model-item:focus-within {
   background: var(--gray-25);
 }
 .model-item__open {
   display: flex;
-  min-width: 0;
+  max-width: 100%;
   align-items: center;
-  gap: 14px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: inherit;
+  color: var(--color-text);
   font: inherit;
+  font-size: 14px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
 .model-item__open:focus-visible {
   outline: 2px solid var(--main-400);
-  outline-offset: 4px;
+  outline-offset: 3px;
 }
-.model-item__text {
-  display: flex;
+.model-item__open .model-identity-icon {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  font-size: 15px;
+}
+.model-item__text,
+.model-item__connection {
+  display: block;
   min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-}
-.model-item__text strong,
-.model-item__description,
-.model-item__connection-issue {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.model-item__text strong {
-  color: var(--color-text);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 22px;
-}
-.model-item__description {
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 20px;
-}
-.model-item__notices {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
+.model-item__connection-issue,
+.model-item__error {
+  display: block;
+  margin: 2px 0 0;
   font-size: 12px;
   line-height: 18px;
-}
-.model-item__disabled {
-  flex-shrink: 0;
-  color: var(--color-text-tertiary);
-}
-.model-item__connection-issue {
-  color: var(--color-warning, #ad6800);
-}
-.model-item__error {
-  min-width: 0;
-  grid-column: 1 / -1;
-  margin: 0;
-  padding-left: 62px;
-  color: var(--color-error);
-  font-size: 12px;
-  line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.model-item :deep(.ant-switch) {
-  flex-shrink: 0;
+.model-item__connection-issue {
+  color: var(--color-warning);
+}
+.model-item__error {
+  color: var(--color-error);
+}
+@container (max-width: 640px) {
+  .model-catalog__enabled {
+    width: 15%;
+  }
+  .model-catalog__table th,
+  .model-catalog__table td {
+    padding-inline: 8px;
+  }
 }
 </style>

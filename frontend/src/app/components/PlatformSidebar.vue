@@ -198,7 +198,7 @@ function toggleGroup(group: NavigationGroup): void {
   height: 100%;
   min-height: 0;
   background: var(--bg-sider);
-  border-right: 0;
+  border-right: 1px solid var(--gray-150);
   color: var(--color-text);
 }
 .platform-brand-row {
