@@ -77,7 +77,8 @@ PDF 提取不到文字不等于页面没有内容；必要时说明 OCR 的缺�
 
 EXECUTION_INSTRUCTIONS = """【已加载的文件处理环境】
 Python 任务优先使用 run_python，其他命令行程序使用 execute；仅沙盒文本使用 read_file，办公原件使用 read_document 或 read_sheet。
-Python 依赖通过 packages 声明；平台镜像已预装 NumPy、Pandas、OpenCV headless（cv2）、Matplotlib 和 Pillow，无需先安装或探测。额外的 OpenCV 包名为 opencv-python-headless。
+运行包内 Python 脚本前，先读取技能里的 requirements.txt 或依赖说明，将包名和版本要求填入 execute 或 run_python 的 packages。
+平台按需下载二进制依赖并准备解释器。平台镜像已预装 NumPy、Pandas、OpenCV headless（cv2）、Matplotlib 和 Pillow，无需先安装或探测。额外的 OpenCV 包名为 opencv-python-headless。
 每次代码调用为独立进程，变量不会跨调用保留；没有图形桌面。
 输入原件只读，中间文件放 working/，成果放 outputs/，生成后调用 publish_outputs 校验和登记。
 检查子进程返回码和实际输出，不能因外层命令成功就认定业务任务已经完成。

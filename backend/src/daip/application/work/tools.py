@@ -671,8 +671,8 @@ class WorkspaceTools:
                 'files': [{'path': path, 'size': len(content)} for path, content in package.files],
                 'instructions': item.content,
                 'usage': '文件在首次使用沙盒时自动就绪，路径相对于 /workspace。先按需使用 load_tools 加载 files、python 或 shell 组。可用 read_file 查看文本，'
-                '用 run_python 或 execute 调用脚本；输入目录只读，临时文件写入 working/，成果写入 outputs/。'
-                '加载技能不会自动运行脚本，也不会开放网络或提供第三方凭据。',
+                '用 run_python 或 execute 调用脚本。包内有 requirements.txt 时先读取它，并通过 packages 声明所需依赖。'
+                '输入目录只读，业务中间文件写入 working/，成果写入 outputs/。',
             }
         )
 

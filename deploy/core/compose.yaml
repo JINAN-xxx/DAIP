@@ -40,7 +40,7 @@ x-core-environment: &core-environment
   ZHIHENG_SANDBOX_MEMORY_MB: ${CORE_SANDBOX_MEMORY_MB:-1024}
   ZHIHENG_SANDBOX_RUN_SECONDS: ${CORE_SANDBOX_RUN_SECONDS:-600}
   ZHIHENG_SANDBOX_READY_SECONDS: ${CORE_SANDBOX_READY_SECONDS:-60}
-  ZHIHENG_SANDBOX_PIP_INDEX_URL: ${CORE_SANDBOX_PIP_INDEX_URL:-https://pypi.org/simple}
+  ZHIHENG_SANDBOX_PIP_INDEX_URL: ${CORE_SANDBOX_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
 
 x-core-backend: &core-backend
   image: ${CORE_BACKEND_IMAGE:-daip-core-api:1.0.0}

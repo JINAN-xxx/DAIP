@@ -97,7 +97,7 @@ class OpenSandboxFactory:
         memory_mb: int = 1024,
         lifetime_seconds: int = 600,
         ready_seconds: int = 60,
-        pip_index_url: str = 'https://pypi.org/simple',
+        pip_index_url: str = 'https://pypi.tuna.tsinghua.edu.cn/simple',
     ) -> None:
         self._url, self._api_key = url.rstrip('/'), api_key
         self.profile = OpenSandboxProfile(image, cpu, memory_mb, lifetime_seconds, ready_seconds, pip_index_url)
@@ -118,7 +118,11 @@ class OpenSandboxFactory:
                 profile = await client.get(self._url + '/platform/profile', headers=self._headers())
                 if response.status_code == profile.status_code == HTTPStatus.OK:
                     policy = profile.json()
-                    self._ready = policy.get('policy_version') == 1 and policy.get('workspace_bytes', 0) > 0
+                    self._ready = (
+                        policy.get('policy_version') == 1
+                        and policy.get('workspace_bytes', 0) > 0
+                        and policy.get('model_network') == 'bridge_egress'
+                    )
         except (httpx.HTTPError, ValueError, TypeError, AttributeError):
             pass
         return self._ready
@@ -147,7 +151,7 @@ class OpenSandboxFactory:
                 paths.add(path)
         from opensandbox import Sandbox  # noqa: PLC0415 - only provision when execution is requested
         from opensandbox.config import ConnectionConfig  # noqa: PLC0415
-        from opensandbox.models.sandboxes import NetworkPolicy, NetworkRule  # noqa: PLC0415
+        from opensandbox.models.sandboxes import NetworkPolicy  # noqa: PLC0415
 
         address = urlsplit(self._url)
         transport = httpx.AsyncHTTPTransport(trust_env=False)
@@ -160,15 +164,7 @@ class OpenSandboxFactory:
                 resource={'cpu': self.profile.cpu, 'memory': f'{self.profile.memory_mb}Mi'},
                 metadata={'owner': 'zhiheng', 'run_id': str(run_id), 'attempt_id': str(attempt_id)},
                 extensions={'bootstrap.execd.isolation': 'enable'},
-                network_policy=NetworkPolicy(
-                    default_action='deny',
-                    egress=[
-                        NetworkRule(action='allow', target=host)
-                        for host in sorted(
-                            {'files.pythonhosted.org', urlsplit(self.profile.pip_index_url).hostname or 'pypi.org'}
-                        )
-                    ],
-                ),
+                network_policy=NetworkPolicy(default_action='allow', egress=[]),
                 connection_config=ConnectionConfig(
                     domain=address.netloc,
                     protocol=address.scheme,
@@ -235,6 +231,7 @@ class OpenSandboxSession:
     def __init__(self, factory: OpenSandboxFactory, client: Sandbox, transport: httpx.AsyncHTTPTransport) -> None:
         self.factory, self._client, self._transport = factory, client, transport
         self._isolation: IsolationSession | None = None
+        self._shared_network = False
         self._lock = asyncio.Lock()
         self._closed = False
         self._cleanup_task: asyncio.Task[None] | None = None
@@ -252,22 +249,24 @@ class OpenSandboxSession:
         for item in initial_files:
             await self._write(item.path, item.content)
         # Fail closed when the runtime's isolated execution feature is unavailable.
-        isolation = await self._isolate()
+        isolation = await self._isolate(share_net=True)
         from opensandbox.models.isolated import IsolatedRunOpts  # noqa: PLC0415
 
         probe = await isolation.run(
             "python -I -c 'import os,socket; assert os.getuid()==10001; "
             'assert int(next(x.split()[1] for x in open("/proc/self/status") if x.startswith("CapEff:")),16)==0; '
-            's=socket.socket(); assert s.connect_ex(("1.1.1.1",443))!=0; print("isolated")\'',
+            's=socket.socket(); s.settimeout(2); assert s.connect_ex(("127.0.0.1",44772))!=0; print("isolated")\'',
             opts=IsolatedRunOpts(timeout_seconds=INITIALIZE_SECONDS),
         )
         text = ''.join(item.text for item in probe.logs.stdout)
         if probe.error is not None or 'isolated' not in text:
             raise AppError('sandbox_isolation_unavailable', '运行镜像未通过隔离检查', 503)
 
-    async def _isolate(self) -> IsolationSession:
+    async def _isolate(self, *, share_net: bool = False) -> IsolationSession:
         if self._closed:
             raise AppError('sandbox_closed', '本轮执行环境已经关闭', 409)
+        if self._isolation is not None and self._shared_network != share_net:
+            await self._quiesce()
         if self._isolation is None:
             from opensandbox.models.isolated import (  # noqa: PLC0415
                 BindMount,
@@ -282,7 +281,7 @@ class OpenSandboxSession:
                         workspace=IsolatedWorkspaceSpec(path='/workspace', mode='rw'),
                         binds=[BindMount(source='/workspace/inputs', dest='/workspace/inputs', readonly=True)],
                         profile='strict',
-                        share_net=False,
+                        share_net=share_net,
                         uid=10001,
                         gid=10001,
                         uid_mode='userns',
@@ -292,6 +291,7 @@ class OpenSandboxSession:
                 )
             except Exception as error:
                 raise AppError('sandbox_isolation_unavailable', '隔离执行不可用，任务已停止', 503) from error
+            self._shared_network = share_net
         return self._isolation
 
     async def _quiesce(self) -> None:
@@ -354,7 +354,7 @@ class OpenSandboxSession:
             try:
                 if packages:
                     await self._prepare_packages(packages)
-                isolation = await self._isolate()
+                isolation = await self._isolate(share_net=True)
             except asyncio.CancelledError:
                 await asyncio.shield(self._close_unlocked())
                 raise
@@ -369,6 +369,7 @@ class OpenSandboxSession:
                             'code': code,
                             'timeout': timeout,
                             'python': self._python,
+                            'pip_index_url': self.factory.profile.pip_index_url,
                         }
                     ),
                     opts=IsolatedRunOpts(timeout_seconds=timeout + 5),

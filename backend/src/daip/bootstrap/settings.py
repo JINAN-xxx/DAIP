@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     sandbox_memory_mb: int = Field(default=1024, ge=256, le=8192)
     sandbox_run_seconds: int = Field(default=600, ge=60, le=3600)
     sandbox_ready_seconds: int = Field(default=60, ge=5, le=180)
-    sandbox_pip_index_url: str = 'https://pypi.org/simple'
+    sandbox_pip_index_url: str = 'https://pypi.tuna.tsinghua.edu.cn/simple'
     bocha_api_key: SecretStr = SecretStr('')
     mcp_allowed_endpoints: tuple[str, ...] = ()
     web_search_timeout_seconds: float = Field(default=15, ge=1, le=30)

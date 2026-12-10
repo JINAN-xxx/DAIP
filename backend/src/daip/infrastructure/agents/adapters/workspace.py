@@ -525,9 +525,10 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
                 _tool(
                     context,
                     'execute',
-                    '在隔离沙盒运行命令行程序；Python 代码优先使用 run_python。不能访问平台凭据和外部网络。',
+                    '在隔离沙盒运行命令行程序。运行 Python 脚本时用 packages 声明所需依赖，平台会在执行前准备。',
                     {
                         'command': (str, Field(min_length=1, max_length=12000)),
+                        'packages': (list[str], Field(default_factory=list, max_length=20)),
                         'timeout': (int, Field(default=45, ge=1, le=120)),
                     },
                 ),

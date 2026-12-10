@@ -47,6 +47,13 @@ def test_initial_tool_schemas_are_smaller_and_groups_expose_only_their_own_actio
     assert initial_tokens < estimate_tool_schemas(middleware.context.schemas)
 
 
+def test_shell_tool_schema_accepts_packages_for_python_scripts() -> None:
+    visible = selection().select_tools({'loaded_toolsets': {'shell': True}})
+    execute = next(tool for tool in visible if tool.name == 'execute')
+    arguments = execute.args_schema.model_validate({'command': 'python script.py', 'packages': ['cryptography']})
+    assert arguments.model_dump()['packages'] == ['cryptography']
+
+
 def test_code_groups_are_not_exposed_by_schema_or_stale_checkpoint_flags_without_permission() -> None:
     middleware = selection(False)
     visible = middleware.select_tools({'loaded_toolsets': dict.fromkeys(WORK_TOOLSETS, True)})

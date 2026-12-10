@@ -87,15 +87,20 @@ def blocked(host,port):
 print(json.dumps({'uid':os.getuid(),
  'caps':int(next(line.split()[1] for line in open('/proc/self/status') if line.startswith('CapEff:')),16),
  'input_ro':forbidden('inputs/source/data.csv'), 'root_ro':forbidden('/opt/zhiheng/escape'),
- 'execd_blocked':blocked('127.0.0.1',44772), 'external_blocked':blocked('1.1.1.1',443),
+ 'execd_blocked':blocked('127.0.0.1',44772),
  'scratch':os.statvfs('/workspace').f_blocks*os.statvfs('/workspace').f_frsize,
  'tmp':os.statvfs('/tmp').f_blocks*os.statvfs('/tmp').f_frsize}))
 """)
         assert result.exit_code == 0, result.stderr
         facts = json.loads(result.stdout)
         assert facts['uid'] == 10001 and facts['caps'] == 0
-        assert facts['input_ro'] and facts['root_ro'] and facts['execd_blocked'] and facts['external_blocked']
+        assert facts['input_ro'] and facts['root_ro'] and facts['execd_blocked']
         assert facts['scratch'] <= 1024**3 and facts['tmp'] <= 128 * 1024**2
+        online = await session.execute(
+            "import urllib.request; "
+            "print(urllib.request.urlopen('https://www.example.com/', timeout=15).status)"
+        )
+        assert online.exit_code == 0 and online.stdout.strip() == '200', online.stderr
         await session.add_input(SandboxInput('inputs/history/old.txt', b'preserved'))
         assert await session.read_file('inputs/history/old.txt') == 'preserved'
         with pytest.raises(AppError):
@@ -152,6 +157,32 @@ async def test_binary_dependency_is_installed_inside_the_isolated_task(sandbox_f
             'import humanize; print(humanize.intcomma(5678))', packages=('humanize==4.13.0',)
         )
         assert repeated.exit_code == 0 and repeated.stdout.strip() == '5,678'
+    finally:
+        await session.close()
+
+
+async def test_pip_requirements_install_stays_outside_the_task_snapshot(
+    sandbox_factory: OpenSandboxFactory,
+) -> None:
+    inputs = (SandboxInput('inputs/requirements.txt', b'cryptography==46.0.3\n'),)
+    session = await sandbox_factory.create(uuid4(), uuid4(), inputs=inputs)
+    try:
+        installed = await session.execute(
+            'python -m pip install -q -r inputs/requirements.txt',
+            kind='shell',
+            timeout=100,
+        )
+        assert installed.exit_code == 0, installed.stderr
+        assert await session.snapshot_files() == ()
+        result = await session.execute(
+            "from pathlib import Path; import cryptography; "
+            "assert Path(cryptography.__file__).is_relative_to('/workspace/.environments/user'); "
+            "Path('working/query-result.txt').write_text(cryptography.__version__)"
+        )
+        assert result.exit_code == 0, result.stderr
+        assert {item.path: item.content for item in await session.snapshot_files()} == {
+            'working/query-result.txt': b'46.0.3'
+        }
     finally:
         await session.close()
 

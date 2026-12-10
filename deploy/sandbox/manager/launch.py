@@ -10,6 +10,7 @@ implemented by the pinned upstream server.
 import ipaddress
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -18,8 +19,12 @@ from uuid import UUID
 import docker
 from docker.errors import NotFound
 from fastapi import HTTPException
-from opensandbox_server.services.constants import SANDBOX_MANAGED_VOLUMES_LABEL
+from opensandbox_server.services.constants import (
+    SANDBOX_EGRESS_AUTH_TOKEN_METADATA_KEY,
+    SANDBOX_MANAGED_VOLUMES_LABEL,
+)
 from opensandbox_server.services.docker.container_ops import DockerContainerOpsMixin
+from opensandbox_server.services.docker.networking import DockerNetworkingMixin
 
 original_host_config = DockerContainerOpsMixin._base_host_config_kwargs
 original_docker_host_config = docker.APIClient.create_host_config
@@ -70,9 +75,76 @@ docker.APIClient.create_host_config = reachable_sidecar_dns
 if not os.environ.get('OPENSANDBOX_SERVER_API_KEY'):
     raise ValueError('Set an independent OpenSandbox manager API key')
 client = docker.from_env()
-gateway = client.networks.get('bridge').attrs['IPAM']['Config'][0]['Gateway']
+bridge_config = client.networks.get('bridge').attrs['IPAM']['Config']
+gateway = bridge_config[0]['Gateway']
+bridge_subnets = [ipaddress.ip_network(entry['Subnet']) for entry in bridge_config if entry.get('Subnet')]
 client.close()
 port = int(os.environ.get('ZHIHENG_SANDBOX_MANAGER_PORT', '19192'))
+EXEC_PORTS = '44772, 18080'
+PUBLISH_PORT_MIN = 41000
+PUBLISH_PORT_MAX = 42000
+original_start_egress = DockerNetworkingMixin._start_egress_sidecar
+
+
+def start_guarded_egress(self: Any, *args: Any, **kwargs: Any) -> Any:
+    # The application's private control ports are separate from outbound API access.
+    container = original_start_egress(self, *args, **kwargs)
+    rules = [f'oifname "lo" ct direction original tcp dport {{ {EXEC_PORTS} }} reject with tcp reset']
+    control_ports = f'{EXEC_PORTS}, {port}, {PUBLISH_PORT_MIN}-{PUBLISH_PORT_MAX}'
+    for subnet in bridge_subnets:
+        family = 'ip' if isinstance(subnet, ipaddress.IPv4Network) else 'ip6'
+        rules.append(
+            f'{family} daddr {subnet} ct direction original tcp dport {{ {control_ports} }} reject with tcp reset'
+        )
+    policy = (
+        'table inet daip_sandbox_control {\n'
+        ' chain output {\n'
+        '  type filter hook output priority -5; policy accept;\n'
+        + '\n'.join('  ' + rule for rule in rules)
+        + '\n }\n}\n'
+    )
+    try:
+        result = container.exec_run(['sh', '-c', "printf '%s' " + shlex.quote(policy) + ' | nft -f -'])
+        if result.exit_code != 0:
+            raise RuntimeError('Could not protect sandbox control endpoints')
+    except Exception:
+        try:
+            container.remove(force=True)
+        except NotFound:
+            pass
+        raise
+    return container
+
+
+DockerNetworkingMixin._start_egress_sidecar = start_guarded_egress
+
+
+original_get_endpoint = DockerNetworkingMixin.get_endpoint
+
+
+def guarded_endpoint(
+    self: Any,
+    sandbox_id: str,
+    port: int,
+    resolve_internal: bool = False,
+    expires: int | None = None,
+    use_proxy_host: bool = False,
+) -> Any:
+    if resolve_internal and expires is None and port in (44772, 18080):
+        task = self._get_container_by_sandbox_id(sandbox_id)
+        labels = task.attrs.get('Config', {}).get('Labels') or {}
+        if labels.get(SANDBOX_EGRESS_AUTH_TOKEN_METADATA_KEY):
+            # Use the owning sidecar address for manager requests. Its port and
+            # authentication are established by the manager, before task code starts.
+            sidecar = self.docker_client.containers.get(f'sandbox-egress-{sandbox_id}')
+            endpoint = self._resolve_internal_endpoint(sidecar, port)
+            self._attach_egress_auth_headers(endpoint, labels, port)
+            return endpoint
+    return original_get_endpoint(self, sandbox_id, port, resolve_internal, expires, use_proxy_host)
+
+
+DockerNetworkingMixin.get_endpoint = guarded_endpoint
+
 execd = os.environ.get('ZHIHENG_SANDBOX_EXECD_IMAGE', 'opensandbox/execd:release-1.2.1')
 egress = os.environ.get('ZHIHENG_SANDBOX_EGRESS_IMAGE', 'opensandbox/egress:release-1.2.1')
 config = Path('/tmp/zhiheng-opensandbox.toml')
@@ -93,8 +165,8 @@ publish_host = {json.dumps(gateway)}
 drop_capabilities = ["AUDIT_WRITE", "MKNOD", "NET_ADMIN", "NET_RAW", "SYS_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_TIME", "SYS_TTY_CONFIG"]
 no_new_privileges = true
 pids_limit = 128
-port_range_min = 41000
-port_range_max = 42000
+port_range_min = {PUBLISH_PORT_MIN}
+port_range_max = {PUBLISH_PORT_MAX}
 [storage]
 allowed_host_paths = []
 [egress]
@@ -118,7 +190,7 @@ def platform_profile() -> dict[str, object]:
         'manager': 'opensandbox-1.2.1',
         'workspace_bytes': workspace_mb * 1024 * 1024,
         'isolated_userns_required': True,
-        'model_network': 'private',
+        'model_network': 'bridge_egress',
         'task_host_binds': False,
     }
 

@@ -73,16 +73,25 @@ def session() -> OpenSandboxSession:
     return OpenSandboxSession(factory, client, transport)
 
 
-async def test_model_isolation_requests_private_network_nonroot_and_readonly_inputs(
+async def test_model_isolation_uses_container_network_nonroot_and_readonly_inputs(
     session: OpenSandboxSession,
 ) -> None:
-    isolated = await session._isolate()
+    isolated = await session._isolate(share_net=True)
     assert isolated is session._client.isolation.create.return_value
     request = session._client.isolation.create.call_args.args[0]
     assert request.profile == 'strict' and request.uid == request.gid == 10001
-    assert request.uid_mode == 'userns' and request.share_net is False
+    assert request.uid_mode == 'userns' and request.share_net is True
     assert request.binds[0].readonly is True and request.binds[0].source == '/workspace/inputs'
     assert request.env_passthrough.keys == ['PATH', 'LANG', 'PYTHONUTF8']
+
+
+async def test_networked_session_is_replaced_before_offline_helpers(session: OpenSandboxSession) -> None:
+    online, offline = SimpleNamespace(delete=AsyncMock()), SimpleNamespace(delete=AsyncMock())
+    session._client.isolation.create.side_effect = [online, offline]
+    assert await session._isolate(share_net=True) is online
+    assert await session._isolate() is offline
+    online.delete.assert_awaited_once()
+    assert session._client.isolation.create.call_args.args[0].share_net is False
 
 
 async def test_quiesce_keeps_container_alive_and_new_execution_can_get_a_fresh_namespace(
@@ -112,6 +121,7 @@ async def test_explicit_close_does_not_wait_for_a_running_command_lock(session: 
 async def test_command_cancellation_reclaims_its_container(session: OpenSandboxSession) -> None:
     isolated = SimpleNamespace(run=AsyncMock(side_effect=asyncio.CancelledError()))
     session._isolation = isolated
+    session._shared_network = True
     with pytest.raises(asyncio.CancelledError):
         await session.execute('while True: pass')
     session.factory.kill.assert_awaited_once_with(session.id)

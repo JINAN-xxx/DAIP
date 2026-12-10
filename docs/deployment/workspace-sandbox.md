@@ -7,7 +7,7 @@
 - `opensandbox==1.2.1`：平台内的官方 Python SDK。
 - `opensandbox-server==1.2.1`：独立管理服务镜像 `daip-sandbox-manager:1.2.1`，使用单独的 Python 环境。
 - `opensandbox/execd:release-1.2.1`：提供执行与进程隔离程序；仅拉取此镜像还不具备办公 Python 环境。
-- `opensandbox/egress:release-1.2.1`：官方出口策略服务，默认拒绝外连，只允许管理员配置的包索引域名及 PyPI 文件域名。
+- `opensandbox/egress:release-1.2.1`：官方出口服务，为任务容器提供出站网络和 DNS，出站默认允许访问各域名。
 - `daip-workspace-runtime:0.2.0`：办公执行镜像，预装 NumPy、Pandas、OpenCV headless、Matplotlib、Pillow 及表格、Word、PDF 依赖，另含 LibreOffice 和中文字体。
 
 运行镜像基础 Python 镜像固定摘要，Python 依赖由 `deploy/sandbox/runtime/requirements.in` 声明，`requirements.lock` 锁定全部直接、间接依赖与文件哈希。构建通过 `--require-hashes --only-binary=:all:` 安装，并运行图片、表格、Word、PDF 与 Matplotlib 校验；验证后的环境清单位于镜像内 `/opt/zhiheng/runtime-manifest.json`。
@@ -26,6 +26,7 @@ CORE_SANDBOX_RUNTIME_IMAGE=daip-workspace-runtime:0.2.0
 CORE_SANDBOX_MANAGER_IMAGE=daip-sandbox-manager:1.2.1
 CORE_SANDBOX_EXECD_IMAGE=opensandbox/execd:release-1.2.1
 CORE_SANDBOX_EGRESS_IMAGE=opensandbox/egress:release-1.2.1
+CORE_SANDBOX_PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
 从仓库根目录执行：
@@ -45,7 +46,9 @@ COMPOSE_PROFILES=workspace ./deploy.sh up
 
 管理服务属于可信控制面，只有它挂载 Docker socket。API、Worker 和任务容器均不挂载此 socket，也不把模型、数据库、MinIO 或管理服务凭据传入任务环境。
 
-每轮任务创建一个临时容器。模型代码通过官方 `execd` strict isolated session 运行，使用独立 user namespace、PID / mount namespace 和私有网络 namespace，进程内 UID/GID 为 10001，实际有效能力集为 0。输入资料使用只读绑定；只有任务工作目录和临时目录可写。源码、文件解析器、环境准备器和监督器来自固定镜像；所有可信 Python 启动器均使用绝对路径与 `-I`，防止工作目录模块和环境变量劫持。
+每轮任务创建一个临时容器。模型代码通过官方 `execd` strict isolated session 运行，使用独立 user namespace 和 PID / mount namespace，进程内 UID/GID 为 10001，实际有效能力集为 0。输入资料使用只读绑定；只有任务工作目录和临时目录可写。源码、文件解析器、环境准备器和监督器来自固定镜像；所有可信 Python 启动器均使用绝对路径与 `-I`，防止工作目录模块和环境变量劫持。
+
+Python 和 Shell 脚本通过各自任务容器的 Docker 网桥访问网站、业务 API 和依赖服务。各任务的执行与管理端口单独隔离。平台准备 Python 依赖和脚本中的 pip 共用清华镜像，部署时可用 `CORE_SANDBOX_PIP_INDEX_URL` 改用其他 HTTPS 包索引。升级时同步重建管理镜像和运行镜像，并让 API 与 Worker 使用新版本。
 
 Docker 模式在 ext4 上不能使用 overlay2 `storage-opt` 写入配额。本部署对官方 Docker host-config 增加小范围保护钩子，使用内核实际限制的 tmpfs：工作目录默认 1 GiB，临时目录与私有快照目录各 128 MiB。isolated session 的私有 `/tmp` 位于受限的外层临时 tmpfs 中。并发、CPU、内存、PID 数、单步超时、输出长度、单文件 20 MiB、快照 64 文件 / 100 MiB 等约束同时生效。
 
@@ -78,7 +81,7 @@ python -m pytest tests/unit/test_sandbox_adapter.py -q
 python -m pytest tests/core/integration/test_workspace_sandbox.py -q
 ```
 
-覆盖真实文件制作与 PDF 预览、快照恢复、只读原件、路径与符号链接、非 root / 无能力集 / 私有网络、实际 scratch 容量、超时、取消、依赖安装和工作目录模块遮蔽。
+覆盖真实文件制作与 PDF 预览、快照恢复、只读原件、路径与符号链接、非 root、无能力集、公网访问、管理端口隔离、实际 scratch 容量、超时、取消、依赖安装和工作目录模块遮蔽。
 
 另有 `tests/core/integration/test_work_agent_execution.py` 通过公共工作空间 API、真实 ARQ、官方 LangChain/PostgreSQL checkpoint 和原生计量运行完整任务。Office 用例要求三个 `ZHIHENG_TEST_SANDBOX_*` 变量全部提供，验证 Excel/Word 制作、PDF 预览、续写与旧版本字节保持。该层模型端使用测试专用 OpenAI 兼容 HTTP 服务，不表示真实云端模型已验证。
 

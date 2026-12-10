@@ -3,8 +3,6 @@ x-daip-backend-build: &daip-backend-build
     args:
       PYTHON_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:python-3.12-slim
       PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
-  environment:
-    ZHIHENG_SANDBOX_PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
 
 services:
   api: *daip-backend-build

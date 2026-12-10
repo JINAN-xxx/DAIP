@@ -343,6 +343,9 @@ def run(request: dict[str, object]) -> dict[str, object]:
         'HOME': '/workspace/working',
         'PYTHONUTF8': '1',
         'PYTHONDONTWRITEBYTECODE': '1',
+        'PYTHONUSERBASE': '/workspace/.environments/user',
+        'PIP_CACHE_DIR': '/workspace/.environments/pip-cache',
+        'PIP_INDEX_URL': str(request.get('pip_index_url') or 'https://pypi.tuna.tsinghua.edu.cn/simple'),
     }
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_BYTES, MAX_BYTES))
     process = subprocess.Popen(
