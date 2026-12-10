@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from daip.api.common.file_content import file_content_response
+from daip.api.common.platform_access import console_access
 from daip.application.agents.receipts import AssistantSubmissionReceipt
 from daip.modules.agents.public import AssistantConversationInfo
 from daip.modules.files.public import FileInfo
@@ -71,6 +72,7 @@ class ConversationUpdate(ConversationVersion):
 
 
 @router.post('/attachments', status_code=201, openapi_extra={'x-transport-policy': 'binary_file'})
+@console_access('agents:use')
 async def upload_attachment(
     agent_id: UUID,
     request: Request,
@@ -85,6 +87,7 @@ async def upload_attachment(
 
 
 @router.get('/{conversation_id}/attachments/{file_id}/download')
+@console_access('agents:read')
 async def download_attachment(
     agent_id: UUID,
     conversation_id: UUID,
@@ -100,6 +103,7 @@ async def download_attachment(
 
 
 @router.get('')
+@console_access('agents:read')
 async def list_conversations(
     agent_id: UUID,
     container: ContainerDependency,
@@ -112,6 +116,7 @@ async def list_conversations(
 
 
 @router.post('', status_code=201)
+@console_access('agents:use')
 async def create_conversation(
     agent_id: UUID,
     body: ConversationCreate,
@@ -123,6 +128,7 @@ async def create_conversation(
 
 
 @router.get('/submissions/{request_id}')
+@console_access('agents:read')
 async def submission_receipt(
     agent_id: UUID,
     request_id: UUID,
@@ -149,6 +155,7 @@ async def submission_receipt(
 
 
 @router.get('/{conversation_id}')
+@console_access('agents:read')
 async def conversation_detail(
     agent_id: UUID,
     conversation_id: UUID,
@@ -160,6 +167,7 @@ async def conversation_detail(
 
 
 @router.post('/{conversation_id}/runs', status_code=202)
+@console_access('agents:use')
 async def send_message(
     agent_id: UUID,
     conversation_id: UUID,
@@ -173,6 +181,7 @@ async def send_message(
 
 
 @router.patch('/{conversation_id}')
+@console_access('agents:use', 'agents:conversation_update')
 async def update_conversation(
     agent_id: UUID,
     conversation_id: UUID,
@@ -186,6 +195,7 @@ async def update_conversation(
 
 
 @router.delete('/{conversation_id}', status_code=204)
+@console_access('agents:use', 'agents:conversation_delete')
 async def delete_conversation(
     agent_id: UUID,
     conversation_id: UUID,

@@ -84,7 +84,12 @@ async def test_embedding_and_rerank_use_worker_and_actual_usage(
         model = (
             await admin.post(
                 '/api/models',
-                json={'name': kind, 'connection_id': connection_id, 'upstream_model': kind, 'model_type': kind},
+                json={
+                    'name': kind,
+                    'connection_id': connection_id,
+                    'upstream_model': 'rerank-unsorted' if kind == 'rerank' else kind,
+                    'model_type': kind,
+                },
             )
         ).json()
         price = (
@@ -115,6 +120,7 @@ async def test_embedding_and_rerank_use_worker_and_actual_usage(
         (EmbeddingResponse if kind == 'embedding' else RerankResponse).model_validate(response.json())
         if kind == 'embedding':
             assert response.json()['data'][1]['embedding'] == [0.3, 0.4]
+            embedding_id, embedding_key = model['id'], key['api_key']
             assert response.json()['usage']['prompt_tokens'] == 6
         else:
             assert response.json()['results'] == [{'index': 0, 'relevance_score': 0.9, 'document': {'text': 'first'}}]
@@ -128,6 +134,48 @@ async def test_embedding_and_rerank_use_worker_and_actual_usage(
     assert provider.requests[-2]['input'] == ['first', 'second']
     assert provider.requests[-2]['dimensions'] == 2
     assert provider.request_headers[-1]['authorization'] == 'Bearer local-test-key'
+
+    import httpx2
+    from openai import AsyncOpenAI
+
+    async with AsyncOpenAI(
+        base_url='http://test/v1',
+        api_key=embedding_key,
+        max_retries=0,
+        http_client=httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)),
+    ) as sdk:
+        for requested_input in ([1, 2, 3], [[1, 2, 3], [4, 5]]):
+            task = asyncio.create_task(sdk.embeddings.create(model=embedding_id, input=requested_input))
+            embedding = await drive(app.state.container, task)
+            assert embedding.data[0].embedding == pytest.approx([0.1, 0.2])
+            assert provider.requests[-1]['input'] == (
+                [requested_input] if isinstance(requested_input[0], int) else requested_input
+            )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('is_stream', [False, True])
+async def test_public_inference_preserves_safe_upstream_parameter_error(
+    admin: httpx.AsyncClient, model_id: str, app: object, is_stream: bool
+) -> None:
+    await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'invalid-request'})
+    _, key = await provision(admin, model_id)
+    task = asyncio.create_task(
+        admin.post(
+            '/v1/chat/completions',
+            headers={'Authorization': f'Bearer {key["api_key"]}'},
+            json={'model': model_id, 'messages': [{'role': 'user', 'content': 'Hi'}], 'stream': is_stream},
+        )
+    )
+    response = await drive(app.state.container, task)
+    assert 'private-upstream-field-value' not in response.text
+    if is_stream:
+        assert response.status_code == 200
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: {')]
+        assert events[-1]['error']['code'] == 'provider_invalid_request'
+    else:
+        assert response.status_code == 400
+        assert response.json()['error']['code'] == 'provider_invalid_request'
 
 
 @pytest.mark.asyncio

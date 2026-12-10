@@ -1,15 +1,16 @@
 """Resource KB admissions retain native jobs, execution guards and operation projections."""
 
 import asyncio
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from daip.modules.billing.orm import Invocation
-from daip.modules.knowledge.orm import KnowledgeJob
+from daip.modules.knowledge.orm import KnowledgeBase, KnowledgeDocument, KnowledgeFolder, KnowledgeJob
 from daip.runtime.orm import Run
 from daip.worker.execution import execute_run
 from tests.core.integration.test_knowledge import VectorFixture, embedding_model
@@ -59,6 +60,84 @@ async def finish(admin: httpx.AsyncClient, app: FastAPI, key: dict, operation: d
         if operation['status'] in {'succeeded', 'partially_succeeded', 'failed', 'cancelled', 'interrupted'}:
             return operation
     raise AssertionError(str(operation))
+
+
+async def test_resource_knowledge_pages_keep_tied_order_and_current_grants(
+    admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServer
+) -> None:
+    owner_app, key, first = await setup(admin, provider, app)
+    root = '/api/v1/knowledge-bases'
+    bases = [first['id']]
+    for index in range(2):
+        created = await admin.post(
+            root, headers=auth(key, uuid4()), json={'name': f'Page {index}', 'embed_model_id': first['embed_model_id']}
+        )
+        assert created.status_code == 201, created.text
+        bases.append(created.json()['id'])
+
+    base_path = f'{root}/{first["id"]}'
+    folders = []
+    for index in range(3):
+        folder = await admin.post(base_path + '/folders', headers=auth(key, uuid4()), json={'name': f'Folder {index}'})
+        assert folder.status_code == 201, folder.text
+        folders.append(folder.json()['id'])
+    file_ids = []
+    for index in range(3):
+        file = await post(admin, key, files={'file': (f'page-{index}.txt', f'Page {index}'.encode(), 'text/plain')})
+        assert file.status_code == 201, file.text
+        file_ids.append(file.json()['id'])
+    imported = await admin.post(
+        base_path + '/documents', headers=auth(key, uuid4()), json={'file_ids': file_ids, 'folder_id': folders[1]}
+    )
+    assert imported.status_code == 202, imported.text
+    operation = await finish(admin, app, key, imported.json())
+    assert operation['status'] == 'succeeded', operation
+
+    timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    async with app.state.container.database.sessions.begin() as session:
+        await session.execute(
+            update(KnowledgeBase).where(KnowledgeBase.id.in_([UUID(i) for i in bases])).values(created_at=timestamp)
+        )
+        await session.execute(
+            update(KnowledgeFolder).where(KnowledgeFolder.base_id == UUID(first['id'])).values(created_at=timestamp)
+        )
+        await session.execute(
+            update(KnowledgeDocument).where(KnowledgeDocument.base_id == UUID(first['id'])).values(created_at=timestamp)
+        )
+        document_ids = list(
+            await session.scalars(select(KnowledgeDocument.id).where(KnowledgeDocument.base_id == UUID(first['id'])))
+        )
+    assert len(document_ids) == 3
+
+    for endpoint, expected in (
+        (base_path + '/folders', folders),
+        (base_path + '/documents', [str(identifier) for identifier in document_ids]),
+    ):
+        cursor = None
+        for index, identifier in enumerate(sorted(expected, reverse=True)):
+            params = {'limit': '1', **({'cursor': cursor} if cursor else {})}
+            response = await admin.get(endpoint, headers=auth(key), params=params)
+            assert response.status_code == 200, response.text
+            page = response.json()
+            assert [item['id'] for item in page['items']] == [identifier]
+            assert page['has_more'] is (index < 2)
+            cursor = page['next_cursor']
+            assert bool(cursor) is page['has_more']
+
+    bases.sort(reverse=True)
+    first_page = await admin.get(root, headers=auth(key), params={'limit': 1})
+    page = first_page.json()
+    assert [item['id'] for item in page['items']] == bases[:1]
+    app_path = f'/api/developer/applications/{owner_app["id"]}'
+    app_version = (await admin.get(app_path)).json()['version']
+    unbound = await admin.request(
+        'DELETE', f'{app_path}/resources/knowledge_base/{bases[1]}', json={'expected_version': app_version}
+    )
+    assert unbound.status_code == 200, unbound.text
+    second_page = await admin.get(root, headers=auth(key), params={'limit': 1, 'cursor': page['next_cursor']})
+    assert second_page.status_code == 200, second_page.text
+    assert [item['id'] for item in second_page.json()['items']] == bases[2:]
+    assert not second_page.json()['has_more'] and second_page.json()['next_cursor'] is None
 
 
 async def test_resource_knowledge_native_index_query_operations_and_replay(
@@ -176,6 +255,9 @@ async def test_resource_complete_folder_rechunk_rebuild_document_delete_routes(
     )
     assert folder.status_code == 201, folder.text
     folder_url = endpoint + '/folders/' + folder.json()['id']
+    detail = await admin.get(folder.headers['Location'], headers=auth(key))
+    assert detail.status_code == 200 and detail.json() == folder.json()
+    assert detail.headers['etag'] == folder.headers['etag']
     changed = await admin.patch(
         folder_url, headers={**auth(key), 'If-Match': folder.headers['etag']}, json={'name': 'Renamed'}
     )

@@ -12,7 +12,7 @@ from daip.api.common.dependencies import (
     console_cookie,
 )
 from daip.api.common.file_content import file_content_response
-from daip.api.common.platform_access import authorize_console_route
+from daip.api.common.platform_access import authorize_console_route, console_access
 from daip.application.files.inputs import ParsedFile
 from daip.modules.files.public import (
     AclInfo,
@@ -47,6 +47,7 @@ router = APIRouter(prefix='/api/files', tags=['files'])
 
 
 @router.post('', status_code=201, openapi_extra={'x-transport-policy': 'binary_file'})
+@console_access(any_permissions=('platform:knowledge:import', 'platform:developer:grant', 'ai:storage:maintain'))
 async def upload(
     request: Request,
     container: ContainerDependency,
@@ -58,6 +59,9 @@ async def upload(
 
 
 @router.get('')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def files(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -68,6 +72,9 @@ async def files(
 
 
 @router.get('/stats')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def stats(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -78,6 +85,9 @@ async def stats(
 
 
 @router.get('/users')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def users(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -88,6 +98,9 @@ async def users(
 
 
 @router.get('/policy')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def policy(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> PolicyInfo:
@@ -95,6 +108,7 @@ async def policy(
 
 
 @router.patch('/policy')
+@console_access(permission='ai:storage:configure')
 async def update_policy(
     body: PolicyRequest, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> PolicyInfo:
@@ -103,6 +117,9 @@ async def update_policy(
 
 
 @router.get('/policies')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def policies(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[RetentionPolicyInfo]:
@@ -110,6 +127,7 @@ async def policies(
 
 
 @router.post('/policies', status_code=201)
+@console_access(permission='ai:storage:configure')
 async def create_policy(
     body: RetentionPolicyRequest,
     container: ContainerDependency,
@@ -121,6 +139,7 @@ async def create_policy(
 
 
 @router.patch('/policies/{resource_type}')
+@console_access(permission='ai:storage:configure')
 async def patch_policy(
     resource_type: Annotated[str, Path(min_length=1, max_length=32, pattern=r'^[a-z][a-z0-9_]*$')],
     body: RetentionPolicyPatch,
@@ -138,6 +157,7 @@ async def patch_policy(
 
 
 @router.delete('/policies/{resource_type}', status_code=204)
+@console_access(permission='ai:storage:configure')
 async def delete_policy(
     resource_type: Annotated[str, Path(min_length=1, max_length=32, pattern=r'^[a-z][a-z0-9_]*$')],
     body: VersionRequest,
@@ -157,6 +177,9 @@ async def delete_policy(
 
 
 @router.get('/jobs')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def jobs(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[JobInfo]:
@@ -164,6 +187,7 @@ async def jobs(
 
 
 @router.post('/jobs/{kind}')
+@console_access(permission='ai:storage:maintain')
 async def run_job(
     kind: JobKind, container: ContainerDependency, principal: PrincipalDependency, _body: EmptyRequest
 ) -> JobInfo:
@@ -171,6 +195,9 @@ async def run_job(
 
 
 @router.get('/reminders')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def reminders(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[ReminderInfo]:
@@ -178,6 +205,9 @@ async def reminders(
 
 
 @router.post('/reminders/{reminder_id}/read')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def read_reminder(
     reminder_id: UUID,
     container: ContainerDependency,
@@ -190,6 +220,9 @@ async def read_reminder(
 
 
 @router.get('/reconcile/issues')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def issues(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -200,6 +233,9 @@ async def issues(
 
 
 @router.get('/reconcile/stats')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def issue_stats(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> dict[str, int]:
@@ -207,6 +243,7 @@ async def issue_stats(
 
 
 @router.post('/reconcile/issues/{issue_id}/actions')
+@console_access(permission='ai:storage:maintain')
 async def issue_action(
     issue_id: UUID, body: IssueAction, container: ContainerDependency, principal: PrincipalDependency
 ) -> ReconcileIssueInfo:
@@ -214,6 +251,9 @@ async def issue_action(
 
 
 @router.get('/{file_id}')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def get(
     file_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> FileInfo:
@@ -221,6 +261,9 @@ async def get(
 
 
 @router.get('/{file_id}/download', dependencies=[Security(console_cookie)])
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def download(
     file_id: UUID,
     request: Request,
@@ -248,6 +291,7 @@ async def download(
 
 
 @router.patch('/{file_id}')
+@console_access(permission='ai:storage:maintain')
 async def patch(
     file_id: UUID,
     body: FilePatch,
@@ -260,6 +304,9 @@ async def patch(
 
 
 @router.get('/{file_id}/acl')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def acl(
     file_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> AclInfo:
@@ -267,6 +314,7 @@ async def acl(
 
 
 @router.patch('/{file_id}/acl')
+@console_access(permission='ai:storage:acl')
 async def update_acl(
     file_id: UUID,
     body: AclRequest,
@@ -279,6 +327,7 @@ async def update_acl(
 
 
 @router.post('/{file_id}/transfer')
+@console_access(permission='ai:storage:transfer')
 async def transfer(
     file_id: UUID,
     body: TransferRequest,
@@ -291,6 +340,7 @@ async def transfer(
 
 
 @router.delete('/{file_id}')
+@console_access(permission='ai:storage:delete')
 async def remove(
     file_id: UUID,
     body: VersionRequest,
@@ -302,6 +352,7 @@ async def remove(
 
 
 @router.post('/{file_id}/restore')
+@console_access(permission='ai:storage:maintain')
 async def restore(
     file_id: UUID,
     body: VersionRequest,
@@ -313,6 +364,7 @@ async def restore(
 
 
 @router.post('/{file_id}/purge')
+@console_access(permission='ai:storage:delete')
 async def purge(
     file_id: UUID, body: VersionRequest, container: ContainerDependency, principal: PrincipalDependency
 ) -> FileInfo:
@@ -320,6 +372,7 @@ async def purge(
 
 
 @router.post('/{file_id}/extend')
+@console_access(permission='ai:storage:maintain')
 async def extend(
     file_id: UUID,
     body: ReminderAction,
@@ -332,6 +385,7 @@ async def extend(
 
 
 @router.post('/{file_id}/dispose-expired')
+@console_access(permission='ai:storage:delete')
 async def dispose(
     file_id: UUID,
     body: VersionRequest,
@@ -344,6 +398,9 @@ async def dispose(
 
 
 @router.get('/{file_id}/references')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def references(
     file_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[ReferenceInfo]:
@@ -351,6 +408,9 @@ async def references(
 
 
 @router.get('/{file_id}/audit')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def audits(
     file_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[AuditInfo]:
@@ -358,6 +418,7 @@ async def audits(
 
 
 @router.post('/{file_id}/parse')
+@console_access(permission='ai:storage:parse')
 async def parse(
     file_id: UUID, container: ContainerDependency, principal: PrincipalDependency, _body: EmptyRequest
 ) -> ParsedFile:
@@ -365,6 +426,9 @@ async def parse(
 
 
 @router.get('/{file_id}/audit/page')
+@console_access(
+    any_permissions=('platform:chat:read', 'platform:knowledge:read', 'platform:developer:read', 'ai:storage:read')
+)
 async def audit_page(
     file_id: UUID,
     container: ContainerDependency,

@@ -18,7 +18,7 @@ const route = useRoute()
 const conversationLayout = computed(() => route.meta.conversationLayout === true)
 const router = useRouter()
 const routeViewKey = computed(() => {
-  if (route.matched.some((record) => record.name === 'admin')) return 'admin'
+  if (route.meta.viewKey) return route.meta.viewKey
   const parameter = route.meta.reuseByParam
   return parameter ? `${String(route.name)}:${String(route.params[parameter] ?? '')}` : route.path
 })
@@ -84,25 +84,7 @@ async function signOut(): Promise<void> {
               @logout="signOut"
             />
             <main class="platform-page" :class="{ 'is-conversation': conversationLayout }">
-              <AiResourceShell
-                v-if="
-                  [
-                    'models',
-                    'credentials',
-                    'usage',
-                    'developer',
-                    'knowledge',
-                    'knowledge-settings',
-                    'skills',
-                    'mcp-catalog',
-                    'mcp-servers',
-                    'agents',
-                    'agent-create',
-                    'agent-editor'
-                  ].includes(String(route.name))
-                "
-                inset
-              >
+              <AiResourceShell v-if="route.meta.resourceLayout" inset>
                 <RouterView :key="routeViewKey" />
               </AiResourceShell>
               <RouterView v-else :key="routeViewKey" />

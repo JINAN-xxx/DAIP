@@ -27,6 +27,7 @@ interface WorkTurnCommandsOptions {
 export interface WorkTurnInput {
   message: string
   fileIds?: string[]
+  skillSlugs?: string[]
   resume?: boolean
 }
 export interface WorkUpload {
@@ -114,14 +115,17 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       retryKind.value = 'uncertain'
       observation.runError.value = '上次请求结果待确认，请确认原请求'
     } else if (!latestReply && task.goal.trim() && task.messages.length <= 1) {
-      intents.set(taskId, {
+      intents.set(
         taskId,
-        message: task.goal,
-        expectedVersion: task.version,
-        clientRequestId: task.createClientRequestId,
-        fileIds: [],
-        resume: false
-      })
+        intent ?? {
+          taskId,
+          message: task.goal,
+          expectedVersion: task.version,
+          clientRequestId: task.createClientRequestId,
+          fileIds: [],
+          resume: false
+        }
+      )
       retryKind.value = 'unstarted'
       observation.runError.value = '目标已保存，尚未执行'
     } else if (latestReply && latestReply.runStatus !== 'completed') {
@@ -154,7 +158,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
         {
           goal: intent.goal,
           model_id: intent.modelId,
-          skill_slugs: intent.skillSlugs,
+          skill_slugs: intent.goal ? intent.skillSlugs : [],
           file_ids: [],
           client_request_id: intent.clientRequestId
         },
@@ -264,6 +268,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
             message: input.message,
             expectedVersion: task.version,
             fileIds: input.fileIds ?? [],
+            ...(input.skillSlugs === undefined ? {} : { skillSlugs: input.skillSlugs }),
             resume: input.resume ?? false
           },
           createRequestId
@@ -284,6 +289,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
           message: intent.message,
           expected_version: intent.expectedVersion,
           file_ids: intent.fileIds,
+          ...(intent.skillSlugs === undefined ? {} : { skill_slugs: intent.skillSlugs }),
           resume: intent.resume
         },
         context.signal

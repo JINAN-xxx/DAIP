@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.api.common.platform_access import authorize_console_route
 from daip.bootstrap.container import Container
+from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 
 COOKIE_NAME = 'zhiheng_session'
@@ -42,6 +43,9 @@ async def get_principal(
 ) -> Principal:
     async with container.database.sessions() as session:
         principal = await container.identity.authenticate(session, request.cookies.get(COOKIE_NAME))
+        expected_account = request.headers.get('X-DAIP-Account-ID')
+        if expected_account is not None and expected_account != str(principal.id):
+            raise AppError('session_account_changed', '登录账号已切换，请核对当前账号后重试', 409)
         authorize_console_route(request, principal)
         return principal
 

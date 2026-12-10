@@ -459,6 +459,32 @@ async def test_resource_cors_preflight_has_protocol_headers_and_request_identity
         assert 'Idempotency-Key' in preflight.headers['access-control-allow-headers']
 
 
+@pytest.mark.parametrize(
+    ('path', 'header'),
+    [
+        ('/v1/mcp', 'MCP-Protocol-Version'),
+        ('/v1/agents/00000000-0000-4000-8000-000000000001/chat/completions', 'Prefer'),
+    ],
+)
+async def test_inference_cors_accepts_public_protocol_headers(app: FastAPI, path: str, header: str) -> None:
+    from daip.api.main import create_app
+
+    cors_app = create_app(
+        app.state.container.settings.model_copy(update={'allowed_origins': ('https://client.example',)})
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=cors_app), base_url='http://test') as client:
+        response = await client.options(
+            path,
+            headers={
+                'Origin': 'https://client.example',
+                'Access-Control-Request-Method': 'POST',
+                'Access-Control-Request-Headers': f'Authorization,Content-Type,{header}',
+            },
+        )
+        assert response.status_code == 200
+        assert header.lower() in response.headers['access-control-allow-headers'].lower()
+
+
 async def test_resource_upload_rejects_authority_fields_and_transport_overhead(
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:

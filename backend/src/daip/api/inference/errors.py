@@ -1,7 +1,7 @@
 from http import HTTPStatus
 
 
-def error_payload(code: str, message: str, status: int) -> dict[str, object]:
+def error_payload(code: str, message: str, status: int, *, param: str | None = None) -> dict[str, object]:
     kind = (
         'authentication_error'
         if status == HTTPStatus.UNAUTHORIZED
@@ -11,4 +11,4 @@ def error_payload(code: str, message: str, status: int) -> dict[str, object]:
         if status < HTTPStatus.INTERNAL_SERVER_ERROR
         else 'server_error'
     )
-    return {'error': {'message': message, 'type': kind, 'param': None, 'code': code}}
+    return {'error': {'message': message, 'type': kind, 'param': param, 'code': code}}

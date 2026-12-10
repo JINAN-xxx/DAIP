@@ -24,7 +24,8 @@ const route = useRoute(),
   workStore = useWorkWorkspace()
 const historyOpen = ref(false),
   error = ref(''),
-  draftMessage = ref('')
+  draftMessage = ref(''),
+  draftSkills = ref<string[]>([])
 const taskId = computed(() => (typeof route.query.taskId === 'string' ? route.query.taskId : ''))
 const ownsTask = computed(
   () => !workStore.currentTask || workStore.currentTask.ownerId === identity.value?.id
@@ -61,8 +62,18 @@ async function startWork(draft: WorkDraft): Promise<void> {
   draftMessage.value = ''
   try {
     const task = await workStore.createTask(draft)
-    if (task && (await navigateCreated(task)))
-      await workStore.runMessage({ message: task.goal }, true)
+    if (task && (await navigateCreated(task))) {
+      const accepted = await workStore.runMessage({ message: task.goal }, true)
+      if (
+        !accepted &&
+        taskId.value === task.taskId &&
+        workStore.retryKind !== 'uncertain' &&
+        !workStore.disconnected
+      ) {
+        draftMessage.value = draft.goal
+        draftSkills.value = [...draft.skillSlugs]
+      }
+    }
   } catch (reason) {
     display(reason)
   }
@@ -75,6 +86,7 @@ async function uploadFirst(draft: WorkDraft, files: File[]): Promise<void> {
   }
   try {
     draftMessage.value = draft.goal
+    draftSkills.value = [...draft.skillSlugs]
     const task = await workStore.createTask({ ...draft, goal: '' })
     if (task && (await navigateCreated(task))) await workStore.uploadFiles(files)
   } catch (reason) {
@@ -84,6 +96,7 @@ async function uploadFirst(draft: WorkDraft, files: File[]): Promise<void> {
 async function sendMessage(payload: WorkTurnInput, restore: () => void): Promise<void> {
   error.value = ''
   draftMessage.value = ''
+  draftSkills.value = []
   const accepted = await workStore.runMessage(payload)
   if (!accepted && workStore.retryKind !== 'uncertain' && !workStore.disconnected) restore()
 }
@@ -120,6 +133,7 @@ watch(
     error.value = ''
     if (!id) {
       draftMessage.value = ''
+      draftSkills.value = []
       workStore.clearCurrentTask()
       await workStore.loadOptions()
       return
@@ -129,6 +143,7 @@ watch(
       return
     }
     draftMessage.value = ''
+    draftSkills.value = []
     await loadCurrentTask()
   },
   { immediate: true }
@@ -204,6 +219,7 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           :mutating="workStore.mutating"
           :detach-input="workStore.detachInput"
           :initial-message="draftMessage"
+          :initial-skill-slugs="draftSkills"
           @retry-options="workStore.loadOptions"
           @send="sendMessage"
           @retry="workStore.retryRun"

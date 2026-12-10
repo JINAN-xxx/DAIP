@@ -46,8 +46,24 @@ def create_app(settings: Settings) -> FastAPI:
             allow_origins=list(settings.allowed_origins),
             allow_credentials=True,
             allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-            allow_headers=['Content-Type', 'Authorization', 'Idempotency-Key', 'If-Match', 'Range'],
-            expose_headers=['ETag', 'Location', 'Retry-After', 'X-Request-ID', 'Content-Range', 'Accept-Ranges'],
+            allow_headers=[
+                'Content-Type',
+                'Authorization',
+                'Idempotency-Key',
+                'If-Match',
+                'Range',
+                'MCP-Protocol-Version',
+                'Prefer',
+            ],
+            expose_headers=[
+                'ETag',
+                'Location',
+                'Retry-After',
+                'X-Request-ID',
+                'Content-Range',
+                'Accept-Ranges',
+                'Preference-Applied',
+            ],
         )
 
     app.add_middleware(PublicRequestLogMiddleware)

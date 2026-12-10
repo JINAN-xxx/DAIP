@@ -1,10 +1,14 @@
+import base64
+import binascii
+import ipaddress
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from http import HTTPStatus
-from typing import Literal, Protocol, get_args
+from typing import Annotated, Literal, Protocol, get_args
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import (
@@ -59,6 +63,7 @@ class ModelDelta:
     reasoning_tokens: int | None = None
     reasoning: str = ''
     activity: bool = False
+    tool_progress: tuple['ModelToolCall', ...] = ()
 
 
 class ModelProvider(Protocol):
@@ -83,8 +88,141 @@ class ModelToolCall(BaseModel):
         return value
 
 
+class ChatTextPart(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    type: Literal['text']
+    text: str = Field(max_length=64000)
+
+
+class ChatImageURL(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    url: str = Field(min_length=1, max_length=MAX_IMAGE_SNAPSHOT_BYTES)
+    detail: Literal['auto', 'low', 'high'] | None = None
+
+    @field_validator('url')
+    @classmethod
+    def image_address(cls, value: str) -> str:
+        if value.startswith('data:'):
+            mime, separator, encoded = value.partition(';base64,')
+            signatures = {
+                'data:image/jpeg': (b'\xff\xd8\xff',),
+                'data:image/png': (b'\x89PNG\r\n\x1a\n',),
+                'data:image/webp': (b'RIFF',),
+                'data:image/gif': (b'GIF87a', b'GIF89a'),
+            }
+            if not separator or mime not in signatures:
+                raise ValueError('Unsupported inline image format')
+            try:
+                image = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error):
+                raise ValueError('Invalid inline image data') from None
+            if not image.startswith(signatures[mime]) or (mime == 'data:image/webp' and image[8:12] != b'WEBP'):
+                raise ValueError('Inline image does not match its media type')
+            return value
+        return validate_public_media_url(value)
+
+
+def validate_public_media_url(value: str) -> str:
+    if any(character.isspace() or character < ' ' for character in value) or '\\' in value:
+        raise ValueError('Invalid image URL')
+    target = urlsplit(value)
+    host = (target.hostname or '').rstrip('.').lower()
+    if target.scheme != 'https' or not host or target.username is not None or target.password is not None:
+        raise ValueError('Use an HTTPS image URL or a base64 data URL')
+    if target.port not in {None, 443}:
+        raise ValueError('Use the standard HTTPS port for a remote image')
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if '.' not in host or host.endswith(('.localhost', '.local', '.internal')):
+            raise ValueError('Use a public HTTPS image URL') from None
+    else:
+        if not address.is_global:
+            raise ValueError('Use a public HTTPS image URL')
+    return value
+
+
+class ChatImagePart(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    type: Literal['image_url']
+    image_url: ChatImageURL
+
+
+def inline_media(value: str) -> str:
+    try:
+        if not base64.b64decode(value, validate=True):
+            raise ValueError('Empty media')
+    except (ValueError, binascii.Error):
+        raise ValueError('Invalid base64 media') from None
+    return value
+
+
+class ChatInputAudio(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    data: str = Field(min_length=4, max_length=MAX_IMAGE_SNAPSHOT_BYTES)
+    format: Literal['wav', 'mp3']
+
+    @field_validator('data')
+    @classmethod
+    def validate_data(cls, value: str) -> str:
+        return inline_media(value)
+
+
+class ChatAudioPart(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    type: Literal['input_audio']
+    input_audio: ChatInputAudio
+
+
+class ChatMediaURL(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    url: str = Field(min_length=1, max_length=MAX_IMAGE_SNAPSHOT_BYTES)
+
+    @field_validator('url')
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        return validate_public_media_url(value)
+
+
+class ChatAudioURLPart(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    type: Literal['audio_url']
+    audio_url: ChatMediaURL
+
+
+class ChatVideoPart(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    type: Literal['video_url']
+    video_url: ChatMediaURL
+
+
+class ChatFileData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    filename: str = Field(min_length=1, max_length=255)
+    file_data: str = Field(min_length=4, max_length=MAX_IMAGE_SNAPSHOT_BYTES)
+
+    @field_validator('file_data')
+    @classmethod
+    def validate_data(cls, value: str) -> str:
+        header, separator, data = value.partition(';base64,')
+        inline_media(data if separator and header.startswith('data:') else value)
+        return value
+
+
+class ChatFilePart(BaseModel):
+    model_config = ConfigDict(frozen=True, extra='forbid')
+    type: Literal['file']
+    file: ChatFileData
+
+
+ChatContentPart = Annotated[
+    ChatTextPart | ChatImagePart | ChatAudioPart | ChatAudioURLPart | ChatVideoPart | ChatFilePart,
+    Field(discriminator='type'),
+]
+
+
 class AgentModelMessage(BaseModel):
-    """Tool-aware wire values for trusted internal Agent executions only."""
+    """Tool-aware wire values for chat model requests."""
 
     model_config = ConfigDict(frozen=True, extra='forbid')
 
@@ -93,11 +231,35 @@ class AgentModelMessage(BaseModel):
     tool_calls: tuple[ModelToolCall, ...] = Field(default=(), max_length=20)
     tool_call_id: str | None = Field(default=None, min_length=1, max_length=200)
     reasoning_content: str = Field(default='', max_length=200000)
+    content_parts: tuple[ChatContentPart, ...] = Field(default=(), max_length=32)
+    name: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,64}$')
+
+    @model_serializer(mode='wrap')
+    def serialize_content_parts(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        raw = handler(self)
+        if not isinstance(raw, dict):
+            raise ValueError('Invalid chat message serialization')
+        result: dict[str, object] = dict(raw)
+        if not self.content_parts:
+            result.pop('content_parts', None)
+        if self.name is None:
+            result.pop('name', None)
+        return result
+
+    @property
+    def image_count(self) -> int:
+        return sum(isinstance(part, ChatImagePart) for part in self.content_parts)
+
+    @property
+    def media_count(self) -> int:
+        return sum(part.type != 'text' for part in self.content_parts)
 
     @model_validator(mode='after')
     def valid_tool_message(self) -> 'AgentModelMessage':
         if (self.role == 'tool') != (self.tool_call_id is not None):
             raise ValueError('Tool results require their original tool call identity')
+        if self.media_count and self.role != 'user':
+            raise ValueError('Media input requires a user message')
         if self.tool_calls and self.role != 'assistant':
             raise ValueError('Only assistant messages can request tools')
         return self
@@ -225,10 +387,19 @@ class ModelOptions(BaseModel):
     stop: str | tuple[str, ...] | None = None
     user: str | None = None
     dimensions: int | None = None
+    embedding_token_inputs: tuple[tuple[int, ...], ...] | None = None
     top_n: int | None = None
     return_documents: bool | None = None
-    response_format: Literal['json_object'] | None = None
-    reasoning_effort: Literal['none', 'minimal', 'low', 'medium', 'high'] | None = None
+    response_format: Literal['json_object'] | dict[str, object] | None = None
+    seed: int | None = None
+    logprobs: bool | None = None
+    top_logprobs: int | None = None
+    service_tier: Literal['flex', 'priority', 'scale'] | None = None
+    reasoning_effort: Literal['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] | None = None
+    thinking_enabled: bool | None = None
+    thinking_budget: int | None = Field(default=None, strict=True, gt=0, le=MAX_SAFE_INTEGER)
+    tool_choice: Literal['auto', 'none', 'required'] | dict[str, object] | None = None
+    parallel_tool_calls: bool | None = None
 
     @model_serializer(mode='wrap')
     def serialize_existing_options(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
@@ -244,6 +415,19 @@ class ModelOptions(BaseModel):
             result.pop('response_format', None)
         if self.reasoning_effort is None:
             result.pop('reasoning_effort', None)
+        for name in (
+            'thinking_enabled',
+            'thinking_budget',
+            'tool_choice',
+            'parallel_tool_calls',
+            'seed',
+            'embedding_token_inputs',
+            'logprobs',
+            'top_logprobs',
+            'service_tier',
+        ):
+            if result.get(name) is None:
+                result.pop(name, None)
         return result
 
 
@@ -304,7 +488,7 @@ class ModelRequest(BaseModel):
     parent_run_id: UUID | None = None
     parent_attempt_id: UUID | None = None
     agent_messages: tuple[AgentModelMessage, ...] = ()
-    tools: tuple[dict[str, object], ...] = Field(default=(), max_length=30)
+    tools: tuple[dict[str, object], ...] = Field(default=(), max_length=128)
 
     @model_validator(mode='before')
     @classmethod
@@ -371,10 +555,18 @@ class ModelRequest(BaseModel):
 
     @model_validator(mode='after')
     def require_vision_capability(self) -> 'ModelRequest':
-        if any(message.images for message in self.messages) and not self.binding.vision_enabled:
+        if not self.binding.vision_enabled and (
+            any(message.images for message in self.messages)
+            or any(message.image_count for message in self.agent_messages)
+        ):
             raise ValueError('Model does not support vision')
         if self.binding.model_type != 'chat' and (
-            self.binding.options.response_format is not None or self.binding.options.reasoning_effort is not None
+            self.binding.options.response_format is not None
+            or self.binding.options.reasoning_effort is not None
+            or self.binding.options.thinking_enabled is not None
+            or self.binding.options.thinking_budget is not None
+            or self.binding.options.tool_choice is not None
+            or self.binding.options.parallel_tool_calls is not None
         ):
             raise ValueError('Chat generation controls require chat model')
         return self

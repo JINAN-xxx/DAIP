@@ -5,7 +5,7 @@ export const adminRoutes: RouteRecordRaw[] = [
     path: '/admin',
     name: 'admin',
     component: () => import('./components/AdminLayout.vue'),
-    meta: { title: '后台管理', console: true },
+    meta: { title: '后台管理', console: true, viewKey: 'admin' },
     children: [
       {
         path: 'applications',

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Response
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.agents.public import (
     AgentConfig,
     AgentCreate,
@@ -30,6 +31,7 @@ router = APIRouter(prefix='/api/agents', tags=['agents'])
 
 
 @router.get('')
+@console_access('agents:read')
 async def list_agents(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -45,6 +47,7 @@ async def list_agents(
 
 
 @router.get('/available')
+@console_access(any_permissions=('platform:agents:read', 'platform:work:read'))
 async def available(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[AgentSummary]:
@@ -52,6 +55,7 @@ async def available(
 
 
 @router.get('/plaza')
+@console_access('agents:read')
 async def plaza_list(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -64,6 +68,7 @@ async def plaza_list(
 
 
 @router.get('/plaza/departments')
+@console_access('agents:read')
 async def plaza_departments(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[PlazaDepartment]:
@@ -75,6 +80,7 @@ async def plaza_departments(
 
 
 @router.get('/plaza/history')
+@console_access('agents:read')
 async def plaza_history(
     container: ContainerDependency, principal: PrincipalDependency, before: UUID | None = None
 ) -> list[AssistantConversationInfo]:
@@ -82,6 +88,7 @@ async def plaza_history(
 
 
 @router.get('/plaza/applications')
+@console_access('agents:read')
 async def plaza_applications(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -137,6 +144,7 @@ async def plaza_applications(
 
 
 @router.post('/plaza/applications/{application_id}/review')
+@console_access('agents:plaza_review')
 async def plaza_review(
     application_id: UUID,
     body: PlazaDecision,
@@ -159,6 +167,7 @@ async def plaza_review(
 
 
 @router.post('/plaza/applications/{application_id}/withdraw')
+@console_access('agents:read')
 async def plaza_withdraw(
     application_id: UUID,
     container: ContainerDependency,
@@ -179,6 +188,7 @@ async def plaza_withdraw(
 
 
 @router.get('/plaza/{agent_id}')
+@console_access('agents:read')
 async def plaza_get(
     agent_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> PlazaAssistant:
@@ -186,6 +196,7 @@ async def plaza_get(
 
 
 @router.put('/{agent_id}/plaza')
+@console_access('agents:plaza_publish')
 async def plaza_publish(
     agent_id: UUID,
     body: PlazaPublishRequest,
@@ -202,6 +213,7 @@ async def plaza_publish(
 
 
 @router.delete('/{agent_id}/plaza', status_code=204)
+@console_access('agents:read')
 async def plaza_unpublish(
     agent_id: UUID,
     body: VersionRequest,
@@ -222,6 +234,7 @@ async def plaza_unpublish(
 
 
 @router.post('/knowledge-policy')
+@console_access('agents:read')
 async def knowledge_policy(
     body: AgentKnowledgeRequest,
     container: ContainerDependency,
@@ -232,6 +245,7 @@ async def knowledge_policy(
 
 
 @router.post('', status_code=201)
+@console_access('agents:create')
 async def create(
     body: AgentCreate, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> AgentInfo:
@@ -245,6 +259,7 @@ async def create(
 
 
 @router.get('/{agent_id}')
+@console_access('agents:read')
 async def get(
     agent_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> AgentInfo:
@@ -252,6 +267,7 @@ async def get(
 
 
 @router.patch('/{agent_id}')
+@console_access('agents:update')
 async def update(
     agent_id: UUID,
     body: AgentUpdate,
@@ -264,6 +280,7 @@ async def update(
 
 
 @router.post('/{agent_id}/enable')
+@console_access('agents:publish')
 async def enable(
     agent_id: UUID,
     body: VersionRequest,
@@ -276,6 +293,7 @@ async def enable(
 
 
 @router.post('/{agent_id}/disable')
+@console_access('agents:publish')
 async def disable(
     agent_id: UUID,
     body: VersionRequest,
@@ -288,6 +306,7 @@ async def disable(
 
 
 @router.delete('/{agent_id}')
+@console_access('agents:delete')
 async def remove(
     agent_id: UUID,
     container: ContainerDependency,
@@ -300,6 +319,7 @@ async def remove(
 
 
 @router.post('/{agent_id}/preview', status_code=202)
+@console_access('agents:debug')
 async def preview(
     agent_id: UUID,
     body: PreviewRequest,

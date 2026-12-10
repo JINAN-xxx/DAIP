@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Request
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.knowledge.public import (
     GraphBuildRequest,
     GraphConfigInfo,
@@ -24,6 +25,7 @@ router = APIRouter(prefix='/api/knowledge/bases/{base_id}/graph', tags=['knowled
 
 
 @router.get('/config')
+@console_access('knowledge:read')
 async def config(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> GraphConfigInfo:
@@ -33,6 +35,7 @@ async def config(
 
 
 @router.patch('/config')
+@console_access('knowledge:update')
 async def patch_config(
     base_id: UUID,
     body: GraphConfigPatch,
@@ -48,6 +51,7 @@ async def patch_config(
 
 
 @router.post('/build', status_code=202)
+@console_access('knowledge:rebuild')
 async def build(
     base_id: UUID,
     body: GraphBuildRequest,
@@ -59,6 +63,7 @@ async def build(
 
 
 @router.post('/preview', status_code=202)
+@console_access('knowledge:rebuild')
 async def preview(
     base_id: UUID,
     body: GraphPreviewRequest,
@@ -70,6 +75,7 @@ async def preview(
 
 
 @router.post('/query', status_code=202)
+@console_access('knowledge:query')
 async def query(
     base_id: UUID,
     body: GraphQueryRequest,
@@ -81,6 +87,7 @@ async def query(
 
 
 @router.get('/jobs')
+@console_access('knowledge:read')
 async def jobs(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[GraphJobInfo]:
@@ -89,6 +96,7 @@ async def jobs(
 
 
 @router.get('/jobs/{job_id}')
+@console_access('knowledge:read')
 async def job(
     base_id: UUID,
     job_id: UUID,
@@ -101,6 +109,7 @@ async def job(
 
 
 @router.post('/jobs/{job_id}/cancel')
+@console_access('knowledge:read')
 async def cancel(
     base_id: UUID,
     job_id: UUID,
@@ -114,6 +123,7 @@ async def cancel(
 
 
 @router.get('/labels')
+@console_access('knowledge:read')
 async def labels(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> GraphLabels:
@@ -121,6 +131,7 @@ async def labels(
 
 
 @router.get('/subgraph')
+@console_access('knowledge:read')
 async def subgraph(
     base_id: UUID,
     request: Request,

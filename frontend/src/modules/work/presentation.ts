@@ -19,6 +19,7 @@ export interface WorkIntent {
   expectedVersion: number
   clientRequestId: string
   fileIds: string[]
+  skillSlugs?: string[]
   resume: boolean
 }
 const sameSet = (left: string[], right: string[]) =>
@@ -34,10 +35,18 @@ export function nextWorkIntent(
     previous.taskId === input.taskId &&
     previous.message === message &&
     previous.resume === input.resume &&
+    (previous.skillSlugs === undefined) === (input.skillSlugs === undefined) &&
+    sameSet(previous.skillSlugs ?? [], input.skillSlugs ?? []) &&
     sameSet(previous.fileIds, input.fileIds)
   )
     return previous
-  return { ...input, fileIds: [...input.fileIds], message, clientRequestId: createId() }
+  return {
+    ...input,
+    fileIds: [...input.fileIds],
+    ...(input.skillSlugs === undefined ? {} : { skillSlugs: [...input.skillSlugs] }),
+    message,
+    clientRequestId: createId()
+  }
 }
 export function nextCreateIntent(
   previous: CreateIntent | null,

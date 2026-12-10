@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Response
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.knowledge.public import (
     BaseAclInfo,
     CreatedInvitation,
@@ -26,6 +27,7 @@ router = APIRouter(prefix='/api/knowledge', tags=['Knowledge sharing'], dependen
 
 
 @router.post('/bases/{base_id}/invitations', status_code=201)
+@console_access('knowledge:share')
 async def create(
     base_id: UUID,
     body: InvitationCreate,
@@ -38,6 +40,7 @@ async def create(
 
 
 @router.get('/bases/{base_id}/invitations')
+@console_access('knowledge:share')
 async def invitations(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[InvitationInfo]:
@@ -46,6 +49,7 @@ async def invitations(
 
 
 @router.post('/bases/{base_id}/invitations/{invitation_id}/revoke')
+@console_access('knowledge:share')
 async def revoke(
     base_id: UUID,
     invitation_id: UUID,
@@ -59,6 +63,7 @@ async def revoke(
 
 
 @router.get('/bases/{base_id}/invitations/{invitation_id}/link')
+@console_access('knowledge:share')
 async def invitation_link(
     base_id: UUID,
     invitation_id: UUID,
@@ -71,6 +76,7 @@ async def invitation_link(
 
 
 @router.get('/bases/{base_id}/members')
+@console_access('knowledge:share')
 async def members(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[SharingMember]:
@@ -79,6 +85,7 @@ async def members(
 
 
 @router.patch('/bases/{base_id}/members/{user_id}', status_code=204)
+@console_access('knowledge:share')
 async def maintenance(
     base_id: UUID,
     user_id: UUID,
@@ -101,6 +108,7 @@ async def maintenance(
 
 
 @router.delete('/bases/{base_id}/members/{user_id}', status_code=204)
+@console_access('knowledge:share')
 async def remove(
     base_id: UUID,
     user_id: UUID,
@@ -115,6 +123,7 @@ async def remove(
 
 
 @router.post('/invitations/preview')
+@console_access('knowledge:read')
 async def preview(
     body: InvitationToken, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> InvitationPreview:
@@ -123,6 +132,7 @@ async def preview(
 
 
 @router.post('/invitations/accept')
+@console_access('knowledge:read')
 async def accept(
     body: InvitationToken, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> InvitationAccepted:
@@ -131,6 +141,7 @@ async def accept(
 
 
 @router.post('/bases/{base_id}/sharing/cleanup')
+@console_access('knowledge:share')
 async def cleanup_legacy(
     base_id: UUID,
     body: MemberRemoval,

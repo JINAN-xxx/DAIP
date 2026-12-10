@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from daip.api.common.dependencies import COOKIE_NAME, ContainerDependency, PrincipalDependency, SessionDependency
 from daip.api.common.file_content import file_content_response
+from daip.api.common.platform_access import console_access
 from daip.api.common.run_polling import console_run_events
 from daip.modules.agents.public import AgentSummary
 from daip.modules.work.public import (
@@ -34,12 +35,14 @@ PREVIEW_MIMES = frozenset(
 
 
 @router.get('/options')
+@console_access('work:read')
 async def options(container: ContainerDependency, principal: PrincipalDependency) -> WorkOptions:
     require_capability(principal, 'work', 'read')
     return await container.work_agent.options(principal)
 
 
 @router.get('/agents/available', deprecated=True)
+@console_access('work:read')
 async def available(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -50,6 +53,7 @@ async def available(
 
 
 @router.get('/tasks')
+@console_access('work:read')
 async def tasks(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -60,7 +64,7 @@ async def tasks(
     status: Literal['active', 'completed', 'archived'] | None = None,
     include_archived: bool = True,
 ) -> TaskPage:
-    value = await container.work.list_tasks(
+    return await container.work_tasks.list(
         session,
         principal,
         page=int(page),
@@ -69,29 +73,25 @@ async def tasks(
         status=status,
         include_archived=include_archived,
     )
-    for item in value.items:
-        if item.mode == 'legacy':
-            item.preparation_id = await container.knowledge_preparation.store.current(session, 'work_turn', item.id)
-    return value
 
 
 @router.post('/tasks', status_code=201)
+@console_access('work:create')
 async def create(body: CreateAgentTask, container: ContainerDependency, principal: PrincipalDependency) -> TaskDetail:
     require_capability(principal, 'work', 'create')
     return await container.work_agent.create(principal, body)
 
 
 @router.get('/tasks/{task_id}')
+@console_access('work:read')
 async def detail(
     task_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> TaskDetail:
-    task = await container.work.require(session, principal, task_id)
-    if task.mode == 'legacy':
-        return await container.work_runs.detail(session, principal, task_id)
-    return await container.work_agent.detail(session, principal, task_id)
+    return await container.work_tasks.detail(session, principal, task_id)
 
 
 @router.patch('/tasks/{task_id}')
+@console_access('work:update')
 async def update(
     task_id: UUID, body: UpdateAgentTask, container: ContainerDependency, principal: PrincipalDependency
 ) -> TaskDetail:
@@ -100,6 +100,7 @@ async def update(
 
 
 @router.delete('/tasks/{task_id}', status_code=204)
+@console_access('work:delete')
 async def remove(
     task_id: UUID,
     expected_version: PositiveDecimalQuery,
@@ -124,6 +125,7 @@ async def legacy_read_only(
 
 
 @router.post('/tasks/{task_id}/members', deprecated=True)
+@console_access('work:update')
 async def add_member(
     task_id: UUID,
     body: AddMember,
@@ -136,6 +138,7 @@ async def add_member(
 
 
 @router.patch('/tasks/{task_id}/members/{agent_id}', deprecated=True)
+@console_access('work:update')
 async def upgrade_member(
     task_id: UUID,
     agent_id: UUID,
@@ -149,6 +152,7 @@ async def upgrade_member(
 
 
 @router.delete('/tasks/{task_id}/members/{agent_id}', deprecated=True)
+@console_access('work:update')
 async def remove_member(
     task_id: UUID,
     agent_id: UUID,
@@ -162,6 +166,7 @@ async def remove_member(
 
 
 @router.post('/tasks/{task_id}/files', status_code=201, openapi_extra={'x-transport-policy': 'binary_file'})
+@console_access('work:use')
 async def upload(
     task_id: UUID,
     request: Request,
@@ -175,6 +180,7 @@ async def upload(
 
 
 @router.delete('/tasks/{task_id}/inputs/{file_id}')
+@console_access('work:update')
 async def detach_input(
     task_id: UUID,
     file_id: UUID,
@@ -187,6 +193,7 @@ async def detach_input(
 
 
 @router.get('/tasks/{task_id}/inputs/{file_id}/download')
+@console_access('work:read')
 async def input_download(
     task_id: UUID, file_id: UUID, request: Request, container: ContainerDependency, principal: PrincipalDependency
 ) -> Response:
@@ -196,6 +203,7 @@ async def input_download(
 
 
 @router.get('/tasks/{task_id}/artifacts/{artifact_id}/download')
+@console_access('work:read')
 async def artifact_download(
     task_id: UUID, artifact_id: UUID, request: Request, container: ContainerDependency, principal: PrincipalDependency
 ) -> Response:
@@ -205,6 +213,7 @@ async def artifact_download(
 
 
 @router.get('/tasks/{task_id}/artifacts/{artifact_id}/preview')
+@console_access('work:read')
 async def artifact_preview(
     task_id: UUID, artifact_id: UUID, request: Request, container: ContainerDependency, principal: PrincipalDependency
 ) -> Response:
@@ -219,6 +228,7 @@ async def artifact_preview(
 
 
 @router.post('/tasks/{task_id}/runs', status_code=202)
+@console_access('work:use')
 async def admit(
     task_id: UUID, body: AgentTurn, container: ContainerDependency, principal: PrincipalDependency
 ) -> RunSnapshot:
@@ -227,6 +237,7 @@ async def admit(
 
 
 @router.get('/tasks/{task_id}/runs/{run_id}')
+@console_access('work:read')
 async def snapshot(
     task_id: UUID,
     run_id: UUID,
@@ -241,6 +252,7 @@ async def snapshot(
 
 
 @router.post('/tasks/{task_id}/runs/{run_id}/cancel')
+@console_access('work:read')
 async def cancel(
     task_id: UUID,
     run_id: UUID,
@@ -248,15 +260,11 @@ async def cancel(
     principal: PrincipalDependency,
     session: SessionDependency,
 ) -> RunSnapshot:
-    async with session.begin():
-        task = await container.work.require(session, principal, task_id)
-        if task.mode == 'legacy':
-            require_capability(principal, 'work', 'use')
-            return await container.work_runs.cancel(session, principal, task_id, run_id)
-        return await container.work_agent.cancel(session, principal, task_id, run_id)
+    return await container.work_tasks.cancel(session, principal, task_id, run_id)
 
 
 @router.get('/tasks/{task_id}/runs/{run_id}/progress')
+@console_access('work:read')
 async def progress(
     task_id: UUID,
     run_id: UUID,
@@ -268,6 +276,7 @@ async def progress(
 
 
 @router.get('/tasks/{task_id}/runs/{run_id}/events')
+@console_access('work:read')
 async def events(
     task_id: UUID, run_id: UUID, request: Request, container: ContainerDependency, principal: PrincipalDependency
 ) -> StreamingResponse:

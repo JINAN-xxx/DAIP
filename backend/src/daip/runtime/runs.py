@@ -375,7 +375,14 @@ class RunStore:
             raise AppError('execution_lost', '执行权已失效', 409)
 
     async def project(
-        self, session: AsyncSession, run_id: UUID, attempt_id: UUID, content: str, reasoning: str = ''
+        self,
+        session: AsyncSession,
+        run_id: UUID,
+        attempt_id: UUID,
+        content: str,
+        reasoning: str = '',
+        *,
+        result: dict[str, object] | None = None,
     ) -> bool:
         row = await self._lock_attempt(session, run_id)
         if not self._owns(row, attempt_id) or row is None:
@@ -390,6 +397,7 @@ class RunStore:
                 reasoning=storage_text(reasoning),
                 projection_seq=Run.projection_seq + 1,
                 revision=Run.revision + 1,
+                **({'result': result} if result is not None else {}),
             )
         )
         return True

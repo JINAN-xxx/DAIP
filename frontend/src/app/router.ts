@@ -26,6 +26,8 @@ declare module 'vue-router' {
     anyPermissions?: readonly string[]
     reuseByParam?: string
     conversationLayout?: boolean
+    resourceLayout?: boolean
+    viewKey?: string
   }
 }
 export const router = createRouter({

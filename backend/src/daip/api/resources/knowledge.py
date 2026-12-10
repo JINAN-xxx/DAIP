@@ -36,9 +36,15 @@ from daip.modules.knowledge.public import (
 )
 
 router = APIRouter(prefix='/api/v1/knowledge-bases', tags=['resources:knowledge'])
-ReadCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:read'))]
-WriteCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:write'))]
-QueryCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:query'))]
+ReadCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:read', capability=('knowledge', 'read')))]
+CreateCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:write', capability=('knowledge', 'create')))]
+UpdateCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:write', capability=('knowledge', 'update')))]
+ImportCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:write', capability=('knowledge', 'import')))]
+RebuildCaller = Annotated[
+    CallerContext, Depends(resource_caller('knowledge:write', capability=('knowledge', 'rebuild')))
+]
+DeleteCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:write', capability=('knowledge', 'delete')))]
+QueryCaller = Annotated[CallerContext, Depends(resource_caller('knowledge:query', capability=('knowledge', 'query')))]
 IfMatch = Annotated[str | None, Header(alias='If-Match')]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[str | None, Query(max_length=1024)]
@@ -56,7 +62,7 @@ async def create(
     body: CreateRequest,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: CreateCaller,
     idempotency_key: Idempotency,
 ) -> BaseInfo:
     info = await container.knowledge_commands.create(caller, BaseCreate(**body.model_dump()), idempotency_key)
@@ -94,7 +100,7 @@ async def patch(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: UpdateCaller,
     if_match: IfMatch = None,
 ) -> BaseInfo:
     info = await container.knowledge_commands.patch(
@@ -110,16 +116,7 @@ async def folders(
 ) -> FolderPage:
     assert caller.identity is not None
     binding = f'{caller.identity.application_id}:knowledge-base:{base_id}:folder'
-    after = decode_cursor(cursor, binding)
-    found = sorted(
-        (
-            item
-            for item in await container.knowledge_queries.folders(caller, base_id)
-            if after is None or (item.created_at, item.id) < after
-        ),
-        key=lambda item: (item.created_at, item.id),
-        reverse=True,
-    )
+    found = await container.knowledge_queries.folders(caller, base_id, decode_cursor(cursor, binding), limit + 1)
     items, more = found[:limit], len(found) > limit
     return FolderPage(
         items=items,
@@ -138,12 +135,24 @@ async def create_folder(
     body: FolderCreate,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: CreateCaller,
     idempotency_key: Idempotency,
 ) -> FolderInfo:
     info = await container.knowledge_commands.folder_create(caller, base_id, body, idempotency_key)
     response.headers['ETag'] = f'"knowledge-folder-{info.version}"'
     response.headers['Location'] = f'/api/v1/knowledge-bases/{base_id}/folders/{info.id}'
+    return info
+
+
+@router.get(
+    '/{base_id}/folders/{folder_id}',
+    openapi_extra={'x-response-headers': ['ETag'], 'x-required-scopes': ['knowledge:read']},
+)
+async def get_folder(
+    base_id: UUID, folder_id: UUID, response: Response, container: ContainerDependency, caller: ReadCaller
+) -> FolderInfo:
+    info = await container.knowledge_queries.folder(caller, base_id, folder_id)
+    response.headers['ETag'] = f'"knowledge-folder-{info.version}"'
     return info
 
 
@@ -158,7 +167,7 @@ async def patch_folder(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: UpdateCaller,
     if_match: IfMatch = None,
 ) -> FolderInfo:
     info = await container.knowledge_commands.folder_patch(
@@ -177,16 +186,7 @@ async def documents(
 ) -> DocumentPage:
     assert caller.identity is not None
     binding = f'{caller.identity.application_id}:knowledge-base:{base_id}:document'
-    after = decode_cursor(cursor, binding)
-    found = sorted(
-        (
-            item
-            for item in await container.knowledge_queries.documents(caller, base_id)
-            if after is None or (item.created_at, item.id) < after
-        ),
-        key=lambda item: (item.created_at, item.id),
-        reverse=True,
-    )
+    found = await container.knowledge_queries.documents(caller, base_id, decode_cursor(cursor, binding), limit + 1)
     items, more = found[:limit], len(found) > limit
     return DocumentPage(
         items=items,
@@ -203,7 +203,7 @@ async def import_documents(
     body: ImportRequest,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: ImportCaller,
     idempotency_key: Idempotency,
 ) -> OperationInfo:
     return accepted(
@@ -245,7 +245,7 @@ async def rebuild(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: RebuildCaller,
     idempotency_key: Idempotency,
     if_match: IfMatch = None,
 ) -> OperationInfo:
@@ -272,7 +272,7 @@ async def rechunk(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: UpdateCaller,
     idempotency_key: Idempotency,
     if_match: IfMatch = None,
 ) -> OperationInfo:
@@ -301,7 +301,7 @@ async def remove_document(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: DeleteCaller,
     idempotency_key: Idempotency,
     if_match: IfMatch = None,
 ) -> OperationInfo:
@@ -329,7 +329,7 @@ async def remove_folder(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: DeleteCaller,
     idempotency_key: Idempotency,
     if_match: IfMatch = None,
 ) -> OperationInfo:
@@ -360,7 +360,7 @@ async def remove_base(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: DeleteCaller,
     idempotency_key: Idempotency,
     if_match: IfMatch = None,
     confirm_references: Annotated[

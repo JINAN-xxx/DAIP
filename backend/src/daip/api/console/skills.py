@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.skills.public import (
     DraftInfo,
     SkillApplicationInfo,
@@ -61,8 +62,10 @@ class WithdrawRequest(BaseModel):
 
 
 @router.get('')
+@console_access('skills:read')
 async def skills(
     request: Request,
+    response: Response,
     container: ContainerDependency,
     principal: PrincipalDependency,
     session: SessionDependency,
@@ -80,12 +83,14 @@ async def skills(
                 unquote_to_bytes(value.replace(b'+', b' ')).decode('utf-8')
             except UnicodeError as error:
                 raise AppError('invalid_skill_search', '技能搜索条件必须为有效UTF-8', 422) from error
+    response.headers['Cache-Control'] = 'private, no-store'
     return await container.skills.list_skills(
         session, principal.id, page=page, page_size=page_size, search=search, status=status, source=source
     )
 
 
 @router.get('/available')
+@console_access('skills:use')
 async def available(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[SkillInfo]:
@@ -93,6 +98,7 @@ async def available(
 
 
 @router.post('/import/prepare', status_code=201, openapi_extra={'x-transport-policy': 'binary_skill'})
+@console_access('skills:read', any_permissions=('platform:skills:create', 'platform:skills:update'))
 async def prepare(
     request: Request,
     container: ContainerDependency,
@@ -106,6 +112,7 @@ async def prepare(
 
 
 @router.post('/import/{draft_id}/confirm', status_code=201)
+@console_access('skills:read', any_permissions=('platform:skills:create', 'platform:skills:update'))
 async def confirm(
     draft_id: UUID,
     container: ContainerDependency,
@@ -118,6 +125,7 @@ async def confirm(
 
 
 @router.get('/platform/applications')
+@console_access('skills:read')
 async def platform_applications(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -161,6 +169,7 @@ async def platform_applications(
 
 
 @router.get('/platform/applications/{application_id}/content')
+@console_access('skills:read')
 async def platform_application_content(
     application_id: UUID,
     response: Response,
@@ -175,6 +184,7 @@ async def platform_application_content(
 
 
 @router.get('/platform/applications/{application_id}/package', response_class=Response)
+@console_access('skills:platform_review')
 async def platform_application_package(
     application_id: UUID,
     container: ContainerDependency,
@@ -196,6 +206,7 @@ async def platform_application_package(
 
 
 @router.post('/platform/applications/{application_id}/review')
+@console_access('skills:platform_review')
 async def review_application(
     application_id: UUID,
     body: ReviewRequest,
@@ -225,6 +236,7 @@ async def review_application(
 
 
 @router.post('/platform/applications/{application_id}/withdraw')
+@console_access('skills:read')
 async def withdraw_application(
     application_id: UUID,
     container: ContainerDependency,
@@ -247,6 +259,7 @@ async def withdraw_application(
 
 
 @router.get('/platform/{skill_id}')
+@console_access('skills:read')
 async def platform_detail(
     skill_id: UUID,
     response: Response,
@@ -260,6 +273,7 @@ async def platform_detail(
 
 
 @router.get('/{skill_id}')
+@console_access('skills:read')
 async def get(
     skill_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> SkillInfo:
@@ -267,6 +281,7 @@ async def get(
 
 
 @router.get('/{skill_id}/content')
+@console_access('skills:read')
 async def content(
     skill_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ContentInfo:
@@ -274,6 +289,7 @@ async def content(
 
 
 @router.get('/{skill_id}/references')
+@console_access('skills:read')
 async def list_references(
     skill_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> dict[str, list[dict[str, object]]]:
@@ -281,6 +297,7 @@ async def list_references(
 
 
 @router.put('/{skill_id}/platform')
+@console_access('skills:platform_publish')
 async def apply_platform(
     skill_id: UUID,
     body: ApplyRequest,
@@ -301,6 +318,7 @@ async def apply_platform(
 
 
 @router.delete('/{skill_id}/platform', status_code=204)
+@console_access('skills:platform_publish')
 async def withdraw_platform(
     skill_id: UUID,
     body: WithdrawRequest,
@@ -321,6 +339,7 @@ async def withdraw_platform(
 
 
 @router.patch('/{skill_id}/status')
+@console_access('skills:read')
 async def status(
     skill_id: UUID,
     body: StatusRequest,
@@ -333,6 +352,7 @@ async def status(
 
 
 @router.delete('/{skill_id}')
+@console_access('skills:delete')
 async def remove(
     skill_id: UUID,
     container: ContainerDependency,

@@ -1,11 +1,11 @@
-from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, Field
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
+from daip.application.admin.notices import PublishedNoticePage
 from daip.modules.operations.public import (
     CreateNotice,
     LogInfo,
@@ -17,7 +17,6 @@ from daip.modules.operations.public import (
     Page,
     PatchNotice,
 )
-from daip.shared.platform_permissions import has_capability
 
 router = APIRouter(prefix='/api/admin', tags=['admin-operations'])
 PageNumber = Annotated[int, Query(ge=1)]
@@ -26,20 +25,8 @@ Search = Annotated[str, Query(max_length=500)]
 ExpectedVersion = Annotated[int, Query(ge=1)]
 
 
-class ApprovalNotice(BaseModel):
-    id: str
-    title: str
-    content: str
-    module: Literal['agents', 'skills']
-    view: Literal['review', 'mine']
-    occurred_at: datetime
-
-
-class PublishedNoticePage(Page[NoticeInfo]):
-    approvals: list[ApprovalNotice] = Field(default_factory=list)
-
-
 @router.get('/notices/published')
+@console_access()
 async def published_notices(
     response: Response,
     container: ContainerDependency,
@@ -49,47 +36,15 @@ async def published_notices(
     page_size: PageSize = 20,
     include_approvals: bool = False,
 ) -> PublishedNoticePage:
-    notices = await container.operations.published_notices(session, principal, page=page, page_size=page_size)
-    output = PublishedNoticePage.model_validate(notices, from_attributes=True)
+    output = await container.published_notices.read(
+        session, principal, page=page, page_size=page_size, include_approvals=include_approvals
+    )
     response.headers['Cache-Control'] = 'private, no-store'
-    if include_approvals:
-        output.approvals = await _approval_notices(container, principal, session)
     return output
 
 
-async def _approval_notices(
-    container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
-) -> list[ApprovalNotice]:
-    notices = []
-    modules: tuple[Literal['agents', 'skills'], ...] = ('agents', 'skills')
-    status_labels = {'pending': '待审批', 'approved': '已通过', 'rejected': '已驳回'}
-    for module in modules:
-        if not has_capability(principal, module):
-            continue
-        service = container.agents if module == 'agents' else container.skills
-        label = '智能助手' if module == 'agents' else '技能'
-        permission = 'plaza_review' if module == 'agents' else 'platform_review'
-        updates = await service.approval_updates(session, principal, review=False)
-        if has_capability(principal, module, permission):
-            updates.extend(await service.approval_updates(session, principal, review=True))
-        for item in updates:
-            review = item.status == 'pending'
-            notices.append(
-                ApprovalNotice(
-                    id=f'approval:{module}:{item.id}:{item.status}',
-                    title=f'{label}上架{status_labels[item.status]}',
-                    content=item.name
-                    if review or not item.review_note
-                    else f'{item.name}。审批意见：{item.review_note}',
-                    module=module,
-                    view='review' if review else 'mine',
-                    occurred_at=item.occurred_at,
-                )
-            )
-    return sorted(notices, key=lambda notice: (notice.occurred_at, notice.id), reverse=True)
-
-
 @router.get('/notices')
+@console_access(permission='system:notices:read')
 async def notices(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -106,6 +61,7 @@ async def notices(
 
 
 @router.post('/notices', status_code=201)
+@console_access(permission='system:notices:create')
 async def create_notice(
     body: CreateNotice,
     container: ContainerDependency,
@@ -117,6 +73,7 @@ async def create_notice(
 
 
 @router.get('/notices/{notice_id}')
+@console_access(permission='system:notices:read')
 async def notice(
     notice_id: UUID,
     container: ContainerDependency,
@@ -127,6 +84,7 @@ async def notice(
 
 
 @router.patch('/notices/{notice_id}')
+@console_access(any_permissions=('system:notices:update', 'system:notices:publish'))
 async def update_notice(
     notice_id: UUID,
     body: PatchNotice,
@@ -139,6 +97,7 @@ async def update_notice(
 
 
 @router.delete('/notices/{notice_id}', status_code=204)
+@console_access(permission='system:notices:delete')
 async def delete_notice(
     notice_id: UUID,
     expected_version: ExpectedVersion,
@@ -152,6 +111,7 @@ async def delete_notice(
 
 
 @router.get('/logs')
+@console_access(permission='system:logs:read')
 async def logs(
     container: ContainerDependency,
     principal: PrincipalDependency,

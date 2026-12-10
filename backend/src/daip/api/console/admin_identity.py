@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.api.common.dependencies import COOKIE_NAME, ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access, require_admin_reader
 from daip.modules.identity.public import AdminKind, PasswordReset, permission_catalog
 from daip.shared.errors import AppError
 
@@ -26,15 +27,14 @@ async def _transaction(session: AsyncSession) -> AsyncIterator[None]:
 
 
 @router.get('/permissions')
+@console_access(check=require_admin_reader)
 async def permissions(principal: PrincipalDependency) -> dict[str, Any]:
-    if not principal.is_admin and not any(
-        code.startswith('system:') and code.endswith(':read') for code in principal.permissions
-    ):
-        raise AppError('forbidden', '需要后台管理权限', 403)
+    require_admin_reader(principal)
     return {'items': permission_catalog()}
 
 
 @router.get('/users/options')
+@console_access(permission='system:users:read')
 async def user_options(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -44,6 +44,7 @@ async def user_options(
 
 
 @router.get('/users/{identifier}/effective-permissions')
+@console_access(permission='system:users:read')
 async def effective_permissions(
     identifier: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> dict[str, Any]:
@@ -51,6 +52,7 @@ async def effective_permissions(
 
 
 @router.post('/users/{identifier}/password')
+@console_access(permission='system:users:reset_password')
 async def reset_password(
     identifier: UUID,
     body: PasswordReset,
@@ -77,6 +79,7 @@ async def reset_password(
 
 
 @router.get('/sessions')
+@console_access(permission='system:sessions:read')
 async def sessions(
     request: Request,
     container: ContainerDependency,
@@ -97,6 +100,7 @@ async def sessions(
 
 
 @router.delete('/sessions/{identifier}', status_code=204)
+@console_access(permission='system:sessions:revoke')
 async def revoke_session(
     identifier: UUID,
     request: Request,
@@ -127,6 +131,7 @@ def _resource_router(kind: AdminKind) -> APIRouter:
     resource = APIRouter(prefix=f'/{kind}')
 
     @resource.get('')
+    @console_access(permission=f'system:{kind}:read')
     async def list_records(
         container: ContainerDependency,
         principal: PrincipalDependency,
@@ -147,6 +152,7 @@ def _resource_router(kind: AdminKind) -> APIRouter:
         )
 
     @resource.get('/{identifier}')
+    @console_access(permission=f'system:{kind}:read')
     async def get_record(
         identifier: UUID,
         container: ContainerDependency,
@@ -156,6 +162,7 @@ def _resource_router(kind: AdminKind) -> APIRouter:
         return await container.admin_identity.get(session, principal, kind, identifier)
 
     @resource.post('', status_code=201)
+    @console_access(permission=f'system:{kind}:create')
     async def create_record(
         body: dict[str, Any],
         container: ContainerDependency,
@@ -174,6 +181,9 @@ def _resource_router(kind: AdminKind) -> APIRouter:
             return result
 
     @resource.patch('/{identifier}')
+    @console_access(
+        any_permissions=tuple(f'system:{kind}:{action}' for action in ('update', 'toggle', 'assign_roles', 'grant'))
+    )
     async def update_record(
         identifier: UUID,
         body: dict[str, Any],
@@ -204,6 +214,7 @@ def _resource_router(kind: AdminKind) -> APIRouter:
             return result
 
     @resource.delete('/{identifier}', status_code=204)
+    @console_access(permission=f'system:{kind}:delete')
     async def delete_record(
         identifier: UUID,
         container: ContainerDependency,

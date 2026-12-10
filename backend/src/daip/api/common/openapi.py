@@ -139,14 +139,33 @@ def _describe_resource(operation: dict[str, Any]) -> None:
 def _describe_inference(operation: dict[str, Any], path: str) -> None:
     responses = operation['responses']
     statuses: tuple[int, ...] = (400, 401, 403, 404, 409, 413, 429, 500, 502, 503)
-    descriptions = {400: '请求字段或请求体无效。', 504: '模型执行超时或等待模型结果超时。'}
+    descriptions = {
+        400: '请求字段或请求体无效。上游模型拒绝调用参数时返回 provider_invalid_request。',
+        504: '模型执行超时或等待模型结果超时。',
+    }
     if operation.get('x-streaming'):
         operation['description'] = (
             'stream=true 返回 SSE data 帧；正常结束为 data: [DONE]，流内失败为推理错误对象。客户端断开沿用原 Run 取消策略。'
         )
         responses['200'].setdefault('content', {})['text/event-stream'] = {'schema': {'type': 'string'}}
-    if path in {'/v1/chat/completions', '/v1/embeddings', '/v1/rerank'}:
+    if path in {'/v1/chat/completions', '/v1/responses', '/v1/embeddings', '/v1/rerank'}:
         statuses += (504,)
+    if path == '/v1/responses':
+        operation['description'] = (
+            'OpenAI Responses 单次调用。多轮对话通过 input 回传历史消息和工具结果。'
+            'stream=true 返回 Responses 命名事件；也支持函数工具、媒体输入与 JSON Schema。'
+        )
+    if path == '/v1/chat/completions':
+        operation['description'] += (
+            '\n可用 max_completion_tokens 或 max_tokens 设置输出上限，实际值以模型配置为上限。'
+            'stream_options.include_usage=true 时，在 [DONE] 前返回 choices 为空的用量帧。'
+            '视觉模型可接收 content 中的 text 与 image_url。图片使用 HTTPS URL 或 Base64 Data URL。'
+            'response_format.type=json_object 请求 JSON 对象，json_schema 使用上游支持的结构化输出。'
+            '兼容 n=1、metadata、seed、logprobs、top_logprobs、service_tier 和可选流式混淆字段。'
+            '媒体输入取决于上游模型，请求体上限 8 MiB。'
+            'tools 和 tool_choice 声明客户端工具；执行后用 role=tool 和原 tool_call_id 回传结果。'
+            'thinking_budget 及推理开关由所选模型和上游连接支持情况决定。'
+        )
     if path.startswith('/v1/agents/') and path.endswith('/chat/completions'):
         statuses += (422, 504)
         descriptions[422] = '请求缺少稳定编号、Idempotency-Key 格式无效或触发上下文限制。'
@@ -253,8 +272,8 @@ def install_openapi(app: FastAPI) -> None:
 
     @app.get('/docs/resources', include_in_schema=False)
     async def resource_docs() -> HTMLResponse:
-        return get_swagger_ui_html(openapi_url='/openapi/resources-v1.json', title='智衡资源 API v1')
+        return get_swagger_ui_html(openapi_url='/openapi/resources-v1.json', title='DAIP 资源 API v1')
 
     @app.get('/docs/inference', include_in_schema=False)
     async def inference_docs() -> HTMLResponse:
-        return get_swagger_ui_html(openapi_url='/openapi/inference-v1.json', title='智衡推理 API')
+        return get_swagger_ui_html(openapi_url='/openapi/inference-v1.json', title='DAIP 推理 API')

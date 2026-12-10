@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 
-from daip.modules.developer.contracts import KeyMeteringReservation
+from daip.modules.billing.public import KeyMeteringReservation
 from daip.modules.developer.keys import KeyService
 from daip.modules.developer.limits import check_limits, lock_quota, quota_members, reserve_limits, settle_minute
 from daip.modules.developer.orm import DeveloperApplication, DeveloperKey

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from daip.api.common.pagination import MAX_CURSOR_LENGTH, decode_cursor, encode_cursor
+from daip.api.common.platform_access import console_access
 from daip.application.chat.runs import PreparedChatInputs
 from daip.modules.chat.public import ChatContextInfo, ChatGenerationSettings, ConversationInfo, MessageInfo
 from daip.modules.skills.public import SkillSlug
@@ -58,6 +59,7 @@ class RegenerateRequest(BaseModel):
 
 
 @router.get('', responses={200: {'headers': HISTORY_HEADERS}})
+@console_access('chat:read')
 async def conversations(
     response: Response,
     container: ContainerDependency,
@@ -89,6 +91,7 @@ async def conversations(
 
 
 @router.post('', status_code=201)
+@console_access('chat:use')
 async def create_conversation(
     body: ConversationRequest,
     container: ContainerDependency,
@@ -100,6 +103,7 @@ async def create_conversation(
 
 
 @router.get('/{conversation_id}/messages', responses={200: {'headers': HISTORY_HEADERS}})
+@console_access('chat:read')
 async def messages(
     conversation_id: UUID,
     response: Response,
@@ -124,6 +128,7 @@ async def messages(
 
 
 @router.get('/{conversation_id}/context')
+@console_access('chat:read')
 async def context_info(
     conversation_id: UUID,
     container: ContainerDependency,
@@ -135,6 +140,7 @@ async def context_info(
 
 
 @router.post('/{conversation_id}/runs', status_code=202)
+@console_access('chat:use')
 async def create_run(
     conversation_id: UUID,
     body: ChatRequest,
@@ -175,6 +181,7 @@ async def create_run(
 
 
 @router.post('/{conversation_id}/messages/{message_id}/regenerate', status_code=202)
+@console_access('chat:use')
 async def regenerate_message(
     conversation_id: UUID,
     message_id: UUID,
@@ -207,6 +214,7 @@ class ConversationPatch(ConversationVersion):
 
 
 @router.get('/{conversation_id}')
+@console_access('chat:read')
 async def conversation_detail(
     conversation_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ConversationInfo:
@@ -215,6 +223,7 @@ async def conversation_detail(
 
 
 @router.patch('/{conversation_id}')
+@console_access('chat:update')
 async def edit_conversation(
     conversation_id: UUID,
     body: ConversationPatch,
@@ -227,6 +236,7 @@ async def edit_conversation(
 
 
 @router.delete('/{conversation_id}', status_code=204)
+@console_access('chat:delete')
 async def delete_conversation(
     conversation_id: UUID,
     body: ConversationVersion,

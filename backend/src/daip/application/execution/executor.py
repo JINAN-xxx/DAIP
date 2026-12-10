@@ -54,6 +54,12 @@ async def _cancel_tasks(*tasks: asyncio.Task[None] | asyncio.Task[str]) -> None:
 def retrieval_provider_error(claim: ClaimedRun, error: ProviderError) -> RunError:
     """Persist the safe fallback category so recovery never guesses from error text."""
     original = RunError(code=error.code, message=error.message)
+    if (
+        claim.resource_type in {'public', 'agent_invocation'}
+        and error.reason == 'http_error'
+        and error.upstream_status in {HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY}
+    ):
+        return RunError(code='provider_invalid_request', message='Upstream model rejected the request parameters')
     if claim.resource_type not in {'knowledge_rerank', 'knowledge_graph'}:
         return original
     try:
@@ -392,7 +398,9 @@ class InferenceExecutor:
         )
         return request.model_copy(update={'execution_deadline': progress.clock.deadline_at})
 
-    async def _consume(self, claim: ClaimedRun, progress: InferenceProgress) -> None:
+    async def _consume(  # noqa: PLR0915 - inference lifetimes share deadline, reservation and projection handling.
+        self, claim: ClaimedRun, progress: InferenceProgress
+    ) -> None:
         request = self._execution_request(claim, progress)
         async with self._sessions() as session:
             await self._usage.require_reservation(
@@ -404,7 +412,8 @@ class InferenceExecutor:
         progress.clock.check()
         provider = await self._provider_factory(request.binding)
         if request.agent_messages and (
-            claim.resource_type != 'work_agent_model' or not callable(getattr(provider, 'stream_agent', None))
+            claim.resource_type not in {'work_agent_model', 'public'}
+            or not callable(getattr(provider, 'stream_agent', None))
         ):
             raise ProviderError(definitive_rejection=True, reason='invalid_options')
 
@@ -437,6 +446,7 @@ class InferenceExecutor:
 
             async def read_stream() -> None:
                 nonlocal last_projection
+                tool_state: dict[str, object] | None = None
                 stream = _managed_stream(
                     resources,
                     (
@@ -447,12 +457,26 @@ class InferenceExecutor:
                 )
                 async for chunk in stream:
                     progress.append(chunk, agent_execution=agent_execution, tool_execution=bool(request.agent_messages))
+                    public_tool_update = claim.resource_type == 'public' and bool(chunk.tool_progress)
+                    if public_tool_update:
+                        tool_state = {
+                            'tool_progress_json': json.dumps(
+                                [call.model_dump(mode='json') for call in chunk.tool_progress],
+                                ensure_ascii=True,
+                            )
+                        }
                     if (claim.resource_type == 'chat' and chunk.finish_reason is not None) or (
-                        (chunk.text or chunk.reasoning) and monotonic() - last_projection > PROJECTION_INTERVAL_SECONDS
+                        (chunk.text or chunk.reasoning or public_tool_update)
+                        and monotonic() - last_projection > PROJECTION_INTERVAL_SECONDS
                     ):
                         async with self._sessions.begin() as session:
                             if not await self._runs.project(
-                                session, claim.id, claim.attempt_id, progress.text, progress.reasoning
+                                session,
+                                claim.id,
+                                claim.attempt_id,
+                                progress.text,
+                                progress.reasoning,
+                                result=tool_state,
                             ):
                                 raise AppError('execution_lost', '执行权已失效', 409)
                             await self._lifecycle.project(session, await self._runs.projection(session, claim.id))
@@ -492,6 +516,16 @@ class InferenceExecutor:
         rejected: bool,
     ) -> None:
         result = progress.result
+        if claim.resource_type == 'public' and (
+            progress.cache_tokens is not None or progress.reasoning_tokens is not None
+        ):
+            result = {
+                **(result or {}),
+                'usage_details': {
+                    'cached_tokens': progress.cache_tokens,
+                    'reasoning_tokens': progress.reasoning_tokens,
+                },
+            }
         if claim.resource_type == 'work_agent_model':
             result = {
                 'agent_message_json': json.dumps(

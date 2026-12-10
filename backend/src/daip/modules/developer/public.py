@@ -1,3 +1,4 @@
+from daip.modules.billing.public import KeyMeteringReservation
 from daip.modules.developer.api_requests import APIOrigin, APIRequestInfo, APIRequestService
 from daip.modules.developer.applications import ApplicationService
 from daip.modules.developer.contracts import (
@@ -10,7 +11,6 @@ from daip.modules.developer.contracts import (
     IssuedKey,
     KeyCreate,
     KeyInfo,
-    KeyMeteringReservation,
     KeyResourceGrant,
     KeyRotate,
     ResourceGrantRemove,

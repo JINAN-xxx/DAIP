@@ -91,15 +91,21 @@ class WorkAgentService:
         return current
 
     async def _configuration(
-        self, session: AsyncSession, principal: Principal, configuration: AgentTaskConfiguration
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        configuration: AgentTaskConfiguration,
+        frozen_selection: SkillSelection | None = None,
     ) -> tuple[ModelBinding, SkillSelection]:
         binding = await self.context.models.bindings.resolve(session, configuration.model_id)
         if binding.model_type != 'chat':
             raise AppError('work_model_invalid', '请选择聊天模型', 422)
         if configuration.skill_slugs:
             require_capability(principal, 'skills', 'use')
-        selection = await resolve_selection(session, principal.id, configuration.skill_slugs)
-        return binding, selection
+        if frozen_selection is not None:
+            await require_frozen_available(session, principal.id, frozen_selection)
+            return binding, frozen_selection
+        return binding, await resolve_selection(session, principal.id, configuration.skill_slugs)
 
     async def options(self, principal: Principal) -> WorkOptions:
         ready = await self.context.sandbox.check()
@@ -247,6 +253,8 @@ class WorkAgentService:
 
     async def admit(self, principal: Principal, task_id: UUID, body: AgentTurn) -> RunSnapshot:
         data = body.model_dump(mode='json')
+        if body.skill_slugs is None:
+            data.pop('skill_slugs')
         intent = fingerprint({'task_id': str(task_id), **data})
         async with self.context.database.sessions.begin() as session:
             principal = await self.current(session, principal)
@@ -264,7 +272,9 @@ class WorkAgentService:
             if task.version != body.expected_version:
                 raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)
             configuration = await self.context.tasks.configuration(session, principal, task_id)
-            binding, skills = await self._configuration(session, principal, configuration)
+            if body.skill_slugs is not None:
+                configuration = configuration.model_copy(update={'skill_slugs': body.skill_slugs})
+            frozen_selection: SkillSelection | None = None
             for file_id in body.file_ids:
                 info = await self.context.files.get(session, principal.personal(), file_id)
                 await self.context.tasks.attach_input(session, principal, task_id, info)
@@ -282,11 +292,16 @@ class WorkAgentService:
                     session, latest_request.run_id, 'work_agent', task_id
                 )
                 web_search_enabled = original.get('web_search_enabled') is True
+                frozen_selection = skill_selection(original)
+                configuration = configuration.model_copy(
+                    update={'skill_slugs': [revision.slug for revision in frozen_selection.revisions]}
+                )
                 # No trusted checkpoint advanced past this request. Reuse its
                 # exact user input instead of resuming an older completed turn.
                 if memory.get('checkpoint_id') == original.get('checkpoint_id'):
                     reseed_message = latest_request.content
                     message_id = str(original.get('message_id') or message_id)
+            binding, skills = await self._configuration(session, principal, configuration, frozen_selection)
             binding = binding.model_copy(
                 update={
                     'options': binding.options.model_copy(
@@ -327,9 +342,10 @@ class WorkAgentService:
                     },
                 },
             )
-            await self.context.tasks.admit(
-                session, principal, task_id, body.model_copy(update={'expected_version': task.version}), run, intent
+            accepted = body.model_copy(
+                update={'expected_version': task.version, 'skill_slugs': configuration.skill_slugs}
             )
+            await self.context.tasks.admit(session, principal, task_id, accepted, run, intent)
             return run
 
     async def snapshot_in(

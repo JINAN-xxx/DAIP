@@ -59,14 +59,23 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 function detail(step: WorkStep): string {
   const data = record(step.result?.data),
-    error = record(step.result?.error)
+    error = record(step.result?.error),
+    snapshot = record(step.result?.snapshot)
   const query =
     step.name === 'web_search' && typeof data?.query === 'string' ? `查询：${data.query}` : ''
   const results =
     step.name === 'web_search' && Array.isArray(data?.results)
       ? `返回 ${data.results.length} 个搜索结果`
       : ''
-  return [query, results, data?.stdout, data?.stderr, error?.message]
+  const snapshotError =
+    snapshot?.status === 'failed' && typeof error?.message === 'string'
+      ? `工作现场保存失败：${error.message}`
+      : error?.message
+  const exit =
+    snapshot?.status === 'failed' && typeof data?.exit_code === 'number'
+      ? `命令退出码：${data.exit_code}`
+      : ''
+  return [query, results, exit, snapshotError, data?.stdout, data?.stderr]
     .filter((value): value is string => typeof value === 'string' && !!value)
     .join('\n')
     .slice(0, 12000)

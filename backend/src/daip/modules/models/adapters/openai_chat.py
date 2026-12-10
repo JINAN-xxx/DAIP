@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Mapping
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from httpx2 import Request, Timeout
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
@@ -59,7 +60,7 @@ class _ReasoningChatOpenAI(ChatOpenAI):
         stream_usage: bool | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[ChatGenerationChunk]:
-        if kwargs.get('response_format') != {'type': 'json_object'}:
+        if kwargs.get('response_format') is None:
             async for chunk in super()._astream(
                 messages, stop=stop, run_manager=run_manager, stream_usage=stream_usage, **kwargs
             ):
@@ -119,11 +120,49 @@ class OpenAIChatProvider:
         self._connect_timeout = connect_timeout_seconds
         self._options = dict(options or {})
         self._options.pop('provider_output_default', None)
+        self._configure_thinking()
         response_format = self._options.get('response_format')
-        if response_format is not None:
-            if response_format != 'json_object':
-                raise ProviderError(definitive_rejection=True, reason='invalid_options')
+        if response_format == 'json_object':
             self._options['response_format'] = {'type': 'json_object'}
+        elif response_format is not None and (
+            not isinstance(response_format, dict) or response_format.get('type') != 'json_schema'
+        ):
+            raise ProviderError(definitive_rejection=True, reason='invalid_options')
+
+    def _configure_thinking(self) -> None:
+        enabled = self._options.pop('thinking_enabled', None)
+        budget = self._options.pop('thinking_budget', None)
+        extra = {'thinking_budget': budget} if budget is not None else {}
+        if enabled is None:
+            if extra:
+                self._options['extra_body'] = extra
+            return
+        host = urlsplit(self._base_url).hostname or ''
+        # This Token Plan model requires thinking. Use its default when a client requests off.
+        if (
+            not enabled
+            and host == 'zhenze-huhehaote.cmecloud.cn'
+            and self._base_url.rstrip('/').endswith('/tokenplan/v1')
+            and self._model.casefold() == 'glm-5.3'
+        ):
+            self._options.pop('reasoning_effort', None)
+            return
+        if host in {
+            'api.siliconflow.cn',
+            'api.siliconflow.com',
+            'dashscope.aliyuncs.com',
+            'dashscope-intl.aliyuncs.com',
+            'dashscope-us.aliyuncs.com',
+        }:
+            extra['enable_thinking'] = enabled
+        elif host in {'api.deepseek.com', 'open.bigmodel.cn', 'api.z.ai'} or (
+            host == 'zhenze-huhehaote.cmecloud.cn' and self._model.lower().startswith('glm-')
+        ):
+            extra['thinking'] = {'type': 'enabled' if enabled else 'disabled'}
+        if extra:
+            self._options['extra_body'] = extra
+        if not enabled and host != 'api.openai.com':
+            self._options.pop('reasoning_effort', None)
 
     def _isolate_request(self, request: Request) -> None:
         # The SDK merges OPENAI_CUSTOM_HEADERS after computing authentication.

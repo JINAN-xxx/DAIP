@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.files.public import ParsingSettingsInfo, ParsingSettingsPatch, ParsingStatusInfo
 from daip.modules.knowledge.public import KnowledgeDefaultsInfo, KnowledgeDefaultsPatch
 
@@ -10,6 +11,7 @@ router = APIRouter(prefix='/api/knowledge/settings', tags=['knowledge'])
 
 
 @router.get('')
+@console_access('knowledge_settings:read')
 async def get(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> KnowledgeDefaultsInfo:
@@ -17,6 +19,7 @@ async def get(
 
 
 @router.patch('')
+@console_access('knowledge_settings:update')
 async def patch(
     body: KnowledgeDefaultsPatch,
     container: ContainerDependency,
@@ -36,6 +39,7 @@ async def patch(
 
 
 @router.get('/parsing')
+@console_access('knowledge_settings:read')
 async def parsing_get(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ParsingSettingsInfo:
@@ -43,6 +47,7 @@ async def parsing_get(
 
 
 @router.patch('/parsing')
+@console_access('knowledge_settings:update')
 async def parsing_update(
     body: ParsingSettingsPatch,
     container: ContainerDependency,
@@ -62,5 +67,6 @@ async def parsing_update(
 
 
 @router.get('/parsing/status')
+@console_access('knowledge_settings:read')
 async def parsing_status(container: ContainerDependency, principal: PrincipalDependency) -> ParsingStatusInfo:
     return await container.document_parsing.status(principal)

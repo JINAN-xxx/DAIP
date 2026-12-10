@@ -1,5 +1,4 @@
 import unicodedata
-from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -213,19 +212,6 @@ class ResourceGrantRemove(StrictRequest):
 class ResourceQuotaRequest(ResourceGrantRemove):
     source_file_limit: int = Field(strict=True, ge=1, le=2147483647)
     source_byte_limit: int = Field(strict=True, ge=1, le=9007199254740991)
-
-
-@dataclass(frozen=True)
-class KeyMeteringReservation:
-    """Key policy decision returned to billing without exposing access-policy storage."""
-
-    key_id: UUID
-    application_id: UUID
-    key_limit: Decimal | None
-    quota_minute: int | None = None
-    quota_month: str | None = None
-    reserved_cost: Decimal | None = None
-    quota_members: tuple[UUID, ...] = ()
 
 
 class ApplicationGovernanceInfo(BaseModel):

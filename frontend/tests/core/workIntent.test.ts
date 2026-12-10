@@ -35,6 +35,29 @@ void test('unknown Agent admission retains key, files and original CAS when deta
     first.clientRequestId
   )
 })
+void test('turn intent freezes skills and changes identity when the selection changes', () => {
+  const input = {
+    taskId: 'task-1',
+    message: 'compare',
+    expectedVersion: 2,
+    fileIds: [],
+    resume: false,
+    skillSlugs: ['documents', 'reports']
+  }
+  const first = nextWorkIntent(null, input, () => 'first')
+  input.skillSlugs.push('later')
+  assert.deepEqual(first.skillSlugs, ['documents', 'reports'])
+  assert.equal(
+    nextWorkIntent(first, { ...input, skillSlugs: ['reports', 'documents'] }, () => 'new')
+      .clientRequestId,
+    'first'
+  )
+  assert.equal(
+    nextWorkIntent(first, { ...input, skillSlugs: [] }, () => 'new').clientRequestId,
+    'new'
+  )
+})
+
 void test('creation intent freezes model and skill selection', () => {
   let ids = 0
   const draft = {

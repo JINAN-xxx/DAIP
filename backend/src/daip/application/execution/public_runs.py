@@ -8,7 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from daip.application.execution.admission import AdmissionIdentity, RunAdmission
 from daip.modules.billing.public import UsageService, lock_billing_admission
 from daip.modules.developer.public import DeveloperIdentity, KeyService
-from daip.modules.models.public import ModelMessage, ModelOptions, ModelRequest, ModelService
+from daip.modules.models.public import (
+    IMAGE_TOKEN_RESERVATION,
+    AgentModelMessage,
+    ModelMessage,
+    ModelOptions,
+    ModelRequest,
+    ModelService,
+    estimate_tool_schemas,
+)
 from daip.runtime.contracts import RunSnapshot
 from daip.runtime.runs import RunStore
 from daip.shared.errors import AppError
@@ -35,6 +43,8 @@ class PublicRunService:
         operation: str,
         messages: tuple[ModelMessage, ...],
         options: dict[str, object],
+        agent_messages: tuple[AgentModelMessage, ...] = (),
+        tools: tuple[dict[str, object], ...] = (),
     ) -> tuple[RunSnapshot, DeveloperIdentity]:
         await lock_billing_admission(session)
         identity = await self._keys.authenticate(session, token, lock=True, scope='models:invoke')
@@ -48,14 +58,31 @@ class PublicRunService:
             raise AppError('model_not_found', 'Model is unavailable', 404) from None
         if binding.model_type != operation:
             raise AppError('model_not_found', 'Model is unavailable', 404)
-        max_tokens = options.pop('max_tokens', binding.max_output_tokens)
-        assert isinstance(max_tokens, int)
-        if max_tokens > binding.max_output_tokens:
-            raise AppError('invalid_request', 'max_tokens exceeds the selected model limit', 400)
+        requested_max_tokens = options.pop('max_tokens', binding.max_output_tokens)
+        assert isinstance(requested_max_tokens, int)
         binding = binding.model_copy(
-            update={'options': ModelOptions.model_validate(options), 'max_output_tokens': max_tokens}
+            update={
+                'options': ModelOptions.model_validate(options),
+                'max_output_tokens': min(requested_max_tokens, binding.max_output_tokens),
+            }
         )
-        request = ModelRequest(binding=binding, messages=messages)
+        if not binding.vision_enabled and any(message.image_count for message in agent_messages):
+            raise AppError('unsupported_capability', 'Selected model does not support image input', 400)
+        request = ModelRequest(binding=binding, messages=messages, agent_messages=agent_messages, tools=tools)
+        embedding_inputs = binding.options.embedding_token_inputs
+        input_estimate = sum(map(len, embedding_inputs)) if embedding_inputs else None
+        if agent_messages:
+            input_estimate = sum(
+                len(message.content.encode())
+                + 16
+                + len(message.reasoning_content.encode())
+                + message.media_count * IMAGE_TOKEN_RESERVATION
+                + sum(
+                    len(call.arguments.encode()) + len(call.name.encode()) + len(call.id.encode())
+                    for call in message.tool_calls
+                )
+                for message in agent_messages
+            ) + estimate_tool_schemas(tools)
         run = await self.admission.reserve(
             session,
             identity=AdmissionIdentity(
@@ -66,5 +93,6 @@ class PublicRunService:
             client_request_id=uuid4(),
             fingerprint=hashlib.sha256(request.model_dump_json().encode()).hexdigest(),
             request=request,
+            input_token_estimate=input_estimate,
         )
         return run, identity

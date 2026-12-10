@@ -67,7 +67,9 @@ async def test_public_requires_independent_bearer_and_strict_fields(admin: httpx
 
 
 @pytest.mark.asyncio
-async def test_rate_cards_freeze_public_reservations(admin: httpx.AsyncClient, model_id: str, app: object) -> None:
+async def test_rate_cards_freeze_public_reservations(
+    admin: httpx.AsyncClient, model_id: str, app: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from tests.core.integration.test_billing_runtime import prepare
 
     await prepare(admin, app, model_id)
@@ -77,6 +79,7 @@ async def test_rate_cards_freeze_public_reservations(admin: httpx.AsyncClient, m
     from sqlalchemy import select
 
     from daip.modules.billing.orm import Invocation
+    from daip.shared.time import utcnow
     from daip.worker.execution import execute_run
 
     rate = await admin.post(
@@ -94,6 +97,12 @@ async def test_rate_cards_freeze_public_reservations(admin: httpx.AsyncClient, m
     headers = {'Authorization': f'Bearer {key["api_key"]}'}
     visible = await admin.get('/v1/models', headers=headers)
     assert [row['id'] for row in visible.json()['data']] == [model_id]
+    detail = await admin.get(f'/v1/models/{model_id}', headers=headers)
+    assert detail.status_code == 200 and detail.json() == visible.json()['data'][0]
+    unavailable = await admin.get('/v1/models/00000000-0000-4000-8000-000000000001', headers=headers)
+    assert unavailable.status_code == 404
+    minute = utcnow()
+    monkeypatch.setattr('daip.modules.developer.limits.utcnow', lambda: minute)
     task = asyncio.create_task(
         admin.post(
             '/v1/chat/completions',
@@ -242,10 +251,10 @@ async def test_budget_zero_currency_and_input_validation(admin: httpx.AsyncClien
     invalid = await admin.post(
         '/v1/chat/completions',
         headers=headers,
-        json={'model': model_id, 'messages': [{'role': 'user', 'content': 'hi'}], 'tools': []},
+        json={'model': model_id, 'messages': [{'role': 'user', 'content': 'hi'}], 'tool_choice': 'required'},
     )
     assert invalid.status_code == 400
-    oversized = await admin.post('/v1/chat/completions', headers=headers, content=b'x' * 1048577)
+    oversized = await admin.post('/v1/chat/completions', headers=headers, content=b'x' * (8 * 1024 * 1024 + 1))
     assert oversized.status_code == 413
     _, eur = await provision(admin, model_id, currency='EUR')
     run, _ = await admitted(app.state.container, eur['api_key'], model_id)

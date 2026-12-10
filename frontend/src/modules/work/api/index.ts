@@ -392,6 +392,7 @@ export const admitTurn = (
     message: string
     expected_version: number
     file_ids: string[]
+    skill_slugs?: string[]
     resume: boolean
   },
   signal: AbortSignal

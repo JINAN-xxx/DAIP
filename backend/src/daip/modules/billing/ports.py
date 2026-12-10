@@ -12,11 +12,11 @@ if TYPE_CHECKING:
 
     from daip.modules.billing.contracts import (
         InvocationIdentity,
+        KeyMeteringReservation,
         KeyUsageFacts,
         MeterReservation,
         UsageOutcome,
     )
-    from daip.modules.developer.public import KeyMeteringReservation
     from daip.modules.models.public import RateInfo
 
 

@@ -101,7 +101,7 @@ def save_schema(directory: Path, name: str, schema: dict) -> None:
 
 async def test_inference_group_documents_actual_early_body_errors(admin: httpx.AsyncClient) -> None:
     response = await admin.post(
-        '/v1/chat/completions', content=b'x' * (1024 * 1024 + 1), headers={'Content-Type': 'application/json'}
+        '/v1/chat/completions', content=b'x' * (8 * 1024 * 1024 + 1), headers={'Content-Type': 'application/json'}
     )
     assert response.status_code == 413
     schema = (await admin.get('/openapi/inference-v1.json')).json()

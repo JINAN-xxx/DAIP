@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 from openai import APIError, AsyncOpenAI
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from daip.modules.models.adapters.errors import provider_error
 from daip.modules.models.adapters.usage import CapturingCompletions, UsageCapture
@@ -69,7 +70,12 @@ def _calls(delta: dict[str, object], fragments: dict[int, _ToolFragments]) -> bo
 
 
 def _wire(message: AgentModelMessage) -> dict[str, object]:
-    result: dict[str, object] = {'role': message.role, 'content': message.content}
+    content: object = message.content
+    if message.content_parts:
+        content = [part.model_dump(mode='json', exclude_none=True) for part in message.content_parts]
+    result: dict[str, object] = {'role': message.role, 'content': content}
+    if message.name is not None:
+        result['name'] = message.name
     if message.tool_call_id:
         result['tool_call_id'] = message.tool_call_id
     if message.tool_calls:
@@ -108,10 +114,44 @@ def _finish(value: object) -> str | None:
     return value
 
 
+class TokenLogprob(BaseModel):
+    model_config = ConfigDict(extra='ignore', allow_inf_nan=False)
+    token: str = Field(max_length=10000)
+    logprob: float
+    bytes: list[int] | None = Field(default=None, max_length=10000)
+
+
+class ChoiceLogprob(TokenLogprob):
+    top_logprobs: list[TokenLogprob] = Field(default_factory=list, max_length=20)
+
+
+class ChoiceLogprobs(BaseModel):
+    model_config = ConfigDict(extra='ignore')
+    content: list[ChoiceLogprob] | None = None
+    refusal: list[ChoiceLogprob] | None = None
+
+
 @dataclass
 class _Response:
     fragments: dict[int, _ToolFragments] = field(default_factory=dict)
     finish: str | None = None
+    logprobs: dict[str, list[dict[str, object]]] = field(default_factory=dict)
+    logprobs_bytes: int = 0
+    names: set[str] = field(default_factory=set)
+
+    def capture_logprobs(self, value: object) -> bool:
+        if value is None:
+            return False
+        try:
+            parsed = ChoiceLogprobs.model_validate(value).model_dump(exclude_none=True)
+        except ValidationError:
+            raise ProviderError(reason='invalid_response') from None
+        self.logprobs_bytes += len(json.dumps(parsed, ensure_ascii=True))
+        if self.logprobs_bytes > 2 * 1024 * 1024:
+            raise ProviderError(reason='projection_limit')
+        for name, tokens in parsed.items():
+            self.logprobs.setdefault(name, []).extend(tokens)
+        return bool(parsed)
 
     def observe(self, raw: dict[str, object]) -> ModelDelta | None:
         choice = _choice(raw)
@@ -127,10 +167,26 @@ class _Response:
             text or reasoning or delta.get('tool_calls') or finish not in {None, self.finish}
         ):
             raise ProviderError(reason='invalid_response')
+        tool_progress: tuple[ModelToolCall, ...] = ()
         activity = _calls(delta, self.fragments)
-        activity = activity or (finish is not None and self.finish is None)
+        if activity and self.finish is None and finish != 'length':
+            # Publish only the contiguous prefix whose tool names and IDs are available.
+            ready: list[ModelToolCall] = []
+            for fragment in (self.fragments.get(i) for i in range(MAX_TOOL_CALLS)):
+                if fragment is None or fragment.name not in self.names or not fragment.id:
+                    break
+                if any(part.id == fragment.id for part in ready):
+                    raise ProviderError(reason='invalid_response')
+                ready.append(ModelToolCall(id=fragment.id, name=fragment.name, arguments=fragment.arguments))
+            tool_progress = tuple(ready)
+        logprobs_activity = self.capture_logprobs(choice.get('logprobs'))
+        activity = activity or logprobs_activity or (finish is not None and self.finish is None)
         self.finish = finish or self.finish
-        return ModelDelta(text, reasoning=reasoning, activity=activity) if text or reasoning or activity else None
+        return (
+            ModelDelta(text, reasoning=reasoning, activity=activity, tool_progress=tool_progress)
+            if text or reasoning or activity
+            else None
+        )
 
     def result(self, tools: tuple[dict[str, object], ...]) -> ModelDelta:
         if self.finish is None:
@@ -145,7 +201,10 @@ class _Response:
             raise ProviderError(reason='invalid_response')
         return ModelDelta(
             finish_reason='length' if self.finish == 'length' else 'stop',
-            result={'tool_calls': [call.model_dump(mode='json') for call in calls]},
+            result={
+                'tool_calls': [call.model_dump(mode='json') for call in calls],
+                **({'logprobs_json': json.dumps(self.logprobs, ensure_ascii=True)} if self.logprobs else {}),
+            },
         )
 
     def _call(self, fragment: _ToolFragments, names: set[object]) -> ModelToolCall:
@@ -189,7 +248,13 @@ async def stream_agent(
     max_output_tokens: int | None,
     options: dict[str, object],
 ) -> AsyncIterator[ModelDelta]:
-    state = _Response()
+    state = _Response(
+        names={
+            function['name']
+            for tool in tools
+            if isinstance((function := tool.get('function')), dict) and isinstance(function.get('name'), str)
+        }
+    )
     terminal_emitted = False
     failure: ProviderError | None = None
     try:

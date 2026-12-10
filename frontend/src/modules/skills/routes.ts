@@ -5,6 +5,6 @@ export const skillRoutes: RouteRecordRaw[] = [
     alias: '/agent_extension/skill',
     name: 'skills',
     component: () => import('./views/SkillsView.vue'),
-    meta: { title: '技能', navigation: true }
+    meta: { resourceLayout: true, title: '技能', navigation: true }
   }
 ]

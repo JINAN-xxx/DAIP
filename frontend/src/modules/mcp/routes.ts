@@ -6,12 +6,12 @@ export const mcpRoutes: RouteRecordRaw[] = [
     path: '/mcp',
     name: 'mcp-catalog',
     component: () => import('./views/McpCatalog.vue'),
-    meta: { title: 'MCP' }
+    meta: { resourceLayout: true, title: 'MCP' }
   },
   {
     path: '/mcp/servers',
     name: 'mcp-servers',
     component: () => import('./views/McpServers.vue'),
-    meta: { title: 'MCP 服务管理', anyPermissions: MCP_ADMIN_PERMISSIONS }
+    meta: { resourceLayout: true, title: 'MCP 服务管理', anyPermissions: MCP_ADMIN_PERMISSIONS }
   }
 ]

@@ -87,6 +87,10 @@ class RequestOriginMiddleware:
         await self._app(scope, replay, send)
 
 
+LARGE_INFERENCE_BODY_BYTES = 8 * 1024 * 1024
+MEDIA_INFERENCE_PATHS = {'/v1/chat/completions', '/v1/responses'}
+
+
 class PublicTransportMiddleware:
     """Bound incoming bodies before validation or durable admission."""
 
@@ -101,6 +105,7 @@ class PublicTransportMiddleware:
         if scope['method'] != 'POST':
             await self._app(scope, receive, send)
             return
+        maximum = max(self._max, LARGE_INFERENCE_BODY_BYTES) if scope['path'] in MEDIA_INFERENCE_PATHS else self._max
         lengths = request.headers.getlist('content-length')
         content_types = request.headers.getlist('content-type')
         status, code = 400, 'invalid_request'
@@ -109,9 +114,9 @@ class PublicTransportMiddleware:
             and content_types[0].split(';', 1)[0].strip().lower() == 'application/json'
             and len(lengths) <= 1
         )
-        if lengths and (not lengths[0].isdigit() or int(lengths[0]) > self._max):
+        if lengths and (not lengths[0].isdigit() or int(lengths[0]) > maximum):
             valid = False
-            if lengths[0].isdigit() and int(lengths[0]) > self._max:
+            if lengths[0].isdigit() and int(lengths[0]) > maximum:
                 status, code = 413, 'request_too_large'
         body = bytearray()
         if valid:
@@ -120,7 +125,7 @@ class PublicTransportMiddleware:
                 if message['type'] == 'http.disconnect':
                     return
                 body.extend(message.get('body', b''))
-                if len(body) > self._max:
+                if len(body) > maximum:
                     valid, status, code = False, 413, 'request_too_large'
                     break
                 if not message.get('more_body', False):

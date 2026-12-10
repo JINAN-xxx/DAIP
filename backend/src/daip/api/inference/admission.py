@@ -7,7 +7,7 @@ from fastapi import Request
 from daip.api.common.auth import bearer
 from daip.api.inference.schemas import PublicBody
 from daip.bootstrap.container import Container
-from daip.modules.models.public import ModelMessage
+from daip.modules.models.public import AgentModelMessage, ModelMessage
 from daip.runtime.contracts import RunSnapshot
 
 
@@ -18,6 +18,9 @@ async def admit(
     messages: tuple[ModelMessage, ...],
     body: PublicBody,
     options: dict[str, object],
+    *,
+    agent_messages: tuple[AgentModelMessage, ...] = (),
+    tools: tuple[dict[str, object], ...] = (),
 ) -> tuple[RunSnapshot, UUID, str]:
     token = bearer(request)
     await container.database.require_schema()
@@ -29,5 +32,7 @@ async def admit(
             operation=operation,
             messages=messages,
             options=options,
+            agent_messages=agent_messages,
+            tools=tools,
         )
     return run, identity.owner_id, token

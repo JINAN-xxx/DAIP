@@ -35,9 +35,9 @@ frontend/src/
 | work | 任务配置、输入、计划、执行步骤、成果版本、恢复快照及沙盒租约 |
 | files | 文件元数据、权限、引用、回收、通用解析协议/配置与解析器 |
 | knowledge | 知识资料、构建所需解析任务事实、分块、向量、重排、共享和图谱 |
-| operations | 系统参数、公告、操作审计和资源异步操作 |
+| operations | 公告与操作审计。异步资源操作由 application/operations 编排 |
 
-跨模块调用通过 public.py 或 public.ts。领域不导入其他领域的 ORM、仓储或具体供应商 SDK；HTTP 路由只做协议转换，完整用例与事务位于 application。供应商、解析器、向量与图谱实现集中在 owning module 的 adapters 内，经 bootstrap 明确构造。
+跨模块调用通过 public.py 或 public.ts。领域不导入其他领域的 ORM、仓储或具体供应商 SDK；HTTP 路由只做协议转换，完整用例与事务位于 application。控制台路由显式声明操作权限，资源 API 按 Scope 和角色能力授权。知识检索的受理、取消与阶段执行分别由知识库用例协调，计量模块定义额度预留契约。供应商、解析器、向量与图谱实现集中在 owning module 的 adapters 内，经 bootstrap 明确构造。
 
 模型试用与连接测试位于 `application/models/trials.py`，普通会话准入位于 `application/chat/runs.py`，它们与助手、Work、公开API和知识子调用共用原生 `RunAdmission`，身份、幂等及事务边界见[模型执行准入](execution-admission.md)。通用输入预算算法位于 `modules/models/capacity.py`，Chat和模型目录使用同一计算规则。
 
@@ -73,15 +73,15 @@ PostgreSQL 保存业务与运行事实；Redis 用于队列、心跳与限速；
 
 私有助手用最新已启用配置受理正式会话和外部 API 请求。广场独立保存管理员上架的版本，仅为授权用户提供站内会话。会话与用量归调用者，历史展示保留创建时的信息，运行审计记录实际发布版本。浏览器只暂存待确认请求标识，刷新后按原标识查询受理状态。调试请求自行携带历史。外部 API 通过服务端会话续聊，会话按应用、智能体和终端用户标识隔离。
 
-工作空间直接选择模型与技能，每轮冻结配置、技能修订、输入版本和执行镜像。技能内容、知识依赖（适用入口）、模型绑定和实际请求保留审计快照。配置编辑不改写已受理的输入，执行前仍复核当前权限和依赖是否有效。
+工作空间直接选择模型，创建任务时保存首轮技能选择，后续按轮选择技能。每轮冻结配置、技能修订、输入版本和执行镜像。技能内容、知识依赖（适用入口）、模型绑定和实际请求保留审计快照。配置编辑不改写已受理的输入，执行前仍复核当前权限和依赖是否有效。
 
 ## 工作空间任务执行
 
 新任务使用官方 `create_agent`、`TodoListMiddleware`、`SummarizationMiddleware` 与独立 `work_checkpoints`，通过标准工具协议读取资料、管理计划和处理文件。任务领域拥有配置、步骤与成果事实，`application/work` 组织授权、事务和执行；`infrastructure/agents` 与 `infrastructure/sandbox` 分别提供官方 Agent 和 OpenSandbox 适配。本期没有知识库检索工具。
 
-父 `work_agent` 运行由专用 ARQ 队列监督；模型分析、摘要与最终答复是公共 `RunAdmission` 接纳的 `work_agent_model` 子运行。取消、租约、用量未知和积分结算沿用平台公共服务。代码执行另授 `platform:work:execute_code`，只有任务启用且环境可用时提供相应工具。
+父 `work_agent` 运行由专用 ARQ 队列监督；模型分析、摘要与最终答复是公共 `RunAdmission` 接纳的 `work_agent_model` 子运行。取消、租约、用量未知和积分结算沿用平台公共服务。代码执行另授 `platform:work:execute_code`，具备该权限且沙盒可用时提供相应工具。
 
-输入只读，工作现场与正式成果复用公共文件存储、权限、来源引用和生命周期。原件、预览和成果元数据统一事务登记；跨轮恢复使用 MinIO 中的文件快照，沙盒进程和依赖环境不作为永久状态。旧成员任务只保留历史读取。
+输入只读，工作现场与正式成果复用公共文件存储、权限、来源引用和生命周期。原件、预览和成果元数据统一事务登记；跨轮恢复使用 MinIO 中的文件快照，沙盒进程和依赖环境不作为永久状态。旧成员任务沿用历史读取和在途运行取消。
 
 接口和恢复见[工作空间任务 Agent](../api/workspace-agent.md)，环境隔离、镜像、资源限额与验证见[工作空间执行环境](../deployment/workspace-sandbox.md)。
 

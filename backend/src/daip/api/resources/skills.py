@@ -15,8 +15,16 @@ from daip.application.access import CallerContext
 from daip.modules.skills.public import DraftInfo, ResourceSkillInfo, RevisionInfo
 
 router = APIRouter(prefix='/api/v1', tags=['resources:skills'])
-ReadCaller = Annotated[CallerContext, Depends(resource_caller('skills:read'))]
-WriteCaller = Annotated[CallerContext, Depends(resource_caller('skills:write'))]
+ReadCaller = Annotated[CallerContext, Depends(resource_caller('skills:read', capability=('skills', 'read')))]
+ImportCaller = Annotated[
+    CallerContext,
+    Depends(resource_caller('skills:write', any_permissions=('platform:skills:create', 'platform:skills:update'))),
+]
+StatusCaller = Annotated[
+    CallerContext,
+    Depends(resource_caller('skills:write', any_permissions=('platform:skills:toggle', 'platform:skills:use'))),
+]
+DeleteCaller = Annotated[CallerContext, Depends(resource_caller('skills:write', capability=('skills', 'delete')))]
 
 
 @router.post('/skill-imports', status_code=201, openapi_extra={'x-required-scopes': ['skills:write', 'files:read']})
@@ -24,7 +32,7 @@ async def prepare(
     body: ImportRequest,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: ImportCaller,
     idempotency_key: Idempotency,
 ) -> DraftInfo:
     result = await container.skill_commands.prepare(caller, body.file_id, idempotency_key)
@@ -45,7 +53,7 @@ async def confirm(
     draft_id: UUID,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: ImportCaller,
     idempotency_key: Idempotency,
 ) -> ResourceSkillInfo:
     result = await container.skill_commands.confirm(caller, draft_id, idempotency_key)
@@ -90,7 +98,7 @@ async def status(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: StatusCaller,
     if_match: Annotated[str | None, Header(alias='If-Match')] = None,
 ) -> ResourceSkillInfo:
     info = await container.skill_commands.mutate(
@@ -113,7 +121,7 @@ async def remove(
     request: Request,
     response: Response,
     container: ContainerDependency,
-    caller: WriteCaller,
+    caller: DeleteCaller,
     if_match: Annotated[str | None, Header(alias='If-Match')] = None,
 ) -> ResourceSkillInfo:
     info = await container.skill_commands.mutate(caller, skill_id, expected_version(request, 'skill'))

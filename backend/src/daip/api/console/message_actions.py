@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response, status
 from fastapi.responses import JSONResponse
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.chat.public import (
     CreatedShareInfo,
     FeedbackInfo,
@@ -21,6 +22,7 @@ PUBLIC_SHARE_HEADERS = {'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'}
 
 
 @router.put('/messages/{message_id}/feedback')
+@console_access('chat:feedback')
 async def set_feedback(
     message_id: UUID,
     body: FeedbackRequest,
@@ -33,6 +35,7 @@ async def set_feedback(
 
 
 @router.get('/conversations/{conversation_id}/feedback')
+@console_access('chat:read')
 async def conversation_feedback(
     conversation_id: UUID,
     container: ContainerDependency,
@@ -43,6 +46,7 @@ async def conversation_feedback(
 
 
 @router.get('/messages/{message_id}/share-preview')
+@console_access('chat:share')
 async def share_preview(
     message_id: UUID,
     container: ContainerDependency,
@@ -57,6 +61,7 @@ async def share_preview(
 
 
 @router.post('/messages/{message_id}/shares', status_code=201)
+@console_access('chat:share')
 async def create_share(
     message_id: UUID,
     body: ShareCreateRequest,
@@ -76,6 +81,7 @@ async def create_share(
 
 
 @router.get('/messages/{message_id}/shares')
+@console_access('chat:share')
 async def list_shares(
     message_id: UUID,
     container: ContainerDependency,
@@ -87,6 +93,7 @@ async def list_shares(
 
 
 @router.delete('/shares/{share_id}', status_code=204)
+@console_access('chat:share')
 async def revoke_share(
     share_id: UUID,
     container: ContainerDependency,

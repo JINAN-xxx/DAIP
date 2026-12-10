@@ -395,21 +395,53 @@ class KnowledgeMaterials:
         if search:
             pattern = '%' + search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
             query = query.where(KnowledgeDocument.file_name.ilike(pattern, escape='\\'))
+        visible = await self._scan_documents(session, principal, base, query, after, limit + 1, descending=False)
+        next_position = (visible[limit - 1].created_at, visible[limit - 1].id) if len(visible) > limit else None
+        items = await self._document_info(session, base_id, visible[:limit])
+        return DocumentPage(items=items, total=len(items)), next_position
+
+    async def resource_document_page(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        base_id: UUID,
+        *,
+        after: tuple[datetime, UUID] | None,
+        limit: int,
+    ) -> list[DocumentInfo]:
+        base = await self.catalog.require(session, principal, base_id)
+        visible = await self._scan_documents(
+            session, principal, base, self._document_query(principal, base), after, limit, descending=True
+        )
+        return await self._document_info(session, base_id, visible)
+
+    async def _scan_documents(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        base: KnowledgeBase,
+        query: Select[tuple[KnowledgeDocument, UUID | None, UUID | None]],
+        after: tuple[datetime, UUID] | None,
+        limit: int,
+        *,
+        descending: bool,
+    ) -> list[KnowledgeDocument]:
+        if descending:
+            query = query.order_by(None).order_by(KnowledgeDocument.created_at.desc(), KnowledgeDocument.id.desc())
         visible: list[KnowledgeDocument] = []
-        scan_size = max(32, limit + 1)
-        while len(visible) <= limit:
+        scan_size = max(32, limit)
+        position = tuple_(KnowledgeDocument.created_at, KnowledgeDocument.id)
+        while len(visible) < limit:
             batch = query
             if after is not None:
-                batch = batch.where(tuple_(KnowledgeDocument.created_at, KnowledgeDocument.id) > after)
+                batch = batch.where(position < after if descending else position > after)
             rows = (await session.execute(batch.limit(scan_size))).tuples().all()
             visible.extend(await self._visible_documents(session, principal, base, rows))
             if len(rows) < scan_size:
                 break
             last = rows[-1][0]
             after = (last.created_at, last.id)
-        next_position = (visible[limit - 1].created_at, visible[limit - 1].id) if len(visible) > limit else None
-        items = await self._document_info(session, base_id, visible[:limit])
-        return DocumentPage(items=items, total=len(items)), next_position
+        return visible[:limit]
 
     def _document_query(
         self, principal: Principal, base: KnowledgeBase

@@ -75,7 +75,8 @@
           </p>
           <p v-else class="api-doc-description">
             模型和智能体接口的错误响应包含 <code>error.code</code> 与 <code>error.message</code>。
-            MCP 方法错误使用 JSON-RPC <code>error</code>，请同时检查 HTTP 状态和响应正文。
+            上游拒绝参数时返回 <code>provider_invalid_request</code>，请按模型能力调整参数。 MCP
+            方法错误使用 JSON-RPC <code>error</code>，请同时检查 HTTP 状态和响应正文。
           </p>
           <p class="api-doc-description">
             运行错误 execution_conflict / execution_unavailable
@@ -115,19 +116,36 @@ export FILE_PATH='./notes.txt'
           <p class="api-doc-description">
             在「开发接入」签发带 <code>models:invoke</code> 的 Key，并选中允许直调的模型。 用
             <code>GET /v1/models</code> 查询该 Key 可用的模型，将返回的
-            <code>data[].id</code> 设为示例中的 <code>MODEL_ID</code>。
+            <code>data[].id</code> 设为示例中的 <code>MODEL_ID</code>。已知 ID 时可用
+            <code>GET /v1/models/{model_id}</code> 查询详情。
           </p>
           <p class="api-doc-description">
             对话生成使用 <code>/v1/chat/completions</code>，向量生成使用
             <code>/v1/embeddings</code>，文本重排使用 <code>/v1/rerank</code>。 每个接口的字段和
-            curl 示例见目录中的「模型调用」。
+            curl 示例见目录中的「模型调用」。也可以通过
+            <code>/v1/responses</code> 发起单次推理或回传工具结果。
           </p>
         </section>
         <section v-if="group === 'inference'" id="api-streaming" class="api-doc-section">
           <h2>流式调用</h2>
           <p class="api-doc-description">
-            对话请求 stream=true 返回 text/event-stream。data 帧包含 choices[].delta，正常完成发送
-            data: [DONE]。流内错误仍使用推理错误形状。
+            Chat Completions 的增量在 <code>choices[].delta</code>，成功结束时发送
+            <code>data: [DONE]</code>。Responses 使用
+            <code>response.output_text.delta</code> 等命名事件，成功结束时发送
+            <code>response.completed</code>。模型直调可用 <code>max_completion_tokens</code> 或
+            <code>max_tokens</code> 设置输出上限，实际值以模型配置为上限。 设置
+            <code>stream_options.include_usage</code> 后，结束前会收到一条用量帧。
+          </p>
+          <p class="api-doc-description">
+            视觉模型可在 <code>messages[].content</code> 中接收文本和图片，图片支持 HTTPS URL 或
+            Base64。 <code>response_format.type=json_object</code> 请求 JSON 对象。模型返回
+            <code>tool_calls</code> 时，由客户端执行工具，并用 <code>tool_call_id</code> 回传结果。
+            <code>thinking_budget</code> 由所选上游模型支持情况决定。
+          </p>
+          <p class="api-doc-description">
+            Responses 多轮调用通过 <code>input</code> 回传历史。函数执行后添加
+            <code>function_call_output</code>，沿用原 <code>call_id</code>。两种模型直调接口均可使用
+            <code>store: false</code>。
           </p>
           <p class="api-doc-description">
             智能体调用须提供 Idempotency-Key 或

@@ -5,12 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.files.public import FileInfo
 
 router = APIRouter(prefix='/api/chat/attachments', tags=['chat'])
 
 
 @router.post('', status_code=201, openapi_extra={'x-transport-policy': 'binary_file'})
+@console_access('chat:use')
 async def upload(
     request: Request,
     container: ContainerDependency,

@@ -37,6 +37,8 @@
 }
 ```
 
+Chat Completions 和 Responses 均使用 `models:invoke`。可用模型 ID 由同一把密钥调用 `GET /v1/models` 获取。[模型 API 接入指南](model-inference.md)
+
 ## 智能体会话和 MCP 工具
 
 - 智能体会话列表和详情需要 `agents:invoke` 与 `agents:history_read`，删除需要 `agents:invoke` 与 `agents:history_delete`。签发时同时选择对应智能体。已有调用密钥可以继续调用已获准的智能体，管理会话需要另行签发含相应权限的密钥。 [智能体会话接口](assistant-conversations.md#api-会话管理)

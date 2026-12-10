@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Response
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.application.developer.resources import ResourceAccessInfo, ResourceCandidate
 from daip.modules.developer.public import (
     ApplicationCreate,
@@ -26,6 +27,7 @@ from daip.modules.developer.public import (
 )
 from daip.modules.mcp.public import PublicationCreate, PublicationView
 from daip.shared.platform_permissions import require_capability
+from daip.shared.principal import Principal
 
 router = APIRouter(prefix='/api/developer/applications', tags=['developer'])
 Page = Annotated[int, Query(ge=1)]
@@ -33,6 +35,7 @@ PageSize = Annotated[int, Query(ge=1, le=100)]
 
 
 @router.get('')
+@console_access('developer:read')
 async def applications(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -45,6 +48,7 @@ async def applications(
 
 
 @router.post('', status_code=201)
+@console_access('developer:create')
 async def create(
     body: ApplicationCreate, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ApplicationInfo:
@@ -53,11 +57,13 @@ async def create(
 
 
 @router.get('/scope-catalog')
+@console_access('developer:read')
 async def scope_catalog(principal: PrincipalDependency) -> dict[str, object]:
     return capabilities(principal)
 
 
 @router.get('/{application_id}')
+@console_access('developer:read')
 async def application(
     application_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ApplicationInfo:
@@ -65,6 +71,7 @@ async def application(
 
 
 @router.patch('/{application_id}')
+@console_access('developer:update')
 async def update(
     application_id: UUID,
     body: ApplicationPatch,
@@ -77,6 +84,7 @@ async def update(
 
 
 @router.delete('/{application_id}')
+@console_access('developer:delete')
 async def delete(
     application_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ApplicationInfo:
@@ -85,6 +93,7 @@ async def delete(
 
 
 @router.post('/{application_id}/enable')
+@console_access('developer:toggle')
 async def enable(
     application_id: UUID,
     container: ContainerDependency,
@@ -97,6 +106,7 @@ async def enable(
 
 
 @router.post('/{application_id}/disable')
+@console_access('developer:toggle')
 async def disable(
     application_id: UUID,
     container: ContainerDependency,
@@ -109,6 +119,7 @@ async def disable(
 
 
 @router.get('/{application_id}/keys')
+@console_access('developer:read')
 async def keys(
     application_id: UUID,
     container: ContainerDependency,
@@ -121,6 +132,7 @@ async def keys(
 
 
 @router.get('/{application_id}/agent-candidates')
+@console_access('developer:read')
 async def agent_candidates(
     application_id: UUID,
     container: ContainerDependency,
@@ -134,6 +146,7 @@ async def agent_candidates(
 
 
 @router.post('/{application_id}/keys', status_code=201)
+@console_access('developer:key_create')
 async def issue(
     application_id: UUID,
     body: KeyCreate,
@@ -148,6 +161,7 @@ async def issue(
 
 
 @router.get('/{application_id}/mcp-publications')
+@console_access('developer:read')
 async def mcp_publications(
     application_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[PublicationView]:
@@ -157,6 +171,7 @@ async def mcp_publications(
 
 
 @router.post('/{application_id}/mcp-publications', status_code=201)
+@console_access('developer:grant')
 async def publish_mcp_tool(
     application_id: UUID,
     body: PublicationCreate,
@@ -171,6 +186,7 @@ async def publish_mcp_tool(
 
 
 @router.delete('/{application_id}/mcp-publications/{publication_id}', status_code=204)
+@console_access('developer:grant')
 async def withdraw_mcp_tool(
     application_id: UUID,
     publication_id: UUID,
@@ -186,6 +202,7 @@ async def withdraw_mcp_tool(
 
 
 @router.get('/{application_id}/keys/{key_id}')
+@console_access('developer:read')
 async def key(
     application_id: UUID,
     key_id: UUID,
@@ -197,6 +214,7 @@ async def key(
 
 
 @router.post('/{application_id}/keys/{key_id}/rotate', status_code=201)
+@console_access('developer:key_rotate')
 async def rotate(
     application_id: UUID,
     key_id: UUID,
@@ -210,6 +228,7 @@ async def rotate(
 
 
 @router.post('/{application_id}/keys/{key_id}/revoke')
+@console_access('developer:key_revoke')
 async def revoke(
     application_id: UUID,
     key_id: UUID,
@@ -223,6 +242,7 @@ async def revoke(
 
 
 @router.delete('/{application_id}/keys/{key_id}', status_code=204)
+@console_access('developer:key_delete')
 async def delete_key(
     application_id: UUID,
     key_id: UUID,
@@ -238,6 +258,7 @@ async def delete_key(
 
 
 @router.get('/{application_id}/usage')
+@console_access('developer:read')
 async def usage(
     application_id: UUID,
     container: ContainerDependency,
@@ -253,6 +274,7 @@ async def usage(
 
 
 @router.get('/{application_id}/request-logs')
+@console_access('developer:read')
 async def request_logs(
     application_id: UUID,
     container: ContainerDependency,
@@ -266,6 +288,7 @@ async def request_logs(
 
 
 @router.get('/{application_id}/resource-access')
+@console_access('developer:read')
 async def resource_access_info(
     application_id: UUID,
     container: ContainerDependency,
@@ -276,6 +299,7 @@ async def resource_access_info(
 
 
 @router.get('/{application_id}/resource-candidates')
+@console_access('developer:read')
 async def resource_candidates(
     application_id: UUID,
     kind: ResourceKind,
@@ -287,6 +311,7 @@ async def resource_candidates(
 
 
 @router.get('/{application_id}/resources')
+@console_access('developer:read')
 async def resource_grants(
     application_id: UUID,
     container: ContainerDependency,
@@ -298,6 +323,7 @@ async def resource_grants(
 
 
 @router.put('/{application_id}/resources/{kind}/{resource_id}')
+@console_access('developer:grant')
 async def bind_resource(
     application_id: UUID,
     kind: ResourceKind,
@@ -320,6 +346,7 @@ async def bind_resource(
 
 
 @router.delete('/{application_id}/resources/{kind}/{resource_id}')
+@console_access('developer:grant')
 async def unbind_resource(
     application_id: UUID,
     kind: ResourceKind,
@@ -337,6 +364,7 @@ async def unbind_resource(
 
 
 @router.patch('/{application_id}/resource-quota')
+@console_access(check=Principal.require_admin)
 async def resource_quota(
     application_id: UUID,
     body: ResourceQuotaRequest,

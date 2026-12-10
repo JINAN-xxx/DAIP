@@ -108,6 +108,16 @@ async def test_executed_code_with_failed_checkpoint_is_unknown_and_not_replayed(
     assert error.value.code == 'work_execution_uncertain'
     statuses = [call.kwargs['status'] for call in tools.context.tasks.record_step.await_args_list]
     assert statuses == ['running', 'unknown']
+    step = tools.context.tasks.record_step.await_args.kwargs
+    assert step['result']['data']['exit_code'] == 0
+    assert step['result']['data']['stdout'] == 'done'
+    assert step['result']['snapshot'] == {'status': 'failed'}
+    assert step['result']['error']['code'] == 'storage_unavailable'
+    tools.context.tasks.cached_step.return_value = SimpleNamespace(**step)
+    with pytest.raises(AppError) as replay:
+        await tools.invoke('run_python', {'code': 'create_file()'}, 'code')
+    assert replay.value.code == 'work_execution_uncertain'
+    sandbox.execute.assert_awaited_once()
     assert tools.blocking
 
 

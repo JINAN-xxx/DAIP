@@ -65,6 +65,87 @@ async def install_package(admin: httpx.AsyncClient, content: bytes | None = None
     return confirmed.json()
 
 
+async def test_first_turn_uses_saved_creation_skills_after_reloading_task(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider
+) -> None:
+    await install_package(admin)
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-first-turn')
+    request_id = str(uuid4())
+    created = await admin.post(
+        '/api/work/tasks',
+        json={
+            'client_request_id': request_id,
+            'model_id': model_id,
+            'goal': 'Check the report',
+            'skill_slugs': [SLUG],
+        },
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()['id']
+    task_path = f'/api/work/tasks/{task_id}'
+    saved = await admin.get(task_path)
+    assert saved.status_code == 200, saved.text
+    task = saved.json()
+    assert task['configuration']['skill_slugs'] == [SLUG]
+    payload = {
+        'client_request_id': task['create_client_request_id'],
+        'expected_version': task['version'],
+        'message': task['goal'],
+    }
+    accepted = await admin.post(f'{task_path}/runs', json=payload)
+    assert accepted.status_code == 202, accepted.text
+    run_id = accepted.json()['id']
+    replay = await admin.post(f'{task_path}/runs', json=payload)
+    assert replay.status_code == 202 and replay.json()['id'] == run_id
+
+    async with app.state.container.database.sessions() as session:
+        frozen = await app.state.container.runs.resource_payload(session, UUID(run_id), 'work_agent', UUID(task_id))
+    assert [skill['slug'] for skill in frozen['skills']] == [SLUG]
+
+
+async def test_turn_skills_are_scoped_and_resume_the_original_selection(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider
+) -> None:
+    await install_package(admin)
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-turn-skills')
+    created = await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model_id})
+    assert created.status_code == 201, created.text
+    task = created.json()
+    task_path = f'/api/work/tasks/{task["id"]}'
+
+    async def admit(**payload: object) -> httpx.Response:
+        current = (await admin.get(task_path)).json()
+        return await admin.post(
+            f'{task_path}/runs',
+            json={'client_request_id': str(uuid4()), 'expected_version': current['version'], **payload},
+        )
+
+    async def frozen_slugs(run_id: str) -> list[str]:
+        container = app.state.container
+        async with container.database.sessions() as session:
+            snapshot = await container.runs.resource_payload(session, UUID(run_id), 'work_agent', UUID(task['id']))
+        return [skill['slug'] for skill in snapshot['skills']]
+
+    first = await admit(message='Check the report', skill_slugs=[SLUG])
+    assert first.status_code == 202, first.text
+    first_id = first.json()['id']
+    assert await frozen_slugs(first_id) == [SLUG]
+    assert (await admin.get(task_path)).json()['configuration']['skill_slugs'] == []
+    cancelled = await admin.post(f'{task_path}/runs/{first_id}/cancel', json={})
+    assert cancelled.status_code == 200, cancelled.text
+
+    resumed = await admit(resume=True)
+    assert resumed.status_code == 202, resumed.text
+    resumed_id = resumed.json()['id']
+    assert await frozen_slugs(resumed_id) == [SLUG]
+    cancelled = await admin.post(f'{task_path}/runs/{resumed_id}/cancel', json={})
+    assert cancelled.status_code == 200, cancelled.text
+
+    next_turn = await admit(message='Next turn without skills', skill_slugs=[])
+    assert next_turn.status_code == 202, next_turn.text
+    assert await frozen_slugs(next_turn.json()['id']) == []
+
+
 async def test_frozen_package_keeps_revision_and_checks_owner_and_revocation(
     admin: httpx.AsyncClient, app: FastAPI
 ) -> None:

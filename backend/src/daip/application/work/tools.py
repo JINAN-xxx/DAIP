@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
     from daip.application.work.agent import WorkAgentService
     from daip.application.work.execution import ExecutionProgress
+    from daip.infrastructure.sandbox import SandboxCommandResult
 
 CODE_TOOLS = WORK_CODE_TOOLS
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
@@ -46,6 +47,12 @@ MAX_TOOL_PREVIEW = 10000
 MIN_DOCUMENT_RESULT_TOKENS = 512
 MAX_DEPENDENCY_ERROR = 600
 EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
+
+
+class _CommandSnapshotError(AppError):
+    def __init__(self, error: AppError, outcome: 'SandboxCommandResult') -> None:
+        super().__init__(error.code, error.message, error.status_code, details=error.details)
+        self.outcome = outcome
 
 
 class WorkspaceTools:
@@ -367,6 +374,9 @@ class WorkspaceTools:
                 )
                 self._failure(operation, failed=True)
             failure: dict[str, object] = {'success': False, 'error': {'code': error.code, 'message': error.message}}
+            if isinstance(error, _CommandSnapshotError):
+                failure['data'] = asdict(error.outcome)
+                failure['snapshot'] = {'status': 'failed'}
             if name == 'web_search':
                 failure['search_policy'] = self.search_policy.metadata()
             await self._record(
@@ -739,7 +749,10 @@ class WorkspaceTools:
         )
         self._mutation_pending = True
         self._failure('execution', failed=outcome.exit_code != 0)
-        await self._snapshot()
+        try:
+            await self._snapshot()
+        except AppError as error:
+            raise _CommandSnapshotError(error, outcome) from error
         return {
             'success': outcome.exit_code == 0,
             'data': asdict(outcome),

@@ -149,6 +149,12 @@ class CapturingCompletions:
     async def create(self, **kwargs: object) -> CapturingStream:
         if kwargs.get('stream') is not True:
             raise ProviderError(reason='invalid_request')
+        # Raw posts bypass the SDK's chat helper that merges provider extensions.
+        extra_body = kwargs.pop('extra_body', None)
+        if extra_body is not None:
+            if not isinstance(extra_body, dict) or kwargs.keys() & extra_body.keys():
+                raise ProviderError(reason='invalid_options', definitive_rejection=True)
+            kwargs.update(extra_body)
         # The public SDK ChatCompletionChunk.usage union can coerce bool/string/
         # float into int before capture. Request raw JSON dictionaries through
         # the same isolated SDK client; LangChain accepts these wire chunks.

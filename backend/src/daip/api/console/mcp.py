@@ -6,6 +6,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.mcp.public import (
     CallView,
     CatalogTool,
@@ -34,6 +35,7 @@ class PublicationSource(BaseModel):
 
 
 @router.get('/publication-sources')
+@console_access('mcp:publish')
 async def publication_sources(
     container: ContainerDependency, session: SessionDependency, principal: PrincipalDependency
 ) -> list[PublicationSource]:
@@ -53,6 +55,7 @@ async def publication_sources(
 
 
 @router.get('/tools')
+@console_access('mcp:read')
 async def catalog(
     container: ContainerDependency, session: SessionDependency, principal: PrincipalDependency
 ) -> list[CatalogTool]:
@@ -60,6 +63,7 @@ async def catalog(
 
 
 @router.get('/servers')
+@console_access(any_permissions=('platform:mcp:configure', 'platform:mcp:grant', 'platform:mcp:audit'))
 async def servers(
     container: ContainerDependency, session: SessionDependency, principal: PrincipalDependency
 ) -> list[ServerView]:
@@ -67,6 +71,7 @@ async def servers(
 
 
 @router.get('/roles')
+@console_access('mcp:grant')
 async def roles(
     container: ContainerDependency, session: SessionDependency, principal: PrincipalDependency
 ) -> list[RoleOption]:
@@ -75,6 +80,7 @@ async def roles(
 
 
 @router.post('/servers', status_code=201)
+@console_access('mcp:configure')
 async def create(
     body: ServerCreate, container: ContainerDependency, session: SessionDependency, principal: PrincipalDependency
 ) -> ServerView:
@@ -83,6 +89,7 @@ async def create(
 
 
 @router.patch('/servers/{server_id}')
+@console_access('mcp:configure')
 async def update(
     server_id: UUID,
     body: ServerUpdate,
@@ -95,6 +102,7 @@ async def update(
 
 
 @router.get('/servers/{server_id}/connection')
+@console_access('mcp:configure')
 async def check_connection(
     server_id: UUID, container: ContainerDependency, principal: PrincipalDependency, response: Response
 ) -> ServerConnection:
@@ -103,6 +111,7 @@ async def check_connection(
 
 
 @router.post('/servers/{server_id}/sync')
+@console_access('mcp:configure')
 async def sync(
     server_id: UUID, body: ServerVersion, container: ContainerDependency, principal: PrincipalDependency
 ) -> ServerView:
@@ -110,6 +119,7 @@ async def sync(
 
 
 @router.put('/servers/{server_id}/tools/{name}')
+@console_access('mcp:grant')
 async def grant(
     server_id: UUID,
     name: str,
@@ -123,6 +133,7 @@ async def grant(
 
 
 @router.get('/servers/{server_id}/calls')
+@console_access('mcp:audit')
 async def calls(
     server_id: UUID, container: ContainerDependency, session: SessionDependency, principal: PrincipalDependency
 ) -> list[CallView]:

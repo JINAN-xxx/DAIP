@@ -77,10 +77,16 @@ class AgentTurn(Input):
     message: Annotated[str, Field(max_length=32000)] = ''
     file_ids: list[UUID] = Field(default_factory=list, max_length=20)
     resume: bool = Field(default=False, strict=True)
+    skill_slugs: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=5)
 
     @model_validator(mode='after')
     def valid_turn(self) -> 'AgentTurn':
         self.message = safe_text(self.message).strip()
+        if self.skill_slugs is not None:
+            if self.resume:
+                raise ValueError('继续执行时沿用原有技能')
+            if len(self.skill_slugs) != len(set(self.skill_slugs)):
+                raise ValueError('技能不能重复')
         if self.resume and self.message:
             raise ValueError('继续执行时不应重复发送消息')
         if not self.resume and not self.message:

@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.application.billing.management import BillingManagementService
 from daip.application.billing.trace import InvocationTrace
 from daip.modules.billing.public import (
@@ -39,6 +40,15 @@ def _management(container: ContainerDependency) -> BillingManagementService:
 
 
 @router.get('/state')
+@console_access(
+    any_permissions=(
+        'platform:usage:read',
+        'platform:chat:read',
+        'platform:agents:read',
+        'platform:work:read',
+        'ai:credits:read',
+    )
+)
 async def state(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -48,6 +58,7 @@ async def state(
 
 
 @router.patch('/state')
+@console_access(permission='ai:credits:configure')
 async def set_state(
     body: CreditStatePatch,
     container: ContainerDependency,
@@ -59,6 +70,9 @@ async def set_state(
 
 
 @router.get('/me')
+@console_access(
+    any_permissions=('platform:usage:read', 'platform:chat:read', 'platform:agents:read', 'platform:work:read')
+)
 async def me(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -68,6 +82,9 @@ async def me(
 
 
 @router.get('/me/ledger')
+@console_access(
+    any_permissions=('platform:usage:read', 'platform:chat:read', 'platform:agents:read', 'platform:work:read')
+)
 async def my_ledger(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -81,6 +98,9 @@ async def my_ledger(
 
 
 @router.get('/me/usage')
+@console_access(
+    any_permissions=('platform:usage:read', 'platform:chat:read', 'platform:agents:read', 'platform:work:read')
+)
 async def my_usage(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -95,6 +115,7 @@ async def my_usage(
 
 
 @router.get('/accounts')
+@console_access(permission='ai:credits:read')
 async def accounts(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -107,6 +128,7 @@ async def accounts(
 
 
 @router.post('/accounts/{user_id}/adjust')
+@console_access(permission='ai:credits:adjust')
 async def adjust(
     user_id: UUID,
     body: CreditAdjustment,
@@ -119,6 +141,7 @@ async def adjust(
 
 
 @router.patch('/accounts/{user_id}/state')
+@console_access(permission='ai:credits:configure')
 async def account_state(
     user_id: UUID,
     body: CreditAccountStatePatch,
@@ -131,6 +154,7 @@ async def account_state(
 
 
 @router.get('/accounts/{user_id}/ledger')
+@console_access(permission='ai:credits:read')
 async def account_ledger(
     user_id: UUID,
     container: ContainerDependency,
@@ -143,6 +167,7 @@ async def account_ledger(
 
 
 @router.get('/accounts/{user_id}/usage')
+@console_access(permission='ai:credits:read')
 async def account_usage(
     user_id: UUID,
     container: ContainerDependency,
@@ -158,6 +183,7 @@ async def account_usage(
 
 
 @router.get('/models/{model_id}/rates')
+@console_access(permission='ai:rates:read')
 async def rates(
     model_id: UUID,
     container: ContainerDependency,
@@ -168,6 +194,7 @@ async def rates(
 
 
 @router.post('/models/{model_id}/rates', status_code=201)
+@console_access(permission='ai:rates:create')
 async def create_rate(
     model_id: UUID,
     body: CreditRateCreate,
@@ -180,6 +207,7 @@ async def create_rate(
 
 
 @router.get('/models/{model_id}/quote')
+@console_access()
 async def quote(
     model_id: UUID,
     container: ContainerDependency,
@@ -190,6 +218,15 @@ async def quote(
 
 
 @router.get('/usage/{run_id}')
+@console_access(
+    any_permissions=(
+        'platform:usage:read',
+        'platform:chat:read',
+        'platform:agents:read',
+        'platform:work:read',
+        'ai:credits:read',
+    )
+)
 async def invocation_trace(
     run_id: UUID,
     container: ContainerDependency,
@@ -200,6 +237,7 @@ async def invocation_trace(
 
 
 @router.post('/usage/{run_id}/reconcile')
+@console_access(permission='ai:credits:reconcile')
 async def reconcile(
     run_id: UUID,
     body: CreditReconcile,

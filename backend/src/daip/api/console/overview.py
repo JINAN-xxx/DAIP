@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal
 from fastapi import APIRouter, Query
 
 from daip.api.common.dependencies import PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.application.overview import WorkbenchService
 from daip.modules.overview.public import WorkbenchOverview
 from daip.shared.errors import AppError
@@ -14,6 +15,7 @@ SHORT_PERIOD: Final = 7
 
 
 @router.get('')
+@console_access(permission='platform:overview:read')
 async def overview(
     principal: PrincipalDependency,
     session: SessionDependency,

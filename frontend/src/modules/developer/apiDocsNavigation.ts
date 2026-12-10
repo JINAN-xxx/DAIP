@@ -35,7 +35,8 @@ function categories(item: ApiDocument): Category[] {
     ]
   if (/^\/api\/v1\/operations(?:\/|$)/.test(path)) return [['operations', '异步操作']]
   if (path.startsWith('/v1/agents/')) return [['agents', '智能体调用']]
-  if (/^\/v1\/(models|chat|embeddings|rerank)(?:\/|$)/.test(path)) return [['models', '模型调用']]
+  if (/^\/v1\/(models|chat|responses|embeddings|rerank)(?:\/|$)/.test(path))
+    return [['models', '模型调用']]
   if (path === '/v1/mcp') return [['mcp', 'MCP 工具']]
   return [['other', '其他接口']]
 }

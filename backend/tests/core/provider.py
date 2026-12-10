@@ -68,6 +68,12 @@ class ProviderHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"error":{"message":"unknown model","code":"model_not_found"}}')
             return
+        if body['model'] == 'invalid-request':
+            self.send_response(400)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(b'{"error":{"message":"private-upstream-field-value","code":"invalid_request"}}')
+            return
         if body['model'] == 'rejected':
             self.send_response(401)
             self.send_header('Content-Type', 'application/json')
@@ -182,6 +188,11 @@ class ProviderHandler(BaseHTTPRequestHandler):
                 'meta': {'billed_units': {'search_units': 2}},
                 'usage': {'prompt_tokens': 6, 'completion_tokens': 0},
             }
+        if body['model'] == 'rerank-unsorted':
+            response['results'] = [
+                {'index': 1, 'relevance_score': 0.1},
+                {'index': 0, 'relevance_score': 0.9},
+            ]
         if str(body['model']).endswith('-no-usage'):
             response.pop('usage', None)
         self.send_response(200)

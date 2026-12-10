@@ -17,18 +17,18 @@ export const agentRoutes: RouteRecordRaw[] = [
     alias: '/agent_extension/agent',
     name: 'agents',
     component: () => import('./views/AgentsView.vue'),
-    meta: { title: '智能助手', navigation: true }
+    meta: { resourceLayout: true, title: '智能助手', navigation: true }
   },
   {
     path: '/agents/new',
     name: 'agent-create',
     component: () => import('./views/AgentEditorView.vue'),
-    meta: { title: '新建智能助手', navigation: false, activeMenu: '/agents' }
+    meta: { resourceLayout: true, title: '新建智能助手', navigation: false, activeMenu: '/agents' }
   },
   {
     path: '/agents/:id',
     name: 'agent-editor',
     component: () => import('./views/AgentEditorView.vue'),
-    meta: { title: '智能助手配置', navigation: false, activeMenu: '/agents' }
+    meta: { resourceLayout: true, title: '智能助手配置', navigation: false, activeMenu: '/agents' }
   }
 ]

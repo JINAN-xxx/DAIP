@@ -57,6 +57,7 @@ interface OpenOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   signal?: AbortSignal
+  checkAccount?: boolean
 }
 interface RequestOptions<T> extends OpenOptions {
   decode: (value: unknown, response: Response) => T
@@ -64,6 +65,7 @@ interface RequestOptions<T> extends OpenOptions {
 export function createHttpClient(options: HttpOptions = {}) {
   let controller = new AbortController()
   let forbidden: (() => void) | undefined
+  let account: { current: () => string | undefined; changed: () => void } | undefined
   let unauthorized = options.onUnauthorized
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
   function invalidate(): void {
@@ -74,10 +76,13 @@ export function createHttpClient(options: HttpOptions = {}) {
     const session = controller
     const signal = init.signal ? AbortSignal.any([session.signal, init.signal]) : session.signal
     signal.throwIfAborted()
+    const expectedAccount = init.checkAccount === false ? undefined : account?.current()
     const response = await fetcher(`/api${path}`, {
       method: init.method ?? 'GET',
       credentials: 'include',
+      cache: 'no-store',
       headers: {
+        ...(expectedAccount ? { 'X-DAIP-Account-ID': expectedAccount } : {}),
         Accept:
           init.body === undefined ? 'application/json, text/event-stream' : 'application/json',
         ...(init.body !== undefined || (init.method !== undefined && init.method !== 'GET')
@@ -106,8 +111,11 @@ export function createHttpClient(options: HttpOptions = {}) {
       } catch {
         /* Invalid error bodies use the status fallback. */
       }
-      if (response.status === 401 && session === controller && !signal.aborted) unauthorized?.()
-      if (response.status === 403 && session === controller && !signal.aborted) forbidden?.()
+      if (session === controller && !signal.aborted) {
+        if (response.status === 401) unauthorized?.()
+        if (response.status === 403) forbidden?.()
+        if (response.status === 409 && code === 'session_account_changed') account?.changed()
+      }
       throw new ApiError(code, message, response.status, details)
     }
     signal.throwIfAborted()
@@ -126,6 +134,9 @@ export function createHttpClient(options: HttpOptions = {}) {
     open,
     request,
     invalidate,
+    bindAccount(current: () => string | undefined, changed: () => void) {
+      account = { current, changed }
+    },
     setForbiddenHandler(handler: () => void) {
       forbidden = handler
     },

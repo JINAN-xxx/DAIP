@@ -1,11 +1,13 @@
 """Knowledge catalog, base authorization and explicit domain composition."""
 
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from http import HTTPStatus
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, tuple_
+from sqlalchemy import Uuid, any_, bindparam, delete, func, or_, select, tuple_
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.modules.files.public import AclEntry, BuiltinPermission, FileService
@@ -373,6 +375,25 @@ class KnowledgeService:
             can_manage=await self.can_maintain(session, principal, base),
         )
 
+    async def base_positions(
+        self,
+        session: AsyncSession,
+        base_ids: set[UUID],
+        *,
+        after: tuple[datetime, UUID] | None,
+        limit: int,
+    ) -> list[tuple[datetime, UUID]]:
+        query = select(KnowledgeBase.created_at, KnowledgeBase.id).where(
+            KnowledgeBase.id == any_(bindparam('candidate_base_ids', list(base_ids), type_=ARRAY(Uuid()))),
+            KnowledgeBase.deleted_at.is_(None),
+        )
+        if after is not None:
+            query = query.where(tuple_(KnowledgeBase.created_at, KnowledgeBase.id) < after)
+        rows = await session.execute(
+            query.order_by(KnowledgeBase.created_at.desc(), KnowledgeBase.id.desc()).limit(limit)
+        )
+        return list(rows.tuples().all())
+
     async def list_bases(
         self, session: AsyncSession, principal: Principal, *, available: bool = False, scope: str = 'all'
     ) -> list[BaseInfo | UnavailableBaseInfo]:
@@ -516,16 +537,24 @@ class KnowledgeService:
             raise AppError('folder_not_found', '文件夹不存在', 404)
         return row
 
-    async def folders(self, session: AsyncSession, principal: Principal, base_id: UUID) -> list[FolderInfo]:
+    async def folders(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        base_id: UUID,
+        *,
+        after: tuple[datetime, UUID] | None = None,
+        limit: int | None = None,
+    ) -> list[FolderInfo]:
         await self.require(session, principal, base_id)
-        return [
-            FolderInfo.model_validate(row)
-            for row in await session.scalars(
-                select(KnowledgeFolder)
-                .where(KnowledgeFolder.base_id == base_id, KnowledgeFolder.deleted_at.is_(None))
-                .order_by(KnowledgeFolder.created_at)
-            )
-        ]
+        query = select(KnowledgeFolder).where(KnowledgeFolder.base_id == base_id, KnowledgeFolder.deleted_at.is_(None))
+        if limit is not None:
+            if after is not None:
+                query = query.where(tuple_(KnowledgeFolder.created_at, KnowledgeFolder.id) < after)
+            query = query.order_by(KnowledgeFolder.created_at.desc(), KnowledgeFolder.id.desc()).limit(limit)
+        else:
+            query = query.order_by(KnowledgeFolder.created_at)
+        return [FolderInfo.model_validate(row) for row in await session.scalars(query)]
 
     async def create_folder(
         self, session: AsyncSession, principal: Principal, base_id: UUID, body: FolderCreate

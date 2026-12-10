@@ -343,6 +343,7 @@ class WorkUIRegressions(DeveloperBoundary):
         await self.page.goto(self.origin+'/work')
         await expect(self.page.get_by_role('button', name='资源与能力', exact=True)).to_have_count(0)
         await expect(self.page.locator('.model-select')).to_be_visible()
+        await expect(self.page.get_by_role('combobox', name='执行模式')).to_have_count(0)
         await self.page.get_by_role('textbox', name='工作目标', exact=True).press('/')
         picker = self.page.locator('.skill-picker-panel')
         await expect(picker.get_by_text('平台技能', exact=True)).to_be_visible()
@@ -361,8 +362,12 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
         self.assertNotIn('allow_code_execution', self.posts[0])
         self.assertEqual(self.posts[0]['skill_slugs'], ['report-check', 'documents'])
+        self.assertNotIn('skill_slugs', self.runs[0])
+        self.assertEqual(self.task['configuration']['skill_slugs'], ['report-check', 'documents'])
+        await expect(self.page.get_by_role('button', name=re.compile('^移除技能：'))).to_have_count(0)
+        await expect(self.page.get_by_role('combobox', name='执行模式')).to_have_count(0)
 
-    async def test_task_skill_selection_saves_and_tag_removal_preserves_the_message(self):
+    async def test_task_skill_choice_is_per_turn_and_clears_after_send(self):
         self.task['configuration']['skill_slugs'] = ['documents']
         await self.open_task()
         text = self.page.get_by_role('textbox', name='工作消息', exact=True)
@@ -378,19 +383,43 @@ class WorkUIRegressions(DeveloperBoundary):
             await text.press('@')
         await (await chooser.value).set_files([])
         await expect(text).to_have_value('尚未发送的修改要求 ')
-        await expect(self.page.get_by_role('button', name='移除技能：文档制作', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('button', name='移除技能：文档制作', exact=True)).to_have_count(0)
         await text.press('/')
         picker = self.page.locator('.skill-picker-panel')
         await picker.get_by_role('option', name='报告检查', exact=True).click()
+        await picker.get_by_role('option', name='文档制作', exact=True).click()
         await expect(self.page.get_by_role('button', name='移除技能：报告检查', exact=True)).to_be_visible()
-        await expect(picker).to_be_visible()
-        self.assertEqual(self.posts[-1], {'skill_slugs': ['documents', 'report-check'], 'expected_version': 1})
         await picker.get_by_role('button', name='收起技能选择', exact=True).click()
         await self.page.get_by_role('button', name='移除技能：文档制作', exact=True).click()
-        await expect(self.page.get_by_role('button', name='移除技能：文档制作', exact=True)).to_have_count(0)
         await expect(text).to_have_value('尚未发送的修改要求 ')
-        self.assertEqual(self.posts[-1], {'skill_slugs': ['report-check'], 'expected_version': 2})
-        self.assertEqual(self.runs, [])
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('button', name='移除技能：报告检查', exact=True)).to_have_count(0)
+        self.assertEqual(self.runs[0]['skill_slugs'], ['report-check'])
+        self.assertEqual(self.posts, [])
+        await text.fill('继续核对')
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.get_by_text('继续核对', exact=True)).to_be_visible()
+        self.assertEqual(self.runs[1]['skill_slugs'], [])
+        self.assertEqual(self.task['configuration']['skill_slugs'], ['documents'])
+        await expect(self.page.get_by_role('combobox', name='执行模式')).to_have_count(0)
+
+    async def test_refused_turn_restores_message_and_selected_skills(self):
+        async def refuse(route):
+            await route.fulfill(status=422, json={'error': {'code': 'skill_unavailable', 'message': '技能已停用'}})
+
+        await self.page.route('**/api/work/tasks/task-1/runs', refuse)
+        await self.open_task()
+        text = self.page.get_by_role('textbox', name='工作消息', exact=True)
+        await text.fill('修改报告')
+        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        picker = self.page.locator('.skill-picker-panel')
+        await picker.get_by_role('option', name='文档制作', exact=True).click()
+        await picker.get_by_role('button', name='收起技能选择', exact=True).click()
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.get_by_text('技能已停用', exact=True)).to_be_visible()
+        await expect(text).to_have_value('修改报告')
+        await expect(self.page.get_by_role('button', name='移除技能：文档制作', exact=True)).to_be_visible()
 
     async def test_skill_limit_and_mobile_layout_keep_the_composer_usable(self):
         await self.page.set_viewport_size({'width': 390, 'height': 844})
@@ -532,6 +561,28 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('真实计算结果 42',exact=True)).to_be_visible()
         await expect(self.page.get_by_text('hidden-fingerprint',exact=False)).to_have_count(0)
         await expect(self.page.get_by_text('hidden-snapshot',exact=False)).to_have_count(0)
+
+    async def test_execution_log_distinguishes_snapshot_failure_from_command_result(self):
+        self.task['steps'] = [{
+            'id': 'step-1', 'run_id': 'work-run', 'action_id': 'command', 'kind': 'tool',
+            'name': 'run_python', 'status': 'unknown', 'summary': '保存暂不可用',
+            'details': {'arguments': {'code': 'print(42)'}},
+            'result': {
+                'success': False,
+                'data': {'exit_code': 0, 'stdout': '命令输出 42', 'stderr': ''},
+                'snapshot': {'status': 'failed'},
+                'error': {'code': 'storage_unavailable', 'message': '保存暂不可用'},
+            },
+            'created_at': STAMP, 'updated_at': STAMP,
+        }]
+        body = {'client_request_id': 'original', 'message': '核对资料'}
+        self.task['messages'].append(self.message('user', body))
+        self.task['messages'].append(self.message('assistant', body, self.run))
+        await self.open_task()
+        await self.page.locator('.work-message.assistant').get_by_text('执行记录', exact=True).click()
+        await self.page.get_by_text('查看执行记录 · 1 步', exact=True).click()
+        for text in ('命令退出码：0', '命令输出 42', '工作现场保存失败：保存暂不可用'):
+            await expect(self.page.get_by_text(text, exact=False)).to_be_visible()
 
     async def test_reopen_and_archive_use_task_version(self):
         self.task['status']='completed'

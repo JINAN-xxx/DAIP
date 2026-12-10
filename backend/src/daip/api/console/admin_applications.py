@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.developer.public import (
     ApplicationGovernanceInfo,
     ApplicationGovernancePage,
@@ -17,6 +18,7 @@ router = APIRouter(prefix='/api/admin/applications', tags=['admin-applications']
 
 
 @router.get('')
+@console_access()
 async def applications(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -32,6 +34,7 @@ async def applications(
 
 
 @router.patch('/{application_id}/state')
+@console_access()
 async def state(
     application_id: UUID,
     body: ApplicationGovernanceState,
@@ -55,6 +58,7 @@ async def state(
 
 
 @router.patch('/{application_id}/resource-quota')
+@console_access()
 async def quota(
     application_id: UUID,
     body: ResourceQuotaRequest,

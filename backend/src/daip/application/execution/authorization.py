@@ -10,6 +10,7 @@ from daip.application.knowledge.graph.runs import GraphRuns
 from daip.application.knowledge.jobs import KnowledgeJobs
 from daip.application.knowledge.origin import KnowledgeOriginGuard
 from daip.application.knowledge.preparation import KnowledgePreparation
+from daip.application.knowledge.retrieval_execution import final_hit_limit, rerank_binding
 from daip.application.work.agent import WorkAgentService
 from daip.infrastructure.database import Database
 from daip.modules.developer.public import KeyService
@@ -131,15 +132,13 @@ class ModelExecutionAuthorization:
                     or state.deadline_seconds <= 0
                 ):
                     raise AppError('knowledge_execution_cancelled', '知识模型步骤已失效', 409)
-                owner = await self.knowledge_preparation.authorize(session, state, lock=True)
-                await self.knowledge_preparation.live_bindings(session, state)
-                await self.knowledge_preparation.check_dependencies(session, state)
+                owner = await self.knowledge_preparation.check_stage_access(session, state, lock=True)
                 bases = self.knowledge_preparation.store.bases(state)
                 await self.knowledge_preparation.store.revalidate(session, owner, bases)
                 if claim.resource_type == 'knowledge_rerank':
-                    expected = self.knowledge_preparation.rerank_binding(state)
+                    expected = rerank_binding(state)
                     request = ModelRequest.model_validate(claim.payload)
-                    top_n = self.knowledge_preparation.final_hit_limit(state)
+                    top_n = final_hit_limit(state)
                     expected = (
                         expected.model_copy(
                             update={

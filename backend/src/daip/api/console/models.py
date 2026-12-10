@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.models.public import (
     ChatInputBudget,
     ConnectionInfo,
@@ -74,6 +75,7 @@ class ModelTestRequest(BaseModel):
 
 
 @router.get('/connections')
+@console_access()
 async def connections(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[ConnectionInfo]:
@@ -81,6 +83,7 @@ async def connections(
 
 
 @router.get('/connection-options')
+@console_access()
 async def connection_options(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[ConnectionOption]:
@@ -88,6 +91,7 @@ async def connection_options(
 
 
 @router.post('/connections', status_code=201)
+@console_access()
 async def create_connection(
     body: ConnectionRequest, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ConnectionInfo:
@@ -98,6 +102,17 @@ async def create_connection(
 
 
 @router.get('')
+@console_access(
+    any_permissions=(
+        'platform:models:read',
+        'platform:chat:use',
+        'platform:agents:read',
+        'platform:work:read',
+        'platform:knowledge:read',
+        'platform:developer:read',
+        'platform:knowledge_settings:read',
+    )
+)
 async def models(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -112,6 +127,7 @@ async def models(
 
 
 @router.post('', status_code=201)
+@console_access()
 async def create_model(
     body: ModelRequest, container: ContainerDependency, principal: PrincipalDependency
 ) -> ConsoleModelInfo:
@@ -120,6 +136,7 @@ async def create_model(
 
 
 @router.post('/{model_id}/test', status_code=202)
+@console_access()
 async def test_model(
     model_id: UUID,
     body: ModelTestRequest,
@@ -141,6 +158,7 @@ class ModelTrialRequest(ModelTrialInput):
 
 
 @router.post('/{model_id}/trial', status_code=202)
+@console_access()
 async def trial_model(
     model_id: UUID,
     body: ModelTrialRequest,
@@ -184,6 +202,7 @@ class ModelPatch(BaseModel):
 
 
 @router.patch('/connections/{connection_id}')
+@console_access()
 async def update_connection(
     connection_id: UUID,
     body: ConnectionPatch,
@@ -199,6 +218,7 @@ async def update_connection(
 
 
 @router.delete('/connections/{connection_id}')
+@console_access()
 async def delete_connection(
     connection_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> ConnectionInfo:
@@ -207,6 +227,7 @@ async def delete_connection(
 
 
 @router.post('/connections/{connection_id}/{action}')
+@console_access()
 async def connection_action(
     connection_id: UUID,
     action: Literal['enable', 'disable'],
@@ -222,6 +243,7 @@ async def connection_action(
 
 
 @router.patch('/{model_id}')
+@console_access()
 async def update_model(
     model_id: UUID,
     body: ModelPatch,
@@ -245,6 +267,7 @@ async def update_model(
 
 
 @router.delete('/{model_id}')
+@console_access()
 async def delete_model(
     model_id: UUID,
     container: ContainerDependency,
@@ -262,6 +285,7 @@ async def delete_model(
 
 
 @router.get('/{model_id}/rate-cards')
+@console_access()
 async def rates(
     model_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[RateInfo]:
@@ -269,6 +293,7 @@ async def rates(
 
 
 @router.post('/{model_id}/rate-cards', status_code=201)
+@console_access()
 async def create_rate(
     model_id: UUID,
     body: RateCreate,
@@ -281,6 +306,7 @@ async def create_rate(
 
 
 @router.post('/{model_id}/{action}')
+@console_access()
 async def model_action(
     model_id: UUID,
     action: Literal['enable', 'disable'],

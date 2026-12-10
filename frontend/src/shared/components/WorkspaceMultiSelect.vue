@@ -7,13 +7,19 @@ const props = withDefaults(
   defineProps<{
     value: string[]
     options: NonNullable<SelectProps['options']>
-    placeholder?: string
+    placeholder?: string | undefined
     disabled?: boolean | undefined
     loading?: boolean
     showSearch?: boolean
     allowClear?: boolean
   }>(),
-  { disabled: undefined, showSearch: true, loading: false, allowClear: false }
+  {
+    placeholder: undefined,
+    disabled: undefined,
+    showSearch: true,
+    loading: false,
+    allowClear: false
+  }
 )
 const emit = defineEmits<{ 'update:value': [value: unknown] }>()
 const open = ref(false)

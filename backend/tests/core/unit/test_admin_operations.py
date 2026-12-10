@@ -160,10 +160,15 @@ async def api(session: AsyncSession, admin: Principal) -> AsyncIterator[Api]:
     from daip.api.common.dependencies import get_principal, get_session
     from daip.api.common.errors import install_error_handlers
     from daip.api.console.admin_operations import router
+    from daip.application.admin.notices import PublishedNotices
+    from daip.modules.agents.public import AgentService
     from daip.modules.operations.public import OperationsService
+    from daip.modules.skills.public import SkillService
 
     app = FastAPI()
-    app.state.container = SimpleNamespace(operations=OperationsService())
+    operations = OperationsService()
+    published_notices = PublishedNotices(operations, AgentService(), SkillService())
+    app.state.container = SimpleNamespace(operations=operations, published_notices=published_notices)
     app.state.principal = admin
     sessions = async_sessionmaker(session.bind, expire_on_commit=False)
 

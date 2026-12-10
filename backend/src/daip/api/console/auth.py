@@ -9,6 +9,7 @@ from daip.api.common.dependencies import (
     PrincipalDependency,
     SessionDependency,
 )
+from daip.api.common.platform_access import console_access
 from daip.infrastructure.login_limits import CLIENT_IP_HEADER, login_source
 from daip.modules.identity.public import PasswordChange, ProfileInfo, ProfilePatch
 from daip.shared.errors import AppError
@@ -88,11 +89,14 @@ async def login(
 
 
 @router.get('/me')
-async def me(principal: PrincipalDependency) -> UserResponse:
+@console_access()
+async def me(response: Response, principal: PrincipalDependency) -> UserResponse:
+    response.headers['Cache-Control'] = 'private, no-store'
     return UserResponse.from_principal(principal)
 
 
 @router.get('/profile')
+@console_access()
 async def profile(
     principal: PrincipalDependency, container: ContainerDependency, session: SessionDependency
 ) -> ProfileInfo:
@@ -101,6 +105,7 @@ async def profile(
 
 
 @router.patch('/profile')
+@console_access()
 async def update_profile(
     body: ProfilePatch,
     principal: PrincipalDependency,
@@ -121,6 +126,7 @@ async def update_profile(
 
 
 @router.post('/password', status_code=204)
+@console_access()
 async def change_password(
     body: PasswordChange,
     principal: PrincipalDependency,

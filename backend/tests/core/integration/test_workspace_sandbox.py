@@ -97,8 +97,7 @@ print(json.dumps({'uid':os.getuid(),
         assert facts['input_ro'] and facts['root_ro'] and facts['execd_blocked']
         assert facts['scratch'] <= 1024**3 and facts['tmp'] <= 128 * 1024**2
         online = await session.execute(
-            "import urllib.request; "
-            "print(urllib.request.urlopen('https://www.example.com/', timeout=15).status)"
+            "import urllib.request; print(urllib.request.urlopen('https://www.example.com/', timeout=15).status)"
         )
         assert online.exit_code == 0 and online.stdout.strip() == '200', online.stderr
         await session.add_input(SandboxInput('inputs/history/old.txt', b'preserved'))
@@ -175,7 +174,7 @@ async def test_pip_requirements_install_stays_outside_the_task_snapshot(
         assert installed.exit_code == 0, installed.stderr
         assert await session.snapshot_files() == ()
         result = await session.execute(
-            "from pathlib import Path; import cryptography; "
+            'from pathlib import Path; import cryptography; '
             "assert Path(cryptography.__file__).is_relative_to('/workspace/.environments/user'); "
             "Path('working/query-result.txt').write_text(cryptography.__version__)"
         )

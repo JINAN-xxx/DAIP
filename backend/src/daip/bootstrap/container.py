@@ -1,6 +1,7 @@
 from redis.asyncio import Redis
 
 from daip.application.access import ResourceAccessService
+from daip.application.admin.notices import PublishedNotices
 from daip.application.agents.attachments import AssistantAttachments
 from daip.application.agents.conversations import AssistantConversationService
 from daip.application.agents.execution import AssistantAgentService
@@ -35,7 +36,7 @@ from daip.application.knowledge.graph.jobs import GraphJobs
 from daip.application.knowledge.graph.runs import GraphRuns
 from daip.application.knowledge.jobs import KnowledgeJobs
 from daip.application.knowledge.origin import KnowledgeOriginGuard
-from daip.application.knowledge.preparation import KnowledgePreparation
+from daip.application.knowledge.preparation import KnowledgePreparation, PreparationCallbacks
 from daip.application.knowledge.queries import KnowledgeQueries
 from daip.application.knowledge.settings import KnowledgeConfiguration
 from daip.application.models.configuration import ModelConfigurationService
@@ -49,6 +50,7 @@ from daip.application.skills.queries import SkillQueries
 from daip.application.work.agent import WorkAgentService
 from daip.application.work.context import WorkAgentContext, WorkspacePolicy
 from daip.application.work.runs import WorkRunService
+from daip.application.work.tasks import WorkTasks
 from daip.bootstrap.adapters import (
     create_assistant_agent_factory,
     create_assistant_checkpoint_cleanup,
@@ -159,6 +161,7 @@ class Container:
         )
         self.model_configuration = ModelConfigurationService(self.database, self.models, self.identity)
         self.agents, self.work = AgentService(), WorkService()
+        self.published_notices = PublishedNotices(self.operations, self.agents, self.skills)
         self.work_agent_store = WorkAgentStore(self.work)
         self.knowledge = KnowledgeService(
             self.files,
@@ -274,6 +277,7 @@ class Container:
             self.vectors,
             admission=self.run_admission,
         )
+        self.knowledge_origin = KnowledgeOriginGuard(self.resource_access)
         self.knowledge_preparation = KnowledgePreparation(
             self.database,
             self.knowledge,
@@ -285,6 +289,7 @@ class Container:
             self.vectors,
             settings.knowledge_rerank_batch_tokens,
             admission=self.run_admission,
+            resource_guard=self.knowledge_origin.retrieval,
             query_timeout_seconds=settings.knowledge_query_timeout_seconds,
             rerank_timeout_seconds=settings.knowledge_rerank_timeout_seconds,
             embedding_timeout_seconds=settings.knowledge_embedding_timeout_seconds,
@@ -327,22 +332,26 @@ class Container:
             self.agents,
             self.file_commands,
         )
-        self.knowledge_preparation.finalizers['agent_chat'] = self.assistant_conversations.finalize
-        self.knowledge_preparation.dependency_guards['agent_chat'] = self.assistant_conversations.check_preparation
         self.agent_preparations = AgentPreparations(self.database, self.keys, self.agents, self.knowledge_preparation)
         self.agent_runs.knowledge = self.knowledge_preparation
         self.agent_management.knowledge = self.knowledge_preparation
-        self.knowledge_preparation.finalizers['agent_preview'] = self.agent_runs.finalize_knowledge
-        self.knowledge_preparation.finalizers['agent_invocation'] = self.agent_runs.finalize_knowledge
         self.work_runs.knowledge = self.knowledge_preparation
-        self.knowledge_preparation.finalizers['work_turn'] = self.work_runs.finalize_knowledge
-        self.knowledge_preparation.terminal_callbacks['work_turn'] = self.work_runs.release_knowledge
-        self.knowledge_preparation.dependency_guards.update(
-            {
-                'agent_preview': self.agent_runs.check_knowledge_dependencies,
-                'agent_invocation': self.agent_runs.check_knowledge_dependencies,
-                'work_turn': self.work_runs.check_knowledge_dependencies,
-            }
+        agent_runs_callbacks = PreparationCallbacks(
+            finalize=self.agent_runs.finalize_knowledge,
+            check_dependencies=self.agent_runs.check_knowledge_dependencies,
+        )
+        self.knowledge_preparation.configure_workflows(
+            agent_chat=PreparationCallbacks(
+                finalize=self.assistant_conversations.finalize,
+                check_dependencies=self.assistant_conversations.check_preparation,
+            ),
+            agent_preview=agent_runs_callbacks,
+            agent_invocation=agent_runs_callbacks,
+            work_turn=PreparationCallbacks(
+                finalize=self.work_runs.finalize_knowledge,
+                check_dependencies=self.work_runs.check_knowledge_dependencies,
+                on_terminal=self.work_runs.release_knowledge,
+            ),
         )
         self.graph = GraphService(self.knowledge)
         self.graph_store = GraphStore(self.graph)
@@ -392,6 +401,7 @@ class Container:
                 ),
             )
         )
+        self.work_tasks = WorkTasks(self.work, self.work_agent, self.work_runs)
         self.execution_authorization = ModelExecutionAuthorization(
             database=self.database,
             chat_context=self.chat_context,
@@ -431,11 +441,9 @@ class Container:
             self.database, self.skills, self.skill_management, self.resource_access, self.file_queries
         )
         self.skill_queries = SkillQueries(self.database, self.skills, self.resource_access)
-        self.knowledge_origin = KnowledgeOriginGuard(self.resource_access)
         self.knowledge_jobs.origin_guard = self.knowledge_origin
         self.knowledge_jobs.document_parsing = self.document_parsing
         self.document_parsing.authorize_origin = self.knowledge_jobs.authorize_parse_origin
-        self.knowledge_preparation.resource_guard = self.knowledge_origin.retrieval
         self.operation_queries = OperationQueries(
             self.database, self.resource_access, self.knowledge, self.knowledge_preparation
         )

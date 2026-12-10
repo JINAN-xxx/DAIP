@@ -4,7 +4,9 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import suppress
+from secrets import token_hex
 from time import monotonic
+from typing import cast
 from uuid import UUID
 
 from fastapi import Request
@@ -13,10 +15,12 @@ from starlette.types import Receive, Scope, Send
 
 from daip.api.common.run_polling import RunPollInterval
 from daip.api.inference.errors import error_payload
+from daip.api.inference.schemas import ChatStreamOptions
 from daip.application.execution.timeouts import MODEL_TIMEOUT_CODES
 from daip.bootstrap.container import Container
 from daip.modules.agents.public import AgentStreamOptions
 from daip.modules.developer.public import Scope as KeyScope
+from daip.modules.models.public import ModelToolCall
 from daip.runtime.contracts import TERMINAL_STATUSES, RunSnapshot
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
@@ -71,12 +75,47 @@ async def snapshots(
                 raise
 
 
-def known_usage(run: RunSnapshot) -> dict[str, int | None]:
+def known_usage(run: RunSnapshot) -> dict[str, object]:
     left, right = run.usage.input_tokens, run.usage.output_tokens
     return {
         'prompt_tokens': left,
         'completion_tokens': right,
         'total_tokens': left + right if left is not None and right is not None else None,
+        **usage_details(run),
+    }
+
+
+def usage_details(run: RunSnapshot) -> dict[str, object]:
+    details = (run.result or {}).get('usage_details')
+    if not isinstance(details, dict):
+        return {}
+    return {
+        group: {field: value}
+        for group, field in (
+            ('prompt_tokens_details', 'cached_tokens'),
+            ('completion_tokens_details', 'reasoning_tokens'),
+        )
+        if type(value := details.get(field)) is int
+    }
+
+
+def response_usage(run: RunSnapshot) -> dict[str, object] | None:
+    if run.usage.input_tokens is None or run.usage.output_tokens is None:
+        return None
+    usage = known_usage(run)
+    return {
+        'input_tokens': usage['prompt_tokens'],
+        'output_tokens': usage['completion_tokens'],
+        'total_tokens': usage['total_tokens'],
+        'input_tokens_details': {
+            'cached_tokens': 0,
+            'cache_write_tokens': 0,
+            **cast('dict[str, object]', usage.get('prompt_tokens_details', {})),
+        },
+        'output_tokens_details': {
+            'reasoning_tokens': 0,
+            **cast('dict[str, object]', usage.get('completion_tokens_details', {})),
+        },
     }
 
 
@@ -98,6 +137,10 @@ def terminal_error(snapshot: RunSnapshot) -> AppError:
         return AppError(snapshot.error.code, snapshot.error.message, 504)
     if snapshot.error and snapshot.error.code == 'rate_limit_exceeded':
         return AppError(snapshot.error.code, snapshot.error.message, 429)
+    if snapshot.error and snapshot.error.code == 'provider_invalid_request':
+        return AppError(snapshot.error.code, snapshot.error.message, 400)
+    if snapshot.error and snapshot.error.code == 'provider_rejected':
+        return AppError(snapshot.error.code, 'Upstream model connection rejected the request', 502)
     if snapshot.error and snapshot.error.code == 'provider_insufficient_balance':
         return AppError(snapshot.error.code, snapshot.error.message, 502)
     return AppError('provider_unavailable', 'Model request did not complete', 502)
@@ -129,7 +172,79 @@ class LifecycleStream(StreamingResponse):
             await task
 
 
-async def chat_frames(
+def wire_tool_calls(run: RunSnapshot) -> list[dict[str, object]]:
+    stored = (run.result or {}).get('tool_calls')
+    if run.resource_type != 'public':
+        return []
+    if not isinstance(stored, list) and run.status not in TERMINAL_STATUSES:
+        partial = (run.result or {}).get('tool_progress_json')
+        if isinstance(partial, str):
+            stored = json.loads(partial)
+    if not isinstance(stored, list):
+        return []
+    result: list[dict[str, object]] = []
+    for value in stored:
+        call = ModelToolCall.model_validate(value)
+        result.append(
+            {
+                'id': call.id,
+                'type': 'function',
+                'function': {'name': call.name, 'arguments': call.arguments},
+            }
+        )
+    return result
+
+
+def wire_logprobs(run: RunSnapshot) -> dict[str, object] | None:
+    value = (run.result or {}).get('logprobs_json')
+    if run.resource_type != 'public' or not isinstance(value, str):
+        return None
+    try:
+        result = json.loads(value)
+    except ValueError:
+        return None
+    return result if isinstance(result, dict) else None
+
+
+def tool_call_deltas(
+    calls: list[dict[str, object]],
+    sent: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    deltas: list[dict[str, object]] = []
+    for index, call in enumerate(calls):
+        function = call['function']
+        assert isinstance(function, dict)
+        arguments = function['arguments']
+        assert isinstance(arguments, str)
+        previous_arguments = ''
+        if index < len(sent):
+            previous = sent[index]
+            previous_function = previous['function']
+            assert isinstance(previous_function, dict)
+            previous_arguments = previous_function['arguments']
+            if (
+                previous['id'] != call['id']
+                or previous_function['name'] != function['name']
+                or not arguments.startswith(previous_arguments)
+            ):
+                raise AppError('provider_unavailable', 'Model returned inconsistent tool fragments', 502)
+        else:
+            deltas.append(
+                {
+                    'index': index,
+                    'id': call['id'],
+                    'type': 'function',
+                    'function': {'name': function['name'], 'arguments': ''},
+                }
+            )
+        deltas.extend(
+            {'index': index, 'function': {'arguments': arguments[start : start + 1024]}}
+            for start in range(len(previous_arguments), len(arguments), 1024)
+        )
+    return deltas
+
+
+async def chat_frames(  # noqa: PLR0912 - stream text, tool deltas, usage and terminal errors in order.
     container: Container,
     request: Request,
     run: RunSnapshot,
@@ -139,7 +254,7 @@ async def chat_frames(
     *,
     scope: KeyScope,
     conversation_id: UUID | None = None,
-    stream_options: AgentStreamOptions | None = None,
+    stream_options: AgentStreamOptions | ChatStreamOptions | None = None,
 ) -> AsyncIterator[str]:
     def chunk(delta: dict[str, object], finish: str | None = None) -> dict[str, object]:
         return {
@@ -149,31 +264,60 @@ async def chat_frames(
             'model': str(model),
             **({'conversation_id': str(conversation_id)} if conversation_id else {}),
             'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}],
+            **(
+                {'usage': None}
+                if isinstance(stream_options, ChatStreamOptions) and stream_options.include_usage
+                else {}
+            ),
         }
 
-    yield frame(chunk({'role': 'assistant'}))
+    def chunk_frame(value: dict[str, object]) -> str:
+        if isinstance(stream_options, ChatStreamOptions) and stream_options.include_obfuscation:
+            size = len(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+            padding = 256 - (size % 256)
+            value = {**value, 'obfuscation': token_hex((padding + 1) // 2)[:padding]}
+        return frame(value)
+
+    yield chunk_frame(chunk({'role': 'assistant'}))
     sent = ''
     sent_reasoning = ''
+    sent_calls: list[dict[str, object]] = []
     last_status = None
     try:
         async for snapshot in snapshots(container, request, run.id, owner_id, token, scope=scope):
-            if stream_options and stream_options.include_progress and snapshot.status != last_status:
+            if (
+                isinstance(stream_options, AgentStreamOptions)
+                and stream_options.include_progress
+                and snapshot.status != last_status
+            ):
                 yield frame({'phase': 'generation', 'status': snapshot.status}, event='progress')
                 last_status = snapshot.status
             if snapshot.reasoning != sent_reasoning:
                 if not snapshot.reasoning.startswith(sent_reasoning):
                     raise AppError('provider_unavailable', 'Model request did not complete', 502)
-                yield frame(chunk({'reasoning_content': snapshot.reasoning[len(sent_reasoning) :]}))
+                yield chunk_frame(chunk({'reasoning_content': snapshot.reasoning[len(sent_reasoning) :]}))
                 sent_reasoning = snapshot.reasoning
             if snapshot.text != sent:
                 if not snapshot.text.startswith(sent):
                     raise AppError('provider_unavailable', 'Model request did not complete', 502)
-                yield frame(chunk({'content': snapshot.text[len(sent) :]}))
+                yield chunk_frame(chunk({'content': snapshot.text[len(sent) :]}))
                 sent = snapshot.text
+            calls = wire_tool_calls(snapshot)
+            if snapshot.status == 'completed' and len(calls) < len(sent_calls):
+                raise AppError('provider_unavailable', 'Model returned incomplete tool fragments', 502)
+            for delta in tool_call_deltas(calls, sent_calls):
+                yield chunk_frame(chunk({'tool_calls': [delta]}))
+            if len(calls) >= len(sent_calls):
+                sent_calls = calls
             if snapshot.status == 'completed':
-                yield frame(chunk({}, snapshot.finish_reason or 'stop'))
+                final = chunk({}, 'tool_calls' if calls else snapshot.finish_reason or 'stop')
+                if (logprobs := wire_logprobs(snapshot)) is not None:
+                    choices = final['choices']
+                    assert isinstance(choices, list)
+                    choices[0]['logprobs'] = logprobs
+                yield chunk_frame(final)
                 if stream_options and stream_options.include_usage:
-                    yield frame({**chunk({}), 'choices': [], 'usage': known_usage(snapshot)})
+                    yield chunk_frame({**chunk({}), 'choices': [], 'usage': known_usage(snapshot)})
                 yield frame('[DONE]')
             elif snapshot.status in TERMINAL_STATUSES:
                 error = terminal_error(snapshot)
@@ -193,7 +337,7 @@ async def chat_response(
     stream: bool,
     scope: KeyScope,
     conversation_id: UUID | None = None,
-    stream_options: AgentStreamOptions | None = None,
+    stream_options: AgentStreamOptions | ChatStreamOptions | None = None,
 ) -> JSONResponse | StreamingResponse:
     if stream:
         return LifecycleStream(
@@ -211,6 +355,7 @@ async def chat_response(
             lambda: cancel(container, run.id, owner_id),
         )
     result = await wait_result(container, request, run, owner_id, token, scope=scope)
+    calls = wire_tool_calls(result)
     return JSONResponse(
         {
             'id': 'chatcmpl-' + run.id.hex,
@@ -223,10 +368,12 @@ async def chat_response(
                     'index': 0,
                     'message': {
                         'role': 'assistant',
-                        'content': result.text,
+                        'content': result.text or (None if calls else ''),
+                        **({'tool_calls': calls} if calls else {}),
                         **({'reasoning_content': result.reasoning} if result.reasoning else {}),
                     },
-                    'finish_reason': result.finish_reason or 'stop',
+                    'finish_reason': 'tool_calls' if calls else result.finish_reason or 'stop',
+                    **({'logprobs': logprobs} if (logprobs := wire_logprobs(result)) is not None else {}),
                 }
             ],
             'usage': known_usage(result),

@@ -277,6 +277,19 @@ class ApplicationUsage(BaseModel):
 
 
 @dataclass(frozen=True)
+class KeyMeteringReservation:
+    """Key quota reservation required by the billing policy port."""
+
+    key_id: UUID
+    application_id: UUID
+    key_limit: Decimal | None
+    quota_minute: int | None = None
+    quota_month: str | None = None
+    reserved_cost: Decimal | None = None
+    quota_members: tuple[UUID, ...] = ()
+
+
+@dataclass(frozen=True)
 class KeyUsageFacts:
     """Read-only billing facts consumed by Developer Key admission policy."""
 

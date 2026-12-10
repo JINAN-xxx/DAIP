@@ -5,6 +5,6 @@ export const developerRoutes: RouteRecordRaw[] = [
     alias: '/ai/application',
     name: 'developer',
     component: () => import('./views/ApplicationsView.vue'),
-    meta: { title: '开发接入', navigation: true }
+    meta: { resourceLayout: true, title: '开发接入', navigation: true }
   }
 ]

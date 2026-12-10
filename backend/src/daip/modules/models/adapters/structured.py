@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import AsyncIterator
-from typing import Literal
+from typing import Literal, cast
 
 import httpx
 from langchain_openai import OpenAIEmbeddings
@@ -132,13 +132,28 @@ class StructuredProvider:
                         max_retries=0,
                     )
                     options = {key: value for key, value in self._options.items() if key in {'dimensions', 'user'}}
-                    with tracing_context(enabled=False):
-                        vectors = await embedder.aembed_documents(
-                            [message.content for message in messages], chunk_size=256, **options
+                    token_inputs = self._options.get('embedding_token_inputs')
+                    if isinstance(token_inputs, (list, tuple)):
+                        response_vectors = await transport.create(
+                            model=self._model,
+                            input=token_inputs,
+                            encoding_format='float',
+                            **options,
                         )
+                        expected_size = len(token_inputs)
+                        vectors = [
+                            item['embedding'] for item in cast('list[dict[str, list[float]]]', response_vectors['data'])
+                        ]
+                    else:
+                        expected_size = len(messages)
+                        with tracing_context(enabled=False):
+                            vectors = await embedder.aembed_documents(
+                                [message.content for message in messages], chunk_size=256, **options
+                            )
                     dimensions = self._options.get('dimensions')
                     if (
-                        len(vectors) != len(messages)
+                        not vectors
+                        or len(vectors) != expected_size
                         or len({len(vector) for vector in vectors}) != 1
                         or (isinstance(dimensions, int) and len(vectors[0]) != dimensions)
                     ):
@@ -156,11 +171,13 @@ class StructuredProvider:
                         finish_reason='stop',
                     )
                 else:
+                    limit = self._options.get('top_n', len(messages) - 1)
+                    assert isinstance(limit, int)
                     payload: dict[str, object] = {
                         'model': self._model,
                         'query': messages[0].content,
                         'documents': [message.content for message in messages[1:]],
-                        'top_n': self._options.get('top_n', len(messages) - 1),
+                        'top_n': limit,
                     }
                     response = await client.post('rerank', json=payload)
                     response.raise_for_status()
@@ -172,7 +189,7 @@ class StructuredProvider:
                         raise ProviderError(reason='invalid_response')
                     units = normalize_counter(((result.meta or {}).get('billed_units') or {}).get('search_units'))
                     rows: list[dict[str, object]] = []
-                    for row in result.results:
+                    for row in sorted(result.results, key=lambda row: (-row.relevance_score, row.index))[:limit]:
                         item: dict[str, object] = row.model_dump()
                         if self._options.get('return_documents'):
                             item['document'] = {'text': messages[row.index + 1].content}

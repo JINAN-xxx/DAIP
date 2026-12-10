@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 
-from daip.modules.models.adapters import agent_tools
+from daip.modules.models.adapters import agent_tools, openai_chat
 from daip.modules.models.adapters.usage import UsageCapture
 from daip.modules.models.contracts import AgentModelMessage, ModelToolCall, ProviderError
 from tests.core.unit.test_provider_diagnostics import mock_transport, provider
@@ -103,6 +103,50 @@ async def test_request_preserves_assistant_tool_calls_tool_ids_and_deepseek_reas
         ],
     }
     assert request['messages'][3] == {'role': 'tool', 'content': '{"success":true}', 'tool_call_id': 'call-1'}
+
+
+async def test_upstream_receives_image_json_and_reasoning_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    requests = transport(monkeypatch, [frame({'content': '{}'}, 'stop', {'prompt_tokens': 8, 'completion_tokens': 2})])
+    budget = 128
+    client = openai_chat.OpenAIChatProvider(
+        base_url='https://api.siliconflow.cn/v1',
+        api_key='fixture',
+        model='fixture-vision',
+        max_output_tokens=32,
+        timeout_seconds=2,
+        options={'response_format': 'json_object', 'thinking_enabled': True, 'thinking_budget': budget},
+    )
+    parts = [
+        {'type': 'text', 'text': 'Return JSON'},
+        {'type': 'image_url', 'image_url': {'url': 'https://example.com/t.png', 'detail': 'high'}},
+        {'type': 'text', 'text': 'Describe the image'},
+    ]
+    message = AgentModelMessage.model_validate({'role': 'user', 'content_parts': parts})
+    values = [value async for value in client.stream_agent((message,), ())]
+    assert ''.join(value.text for value in values) == '{}'
+    upstream = json.loads(requests[0].content)
+    assert upstream['messages'] == [{'role': 'user', 'content': parts}]
+    assert upstream['response_format'] == {'type': 'json_object'}
+    assert upstream['thinking_budget'] == budget
+    assert upstream['enable_thinking'] is True
+
+
+async def test_token_plan_glm_uses_default_when_client_requests_thinking_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests = transport(monkeypatch, [frame({'content': 'OK'}, 'stop')])
+    client = openai_chat.OpenAIChatProvider(
+        base_url='https://zhenze-huhehaote.cmecloud.cn/tokenplan/v1',
+        api_key='fixture',
+        model='GLM-5.3',
+        max_output_tokens=100000,
+        timeout_seconds=2,
+        options={'thinking_enabled': False, 'reasoning_effort': 'none'},
+    )
+    values = [value async for value in client.stream_agent((AgentModelMessage(role='user', content='test'),), ())]
+    assert ''.join(value.text for value in values) == 'OK'
+    upstream = json.loads(requests[0].content)
+    assert {'thinking', 'enable_thinking', 'reasoning_effort'}.isdisjoint(upstream)
 
 
 @pytest.mark.parametrize(
@@ -235,3 +279,45 @@ async def test_finished_response_with_observed_usage_does_not_wait_for_keepalive
         )
     ]
     assert values[-1].input_tokens == 4 and values[-1].output_tokens == 1 and closed == [True]
+
+
+async def test_provider_wire_media_schema_and_logprobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    token = {'token': 'OK', 'logprob': -0.25, 'bytes': [79, 75], 'top_logprobs': []}
+    event = {
+        'choices': [
+            {
+                'index': 0,
+                'delta': {'content': 'OK'},
+                'finish_reason': 'stop',
+                'logprobs': {'content': [token], 'refusal': None},
+            }
+        ]
+    }
+    requests = transport(monkeypatch, [event])
+    output_format = {'type': 'json_schema', 'json_schema': {'name': 'result', 'schema': {'type': 'object'}}}
+    client = openai_chat.OpenAIChatProvider(
+        base_url='https://provider.invalid/v1',
+        api_key='fixture',
+        model='local',
+        max_output_tokens=32,
+        timeout_seconds=2,
+        options={'response_format': output_format, 'logprobs': True, 'top_logprobs': 1, 'seed': 7},
+    )
+    parts = [
+        {'type': 'text', 'text': 'Read the inputs'},
+        {'type': 'input_audio', 'input_audio': {'data': 'UklGRg==', 'format': 'wav'}},
+        {'type': 'video_url', 'video_url': {'url': 'https://example.com/fixture.mp4'}},
+        {'type': 'file', 'file': {'filename': 'sample.pdf', 'file_data': 'data:application/pdf;base64,JVBERg=='}},
+    ]
+    message = AgentModelMessage.model_validate({'role': 'user', 'content_parts': parts})
+    values = [value async for value in client.stream_agent((message,), ())]
+    captured = json.loads(next(value.result['logprobs_json'] for value in values if value.result))
+    assert captured == {'content': [token]}
+    upstream = json.loads(requests[0].content)
+    assert upstream['messages'] == [{'role': 'user', 'content': parts}]
+    assert {key: upstream[key] for key in ('response_format', 'logprobs', 'top_logprobs', 'seed')} == {
+        'response_format': output_format,
+        'logprobs': True,
+        'top_logprobs': 1,
+        'seed': 7,
+    }

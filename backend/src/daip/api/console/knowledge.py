@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, Request, Response
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from daip.api.common.pagination import MAX_CURSOR_LENGTH, decode_cursor, encode_cursor
+from daip.api.common.platform_access import console_access
 from daip.modules.knowledge.public import (
     NATIVE_FORMATS,
     AttachmentImport,
@@ -38,6 +39,7 @@ router = APIRouter(prefix='/api/knowledge', tags=['knowledge'])
 
 
 @router.get('/capabilities')
+@console_access('knowledge:read')
 async def capabilities(
     container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> dict[str, object]:
@@ -58,6 +60,7 @@ async def capabilities(
 
 
 @router.get('/bases')
+@console_access('knowledge:read')
 async def bases(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -68,6 +71,7 @@ async def bases(
 
 
 @router.get('/available')
+@console_access('knowledge:read')
 async def available(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -82,6 +86,7 @@ async def available(
 
 
 @router.post('/bases', status_code=201)
+@console_access('knowledge:create')
 async def create(
     body: BaseCreate, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> BaseInfo:
@@ -90,6 +95,7 @@ async def create(
 
 
 @router.get('/bases/{base_id}')
+@console_access('knowledge:read')
 async def get_base(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> BaseInfo:
@@ -97,6 +103,7 @@ async def get_base(
 
 
 @router.patch('/bases/{base_id}')
+@console_access('knowledge:update')
 async def patch_base(
     base_id: UUID,
     body: BasePatch,
@@ -109,6 +116,7 @@ async def patch_base(
 
 
 @router.patch('/bases/{base_id}/settings')
+@console_access('knowledge:update')
 async def configure(
     base_id: UUID,
     body: KnowledgeSettings,
@@ -120,6 +128,7 @@ async def configure(
 
 
 @router.get('/bases/{base_id}/acl')
+@console_access('knowledge:read')
 async def acl(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> BaseAclInfo:
@@ -127,6 +136,7 @@ async def acl(
 
 
 @router.get('/bases/{base_id}/folders')
+@console_access('knowledge:read')
 async def folders(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[FolderInfo]:
@@ -134,6 +144,7 @@ async def folders(
 
 
 @router.post('/bases/{base_id}/folders', status_code=201)
+@console_access('knowledge:create')
 async def create_folder(
     base_id: UUID,
     body: FolderCreate,
@@ -146,6 +157,7 @@ async def create_folder(
 
 
 @router.patch('/bases/{base_id}/folders/{folder_id}')
+@console_access('knowledge:update')
 async def rename_folder(
     base_id: UUID,
     folder_id: UUID,
@@ -159,6 +171,7 @@ async def rename_folder(
 
 
 @router.post('/bases/{base_id}/uploads', status_code=201, openapi_extra={'x-transport-policy': 'binary_file'})
+@console_access('knowledge:import')
 async def upload(
     base_id: UUID,
     request: Request,
@@ -179,6 +192,7 @@ async def upload(
 
 
 @router.get('/bases/{base_id}/uploads/requests/{request_id}')
+@console_access('knowledge:read')
 async def upload_status(
     base_id: UUID,
     request_id: UUID,
@@ -198,6 +212,7 @@ async def upload_status(
         }
     },
 )
+@console_access('knowledge:read')
 async def documents(
     base_id: UUID,
     response: Response,
@@ -232,6 +247,7 @@ async def documents(
 
 
 @router.get('/bases/{base_id}/documents/visibility')
+@console_access('knowledge:read')
 async def document_visibility(
     base_id: UUID,
     container: ContainerDependency,
@@ -243,6 +259,7 @@ async def document_visibility(
 
 
 @router.delete('/bases/{base_id}/uploads/{upload_id}', status_code=204)
+@console_access('knowledge:delete')
 async def remove_upload(
     base_id: UUID,
     upload_id: UUID,
@@ -257,6 +274,7 @@ async def remove_upload(
 
 
 @router.post('/bases/{base_id}/documents', status_code=202)
+@console_access('knowledge:import')
 async def import_documents(
     base_id: UUID,
     body: DocumentImport,
@@ -268,6 +286,7 @@ async def import_documents(
 
 
 @router.post('/bases/{base_id}/documents/{document_id}/rechunk', status_code=202)
+@console_access('knowledge:update')
 async def rechunk(
     base_id: UUID,
     document_id: UUID,
@@ -291,6 +310,7 @@ async def rechunk(
 
 
 @router.get('/jobs/{job_id}')
+@console_access('knowledge:read')
 async def get_job(
     job_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> JobInfo:
@@ -298,6 +318,7 @@ async def get_job(
 
 
 @router.post('/jobs/{job_id}/cancel')
+@console_access('knowledge:import')
 async def cancel_job(
     job_id: UUID,
     body: EmptyRequest,
@@ -310,6 +331,7 @@ async def cancel_job(
 
 
 @router.get('/bases/{base_id}/documents/{document_id}/preview')
+@console_access('knowledge:read')
 async def preview(
     base_id: UUID,
     document_id: UUID,
@@ -320,6 +342,7 @@ async def preview(
 
 
 @router.post('/bases/{base_id}/query', status_code=202)
+@console_access('knowledge:query')
 async def query(
     base_id: UUID,
     body: QueryRequest,
@@ -332,6 +355,7 @@ async def query(
 
 
 @router.get('/preparations/{intent_id}')
+@console_access()
 async def preparation(
     intent_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> PreparationInfo:
@@ -339,6 +363,7 @@ async def preparation(
 
 
 @router.post('/preparations/{intent_id}/cancel')
+@console_access()
 async def cancel_preparation(
     intent_id: UUID,
     body: EmptyRequest,
@@ -353,6 +378,7 @@ async def cancel_preparation(
 
 
 @router.get('/bases/{base_id}/jobs')
+@console_access('knowledge:read')
 async def jobs(
     base_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> list[JobInfo]:
@@ -360,6 +386,7 @@ async def jobs(
 
 
 @router.post('/bases/{base_id}/rebuild', status_code=202)
+@console_access('knowledge:rebuild')
 async def rebuild(
     base_id: UUID,
     body: JobRequest,
@@ -381,6 +408,7 @@ async def rebuild(
 
 
 @router.delete('/bases/{base_id}/documents/{document_id}', status_code=202)
+@console_access('knowledge:delete')
 async def delete_document(
     base_id: UUID,
     document_id: UUID,
@@ -404,6 +432,7 @@ async def delete_document(
 
 
 @router.delete('/bases/{base_id}/folders/{folder_id}', status_code=202)
+@console_access('knowledge:delete')
 async def delete_folder(
     base_id: UUID,
     folder_id: UUID,
@@ -427,6 +456,7 @@ async def delete_folder(
 
 
 @router.delete('/bases/{base_id}', status_code=202)
+@console_access('knowledge:delete')
 async def delete_base(
     base_id: UUID,
     body: JobRequest,
@@ -448,6 +478,7 @@ async def delete_base(
 
 
 @router.post('/bases/{base_id}/attachments', status_code=202)
+@console_access('knowledge:import')
 async def add_attachment(
     base_id: UUID,
     body: AttachmentImport,
@@ -458,6 +489,7 @@ async def add_attachment(
 
 
 @router.get('/bases/{base_id}/documents/{document_id}/download')
+@console_access('knowledge:read')
 async def download(
     base_id: UUID,
     document_id: UUID,
@@ -476,6 +508,7 @@ async def download(
 
 
 @router.get('/bases/{base_id}/references')
+@console_access('knowledge:read')
 async def references(
     base_id: UUID,
     container: ContainerDependency,
@@ -486,6 +519,7 @@ async def references(
 
 
 @router.get('/bases/{base_id}/migration')
+@console_access('knowledge:read')
 async def migration_preview(
     base_id: UUID,
     container: ContainerDependency,
@@ -496,6 +530,7 @@ async def migration_preview(
 
 
 @router.post('/bases/{base_id}/migration', status_code=202)
+@console_access('knowledge:update')
 async def migration_confirm(
     base_id: UUID,
     body: MigrationRequest,
@@ -506,6 +541,7 @@ async def migration_confirm(
 
 
 @router.get('/bases/{base_id}/uploads')
+@console_access('knowledge:read')
 async def pending_uploads(
     base_id: UUID,
     container: ContainerDependency,

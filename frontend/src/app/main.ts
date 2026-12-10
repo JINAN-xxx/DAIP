@@ -21,6 +21,10 @@ import { accessRedirect } from './access.ts'
 migrateBrandStorage()
 initializeLightTheme()
 setIdentitySessionBoundary(clearAssistantPendingExcept)
+http.bindAccount(
+  () => identity.value?.id,
+  () => void restoreIdentity(true).catch(() => undefined)
+)
 http.setUnauthorizedHandler(() => {
   clearIdentity()
   if (!router.currentRoute.value.meta.public) void router.replace('/login')
@@ -38,7 +42,8 @@ watch(identity, (current, previous) => {
   if (
     current &&
     previous &&
-    (current.is_admin !== previous.is_admin ||
+    (current.id !== previous.id ||
+      current.is_admin !== previous.is_admin ||
       JSON.stringify(current.permissions) !== JSON.stringify(previous.permissions))
   ) {
     const destination = accessRedirect(router.currentRoute.value, current)

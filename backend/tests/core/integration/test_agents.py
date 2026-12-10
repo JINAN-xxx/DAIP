@@ -11,6 +11,7 @@ from tests.core.integration.test_public_protocol import drive, provision
 from tests.core.permission_support import (
     member_agent_work_permissions,  # noqa: F401 - registered by pytest through usefixtures
 )
+from tests.core.provider import ProviderServer
 
 
 def config(model_id: str, **changes: object) -> dict[str, object]:
@@ -347,7 +348,9 @@ async def test_public_agent_reasoning_json_sse_and_revocation(
 
 
 @pytest.mark.asyncio
-async def test_public_chat_cannot_exceed_selected_model(admin: httpx.AsyncClient, model_id: str, app: object) -> None:
+async def test_public_chat_caps_output_at_selected_model_limit(
+    admin: httpx.AsyncClient, model_id: str, app: object, provider: ProviderServer
+) -> None:
     _, key = await provision(admin, model_id)
     result = await drive(
         app.state.container,
@@ -359,7 +362,8 @@ async def test_public_chat_cannot_exceed_selected_model(admin: httpx.AsyncClient
             )
         ),
     )
-    assert result.status_code == 400, result.text
+    assert result.status_code == 200, result.text
+    assert provider.requests[-1]['max_completion_tokens'] == 64
 
 
 @pytest.mark.asyncio

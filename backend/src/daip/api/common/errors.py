@@ -7,9 +7,48 @@ from starlette.exceptions import HTTPException
 
 from daip.api.common.resource_protocol import is_resource, resource_error
 from daip.api.inference.errors import error_payload
+from daip.api.inference.response_api import ResponseBody
+from daip.api.inference.schemas import ChatBody
 from daip.shared.errors import AppError
 
 logger = logging.getLogger(__name__)
+
+CHAT_PARAMETER_NAMES = (
+    frozenset(ChatBody.model_fields)
+    | frozenset(ResponseBody.model_fields)
+    | {
+        'tools',
+        'tool_choice',
+        'parallel_tool_calls',
+        'response_format',
+        'reasoning_content',
+        'n',
+        'metadata',
+        'max_output_tokens',
+        'functions',
+        'function_call',
+        'service_tier',
+        'store',
+    }
+)
+
+
+def chat_invalid_parameters(error: RequestValidationError) -> list[str]:
+    fields: set[str] = set()
+    for item in error.errors():
+        match item.get('loc', ()):
+            case ('body', 'messages', int(), str(name), *_) if name in {
+                'role',
+                'content',
+                'tool_calls',
+                'tool_call_id',
+                'reasoning_content',
+                'name',
+            }:
+                fields.add(f'messages.{name}')
+            case ('body', str(field), *_) if field in CHAT_PARAMETER_NAMES:
+                fields.add(field)
+    return sorted(fields)
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -69,7 +108,19 @@ def install_error_handlers(app: FastAPI) -> None:
         if is_resource(_request.scope):
             return resource_error(_request, 'invalid_request', '请求字段无效', 422)
         if _request.url.path.startswith('/v1/'):
-            return JSONResponse(error_payload('invalid_request', 'Invalid request fields', 400), status_code=400)
+            params = (
+                chat_invalid_parameters(_error)
+                if _request.url.path in {'/v1/chat/completions', '/v1/responses'}
+                else []
+            )
+            message = 'Invalid request fields'
+            if params:
+                message = f'{message}: {", ".join(params)}'
+                logger.info('Chat completion rejected request fields %s', ', '.join(params))
+            return JSONResponse(
+                error_payload('invalid_request', message, 400, param=params[0] if params else None),
+                status_code=400,
+            )
         # FastAPI's default response includes raw request input, including secrets.
         return JSONResponse({'error': {'code': 'invalid_request', 'message': '请求字段无效'}}, status_code=422)
 

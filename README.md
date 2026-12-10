@@ -50,7 +50,7 @@ Vue 3 前端通过 FastAPI 使用平台服务。后端采用模块化单体，�
 
 ### 工作空间
 
-上传资料并提交目标，任务 Agent 按需读取文件、维护计划或请求补充信息。启用沙盒并获得相应授权后，可以分析数据、运行技能包脚本并交付可预览、下载的文件。任务支持从检查点和工作快照继续，部署后也可按需配置公开网页搜索。[工作空间任务 Agent](docs/api/workspace-agent.md) · [工作空间执行环境](docs/deployment/workspace-sandbox.md)
+上传资料并提交目标，任务 Agent 按需读取文件、维护计划或请求补充信息。启用沙盒并获得相应授权后，可以分析数据、运行技能包脚本并交付可预览、下载的文件。创建时保存首轮技能选择，后续按轮选择技能。任务支持从检查点和工作快照继续，执行记录分别显示命令输出与快照保存结果。部署后也可按需配置公开网页搜索。[工作空间任务 Agent](docs/api/workspace-agent.md) · [工作空间执行环境](docs/deployment/workspace-sandbox.md)
 
 ### 平台管理
 
@@ -93,8 +93,10 @@ curl --fail http://127.0.0.1:19080/health/ready
 | 协议入口 | 用途 | 鉴权 |
 | --- | --- | --- |
 | /api | 网页控制台 | 登录会话 Cookie |
-| /v1 | OpenAI 兼容模型直调、智能体会话和 MCP 工具网关 | Bearer API Key |
+| /v1 | OpenAI 兼容模型直调（Chat Completions 和 Responses）、智能体会话和 MCP 工具网关 | Bearer API Key |
 | /api/v1 | 文件、知识库、技能与异步操作 | Bearer API Key、Scope 与资源授权 |
+
+使用同一把密钥调用 `GET /v1/models` 获取可用模型 ID，或通过 `GET /v1/models/{model_id}` 查询授权模型详情。向量接口兼容 OpenAI SDK 默认的 Base64 编码，也支持浮点数组返回和 Token ID 输入。[模型 API 接入指南](docs/api/model-inference.md)
 
 ~~~bash
 export ORIGIN='http://127.0.0.1:19080'
@@ -127,7 +129,9 @@ curl "$ORIGIN/v1/chat/completions" \
 backend/
   src/daip/api/            Console、推理、资源三组 HTTP 协议
   src/daip/application/    用例、事务和跨模块协作
-  src/daip/modules/        领域规则与供应商适配
+  src/daip/modules/        领域规则、数据访问与公开接口
+  src/daip/infrastructure/ 外部服务适配与沙盒访问
+  src/daip/bootstrap/      应用装配与启动检查
   src/daip/runtime/        持久运行、租约与 Outbox
   src/daip/worker/         独立任务执行与恢复
   migrations/              数据库迁移
@@ -158,4 +162,4 @@ deploy.sh / dev.sh         镜像部署 / 源码运行入口
 
 项目采用 [MIT License](LICENSE)。再分发时保留原有版权与许可声明。
 
-感谢 RuoYi / 智衡原项目的界面基础，以及 FastAPI、Vue、Ant Design Vue、LangChain、Milvus、LightRAG、MinerU 和 OpenSandbox 等项目。第三方代码、模型和容器镜像遵循各自许可证，见[第三方说明](THIRD_PARTY_NOTICES.md)。
+感谢 RuoYi 与上游前端项目提供的界面基础，以及 FastAPI、Vue、Ant Design Vue、LangChain、Milvus、LightRAG、MinerU 和 OpenSandbox 等项目。第三方代码、模型和容器镜像遵循各自许可证，见[第三方说明](THIRD_PARTY_NOTICES.md)。

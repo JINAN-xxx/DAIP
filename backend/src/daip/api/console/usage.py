@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.platform_access import console_access
 from daip.modules.billing.public import (
     DepartmentUsageMember,
     DepartmentUsageRecord,
@@ -20,6 +21,7 @@ router = APIRouter(prefix='/api/usage', tags=['usage'])
 
 
 @router.get('')
+@console_access(any_permissions=('platform:usage:read', 'ai:credits:read'))
 async def usage(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -58,6 +60,7 @@ async def _department_scope(
 
 
 @router.get('/department')
+@console_access(any_permissions=('platform:usage:department_usage', 'platform:usage:department_usage_tree'))
 async def department_usage(
     container: ContainerDependency,
     principal: PrincipalDependency,
@@ -105,6 +108,7 @@ async def department_usage(
 
 
 @router.get('/department/{run_id}')
+@console_access(any_permissions=('platform:usage:department_usage', 'platform:usage:department_usage_tree'))
 async def department_record(
     run_id: UUID, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
 ) -> DepartmentUsageRecord:
@@ -118,6 +122,7 @@ async def department_record(
 
 
 @router.post('/{run_id}/reconcile')
+@console_access(any_permissions=('ai:credits:reconcile',))
 async def reconcile(
     run_id: UUID,
     body: TokenReconcile,

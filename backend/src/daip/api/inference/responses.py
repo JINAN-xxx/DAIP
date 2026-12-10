@@ -5,10 +5,21 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from daip.api.inference.schemas import ChatToolCall
 from daip.runtime.contracts import RunError, RunStatus
 
 
+class PromptTokensDetails(BaseModel):
+    cached_tokens: int
+
+
+class CompletionTokensDetails(BaseModel):
+    reasoning_tokens: int
+
+
 class TokenUsage(BaseModel):
+    prompt_tokens_details: PromptTokensDetails | None = None
+    completion_tokens_details: CompletionTokensDetails | None = None
     prompt_tokens: int | None = Field(description='已确认的输入 Token 数；供应商未提供时为 null')
     completion_tokens: int | None = Field(description='已确认的输出 Token 数；供应商未提供时为 null')
     total_tokens: int | None = Field(description='输入与输出合计；任一未确认时为 null')
@@ -16,14 +27,16 @@ class TokenUsage(BaseModel):
 
 class CompletionMessage(BaseModel):
     role: Literal['assistant']
-    content: str = Field(description='模型回复正文')
+    content: str | None = Field(description='模型回复正文。仅返回工具调用时可为空。')
+    tool_calls: list[ChatToolCall] | None = Field(default=None, description='客户端要执行的函数调用。')
     reasoning_content: str | None = Field(default=None, description='供应商提供时返回的推理文本')
 
 
 class CompletionChoice(BaseModel):
     index: int
     message: CompletionMessage
-    finish_reason: str = Field(description='结束原因，例如 stop 或 length')
+    logprobs: dict[str, object] | None = None
+    finish_reason: str = Field(description='结束原因，例如 stop、length 或 tool_calls')
 
 
 class CompletionResponse(BaseModel):
@@ -72,7 +85,7 @@ class AgentRequestStatus(BaseModel):
 class EmbeddingItem(BaseModel):
     object: Literal['embedding']
     index: int = Field(description='对应输入文本的序号')
-    embedding: list[float] = Field(description='该输入的向量')
+    embedding: list[float] | str = Field(description='该输入的浮点向量或 Base64 小端 Float32 数据。')
 
 
 class EmbeddingResponse(BaseModel):

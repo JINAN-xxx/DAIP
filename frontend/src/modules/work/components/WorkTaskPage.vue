@@ -75,6 +75,7 @@ const props = defineProps<{
   mutating: boolean
   detachInput: (fileId: string) => Promise<boolean>
   initialMessage?: string
+  initialSkillSlugs?: string[]
 }>()
 const emit = defineEmits<{
   cancel: []
@@ -88,6 +89,7 @@ const emit = defineEmits<{
   status: [status: WorkStatus]
 }>()
 const message = ref(props.initialMessage ?? ''),
+  turnSkills = ref([...(props.initialSkillSlugs ?? [])]),
   fileInput = ref<HTMLInputElement | null>(null)
 const composerSurface = ref<InstanceType<typeof ConversationComposer> | null>(null)
 const editorOpen = ref(false),
@@ -117,7 +119,8 @@ const showComposer = computed(
   () => isAgent.value && props.task.status === 'active' && (props.canRun || props.stoppable)
 )
 const canAddFiles = computed(() => props.canRun && !props.locked)
-const canUseSkills = computed(() => props.canEdit && canUseCapability('skills', 'use'))
+const canUseSkills = computed(() => props.canRun && canUseCapability('skills', 'use'))
+const canConfigureSkills = computed(() => props.canEdit && canUseCapability('skills', 'use'))
 const skillSlugs = computed(() => props.task.configuration?.skillSlugs ?? [])
 const legacyMembers = computed(() => [
   ...new Set(props.task.members.map((member) => member.agentNameSnapshot))
@@ -199,6 +202,12 @@ watch(
     if (!message.value && value) message.value = value
   }
 )
+watch(
+  () => props.initialSkillSlugs,
+  (slugs) => {
+    if (!turnSkills.value.length && slugs?.length) turnSkills.value = [...slugs]
+  }
+)
 function send(): void {
   if (!canSend.value) return
   if (!message.value.trim() && props.task.executionState === 'paused') {
@@ -206,9 +215,13 @@ function send(): void {
     return
   }
   const content = message.value.trim()
+  const skills = canUseSkills.value ? [...turnSkills.value] : []
   message.value = ''
-  emit('send', { message: content }, () => {
+  turnSkills.value = []
+  skillsOpen.value = false
+  emit('send', { message: content, skillSlugs: skills }, () => {
     if (!message.value) message.value = content
+    if (!turnSkills.value.length) turnSkills.value = skills
   })
 }
 function keydown(event: KeyboardEvent): void {
@@ -300,7 +313,7 @@ async function removeInput(file: WorkInput): Promise<void> {
                 @click="modelOpen = true"
                 ><RobotOutlined aria-hidden="true" />选择模型</AMenuItem
               ><AMenuItem
-                v-if="isAgent && canEdit && !showComposer && canUseCapability('skills', 'use')"
+                v-if="isAgent && canConfigureSkills && !showComposer"
                 :disabled="locked || mutating"
                 @click="skillsOpen = true"
                 ><ThunderboltOutlined aria-hidden="true" />选择技能</AMenuItem
@@ -428,10 +441,8 @@ async function removeInput(file: WorkInput): Promise<void> {
             <SkillPicker
               v-if="canUseSkills"
               v-model:open="skillsOpen"
-              :slugs="skillSlugs"
-              :disabled="(locked && !mutating) || !canEdit"
-              :busy="mutating"
-              @update:slugs="selectSkills"
+              v-model:slugs="turnSkills"
+              :disabled="locked || mutating"
               @dismiss="composerSurface?.focus()"
             />
           </template>
@@ -457,10 +468,10 @@ async function removeInput(file: WorkInput): Promise<void> {
               />
             </div>
             <WorkSelectedSkills
-              :slugs="skillSlugs"
+              :slugs="turnSkills"
               :options="options"
-              :disabled="locked || mutating || !canEdit"
-              @remove="selectSkills(skillSlugs.filter((slug) => slug !== $event))"
+              :disabled="locked || mutating"
+              @remove="turnSkills = turnSkills.filter((slug) => slug !== $event)"
             />
           </template>
           <template #tools>

@@ -17,7 +17,8 @@ function parseUser(value: unknown): User {
     permissions: user.permissions === undefined ? [] : list(string)(user.permissions)
   }
 }
-export const getCurrentUser = () => http.request('/auth/me', { decode: parseUser })
+export const getCurrentUser = () =>
+  http.request('/auth/me', { checkAccount: false, decode: parseUser })
 export const authenticate = (username: string, password: string, signal: AbortSignal) =>
   http.request('/auth/login', {
     method: 'POST',

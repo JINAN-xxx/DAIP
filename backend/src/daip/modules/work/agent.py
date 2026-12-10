@@ -460,7 +460,14 @@ class WorkAgentStore:
                 status='pending',
                 run_id=run.id,
                 fingerprint=fingerprint,
-                audit={'configuration': dict(task.configuration)},
+                audit={
+                    'configuration': {
+                        **task.configuration,
+                        'skill_slugs': body.skill_slugs
+                        if body.skill_slugs is not None
+                        else task.configuration.get('skill_slugs', []),
+                    }
+                },
             )
         )
         if not task.goal and body.message:

@@ -154,7 +154,7 @@ FIELD_DESCRIPTIONS = {
     'frequency_penalty': '频率惩罚，用于降低高频重复。',
     'stop': '触发停止的文本序列，可以传单个字符串或字符串数组。',
     'input': '待向量化的文本，可传单条字符串或字符串数组。',
-    'encoding_format': '向量编码格式，当前使用 float。',
+    'encoding_format': '向量返回格式。float 为浮点数组，base64 为小端 Float32 的 Base64 字符串。',
     'dimensions': '指定输出向量维度，需由所选模型支持。',
     'documents': '参与重排的候选文档列表。',
     'top_n': '重排后最多返回的候选数量。',
@@ -183,14 +183,35 @@ SCHEMA_DESCRIPTIONS = {
     },
     'UserResponse': {'id': '当前 DAIP 账号的 UUID，可作为智能体接口的 user。'},
     'CompletionChoice': {'message': '这一条候选回复的角色、正文和可选推理文本。'},
-    'ChatBody': {'user': '可选的调用方用户标识，用于关联调用。'},
+    'ChatBody': {
+        'user': '可选的调用方用户标识，用于关联调用。',
+        'n': '候选回复数量，支持 1。',
+        'metadata': '接受客户端提供的字符串键值对。',
+    },
+    'ResponseBody': {
+        'instructions': '当前请求的开发者指令。',
+        'stream': '为 true 时返回 Responses 命名事件。',
+        'store': '使用 false 或省略。多轮调用通过 input 回传历史。',
+        'background': '使用 false 或省略。响应在当前请求内返回。',
+        'previous_response_id': '省略。续聊时在 input 中提供历史消息和工具结果。',
+        'tools': '客户端可执行的函数清单。每项使用扁平格式，包含 type、name 和 parameters。',
+        'tool_choice': '选择自动调用、禁用、必须调用或指定函数。',
+        'text': '通过 format 指定文本、JSON 对象或 JSON Schema 输出。',
+        'max_output_tokens': '本轮输出上限，实际值以模型配置为上限。',
+        'metadata': '由客户端提供，并在响应中返回。',
+    },
     'OperationInfo': {'result': '当前任务的结果。知识检索成功后可在其中读取命中片段。'},
 }
 
 OPERATION_DESCRIPTIONS = {
     ('get', '/v1/models'): '列出当前密钥获准调用的模型。发送模型请求时使用列表中的 id。',
-    ('post', '/v1/embeddings'): '将文本转换成向量，可提交单条文本或批量文本。',
-    ('post', '/v1/rerank'): '按与查询的相关性重排候选文档，并返回原候选序号。',
+    ('get', '/v1/models/{model_id}'): '查询当前密钥授权且可调用的指定模型。',
+    ('post', '/v1/embeddings'): '将单条或批量文本、Token ID 序列转换为向量，支持 float 和 base64。',
+    ('post', '/v1/rerank'): '按相关性分数降序返回最多 top_n 条候选，同分时按原候选序号排序。',
+    (
+        'get',
+        '/api/v1/knowledge-bases/{base_id}/folders/{folder_id}',
+    ): '读取指定文件夹及其当前版本 ETag，可使用创建响应中的 Location 地址。',
     ('get', '/v1/agents/{agent_id}/conversations'): '列出指定 user 的对话，可用最后一个会话 ID 继续分页。',
     (
         'get',

@@ -108,10 +108,14 @@ class WorkRunService:
                 result.append(summary)
         return result
 
+    async def preparation_id(self, session: AsyncSession, task_id: UUID) -> UUID | None:
+        if self.knowledge is None:
+            return None
+        return await self.knowledge.store.current(session, 'work_turn', task_id)
+
     async def detail(self, session: AsyncSession, principal: Principal, task_id: UUID) -> TaskDetail:
         detail = await self.work.detail(session, principal, task_id)
-        if self.knowledge:
-            detail.preparation_id = await self.knowledge.store.current(session, 'work_turn', task_id)
+        detail.preparation_id = await self.preparation_id(session, task_id)
         owner = await self.owner(session, principal, task_id)
         available = {item.id for item in await self.available(session, owner)}
         if self.knowledge:
