@@ -96,6 +96,14 @@ class PermissionTreeRegressions(AdminRegressions):
 
     async def test_module_all_does_not_enable_credentials_or_other_modules(self):
         dialog=await self.new_role()
+        nav = dialog.get_by_role('navigation', name='权限模块', exact=True)
+        platform = nav.locator('.permission-nav__group').filter(
+            has=self.page.get_by_role('heading', name='平台功能', exact=True)
+        )
+        await expect(platform.get_by_role('button', name=re.compile('^凭据管理'))).to_be_visible()
+        model_entries = await platform.get_by_role('button').all_text_contents()
+        model_index = next(index for index, entry in enumerate(model_entries) if entry.strip().startswith('模型目录'))
+        self.assertTrue(model_entries[model_index + 1].strip().startswith('凭据管理'))
         models=await self.choose_module(dialog,'模型目录')
         await models.get_by_role('switch',name='开启模型目录').click()
         await models.get_by_role('checkbox',name='全选模型目录',exact=True).check()

@@ -27,6 +27,7 @@ MODULE_DEFINITIONS = (
     ('platform', 'work', '工作空间', ('read', 'use', 'create', 'update', 'delete', 'execute_code')),
     ('platform', 'mcp', 'MCP', ('read', 'use', 'configure', 'grant', 'audit', 'publish')),
     ('platform', 'models', '模型目录', ('read', 'config_read', 'create', 'update', 'delete', 'toggle', 'test')),
+    ('ai', 'credentials', '凭据管理', ('read', 'create', 'update', 'delete', 'toggle')),
     ('platform', 'knowledge', '知识库', ('read', 'query', 'create', 'update', 'delete', 'import', 'rebuild', 'share')),
     ('platform', 'knowledge_settings', '知识库默认配置', ('read', 'update')),
     (
@@ -54,7 +55,6 @@ MODULE_DEFINITIONS = (
         ),
     ),
     ('platform', 'usage', '用量与调用', ('read', 'department_usage', 'department_usage_tree')),
-    ('ai', 'credentials', '凭据管理', ('read', 'create', 'update', 'delete', 'toggle')),
     ('ai', 'rates', '模型费率', ('read', 'create')),
     ('ai', 'credits', '积分与额度管理', ('read', 'adjust', 'configure', 'reconcile')),
     ('ai', 'storage', '存储管理', ('read', 'configure', 'inspect', 'maintain', 'acl', 'transfer', 'delete', 'parse')),
@@ -175,7 +175,7 @@ def catalog() -> list[dict[str, str]]:
     result = []
     for namespace, resource, label, actions in MODULE_DEFINITIONS:
         module = f'{namespace}:{resource}'
-        section = '平台功能' if namespace == 'platform' else '后台管理'
+        section = '平台功能' if namespace == 'platform' or module == 'ai:credentials' else '后台管理'
         common = {
             'module': module,
             'namespace': namespace,
