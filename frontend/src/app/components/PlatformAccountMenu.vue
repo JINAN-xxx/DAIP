@@ -2,7 +2,13 @@
 import WorkspaceDropdown from '../../shared/components/WorkspaceDropdown.vue'
 import { computed } from 'vue'
 import { Avatar as AAvatar, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
-import { DownOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons-vue'
+import {
+  DownOutlined,
+  FileTextOutlined,
+  LogoutOutlined,
+  SettingOutlined,
+  UserOutlined
+} from '@ant-design/icons-vue'
 import { identity } from '../../modules/identity/public.ts'
 import { canAccessAdmin } from '../../modules/admin/public.ts'
 import { RouterLink } from 'vue-router'
@@ -16,6 +22,20 @@ const displayName = computed(
   () => identity.value?.display_name.trim() || identity.value?.username || ''
 )
 const avatarLetter = computed(() => [...displayName.value][0]?.toUpperCase())
+
+function resolveGuideUrl(configuredUrl: string | undefined) {
+  if (configuredUrl?.trim()) {
+    try {
+      const url = new URL(configuredUrl)
+      if (url.protocol === 'https:' || url.protocol === 'http:') return url.href
+    } catch {
+      // A malformed deployment setting should leave the default entry usable.
+    }
+  }
+  return '/guide/'
+}
+
+const guideUrl = resolveGuideUrl(import.meta.env.VITE_GUIDE_URL)
 </script>
 <template>
   <div class="platform-account-menu" :class="[variant, { collapsed }]" aria-label="账户与通知">
@@ -49,6 +69,10 @@ const avatarLetter = computed(() => [...displayName.value][0]?.toUpperCase())
           ><AMenuItem v-if="canAccessAdmin(identity)" key="admin"
             ><RouterLink to="/admin"
               ><SettingOutlined aria-hidden="true" />后台管理</RouterLink
+            ></AMenuItem
+          ><AMenuItem key="guide"
+            ><a :href="guideUrl" target="_blank" rel="noopener noreferrer"
+              ><FileTextOutlined aria-hidden="true" />平台说明</a
             ></AMenuItem
           ><AMenuItem key="logout" @click="emit('logout')"
             ><LogoutOutlined aria-hidden="true" />退出登录</AMenuItem

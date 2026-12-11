@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY platform.html vite.platform.config.ts tsconfig.json ./
 COPY src/ ./src/
+ARG VITE_GUIDE_URL
 RUN npm run build:platform -- --outDir /build/dist
 
 FROM ${NGINX_IMAGE} AS runtime

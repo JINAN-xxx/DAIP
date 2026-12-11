@@ -43,6 +43,7 @@ services:
       ]
     environment:
       PLATFORM_API_TARGET: http://api:19090
+      VITE_GUIDE_URL: ${CORE_GUIDE_URL:-}
       PLATFORM_VITE_CACHE_DIR: /tmp/zhiheng-vite-cache
       PLATFORM_HMR_PORT: "${CORE_WEB_PORT:-19080}"
     volumes:

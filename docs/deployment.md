@@ -203,6 +203,23 @@ COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file "$CORE_ENV_FILE" \
 
 此组合配置在原端口提供 HTTPS，并为登录 Cookie 启用 Secure。网页、推理 API、资源 API 和 MCP 共用同一个 HTTPS 入口。客户端把 Base URL 改为 `https://`，沿用原来的路径和 API Key。
 
+## 平台说明入口
+
+平台账号菜单的「平台说明」默认在新标签页打开 `/guide/`。说明页支持免登录访问。说明页的「进入平台」链接返回当前站点根路径 `/`。两个方向都沿用浏览器当前的协议、域名和端口。
+
+使用同源入口时，将介绍站静态文件放在服务器的 `/srv/daip-intro/`，确保该目录直接包含 `index.html` 和 `assets/`。使用以下 Compose 覆盖配置挂载介绍站目录。
+
+```yaml
+services:
+  web:
+    volumes:
+      - /srv/daip-intro:/usr/share/nginx/html/guide:ro
+```
+
+构建包含新 Nginx 配置的 Web 镜像，然后用实例原有的环境文件、端口和 Compose 文件组合，加上此覆盖文件启动。更新介绍站时，替换挂载目录里的静态文件即可。
+
+文档单独托管时，在实例的环境文件中设置完整地址，例如 `CORE_GUIDE_URL=https://guide.example.com/`。重新构建并启动 Web 服务后，菜单会打开该地址。源码模式重建 `ui-source` 容器即可读取新值。生成独立说明站时，可设置 `DAIP_PLATFORM_URL` 为平台的完整地址，作为「进入平台」的跳转目标。
+
 ## Windows / WSL
 
 在 Linux 文件系统中克隆仓库，并在 WSL 内执行部署命令。Docker 守护进程和 WSL 需要持续运行；浏览器启动不能替代服务启动。
