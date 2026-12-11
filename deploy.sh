@@ -142,6 +142,12 @@ CORE_ENV_FILE="$(cd -- "$(dirname -- "$CORE_CONFIG")" && pwd)/$(basename -- "$CO
 export CORE_ENV_FILE
 export COMPOSE_DISABLE_ENV_FILE=1
 
+# Environment files created before the rename used the old project implicitly.
+if [[ ! -v CORE_COMPOSE_PROJECT ]] &&
+    ! grep -Eq '^[[:blank:]]*(export[[:blank:]]+)?CORE_COMPOSE_PROJECT[[:blank:]]*[:=]' "$CORE_ENV_FILE"; then
+  export CORE_COMPOSE_PROJECT=zhiheng-core
+fi
+
 CORE_COMPOSE=(docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml")
 if [[ "$CORE_ACR" == true ]]; then
   CORE_COMPOSE+=(--file "$CORE_ROOT/compose.acr.yaml")

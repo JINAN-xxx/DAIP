@@ -1,4 +1,4 @@
-name: ${CORE_COMPOSE_PROJECT:-zhiheng-core}
+name: ${CORE_COMPOSE_PROJECT:-daip-core}
 
 x-core-environment: &core-environment
   ZHIHENG_DATABASE_URL: postgresql+asyncpg://${CORE_DB_USER:-zhiheng_core}:${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the new core env file}@postgres:5432/${CORE_DB_NAME:-zhiheng_core}

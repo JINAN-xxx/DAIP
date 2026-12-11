@@ -31,9 +31,9 @@ PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redi
 
 ## 容器名称与既有数据
 
-新配置使用 `CORE_COMPOSE_PROJECT=daip-core`。Compose 创建 `daip-core-web-1`、`daip-core-api-1` 等容器，并使用 `daip-core_postgres-data` 等数据卷。可用 `./deploy.sh ps` 核对容器。
+Compose 默认项目名为 `daip-core`，`./deploy.sh init` 会将该值写入新实例的环境文件。Compose 创建 `daip-core-web-1`、`daip-core-api-1` 等容器，并使用 `daip-core_postgres-data` 等数据卷。可用 `docker compose ls -a` 核对已有项目。
 
-旧部署的环境文件若没有 `CORE_COMPOSE_PROJECT`，则继续使用 `zhiheng-core` 和原数据卷。升级时保留原项目名、数据库账号、业务桶名和密钥。只修改项目名再执行 `up` 会创建另一套容器和数据卷。已投入使用的实例如需更换前缀，应安排停机备份并迁移数据库、Redis、MinIO 和向量数据。
+升级时沿用原项目名、数据库账号、业务桶名和密钥。对于使用 `zhiheng-core` 且环境文件中未指定项目名的旧实例，`./deploy.sh` 保留原项目。若直接运行 `docker compose` 组合多个配置文件，请在该实例的环境文件中补上 `CORE_COMPOSE_PROJECT=zhiheng-core`，或沿用原有的 `-p zhiheng-core` 参数。更换项目名会创建另一套容器和数据卷。已有实例如需更换前缀，应安排停机备份并迁移数据库、Redis、MinIO 和向量数据。
 
 后端镜像内的 Python 包和服务启动入口均使用 `daip`。从仍使用 `python -m zhiheng` 的版本升级时，先沿用原部署的环境文件和构建选项重新构建镜像，再启动 API、Worker 和迁移服务。
 
