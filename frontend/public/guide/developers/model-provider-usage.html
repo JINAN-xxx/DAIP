@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模型用量返回 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header><div class="bar">
+    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="index.html" aria-current="true">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+  </div></header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="index.html">开发接入概览</a><a href="model-api.html">调用模型 API</a><a href="model-inference.html">模型 API 参考</a><a href="resources.html">调用资源 API</a><a href="resources-v1.html">资源 API 参考</a><a href="developer-keys.html">访问密钥与资源授权</a><a href="application-governance.html">应用治理与限速</a><a href="model-provider-usage.html" aria-current="page">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
+      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="index.html">开发接入概览</a><a href="model-api.html">调用模型 API</a><a href="model-inference.html">模型 API 参考</a><a href="resources.html">调用资源 API</a><a href="resources-v1.html">资源 API 参考</a><a href="developer-keys.html">访问密钥与资源授权</a><a href="application-governance.html">应用治理与限速</a><a href="model-provider-usage.html" aria-current="page">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+    </aside>
+    <main class="docs-article">
+      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>开发接入</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <h1>模型用量返回</h1>
+      <p>本页记录 OpenAI 兼容接口的用量归一规则。平台实际 Token 来自供应商返回的计量数据，文字长度与字节数只用于现有调用前预估，不能作为实际消费事实。</p>
+<p>项目记账口径为 <strong>1 积分 = 1 元人民币</strong>。Token 费率以“积分 / 百万 Token”配置，按调用时冻结的价格结算；本功能不自动同步供应商价格。</p>
+<p>积分计费停用时，新调用不要求价格或余额、不计算平台费用，也不预占积分或 Token。Token 只记录供应商确认的实际消耗，未知计量不会占用余额或额度；鉴权、授权、请求频率与并发规则继续生效。历史调用仍保留其原始计价快照。</p>
+<h2 id="接入范围">接入范围</h2>
+<p>现有模型连接继续使用 <code>openai_compatible</code>，按实际响应字段解析，不依赖模型名称或域名判断厂商，因此自建服务和转发域名也可复用。</p>
+<p>已核对的国内常见接入对象包括：DeepSeek、阿里百炼、火山方舟、硅基流动、智谱、Kimi、百度千帆、腾讯混元、MiniMax、阶跃星辰和讯飞星火。它们的 OpenAI 兼容对话接口提供基础用量定义，缓存、推理与流式细节取决于具体模型和接口版本。</p>
+<p>下列规则通过本地 HTTP 服务和真实 SDK 验证，不代表已使用上述每家厂商的付费账号逐个实测。DashScope 原生协议、Anthropic Messages、Responses 和讯飞 WebSocket 的完整请求与响应结构仍需各自的协议适配，不能仅靠重命名用量字段接入。</p>
+<h2 id="统一字段">统一字段</h2>
+<table>
+<thead>
+<tr>
+<th>平台字段</th>
+<th>接受的供应商字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入 <code>input_tokens</code></td>
+<td><code>usage.prompt_tokens</code>、兼容响应中的 <code>usage.input_tokens</code></td>
+</tr>
+<tr>
+<td>输出 <code>output_tokens</code></td>
+<td><code>usage.completion_tokens</code>、兼容响应中的 <code>usage.output_tokens</code></td>
+</tr>
+<tr>
+<td>缓存命中 <code>cache_tokens</code></td>
+<td><code>prompt_tokens_details.cached_tokens</code>、<code>input_tokens_details.cached_tokens</code>、DeepSeek 的 <code>prompt_cache_hit_tokens</code>、Kimi 的顶层 <code>cached_tokens</code></td>
+</tr>
+<tr>
+<td>推理 <code>reasoning_tokens</code></td>
+<td><code>completion_tokens_details.reasoning_tokens</code>、<code>output_tokens_details.reasoning_tokens</code></td>
+</tr>
+</tbody>
+</table>
+<p>缓存命中已经包含在输入 Token 内，推理明细不再叠加到输出 Token。Kimi 的 <code>cache_write_tokens</code> 不能当作缓存命中数。缓存写入、缓存存储、联网工具等额外项目不属于本轮新增计价项，不能据此声称已完整复现供应商账单。</p>
+<p>只有 JSON 非负整数是有效计数。<code>false</code>、字符串、浮点数、负数和 <code>null</code> 均不能转成真实的零。多个同义字段同时出现时必须一致；缓存命中不能超过输入数；同时报告 DeepSeek 缓存命中与未命中时，其和必须等于输入数。报告了完整输入、输出和合计时，三者必须一致。</p>
+<p>字段缺失或冲突保留未知；不根据 <code>total_tokens</code> 差值、可见回答长度或字节数补齐缺失的输入、输出。重排响应同时携带 <code>usage</code> 和 <code>meta.tokens</code> 时，两个位置提供的同义计数也必须一致。</p>
+<h2 id="流式对话">流式对话</h2>
+<p>请求继续使用 <code>stream: true</code> 和 <code>stream_options.include_usage: true</code>。兼容接口需要支持这项请求参数，平台不在失败后自动重试生成。</p>
+<p>用量可附在带 <code>finish_reason</code> 的结束块上，也可放在独立的统计块（<code>choices: []</code>）中。读取这些原始统计后再交给 SDK 转换回答文字，防止 SDK 将缺失字段合成为零或强制转换非法类型。</p>
+<p>中途逐块累计统计不作为最终结算依据。重复的末尾统计只使用最后一份，向执行器发送一次用量快照；不逐块累加。后续末尾统计无效时，也不能退回使用前一份有效统计。流中断且只有中途用量时，实际用量保留未知。已收到明确的末尾计量后发生传输异常时，保留供应商已确认的用量事实。</p>
+<h2 id="向量与重排">向量与重排</h2>
+<p>向量接口按每个实际 HTTP 批次汇总供应商报告的输入量，输出计数为零。任何批次缺失输入计量时，整次输入量保持未知；不能只记录最后一批，或者将未知批次按零相加。批次间缓存明细不完整时，不把部分缓存统计当作完整折扣依据。</p>
+<p>重排的输入、输出、缓存和推理通过同一规则归一。检索单元继续读取供应商的 <code>meta.billed_units.search_units</code>，独立于 Token 计数；缺少 Token 时，已确认的检索单元仍是有效事实。</p>
+<h2 id="自定义接口">自定义接口</h2>
+<table>
+<thead>
+<tr>
+<th>返回情况</th>
+<th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>对话协议与标准 <code>usage</code> 均兼容</td>
+<td>直接使用实际计量</td>
+</tr>
+<tr>
+<td>协议兼容，使用上表已识别的字段别名</td>
+<td>归一后使用实际计量</td>
+</tr>
+<tr>
+<td>只返回回答，没有有效计量</td>
+<td>回答可保留，计量标为未知，沿用既有待核对规则</td>
+</tr>
+<tr>
+<td>请求或响应结构完全不同</td>
+<td>需要专用协议适配</td>
+</tr>
+</tbody>
+</table>
+<p>自定义接口是否可计量，由协议和返回字段决定，与连接名称、厂商标签或域名是否官方无关。</p>
+<h2 id="智谱账户额度错误">智谱账户额度错误</h2>
+<p>智谱正式 API <code>open.bigmodel.cn</code> 返回 HTTP 429 且错误码为 <code>1113</code> 时，按<a href="https://docs.bigmodel.cn/cn/api/api-code">官方错误码定义</a>展示服务商账户余额或资源包不足，保持明确拒绝和零消费处理，不作为重排任务的瞬态限流重试。分类只读取官方域名与固定错误码，不透传厂商原始消息。其他域名或冲突、未知错误码仍保留通用错误分类。</p>
+<h2 id="官方文档">官方文档</h2>
+<ul>
+<li><a href="https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/">DeepSeek 对话接口</a></li>
+<li><a href="https://help.aliyun.com/zh/model-studio/stream">阿里百炼流式输出</a></li>
+<li><a href="https://docs.volcengine.com/docs/ark/chat-api?lang=zh">火山方舟 Chat API</a></li>
+<li><a href="https://docs.siliconflow.cn/docs/api/chat-completions-post">硅基流动对话接口</a></li>
+<li><a href="https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E5%AF%B9%E8%AF%9D%E8%A1%A5%E5%85%A8">智谱对话接口</a></li>
+<li><a href="https://platform.kimi.com/docs/api/chat">Kimi 对话接口</a></li>
+<li><a href="https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb">百度千帆文本生成</a></li>
+<li><a href="https://cloud.tencent.com/document/product/1729/111007">腾讯混元 OpenAI 兼容接口</a></li>
+<li><a href="https://platform.minimax.cn/docs/api-reference/text-chat-openai">MiniMax 对话接口</a></li>
+<li><a href="https://platform.stepfun.com/docs/zh/api-reference/chat/chat-completion-create">阶跃星辰 Chat Completions</a></li>
+<li><a href="https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html">讯飞星火 HTTP 接口</a></li>
+</ul>
+
+      <nav class="page-nav" aria-label="文章之间切换">
+        <a href="application-governance.html">← 应用治理与限速</a>
+        <a href="../mechanisms/index.html">机制阅读路径 →</a>
+      </nav>
+    </main>
+    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E6%8E%A5%E5%85%A5%E8%8C%83%E5%9B%B4">接入范围</a><a href="#%E7%BB%9F%E4%B8%80%E5%AD%97%E6%AE%B5">统一字段</a><a href="#%E6%B5%81%E5%BC%8F%E5%AF%B9%E8%AF%9D">流式对话</a><a href="#%E5%90%91%E9%87%8F%E4%B8%8E%E9%87%8D%E6%8E%92">向量与重排</a><a href="#%E8%87%AA%E5%AE%9A%E4%B9%89%E6%8E%A5%E5%8F%A3">自定义接口</a><a href="#%E6%99%BA%E8%B0%B1%E8%B4%A6%E6%88%B7%E9%A2%9D%E5%BA%A6%E9%94%99%E8%AF%AF">智谱账户额度错误</a><a href="#%E5%AE%98%E6%96%B9%E6%96%87%E6%A1%A3">官方文档</a></nav></aside>
+  </div>
+  <script src="../assets/docs-nav.js" defer></script>
+</body></html>

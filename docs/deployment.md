@@ -207,16 +207,16 @@ COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file "$CORE_ENV_FILE" \
 
 平台账号菜单的「平台说明」默认在新标签页打开 `/guide/`。说明页支持免登录访问。说明页的「进入平台」链接返回当前站点根路径 `/`。两个方向都沿用浏览器当前的协议、域名和端口。
 
-使用同源入口时，将介绍站静态文件放在服务器的 `/srv/daip-intro/`，确保该目录直接包含 `index.html` 和 `assets/`。使用以下 Compose 覆盖配置挂载介绍站目录。
+说明站由 `frontend/public/guide/` 随 Web 镜像构建发布。拉取新代码后，使用实例现有的 Compose 组合重新构建并启动 `web`。此前整站挂载到 `/usr/share/nginx/html/guide` 的实例，移除该条挂载后即可使用镜像里的说明站。
+
+需要提供 Windows 客户端下载时，把安装包 `DAIP-MAMA-2.0.24-next-x64-Setup.exe` 放到服务器的 `/srv/daip-downloads/`，并为 Web 服务追加只读挂载。上传完成后，首页会显示下载按钮。
 
 ```yaml
 services:
   web:
     volumes:
-      - /srv/daip-intro:/usr/share/nginx/html/guide:ro
+      - /srv/daip-downloads:/usr/share/nginx/html/guide/downloads:ro
 ```
-
-构建包含新 Nginx 配置的 Web 镜像，然后用实例原有的环境文件、端口和 Compose 文件组合，加上此覆盖文件启动。更新介绍站时，替换挂载目录里的静态文件即可。
 
 文档单独托管时，在实例的环境文件中设置完整地址，例如 `CORE_GUIDE_URL=https://guide.example.com/`。重新构建并启动 Web 服务后，菜单会打开该地址。源码模式重建 `ui-source` 容器即可读取新值。生成独立说明站时，可设置 `DAIP_PLATFORM_URL` 为平台的完整地址，作为「进入平台」的跳转目标。
 

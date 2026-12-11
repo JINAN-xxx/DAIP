@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>技能包与上架审批 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header><div class="bar">
+    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+  </div></header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="workbench.html">工作台与运行总览</a><a href="usage.html">平台使用指南</a><a href="model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="assistant-conversations.html">使用智能助手</a><a href="assistant-attachments.html">助手会话附件</a><a href="skills.html" aria-current="page">技能包与上架审批</a><a href="workspace-agent.html">工作空间任务</a><a href="mcp.html">MCP 工具集成</a><a href="knowledge-sharing.html">知识库共享与维护</a><a href="knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
+      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="workbench.html">工作台与运行总览</a><a href="usage.html">平台使用指南</a><a href="model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="assistant-conversations.html">使用智能助手</a><a href="assistant-attachments.html">助手会话附件</a><a href="skills.html" aria-current="page">技能包与上架审批</a><a href="workspace-agent.html">工作空间任务</a><a href="mcp.html">MCP 工具集成</a><a href="knowledge-sharing.html">知识库共享与维护</a><a href="knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+    </aside>
+    <main class="docs-article">
+      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>智能助手与工作空间</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <h1>技能包与上架审批</h1>
+      <h2 id="上传与试用">上传与试用</h2>
+<p>在「技能 → 我的技能」上传独立的 SKILL.md 或 ZIP。ZIP 中需要按规范放置有效的 SKILL.md，可以包含脚本、参考文件与模板。平台先预检内容，再由用户确认安装或更新。导入时校验文件路径、大小和包结构。</p>
+<h2 id="提交上架申请">提交上架申请</h2>
+<p>启用个人技能后，具备申请权限的用户可为当前修订提交上架。审批人下载送审包检查脚本和附件。通过后，团队在「平台技能」里使用获批版本。更新个人技能后，可为新修订重新申请。</p>
+<h2 id="在任务中使用技能">在任务中使用技能</h2>
+<p>对话和智能助手可以使用主文件中的说明，工作空间可按权限在隔离环境中调用包内脚本。是否能运行取决于沙盒的运行时和当前用户权限。已受理任务按当时确定的技能版本执行。</p>
+<p><a href="./workspace-agent.html">工作空间中的技能</a> · <a href="../developers/resources-v1.html">技能资源 API</a></p>
+
+      <nav class="page-nav" aria-label="文章之间切换">
+        <a href="assistant-attachments.html">← 助手会话附件</a>
+        <a href="workspace-agent.html">工作空间任务 →</a>
+      </nav>
+    </main>
+    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E4%B8%8A%E4%BC%A0%E4%B8%8E%E8%AF%95%E7%94%A8">上传与试用</a><a href="#%E6%8F%90%E4%BA%A4%E4%B8%8A%E6%9E%B6%E7%94%B3%E8%AF%B7">提交上架申请</a><a href="#%E5%9C%A8%E4%BB%BB%E5%8A%A1%E4%B8%AD%E4%BD%BF%E7%94%A8%E6%8A%80%E8%83%BD">在任务中使用技能</a></nav></aside>
+  </div>
+  <script src="../assets/docs-nav.js" defer></script>
+</body></html>

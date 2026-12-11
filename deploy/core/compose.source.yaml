@@ -64,6 +64,7 @@ services:
   web:
     volumes:
       - "${CORE_SOURCE_PROXY_CONFIG:?Set CORE_SOURCE_PROXY_CONFIG}:/etc/nginx/conf.d/default.conf:ro"
+      - "${CORE_SOURCE_ROOT:?Set CORE_SOURCE_ROOT}/frontend/public/guide:/usr/share/nginx/html/guide:ro"
     depends_on:
       ui-source:
         condition: service_healthy

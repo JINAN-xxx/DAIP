@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模型 API 参考 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header><div class="bar">
+    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="index.html" aria-current="true">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+  </div></header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="index.html">开发接入概览</a><a href="model-api.html">调用模型 API</a><a href="model-inference.html" aria-current="page">模型 API 参考</a><a href="resources.html">调用资源 API</a><a href="resources-v1.html">资源 API 参考</a><a href="developer-keys.html">访问密钥与资源授权</a><a href="application-governance.html">应用治理与限速</a><a href="model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
+      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="index.html">开发接入概览</a><a href="model-api.html">调用模型 API</a><a href="model-inference.html" aria-current="page">模型 API 参考</a><a href="resources.html">调用资源 API</a><a href="resources-v1.html">资源 API 参考</a><a href="developer-keys.html">访问密钥与资源授权</a><a href="application-governance.html">应用治理与限速</a><a href="model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+    </aside>
+    <main class="docs-article">
+      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>开发接入</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <h1>模型 API 参考</h1>
+      <p>在「开发接入」创建应用和访问密钥，勾选「模型调用」并授权目标模型。使用同一把 Bearer Key 请求 <code>GET /v1/models</code>，将返回的 <code>data[].id</code> 中的平台模型 UUID 填到 <code>model</code>。 <a href="developer-keys.html">访问密钥</a></p>
+<p>兼容客户端的 Base URL 填 <code>&lt;DAIP 访问地址&gt;/v1</code>。在 ZCode 或 DeepSeek Harness 中按所需的客户端协议选择 Chat Completions 或 Responses。文件、知识库等资源操作使用独立的 <code>/api/v1</code>。 <a href="resources-v1.html">资源 API</a></p>
+<table>
+<thead>
+<tr>
+<th>API 格式</th>
+<th>路径</th>
+<th>输入</th>
+<th>流式结束标志</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chat Completions</td>
+<td><code>POST /v1/chat/completions</code></td>
+<td><code>messages</code></td>
+<td><code>data: [DONE]</code></td>
+</tr>
+<tr>
+<td>Responses</td>
+<td><code>POST /v1/responses</code></td>
+<td><code>input</code></td>
+<td><code>response.completed</code>，达到输出上限时为 <code>response.incomplete</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="模型查询向量和重排">模型查询、向量和重排</h2>
+<ul>
+<li>已知模型 ID 时，可用 <code>GET /v1/models/{model_id}</code> 查询该密钥授权且当前可调用的模型。</li>
+<li><code>POST /v1/embeddings</code> 接受文本、文本数组、Token ID 数组或批量 Token ID 数组。<code>encoding_format</code> 支持 <code>float</code> 和 <code>base64</code>，后者返回小端 Float32 向量。OpenAI Python SDK 默认请求 Base64，并自动解码为浮点数组。Token ID 使用上游模型的分词器。</li>
+<li><code>POST /v1/rerank</code> 按相关性分数降序输出，最多返回 <code>top_n</code> 条。同分时按原候选序号排序。</li>
+</ul>
+<h2 id="调用示例">调用示例</h2>
+<p>将 <code>DAIP_BASE_URL</code>、<code>DAIP_API_KEY</code> 和 <code>DAIP_MODEL_ID</code> 写入调用环境。以下示例使用 OpenAI Python SDK。</p>
+<pre><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url=os.environ[&quot;DAIP_BASE_URL&quot;],
+    api_key=os.environ[&quot;DAIP_API_KEY&quot;],
+)
+model = os.environ[&quot;DAIP_MODEL_ID&quot;]
+
+for chunk in client.chat.completions.create(
+    model=model,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;你好&quot;}],
+    stream=True,
+    store=False,
+):
+    if chunk.choices:
+        print(chunk.choices[0].delta.content or &quot;&quot;, end=&quot;&quot;, flush=True)
+print()
+
+response = client.responses.create(model=model, input=&quot;你好&quot;, store=False)
+print(response.output_text)
+</code></pre>
+<p>Chat Completions 流式正文在 <code>choices[].delta.content</code>，推理文本可读取 <code>choices[].delta.reasoning_content</code>。开启 <code>stream_options.include_usage</code> 时，结束前收到一条 <code>choices: []</code> 的用量帧。Responses 流式正文使用 <code>response.output_text.delta</code> 事件，完整结果和用量从结束事件的 <code>response</code> 读取。流开始后也应检查错误帧或 <code>response.failed</code> 事件。</p>
+<h2 id="多轮与工具调用">多轮与工具调用</h2>
+<p>Chat Completions 在 <code>messages</code> 中携带历史，<code>tools</code> 使用嵌套的 <code>function</code> 定义，可用 <code>tool_choice</code> 指定选择规则。客户端收到 <code>tool_calls</code> 后执行函数，将助手的工具调用消息和包含原 <code>tool_call_id</code> 的 <code>role: &quot;tool&quot;</code> 消息一起传回。流式客户端按 <code>tool_calls[].index</code> 合并各段函数参数。</p>
+<p>Responses 在 <code>input</code> 中携带历史，<code>tools</code> 使用扁平函数定义。将返回的 <code>function_call</code> 项和结果一起带入下一轮。结果项格式如下。</p>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;function_call_output&quot;,
+  &quot;call_id&quot;: &quot;call_example&quot;,
+  &quot;output&quot;: &quot;{\&quot;status\&quot;: \&quot;ok\&quot;}&quot;
+}
+</code></pre>
+<p>Responses 当前采用客户端管理历史的方式。使用 <code>store: false</code> 和 <code>background: false</code> 或省略这两项。续聊时省略 <code>previous_response_id</code>。DAIP 的运行记录继续按平台策略管理。</p>
+<h2 id="输出格式与模型能力">输出格式与模型能力</h2>
+<ul>
+<li><strong>结构化输出</strong>通过 Chat Completions 的 <code>response_format</code> 或 Responses 的 <code>text.format</code> 指定。取 <code>json_object</code> 时请求 JSON 对象，取 <code>json_schema</code> 时须提供名字和 Schema，并选择支持该格式的上游模型。Chat Completions 将定义放在 <code>response_format.json_schema</code>，Responses 将定义放在 <code>text.format</code> 里。</li>
+<li><strong>媒体输入</strong>使用 Chat Completions 消息中的 <code>image_url</code>、<code>input_audio</code>、<code>audio_url</code>、<code>video_url</code> 或 <code>file</code>。Responses 支持 <code>input_image</code> 与 <code>input_file</code>，也可接收 Chat Completions 的媒体内容块。远程媒体 URL 使用 HTTPS。图片输入取决于 DAIP 的模型视觉配置，音频、视频、文件和结构化输出取决于上游模型能力。两个对话接口的请求体上限均为 8 MiB。</li>
+<li><strong>生成参数</strong>中的 <code>temperature</code> 可省略。Chat Completions 的 <code>max_completion_tokens</code>、<code>max_tokens</code> 和 Responses 的 <code>max_output_tokens</code> 都表示本轮输出上限，实际值受模型配置约束。Chat Completions 支持单候选 <code>n: 1</code>、<code>store: false</code>、<code>metadata</code> 和流式混淆开关。<code>seed</code>、<code>logprobs</code>、<code>top_logprobs</code>、显式服务层级和推理预算取决于上游支持。</li>
+<li><strong>用量</strong>来自上游返回。缓存与推理 Token 明细可随响应返回，平台按已确认的实际用量结算。 <a href="model-provider-usage.html">计量规则</a></li>
+</ul>
+<h2 id="浏览器跨域调用">浏览器跨域调用</h2>
+<p>在部署配置中把浏览器页面的来源加入 <code>CORE_ALLOWED_ORIGINS</code>。MCP 调用可发送 <code>MCP-Protocol-Version</code>。助手异步调用可发送 <code>Prefer: respond-async</code>，浏览器可读取响应的 <code>Preference-Applied</code> 和 <code>Location</code>。<a href="../guide/assistant-conversations.html">助手异步调用</a></p>
+<h2 id="排查客户端错误">排查客户端错误</h2>
+<table>
+<thead>
+<tr>
+<th>表现</th>
+<th>检查项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>404 not_found</code></td>
+<td>核对 Base URL 是否以 <code>/v1</code> 结尾，以及客户端是否选中了对应的 API 格式。</td>
+</tr>
+<tr>
+<td><code>400 invalid_request</code></td>
+<td>查看响应的 <code>error.param</code>，核对字段名、类型和模型能力。</td>
+</tr>
+<tr>
+<td><code>provider_invalid_request</code></td>
+<td>上游模型拒绝了请求参数。核对所选模型的能力并调整请求。非流式返回 HTTP 400，已开始的流式请求在流内报告错误。</td>
+</tr>
+<tr>
+<td><code>401</code>、<code>403</code></td>
+<td>核对 Bearer Key、模型调用权限及目标模型授权。</td>
+</tr>
+<tr>
+<td><code>413 request_too_large</code></td>
+<td>检查完整 JSON 请求的字节数，包括 Base64 数据。</td>
+</tr>
+<tr>
+<td><code>429</code></td>
+<td>按响应头的 <code>Retry-After</code> 等待后再发起请求。</td>
+</tr>
+</tbody>
+</table>
+<p>运行实例的「开发接入 → API 说明 → 推理 API → 模型调用」及 <code>/docs/inference</code> 提供实际字段定义和 curl 示例。</p>
+
+      <nav class="page-nav" aria-label="文章之间切换">
+        <a href="model-api.html">← 调用模型 API</a>
+        <a href="resources.html">调用资源 API →</a>
+      </nav>
+    </main>
+    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E6%A8%A1%E5%9E%8B%E6%9F%A5%E8%AF%A2%E5%90%91%E9%87%8F%E5%92%8C%E9%87%8D%E6%8E%92">模型查询、向量和重排</a><a href="#%E8%B0%83%E7%94%A8%E7%A4%BA%E4%BE%8B">调用示例</a><a href="#%E5%A4%9A%E8%BD%AE%E4%B8%8E%E5%B7%A5%E5%85%B7%E8%B0%83%E7%94%A8">多轮与工具调用</a><a href="#%E8%BE%93%E5%87%BA%E6%A0%BC%E5%BC%8F%E4%B8%8E%E6%A8%A1%E5%9E%8B%E8%83%BD%E5%8A%9B">输出格式与模型能力</a><a href="#%E6%B5%8F%E8%A7%88%E5%99%A8%E8%B7%A8%E5%9F%9F%E8%B0%83%E7%94%A8">浏览器跨域调用</a><a href="#%E6%8E%92%E6%9F%A5%E5%AE%A2%E6%88%B7%E7%AB%AF%E9%94%99%E8%AF%AF">排查客户端错误</a></nav></aside>
+  </div>
+  <script src="../assets/docs-nav.js" defer></script>
+</body></html>

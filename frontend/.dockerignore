@@ -8,5 +8,7 @@
 !tsconfig.json
 !src/
 !src/**
+!public/
+!public/**
 **/.env*
 **/tests/

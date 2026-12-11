@@ -1,0 +1,30 @@
+@font-face {
+  font-family: "Punctuation SC";
+  font-weight: 400 500;
+  src: local("PingFang SC Regular"), local("Noto Sans CJK SC"), local("Microsoft YaHei");
+  unicode-range: U+00B7, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2E3A;
+}
+
+@font-face {
+  font-family: "Punctuation SC";
+  font-weight: 600 900;
+  src: local("PingFang SC Semibold"), local("Noto Sans CJK SC Bold"), local("Microsoft YaHei Bold");
+  unicode-range: U+00B7, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2E3A;
+}
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --daip-font-text: "Punctuation SC", Inter, "Microsoft YaHei UI", "PingFang SC",
+    "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --daip-font-code: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}

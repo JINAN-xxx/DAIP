@@ -2,8 +2,21 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Connect, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
-const platformFallback: Connect.NextHandleFunction = (request, _response, next) => {
-  const pathname = request.url?.split('?')[0]
+const platformFallback: Connect.NextHandleFunction = (request, response, next) => {
+  const url = request.url ?? ''
+  const pathname = url.split('?')[0]
+  if (pathname === '/guide') {
+    response.writeHead(301, { Location: `/guide/${url.slice(pathname.length)}` })
+    response.end()
+    return
+  }
+  if (pathname.startsWith('/guide/')) {
+    if (pathname.endsWith('/')) {
+      request.url = `${pathname}index.html${url.slice(pathname.length)}`
+    }
+    next()
+    return
+  }
   if (
     request.headers.accept?.includes('text/html') &&
     pathname &&
@@ -31,7 +44,7 @@ const entryPlugin: Plugin = {
 }
 export default defineConfig({
   plugins: [entryPlugin, vue()],
-  appType: 'spa',
+  appType: 'mpa',
   ...(process.env.PLATFORM_VITE_CACHE_DIR ? { cacheDir: process.env.PLATFORM_VITE_CACHE_DIR } : {}),
   server: {
     ...(process.env.PLATFORM_HMR_PORT

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模型执行时限 · DAIP</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header><div class="bar">
+    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="index.html" aria-current="true">机制详解</a></nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+  </div></header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="index.html">机制阅读路径</a><a href="architecture.html">架构与模块边界</a><a href="runtime.html">请求与运行</a><a href="execution-admission.html">模型调用准入</a><a href="knowledge.html">知识库与来源</a><a href="document-parsing.html">文档解析与索引</a><a href="workspace.html">工作空间与沙盒</a><a href="memory.html">会话上下文</a><a href="context-memory.html">上下文预算与摘要</a><a href="permissions.html">权限与用量</a><a href="model-timeouts.html" aria-current="page">模型执行时限</a><a href="billing.html">计量与账务</a><a href="file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
+      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="index.html">机制阅读路径</a><a href="architecture.html">架构与模块边界</a><a href="runtime.html">请求与运行</a><a href="execution-admission.html">模型调用准入</a><a href="knowledge.html">知识库与来源</a><a href="document-parsing.html">文档解析与索引</a><a href="workspace.html">工作空间与沙盒</a><a href="memory.html">会话上下文</a><a href="context-memory.html">上下文预算与摘要</a><a href="permissions.html">权限与用量</a><a href="model-timeouts.html" aria-current="page">模型执行时限</a><a href="billing.html">计量与账务</a><a href="file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+    </aside>
+    <main class="docs-article">
+      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>机制详解</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <h1>模型执行时限</h1>
+      <p>公共执行器管理模型调用的总截止时间，供应商适配器负责有界连接及网络读取，后台队列和 API 等待期限为结果保存留出余量。首响应和流空闲分别计时，正文、思考、有效工具参数增量及完成结果会更新有效活动时间；空包、心跳和用量计数不会延长生成等待。工具参数完整并通过校验前不作为可执行调用返回。</p>
+<h2 id="默认配置">默认配置</h2>
+<p>在 <code>deploy/core/.env.core</code> 配置以下变量，API 与 Worker 使用同一份配置：</p>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th>默认秒数</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CORE_PROVIDER_CONNECT_TIMEOUT_SECONDS</code></td>
+<td>10</td>
+<td>供应商连接及连接池等待</td>
+</tr>
+<tr>
+<td><code>CORE_PROVIDER_FIRST_RESPONSE_TIMEOUT_SECONDS</code></td>
+<td>120</td>
+<td>开始调用供应商后等待首个有效输出</td>
+</tr>
+<tr>
+<td><code>CORE_PROVIDER_IDLE_TIMEOUT_SECONDS</code></td>
+<td>90</td>
+<td>两次有效输出之间的最长间隔</td>
+</tr>
+<tr>
+<td><code>CORE_PROVIDER_TOTAL_TIMEOUT_SECONDS</code></td>
+<td>600</td>
+<td>单次原生运行的总预算，包含会话摘要和结果收尾</td>
+</tr>
+<tr>
+<td><code>CORE_KNOWLEDGE_QUERY_TIMEOUT_SECONDS</code></td>
+<td>60</td>
+<td>一次交互检索的总期限，包含召回、重排、排队和受理</td>
+</tr>
+<tr>
+<td><code>CORE_KNOWLEDGE_RERANK_TIMEOUT_SECONDS</code></td>
+<td>20</td>
+<td>每个重排批次的上限，同时受检索剩余期限约束</td>
+</tr>
+<tr>
+<td><code>CORE_KNOWLEDGE_EMBEDDING_TIMEOUT_SECONDS</code></td>
+<td>30</td>
+<td>查询向量化上限，同时受检索剩余期限约束</td>
+</tr>
+</tbody>
+</table>
+<p><code>CORE_PROVIDER_TIMEOUT_SECONDS</code> 保留为历史配置回退；在直接启动进程、未配置首响应或空闲时限时，分别使用其值。它不再作为流式生成的总时长。Compose 显式提供上表默认值。</p>
+<p>工作空间整轮仍使用 <code>CORE_SANDBOX_RUN_SECONDS</code>（默认 600 秒）限制模型、工具和成果处理。所有模型与摘要子调用携带父运行的剩余截止时间，连续输出和重试不会延长当前轮的父预算。用户明确继续任务时创建新一轮，沿用已确认的步骤与检查点。已受理检索保存自己的截止时间和阶段预算，配置变化不延长旧检索。</p>
+<h2 id="结束原因与恢复">结束原因与恢复</h2>
+<p>连接超时、首响应超时、流空闲、结果收尾和总期限分别返回固定错误原因。收到供应商完成标识后，如果会话检查点等收尾迟迟未完成，错误指向结果收尾，不将已返回内容误判为上游停流。</p>
+<p>普通生成达到总期限时标记为 <code>interrupted</code> 并保留增量内容；工作空间遇到模型时限中断后进入可继续状态。用户停止仍走原取消链路。既有成功工具结果和成果不因模型中断而重做；尚未确认的调用继续保留其不确定性。</p>
+<p>模型流被中断后不透明重试。供应商已报告的 Token 保持真实值；未收到用量则保留未知，不能因超时改成零。原有积分豁免规则继续按运行事实判定，超时策略不改写历史账本。</p>
+<p>知识重排超时不会返回未重排候选；原文件和用户问题保留。对外推理 API 传递明确的超时错误码，SSE 已输出部分保留，后台队列和客户端结果等待不会再套用较短的旧生成时限。</p>
+
+      <nav class="page-nav" aria-label="文章之间切换">
+        <a href="permissions.html">← 权限与用量</a>
+        <a href="billing.html">计量与账务 →</a>
+      </nav>
+    </main>
+    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E9%BB%98%E8%AE%A4%E9%85%8D%E7%BD%AE">默认配置</a><a href="#%E7%BB%93%E6%9D%9F%E5%8E%9F%E5%9B%A0%E4%B8%8E%E6%81%A2%E5%A4%8D">结束原因与恢复</a></nav></aside>
+  </div>
+  <script src="../assets/docs-nav.js" defer></script>
+</body></html>

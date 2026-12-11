@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文件权限与生命周期 · DAIP</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header><div class="bar">
+    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="index.html" aria-current="true">机制详解</a></nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+  </div></header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="index.html">机制阅读路径</a><a href="architecture.html">架构与模块边界</a><a href="runtime.html">请求与运行</a><a href="execution-admission.html">模型调用准入</a><a href="knowledge.html">知识库与来源</a><a href="document-parsing.html">文档解析与索引</a><a href="workspace.html">工作空间与沙盒</a><a href="memory.html">会话上下文</a><a href="context-memory.html">上下文预算与摘要</a><a href="permissions.html">权限与用量</a><a href="model-timeouts.html">模型执行时限</a><a href="billing.html">计量与账务</a><a href="file-boundaries.html" aria-current="page">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
+      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="index.html">机制阅读路径</a><a href="architecture.html">架构与模块边界</a><a href="runtime.html">请求与运行</a><a href="execution-admission.html">模型调用准入</a><a href="knowledge.html">知识库与来源</a><a href="document-parsing.html">文档解析与索引</a><a href="workspace.html">工作空间与沙盒</a><a href="memory.html">会话上下文</a><a href="context-memory.html">上下文预算与摘要</a><a href="permissions.html">权限与用量</a><a href="model-timeouts.html">模型执行时限</a><a href="billing.html">计量与账务</a><a href="file-boundaries.html" aria-current="page">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+    </aside>
+    <main class="docs-article">
+      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>机制详解</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <h1>文件权限与生命周期</h1>
+      <p>FileService保留唯一文件身份、授权、完整性读取及派生产物规则，显式组合queries、lifecycle和references。跨域继续从public.py取得FileService和公开契约，调用时访问具体职责；不通过Mixin、动态__getattr__或旧方法转发隐藏第二套实现。</p>
+<h2 id="代码归属">代码归属</h2>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>service.py</td>
+<td>原文/派生产物授权、所有者与ACL、转移、元数据写入、读取票据和完整性、解析产物缓存</td>
+</tr>
+<tr>
+<td>queries.py</td>
+<td>Console筛选、分页、统计、可委托元数据、审计和维护结果查询；原资源API游标查询与FileReadTicket仍在此</td>
+</tr>
+<tr>
+<td>lifecycle.py</td>
+<td>回收/恢复、保留策略、提醒、延期、到期处置和知识资料副本退役</td>
+</tr>
+<tr>
+<td>references.py</td>
+<td>已发送附件校验、来源快照绑定、附件引用、引用查询及释放</td>
+</tr>
+<tr>
+<td>metadata.py</td>
+<td>文件名校验、MIME识别、上传语义，不反向导入文件服务</td>
+</tr>
+<tr>
+<td>jobs.py</td>
+<td>原维护任务、attempt与会话锁、对账及物理清理，复用文件核心与生命周期规则</td>
+</tr>
+<tr>
+<td>parsing*.py、adapters/</td>
+<td>通用解析配置、端口与Native/MinerU实现，沿用已有归属</td>
+</tr>
+</tbody>
+</table>
+<p>例子：</p>
+<pre><code class="language-python">page = await files.queries.list_files(session, principal, filters)
+await files.references.bind_sources(session, principal, snapshots, resource_type=kind, resource_id=run_id)
+await files.lifecycle.remove(session, principal, file_id, expected_version)
+</code></pre>
+<p>FileService中的旧目录查询、回收、策略、提醒及引用方法已移到实际所有者，不保留旧别名。查询筛选仍是原有SQL和可见性条件，没有用另一套ACL替代核心授权。</p>
+<h2 id="授权来源和引用">授权、来源和引用</h2>
+<p>_require仍是唯一文件读取/管理授权核心。派生产物根据当前原文授权，所有权转移及uploader_access_enabled不会留下访问后门；知识库资料仍由知识模块回调验证所属知识库和当前共享范围。</p>
+<p>绑定来源时先按业务库顺序取得锁，再按原文/派生产物顺序锁文件。来源快照、版本、哈希和图片/文本产物校验沿用原规则。业务引用存在时保守阻止回收和物理删除；释放引用仍按原文优先的顺序加锁并记录审计。</p>
+<p>引用期限与回收期限含义不同：到期处置只释放过期引用，永久或未到期引用仍阻止删除。已回收文件的处置不会重新延长原回收期限；派生产物继续由原文生命周期管理。</p>
+<h2 id="任务io与事务">任务、IO与事务</h2>
+<p>application/files保留上传/下载与资源授权的事务组合：存储IO之前取得授权票据，IO之后再次复核当前权限；FileObjects负责提交确认丢失时的对象登记判断与补偿。</p>
+<p>FileJobs继续使用原会话锁与attempt nonce；清理分为持久标记purging、锁外删除物理对象、最终确认purged。中断后重复删除保持幂等，失去维护执行权后禁止更新文件或成功游标。物理清理后的开发应用计量回调继续在文件事务提交和锁释放之后执行。</p>
+<p>生命周期和查询协作者接收调用方session，不自行提交或改变锁序。配置、ACL、引用、审计、回收与任务表均沿用原schema和版本规则。</p>
+<h2 id="附件完整上下文上限">附件完整上下文上限</h2>
+<p>普通Chat的图片上限为包含有效历史的16 MiB。完成checkpoint时记录其图片字节数和模型输入图片字节数，准入将本轮增量与有效历史合计后检查；模型调用前再次检查实际标准消息。摘要去除早期图片后，计数按压缩后的有效checkpoint更新。</p>
+<p>没有计数字段的既有checkpoint继续在实际模型边界硬检查，不修改历史业务记录。超过上限的正常新请求在Run创建和费用预占之前拒绝；不能只检查本轮增量。</p>
+<h2 id="存储扫描">存储扫描</h2>
+<p>目录通过scandir+nsmallest限制本页内存，平铺随机键仍需O(N)目录枚举。完整校验用64KiB分块摘要，孤儿检查使用安全stat与本页登记键批量查询，IO后复核登记和一小时宽限。内部StorageStat/StorageInspection不改变HTTP DTO。FD在失败路径关闭，原对象目录、回收策略、引用和purging/fence规则保持。详情见生命周期与有界维护。</p>
+
+      <nav class="page-nav" aria-label="文章之间切换">
+        <a href="billing.html">← 计量与账务</a>
+        <a href="../operations/admin-console.html">后台管理与审计 →</a>
+      </nav>
+    </main>
+    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E4%BB%A3%E7%A0%81%E5%BD%92%E5%B1%9E">代码归属</a><a href="#%E6%8E%88%E6%9D%83%E6%9D%A5%E6%BA%90%E5%92%8C%E5%BC%95%E7%94%A8">授权、来源和引用</a><a href="#%E4%BB%BB%E5%8A%A1io%E4%B8%8E%E4%BA%8B%E5%8A%A1">任务、IO与事务</a><a href="#%E9%99%84%E4%BB%B6%E5%AE%8C%E6%95%B4%E4%B8%8A%E4%B8%8B%E6%96%87%E4%B8%8A%E9%99%90">附件完整上下文上限</a><a href="#%E5%AD%98%E5%82%A8%E6%89%AB%E6%8F%8F">存储扫描</a></nav></aside>
+  </div>
+  <script src="../assets/docs-nav.js" defer></script>
+</body></html>
