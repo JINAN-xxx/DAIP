@@ -391,6 +391,7 @@ class Container:
                 policy=WorkspacePolicy(
                     run_seconds=settings.sandbox_run_seconds,
                     sandbox_image=settings.sandbox_image,
+                    sandbox_max_concurrent=settings.sandbox_max_concurrent,
                     input_tokens=settings.chat_context_input_tokens,
                     summary=SummaryPolicy(
                         settings.chat_summary_trigger_tokens,

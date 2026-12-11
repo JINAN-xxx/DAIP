@@ -42,7 +42,6 @@ if TYPE_CHECKING:
 
 CODE_TOOLS = WORK_CODE_TOOLS
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
-MAX_SANDBOXES = 2
 MAX_TOOL_PREVIEW = 10000
 MIN_DOCUMENT_RESULT_TOKENS = 512
 MAX_DEPENDENCY_ERROR = 600
@@ -163,7 +162,7 @@ class WorkspaceTools:
             await self.context.runs.lock_request(session, UUID(int=0), uuid5(UUID(int=0), 'workspace-sandbox-slots'))
             leases = await self.context.tasks.sandbox_leases(session)
             active = [lease for lease in leases if lease.status != 'closed' and lease.expires_at > utcnow()]
-            if len(active) >= MAX_SANDBOXES:
+            if len(active) >= self.context.policy.sandbox_max_concurrent:
                 raise AppError('work_sandbox_busy', '执行环境繁忙，请稍后继续任务', 503)
             lease = await self.context.tasks.reserve_sandbox(
                 session,

@@ -54,6 +54,8 @@ Docker 模式在 ext4 上不能使用 overlay2 `storage-opt` 写入配额。本�
 
 官方 isolated session 需要 Linux user namespace 支持和 `bootstrap.execd.isolation=enable`。其外层 execd 容器按官方机制取得 `SYS_ADMIN` 与 mount 所需的 seccomp / AppArmor 配置；模型进程处于另一个受限 namespace，不保留这些权限。此机制是 Linux 进程隔离，不宣称硬件虚拟机级别的保护。缺少隔离能力时明确拒绝执行，不降级在宿主机运行。
 
+`CORE_SANDBOX_MAX_CONCURRENT` 控制整套实例同时持有的沙盒执行名额，默认 2。工作空间需要执行代码时按需创建沙盒。同时可推进的工作空间任务还受 Worker 数量和每个 Worker 的 `CORE_WORKER_WORKSPACE_SLOTS` 限制。修改上限后，重新创建 API 与 Worker 容器使其读取新配置。
+
 ## 文件与恢复
 
 正式输入、成果和跨轮工作快照统一经过文件服务存入 MinIO。沙盒 tmpfs 只承担执行现场；依赖虚拟环境和 wheel 暂存是可重建缓存，不进入任务工作快照。常用绘图与数据处理库随镜像预装，任务无需先联网安装；其他 Python 依赖仍通过 `packages` 由平台准备。模型只接收必要的执行输出与精简的依赖错误，完整环境清单和错误日志保存在执行记录，可按需读取。工作目录允许执行映射，使按需安装的 OpenCV 等本地扩展可以加载；仍保留 `nosuid`、`nodev`、隔离用户、只读输入和目录大小限制。

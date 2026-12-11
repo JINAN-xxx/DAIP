@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     sandbox_image: str = 'zhiheng-workspace-runtime:0.2.0'
     sandbox_cpu: str = '1'
     sandbox_memory_mb: int = Field(default=1024, ge=256, le=8192)
+    sandbox_max_concurrent: int = Field(default=2, ge=1)
     sandbox_run_seconds: int = Field(default=600, ge=60, le=3600)
     sandbox_ready_seconds: int = Field(default=60, ge=5, le=180)
     sandbox_pip_index_url: str = 'https://pypi.tuna.tsinghua.edu.cn/simple'

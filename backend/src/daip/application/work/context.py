@@ -30,6 +30,7 @@ class WorkspacePolicy:
     input_tokens: int | None = None
     summary: SummaryPolicy = field(default_factory=SummaryPolicy)
     sandbox_image: str = ''
+    sandbox_max_concurrent: int = 2
 
 
 @dataclass
