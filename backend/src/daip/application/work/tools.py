@@ -10,7 +10,10 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+from packaging.requirements import InvalidRequirement, Requirement
+
 from daip.application.execution.sandbox_slots import reserve_sandbox_slot
+from daip.application.work.context import WORKSPACE_TIMEZONE
 from daip.application.work.document_budget import tool_result_tokens
 from daip.application.work.search_policy import SearchPolicy
 from daip.application.work.snapshots import skill_selection
@@ -45,6 +48,9 @@ if TYPE_CHECKING:
 CODE_TOOLS = WORK_CODE_TOOLS
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
 MAX_TOOL_PREVIEW = 10000
+MAX_SKILL_REQUIREMENTS_BYTES = 2048
+MAX_SKILL_REQUIREMENTS = 20
+MAX_SKILL_TEXT_BYTES = 65536
 MIN_DOCUMENT_RESULT_TOKENS = 512
 MAX_DEPENDENCY_ERROR = 600
 EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
@@ -529,6 +535,7 @@ class WorkspaceTools:
 
     async def _dispatch(self, name: str, arguments: dict[str, object]) -> dict[str, object]:
         handlers: dict[str, Callable[[dict[str, object]], Awaitable[dict[str, object]]]] = {
+            'get_current_time': self._get_current_time,
             'load_tools': self._load_tools,
             'list_inputs': self._list_inputs,
             'inspect_file': self._inspect_file,
@@ -554,6 +561,12 @@ class WorkspaceTools:
     @staticmethod
     def _success(data: object) -> dict[str, object]:
         return {'success': True, 'data': data, 'error': None}
+
+    async def _get_current_time(self, _arguments: dict[str, object]) -> dict[str, object]:
+        current = utcnow().astimezone(WORKSPACE_TIMEZONE)
+        return self._success(
+            {'current_datetime': current.isoformat(timespec='seconds'), 'timezone': WORKSPACE_TIMEZONE.key}
+        )
 
     async def _web_search(self, arguments: dict[str, object]) -> dict[str, object]:
         try:
@@ -686,6 +699,12 @@ class WorkspaceTools:
             raise AppError('skill_unavailable', '请使用当前任务已选择的技能', 422)
         package = await self._skill_package(item)
         root = self._skill_root(item)
+        requirements = {
+            path: packages
+            for path, content in package.files
+            if path in {'requirements.txt', 'scripts/requirements.txt'}
+            and (packages := self._preview_requirements(content))
+        }
         return self._success(
             {
                 'name': item.slug,
@@ -693,11 +712,30 @@ class WorkspaceTools:
                 'workspace_path': root,
                 'files': [{'path': path, 'size': len(content)} for path, content in package.files],
                 'instructions': item.content,
-                'usage': '文件在首次使用沙盒时自动就绪，路径相对于 /workspace。先按需使用 load_tools 加载 files、python 或 shell 组。可用 read_file 查看文本，'
-                '用 run_python 或 execute 调用脚本。包内有 requirements.txt 时先读取它，并通过 packages 声明所需依赖。'
+                **({'requirements': requirements} if requirements else {}),
+                'usage': '文件路径相对于 /workspace，首次执行时自动就绪。用 load_tools 加载本次所需的工具组，'
+                '命令行脚本只需 shell，直接执行 Python 代码用 python。可用 read_file 查看文本。'
+                '使用 requirements 里与脚本对应的依赖作为 packages 参数。缺少所需清单时再查看包内依赖文件。'
                 '输入目录只读，业务中间文件写入 working/，成果写入 outputs/。',
             }
         )
+
+    @staticmethod
+    def _preview_requirements(content: bytes) -> list[str]:
+        if len(content) > MAX_SKILL_REQUIREMENTS_BYTES:
+            return []
+        try:
+            lines = content.decode('utf-8-sig').splitlines()
+            packages = [
+                Requirement(line.partition(' #')[0].strip())
+                for line in map(str.strip, lines)
+                if line and not line.startswith('#')
+            ]
+        except (UnicodeError, InvalidRequirement):
+            return []
+        if len(packages) > MAX_SKILL_REQUIREMENTS or any(package.url for package in packages):
+            return []
+        return [str(package) for package in packages]
 
     async def _load_tools(self, arguments: dict[str, object]) -> dict[str, object]:
         requested = arguments.get('groups')
@@ -783,8 +821,20 @@ class WorkspaceTools:
         return self._success({'path': str(arguments['path'])})
 
     async def _read_file(self, arguments: dict[str, object]) -> dict[str, object]:
-        content = await (await self._sandbox()).read_file(str(arguments['path']))
-        return self._success({'content': content})
+        path = sandbox_path(str(arguments['path']))
+        if self.session is None and path.startswith('inputs/skills/'):
+            for skill in skill_selection(self.claim.payload).revisions:
+                prefix = self._skill_root(skill) + '/'
+                if path.startswith(prefix):
+                    package = await self._skill_package(skill)
+                    data = dict(package.files).get(path.removeprefix(prefix))
+                    if data is not None and len(data) <= MAX_SKILL_TEXT_BYTES:
+                        try:
+                            return self._success({'content': data.decode('utf-8-sig')})
+                        except UnicodeError:
+                            pass
+                    break
+        return self._success({'content': await (await self._sandbox()).read_file(path)})
 
     async def _list_files(self, arguments: dict[str, object]) -> dict[str, object]:
         entries = await (await self._sandbox()).list_files(str(arguments.get('path', '.')))
@@ -796,6 +846,7 @@ class WorkspaceTools:
     @staticmethod
     def _label(name: str) -> str:
         return {
+            'get_current_time': '查询当前时间',
             'list_inputs': '查看任务资料',
             'inspect_file': '检查文件结构',
             'read_document': '读取文档',

@@ -10,8 +10,10 @@ import pytest
 
 from daip.application.work.context import WorkspacePolicy
 from daip.application.work.execution import ExecutionProgress
+from daip.application.work.snapshots import frozen_skills
 from daip.application.work.tools import EMPTY_SHA256, WorkspaceTools
 from daip.infrastructure.sandbox import SandboxCommandResult, SandboxFile, SandboxInput
+from daip.modules.skills.public import SkillRevisionValue, SkillSelection
 from daip.runtime.contracts import ClaimedRun
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
@@ -37,6 +39,32 @@ def make_tools(cached: object = None) -> WorkspaceTools:
     )
     service = SimpleNamespace(context=context, guard=AsyncMock(return_value=principal))
     return WorkspaceTools(cast('WorkAgentService', service), claim, principal, ExecutionProgress(), AsyncMock())
+
+
+async def test_frozen_skill_metadata_and_reference_are_available_before_sandbox_starts() -> None:
+    tools = make_tools()
+    skill = SkillRevisionValue(uuid4(), uuid4(), 'lookup', 'Lookup', 'test-hash', '查阅说明再查询')
+    tools.claim.payload['skills'] = frozen_skills(SkillSelection((skill,)))
+    package = SimpleNamespace(
+        files=(
+            ('scripts/requirements.txt', b'requests>=2 # pinned by the skill\n'),
+            ('references/lookup.md', b'Lookup'),
+        )
+    )
+    with (
+        patch.object(tools, '_skill_package', AsyncMock(return_value=package)),
+        patch.object(tools, '_sandbox', AsyncMock()) as sandbox,
+    ):
+        loaded = await tools._load_skill({'name': 'lookup'})
+        assert loaded['data']['requirements'] == {'scripts/requirements.txt': ['requests>=2']}
+        reference = await tools._read_file({'path': '/workspace/inputs/skills/lookup/references/lookup.md'})
+        assert reference['data']['content'] == 'Lookup'
+        sandbox.assert_not_awaited()
+
+
+def test_skill_preview_omits_unsupported_dependency_entries() -> None:
+    assert WorkspaceTools._preview_requirements(b'package @ https://example.com/pkg.whl') == []
+    assert WorkspaceTools._preview_requirements(b'-r other.txt') == []
 
 
 def workspace_state(

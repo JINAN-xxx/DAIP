@@ -9,10 +9,10 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
-from zoneinfo import ZoneInfo
 
 from daip.application.execution.admission import AdmissionIdentity
 from daip.application.execution.timeouts import MODEL_TIMEOUT_CODES, remaining_seconds
+from daip.application.work.context import WORKSPACE_TIMEZONE
 from daip.application.work.document_budget import context_tokens, document_allowance, model_transcript
 from daip.application.work.snapshots import fingerprint, skill_selection
 from daip.application.work.tools import WorkspaceTools
@@ -47,6 +47,7 @@ PROMPT = """你是 DAIP 工作空间的任务助手，直接帮助用户理解�
 感谢、认可和简单寒暄简短回应即可，不主动复盘历史、追加核验或安排新任务。
 通用知识直接回答。用户只问是否了解某个概念时，通常用 2～4 句说明是什么和主要用途，不主动附百科目录、沿革年份、版本列表、安装指令或示例代码；具体方案等用户提出目标后再展开。
 普通事实查询只回答请求的时间和对象范围，不默认扩展成未来多日、多个版本或其他对象的长表格；不为概念介绍启动代码或检测环境。
+用任务上下文中的 request_datetime 和 timezone 直接解析今天、明天等相对日期。续跑沿用原提问时间；用户补充日期时使用新要求。能确定查询范围时直接传明确的日期参数，省去单独取时间的调用。用户询问此刻的日期或时间时，调用 get_current_time。
 只有缺少影响正确结论的关键信息时才询问；可以合理默认的细节明确采用的口径。
 
 【工具与资料】
@@ -77,7 +78,7 @@ PDF 提取不到文字不等于页面没有内容；必要时说明 OCR 的缺�
 
 EXECUTION_INSTRUCTIONS = """【已加载的文件处理环境】
 Python 任务优先使用 run_python，其他命令行程序使用 execute；仅沙盒文本使用 read_file，办公原件使用 read_document 或 read_sheet。
-运行包内 Python 脚本前，先读取技能里的 requirements.txt 或依赖说明，将包名和版本要求填入 execute 或 run_python 的 packages。
+运行包内 Python 脚本时，优先使用 load_skill 返回的 requirements。只有缺少所需清单时才读取技能包内的依赖文件。将所需依赖传给本次 execute 或 run_python 的 packages。
 平台按需下载二进制依赖并准备解释器。平台镜像已预装 NumPy、Pandas、OpenCV headless（cv2）、Matplotlib 和 Pillow，无需先安装或探测。额外的 OpenCV 包名为 opencv-python-headless。
 每次代码调用为独立进程，变量不会跨调用保留；没有图形桌面。
 输入原件只读，中间文件放 working/，成果放 outputs/，生成后调用 publish_outputs 校验和登记。
@@ -218,8 +219,8 @@ class WorkAgentExecutor:
                 {
                     'goal': claim.payload.get('goal', ''),
                     'latest_request': claim.payload.get('latest_request', claim.payload.get('message', '')),
-                    'request_datetime': requested_at.astimezone(ZoneInfo('Asia/Shanghai')).isoformat(),
-                    'timezone': 'Asia/Shanghai',
+                    'request_datetime': requested_at.astimezone(WORKSPACE_TIMEZONE).isoformat(),
+                    'timezone': WORKSPACE_TIMEZONE.key,
                     'inputs': [
                         {**item.model_dump(mode='json'), 'workspace_path': f'inputs/{item.file_id.hex}/{item.name}'}
                         for item in task.inputs

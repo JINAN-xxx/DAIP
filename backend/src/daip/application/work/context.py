@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from daip.application.execution.admission import RunAdmission
 from daip.application.files.inputs import FileInputService
@@ -18,6 +19,8 @@ from daip.modules.search.public import WebSearch
 from daip.modules.skills.public import SkillService
 from daip.modules.work.public import WorkAgentStore, WorkspaceAgentKernel
 from daip.runtime.runs import RunStore
+
+WORKSPACE_TIMEZONE = ZoneInfo('Asia/Shanghai')
 
 
 @dataclass(frozen=True)

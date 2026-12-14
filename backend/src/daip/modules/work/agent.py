@@ -31,6 +31,7 @@ from daip.modules.work.agent_contracts import (
 from daip.modules.work.contracts import TaskDetail, TaskProgress
 from daip.modules.work.facts import normalize_work_fact
 from daip.modules.work.facts import visible_work_text as _visible_text
+from daip.modules.work.message_metadata import assign_message_metadata
 from daip.modules.work.orm import WorkArtifact, WorkInput, WorkMessage, WorkSandboxLease, WorkStep, WorkTask
 from daip.modules.work.service import WorkService
 from daip.runtime.contracts import TERMINAL_STATUSES, RunSnapshot
@@ -271,6 +272,7 @@ class WorkAgentStore:
         detail = await self.work.detail(session, principal, task_id)
         inputs = await self.inputs(session, principal, task_id)
         await self._assign_message_inputs(session, detail, inputs)
+        await assign_message_metadata(session, detail)
         return detail.model_copy(
             update={
                 'configuration': AgentTaskConfiguration.model_validate(row.configuration),

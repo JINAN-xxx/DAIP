@@ -130,7 +130,11 @@ async def test_turn_skills_are_scoped_and_resume_the_original_selection(
     assert first.status_code == 202, first.text
     first_id = first.json()['id']
     assert await frozen_slugs(first_id) == [SLUG]
-    assert (await admin.get(task_path)).json()['configuration']['skill_slugs'] == []
+    detail = (await admin.get(task_path)).json()
+    assert detail['configuration']['skill_slugs'] == []
+    selected = detail['messages'][0]['skill_snapshots']
+    assert len(selected) == 1 and selected[0]['slug'] == SLUG and not selected[0]['loaded']
+    assert detail['messages'][1]['skill_snapshots'] == []
     cancelled = await admin.post(f'{task_path}/runs/{first_id}/cancel', json={})
     assert cancelled.status_code == 200, cancelled.text
 
@@ -144,6 +148,10 @@ async def test_turn_skills_are_scoped_and_resume_the_original_selection(
     next_turn = await admit(message='Next turn without skills', skill_slugs=[])
     assert next_turn.status_code == 202, next_turn.text
     assert await frozen_slugs(next_turn.json()['id']) == []
+    messages = (await admin.get(task_path)).json()['messages']
+    assert messages[0]['skill_snapshots'] == selected
+    assert messages[2]['role'] == 'assistant' and messages[2]['skill_snapshots'] == selected
+    assert all(not message['skill_snapshots'] for message in messages[3:])
 
 
 async def test_frozen_package_keeps_revision_and_checks_owner_and_revocation(
@@ -253,6 +261,9 @@ async def test_loading_package_returns_inventory_without_provisioning_or_executi
     await consume(app)
     final = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{first["id"]}')).json()
     assert final['status'] == 'completed', final
+    detail = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
+    skills = detail['messages'][0]['skill_snapshots']
+    assert len(skills) == 1 and skills[0]['slug'] == SLUG and skills[0]['loaded']
     assert not await leases_for(app)
 
 

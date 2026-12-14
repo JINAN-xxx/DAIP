@@ -697,6 +697,7 @@ for (const state of ['failed', 'cancelled', 'paused'] as const) {
           }
         ]
       }
+      const messages = [...value.messages]
       select(value)
       commands.restoreTask(value)
       const posted: Record<string, unknown>[] = []
@@ -719,10 +720,15 @@ for (const state of ['failed', 'cancelled', 'paused'] as const) {
         throw new Error('Unexpected request ' + path)
       }
       await commands.retryRun()
-      assert.equal(posted.length, 1)
-      assert.equal(posted[0]?.resume, true)
-      assert.equal(posted[0]?.message, '')
-      assert.equal(posted[0]?.expected_version, 4)
+      select({ ...value, messages })
+      assert.equal(await commands.runMessage({ message: '继续', skillSlugs: [] }), true)
+      assert.equal(posted.length, 2)
+      for (const body of posted) {
+        assert.equal(body.resume, true)
+        assert.equal(body.message, '')
+        assert.equal(body.expected_version, 4)
+        assert.equal('skill_slugs' in body, false)
+      }
       assert.notEqual(posted[0]?.client_request_id, 'original-request')
       assert.equal(localUsers, 1)
     }

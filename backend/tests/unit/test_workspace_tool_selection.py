@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -29,6 +30,7 @@ def test_initial_tool_schemas_are_smaller_and_groups_expose_only_their_own_actio
     middleware = selection()
     initial = middleware.select_tools({})
     assert {tool.name for tool in initial} == {
+        'get_current_time',
         'list_inputs',
         'read_document',
         'read_sheet',
@@ -116,6 +118,20 @@ async def test_cached_code_group_loading_rechecks_current_permission_before_reus
         await tools.invoke('load_tools', arguments, 'cached-load')
     tools.context.tasks.cached_step.assert_not_awaited()
     assert tools.session is None
+
+
+async def test_current_time_uses_workspace_clock_without_code_permission(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr('daip.application.work.tools.utcnow', lambda: datetime(2026, 12, 13, 17, 2, 3, tzinfo=UTC))
+    clock = next(tool for tool in selection(False).select_tools({}) if tool.name == 'get_current_time')
+    arguments = clock.args_schema.model_validate({}).model_dump()
+    tools = make_tools()
+
+    result = await tools.invoke(clock.name, arguments, 'check-time')
+
+    assert result['data'] == {'current_datetime': '2026-12-14T01:02:03+08:00', 'timezone': 'Asia/Shanghai'}
+    tools.service.guard.assert_awaited_once_with(tools.claim, code=False)
+    assert tools.session is None
+    assert tools.context.tasks.record_step.await_args.kwargs['status'] == 'succeeded'
 
 
 async def test_loading_records_a_real_step_without_starting_a_sandbox() -> None:

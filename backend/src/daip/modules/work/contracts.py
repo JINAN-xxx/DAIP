@@ -113,6 +113,19 @@ class MemberInfo(Input):
     removed_at: datetime | None = None
 
 
+class WorkSkillSnapshot(Input):
+    slug: str
+    name: str
+    revision_id: UUID
+    loaded: bool = False
+
+
+class WorkWebSource(Input):
+    title: str
+    url: str
+    site_name: str = ''
+
+
 class MessageInfo(Input):
     id: UUID
     client_request_id: UUID
@@ -120,6 +133,8 @@ class MessageInfo(Input):
     content: str
     knowledge_sources: list[Hit] = Field(default_factory=list)
     input_file_ids: list[UUID] = Field(default_factory=list)
+    skill_snapshots: list[WorkSkillSnapshot] = Field(default_factory=list)
+    web_sources: list[WorkWebSource] = Field(default_factory=list)
     reasoning: str
     run_id: UUID | None
     status: str
