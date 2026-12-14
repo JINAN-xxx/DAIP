@@ -36,6 +36,7 @@ _POLICIES: dict[RunResourceType, RunPolicy] = {
     'public': RunPolicy('public_key', 'none', 'by_model'),
     'agent_preview': RunPolicy('assistant', 'none', 'by_model', check_platform=True, check_prepared_knowledge=True),
     'agent_chat': RunPolicy('assistant', 'none', 'by_model', check_platform=True),
+    'assistant_skill_model': RunPolicy('assistant', 'none', 'short', check_platform=True),
     'agent_summary': RunPolicy('assistant', 'none', 'short', check_platform=True),
     'agent_invocation': RunPolicy(
         'assistant_key', 'none', 'by_model', check_platform=True, check_prepared_knowledge=True

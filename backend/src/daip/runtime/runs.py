@@ -348,12 +348,10 @@ class RunStore:
         row = await self._lock_attempt(session, run_id)
         if not self._owns(row, attempt_id) or row is None:
             return 'lost'
-        if row.status == 'cancel_requested':
-            return 'cancel'
         await session.execute(
             update(Run).where(Run.id == run_id).values(lease_until=utcnow() + timedelta(seconds=lease_seconds))
         )
-        return 'active'
+        return 'cancel' if row.status == 'cancel_requested' else 'active'
 
     async def start_provider(self, session: AsyncSession, run_id: UUID, attempt_id: UUID) -> bool:
         row = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())

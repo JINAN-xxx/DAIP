@@ -144,7 +144,7 @@ class WorkArtifact(Base):
 class WorkSandboxLease(Base):
     __tablename__ = 'work_sandbox_leases'
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    task_id: Mapped[UUID] = mapped_column(ForeignKey('work_tasks.id'), index=True)
+    task_id: Mapped[UUID | None] = mapped_column(ForeignKey('work_tasks.id'), index=True)
     run_id: Mapped[UUID] = mapped_column(ForeignKey('runtime_runs.id'), index=True)
     attempt_id: Mapped[UUID] = mapped_column(Uuid)
     sandbox_id: Mapped[str | None] = mapped_column(String(200))

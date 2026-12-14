@@ -7,6 +7,7 @@ import os
 import threading
 import zipfile
 from collections.abc import Iterator
+from contextlib import AsyncExitStack
 from pathlib import Path
 from uuid import uuid4
 from xml.etree import ElementTree as ET
@@ -17,6 +18,7 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import select, text
 
+from daip.application.work.tools import WorkspaceTools
 from daip.bootstrap.settings import Settings
 from daip.modules.work.orm import WorkSandboxLease
 from daip.runtime.orm import Run
@@ -36,6 +38,11 @@ def workspace_settings(settings: Settings) -> None:
         settings.sandbox_api_key = SecretStr(os.environ['ZHIHENG_TEST_SANDBOX_API_KEY'])
         settings.sandbox_image = os.environ['ZHIHENG_TEST_SANDBOX_IMAGE']
     settings.sandbox_run_seconds = 120
+    if os.getenv('DAIP_TEST_SANDBOX_QUEUE') == '1':
+        settings.sandbox_max_concurrent = 4
+        settings.worker_workspace_slots = 8
+        settings.sandbox_run_seconds = 240
+        settings.provider_timeout_seconds = 15
     if os.getenv('ZHIHENG_TEST_LIVE_MODEL_CONFIG'):
         settings.provider_timeout_seconds = 120
         settings.lease_seconds = 30
@@ -427,3 +434,175 @@ async def test_agent_repairs_rejected_empty_output_and_publishes_successfully(
     async with app.state.container.database.sessions() as session:
         leases = (await session.scalars(select(WorkSandboxLease))).all()
         assert len(leases) == 1 and leases[0].status == 'closed'
+
+
+async def sandbox_queue_clients(
+    stack: AsyncExitStack, app: FastAPI, admin: httpx.AsyncClient, count: int
+) -> list[httpx.AsyncClient]:
+    clients = [admin]
+    for index in range(count - 1):
+        username = f'runner-queue-{index}'
+        async with app.state.container.database.sessions.begin() as session:
+            await app.state.container.accounts.create_user(
+                session, username=username, password='queue-test-password', is_admin=True
+            )
+        client = await stack.enter_async_context(
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test')
+        )
+        login = await client.post('/api/auth/login', json={'username': username, 'password': 'queue-test-password'})
+        assert login.status_code == 200, login.text
+        clients.append(client)
+    return clients
+
+
+async def sandbox_queue_task(client: httpx.AsyncClient, model_id: str) -> dict[str, object]:
+    result = await client.post(
+        '/api/work/tasks',
+        json={'client_request_id': str(uuid4()), 'model_id': model_id, 'goal': '验证代码执行'},
+    )
+    assert result.status_code == 201, result.text
+    return result.json()
+
+
+async def wait_until_sandbox_queued(client: httpx.AsyncClient, run_path: str) -> None:
+    async with asyncio.timeout(15):
+        while True:
+            progress = await client.get(run_path + '/progress')
+            assert progress.status_code == 200, progress.text
+            if progress.json()['execution_state'] == 'waiting_sandbox':
+                return
+            await asyncio.sleep(0.1)
+
+
+async def sandbox_queue_result(client: httpx.AsyncClient, run_path: str) -> dict[str, object]:
+    async with asyncio.timeout(40):
+        while True:
+            response = await client.get(run_path)
+            assert response.status_code == 200, response.text
+            snapshot = response.json()
+            if snapshot['status'] in {'completed', 'failed', 'cancelled', 'interrupted'}:
+                return snapshot
+            await asyncio.sleep(0.1)
+
+
+async def wait_until_sandbox_active(
+    client: httpx.AsyncClient, task_id: object, run_id: object, entered: set[str]
+) -> None:
+    async with asyncio.timeout(45):
+        while task_id not in entered:
+            result = await client.get(f'/api/work/tasks/{task_id}/runs/{run_id}')
+            assert result.status_code == 200, result.text
+            snapshot = result.json()
+            assert snapshot['status'] in {'pending', 'running'}, snapshot
+            await asyncio.sleep(0.15)
+
+
+async def release_waiting_sandboxes(
+    app: FastAPI,
+    holders: list[str],
+    waiting_ids: set[str],
+    hold: dict[str, asyncio.Event],
+    entered: set[str],
+    activated: asyncio.Event,
+) -> None:
+    started: set[str] = set()
+    for released, holder in enumerate(holders[: len(waiting_ids)], start=1):
+        activated.clear()
+        hold[holder].set()
+        await asyncio.wait_for(activated.wait(), timeout=45)
+        now_started = entered & waiting_ids
+        assert len(now_started - started) == 1
+        started = now_started
+        occupied = [row for row in await leases_for(app) if row.status != 'closed']
+        assert len(occupied) == 4
+        assert {str(row.task_id) for row in occupied} == set(holders[released:]) | started
+    assert started == waiting_ids
+
+
+@pytest.mark.skipif(
+    os.getenv('DAIP_TEST_SANDBOX_QUEUE') != '1' or not all(os.getenv(key) for key in SANDBOX_VARIABLES),
+    reason='Dedicated real OpenSandbox queue test is required',
+)
+@pytest.mark.parametrize(
+    ('waiting_count', 'cancel_one'),
+    [(1, False), (4, False), (4, True)],
+    ids=['one-waits', 'four-wait', 'four-wait-one-cancelled'],
+)
+async def test_workspace_tasks_wait_for_real_sandboxes_to_close(  # noqa: PLR0915 - keep queue and cleanup assertions in one scenario
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    waiting_count: int,
+    cancel_one: bool,
+) -> None:
+    container = app.state.container
+    assert container.work_agent.context.policy.sandbox_max_concurrent == 4
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-queue')
+    entered: set[str] = set()
+    activated = asyncio.Event()
+    hold: dict[str, asyncio.Event] = {}
+    command = WorkspaceTools._command
+
+    async def gated(work: WorkspaceTools, arguments: dict[str, object], *, python: bool) -> dict[str, object]:
+        identifier = str(work.claim.resource_id)
+        await work._sandbox()
+        entered.add(identifier)
+        activated.set()
+        await hold[identifier].wait()
+        return await command(work, arguments, python=python)
+
+    def response(body: dict[str, object]) -> dict[str, object]:
+        if 'run_python' not in {item['function']['name'] for item in body.get('tools', [])}:
+            return WorkspaceProvider.tool('load_tools', {'groups': ['python']}, 'load')
+        if not any('sandbox ok' in str(item['content']) for item in body['messages'] if item['role'] == 'tool'):
+            return WorkspaceProvider.tool('run_python', {'code': "print('sandbox ok')"}, 'execute')
+        return {'role': 'assistant', 'content': '已从当前沙盒取得结果。'}
+
+    monkeypatch.setattr(WorkspaceTools, '_command', gated)
+    monkeypatch.setattr(workspace_provider, 'response', response)
+    async with AsyncExitStack() as stack:
+        clients = await sandbox_queue_clients(stack, app, admin, 4 + waiting_count)
+        tasks = [await sandbox_queue_task(client, model_id) for client in clients]
+        hold.update((task['id'], asyncio.Event()) for task in tasks)
+        first = await turn(clients[0], tasks[0], tasks[0]['goal'], initial=True)
+        worker = asyncio.create_task(consume(app, seconds=280))
+        try:
+            await wait_until_sandbox_active(clients[0], tasks[0]['id'], first['id'], entered)
+            for client, task in zip(clients[1:4], tasks[1:4], strict=True):
+                run = await turn(client, task, task['goal'], initial=True)
+                await wait_until_sandbox_active(client, task['id'], run['id'], entered)
+
+            queued = []
+            for client, task in zip(clients[4:], tasks[4:], strict=True):
+                run = await turn(client, task, task['goal'], initial=True)
+                queued.append((client, task['id'], f'/api/work/tasks/{task["id"]}/runs/{run["id"]}'))
+            await asyncio.gather(*(wait_until_sandbox_queued(client, path) for client, _, path in queued))
+            before = await leases_for(app)
+            assert len(before) == 4 and all(row.status == 'active' and row.sandbox_id for row in before)
+            assert entered.isdisjoint(task_id for _, task_id, _ in queued)
+
+            if cancel_one:
+                client, _, path = queued.pop(0)
+                stopped = await client.post(path + '/cancel', json={})
+                assert stopped.status_code == 200, stopped.text
+                assert (await sandbox_queue_result(client, path))['status'] == 'cancelled'
+
+            waiting_ids = {task_id for _, task_id, _ in queued}
+            await release_waiting_sandboxes(
+                app, [task['id'] for task in tasks[:4]], waiting_ids, hold, entered, activated
+            )
+            for task_id in waiting_ids:
+                hold[task_id].set()
+            for client, _, path in queued:
+                snapshot = await sandbox_queue_result(client, path)
+                assert snapshot['status'] == 'completed' and '当前沙盒取得结果' in snapshot['text'], snapshot
+        finally:
+            for event in hold.values():
+                event.set()
+            await worker
+
+        after = await leases_for(app)
+        assert {str(row.task_id) for row in after} == {task['id'] for task in tasks[:4]} | waiting_ids
+        assert len(after) == 4 + len(waiting_ids)
+        assert all(row.status == 'closed' for row in after)

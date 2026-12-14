@@ -15,6 +15,7 @@ RunResourceType = Literal[
     'agent_preview',
     'agent_chat',
     'agent_summary',
+    'assistant_skill_model',
     'agent_invocation',
     'work_turn',
     'work_agent',

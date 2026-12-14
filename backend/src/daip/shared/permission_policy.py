@@ -17,6 +17,7 @@ MODULE_DEFINITIONS = (
             'update',
             'delete',
             'debug',
+            'execute_skill',
             'publish',
             'plaza_publish',
             'plaza_review',
@@ -95,6 +96,7 @@ PERMISSION_CODES = frozenset(
 ACTION_LABELS = {
     'read': '查看',
     'execute_code': '文件处理与代码执行',
+    'execute_skill': '执行技能脚本',
     'platform_stats': '全平台统计',
     'use': '使用',
     'query': '检索',

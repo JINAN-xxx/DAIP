@@ -11,7 +11,9 @@ from daip.modules.work.facts import visible_work_text
 
 MAX_PLAN_DISPLAY_CHARS = 2000
 
-ExecutionState = Literal['idle', 'queued', 'running', 'waiting_input', 'paused', 'completed', 'failed', 'cancelled']
+ExecutionState = Literal[
+    'idle', 'queued', 'running', 'waiting_sandbox', 'waiting_input', 'paused', 'completed', 'failed', 'cancelled'
+]
 PlanStatus = Literal['pending', 'in_progress', 'completed']
 StepStatus = Literal['pending', 'running', 'succeeded', 'completed', 'failed', 'unknown', 'cancelled']
 
@@ -154,7 +156,7 @@ class WorkArtifactInfo(Input):
 
 class WorkSandboxInfo(Input):
     id: UUID
-    task_id: UUID
+    task_id: UUID | None
     run_id: UUID
     attempt_id: UUID
     sandbox_id: str | None

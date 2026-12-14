@@ -99,6 +99,7 @@ class ExecutionProgress:
     tool_context_id: str = ''
     tool_result_tokens: int = 65536
     code_execution_started: bool = False
+    waiting_sandbox: bool = False
 
 
 def _model_completed(result: RunSnapshot, purpose: str) -> bool:
@@ -150,7 +151,6 @@ class WorkAgentExecutor:
                 'work_step_uncertain',
                 'credit_insufficient',
                 'insufficient_credits',
-                'work_sandbox_busy',
                 'work_summary_failed',
                 SUMMARY_OUTPUT_LIMIT,
                 'work_summary_too_large',
@@ -197,6 +197,7 @@ class WorkAgentExecutor:
                 content=progress.text,
                 status='running',
                 usage={'status': 'pending'},
+                execution_state='waiting_sandbox' if progress.waiting_sandbox else 'running',
                 plan=[WorkPlanItem.model_validate(item) for item in progress.plan],
             )
 

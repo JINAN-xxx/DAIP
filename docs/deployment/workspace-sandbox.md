@@ -54,7 +54,7 @@ Docker 模式在 ext4 上不能使用 overlay2 `storage-opt` 写入配额。本�
 
 官方 isolated session 需要 Linux user namespace 支持和 `bootstrap.execd.isolation=enable`。其外层 execd 容器按官方机制取得 `SYS_ADMIN` 与 mount 所需的 seccomp / AppArmor 配置；模型进程处于另一个受限 namespace，不保留这些权限。此机制是 Linux 进程隔离，不宣称硬件虚拟机级别的保护。缺少隔离能力时明确拒绝执行，不降级在宿主机运行。
 
-`CORE_SANDBOX_MAX_CONCURRENT` 控制整套实例同时持有的沙盒执行名额，默认 2。工作空间需要执行代码时按需创建沙盒。同时可推进的工作空间任务还受 Worker 数量和每个 Worker 的 `CORE_WORKER_WORKSPACE_SLOTS` 限制。修改上限后，重新创建 API 与 Worker 容器使其读取新配置。
+`CORE_SANDBOX_MAX_CONCURRENT` 控制工作空间的沙盒并发上限，`CORE_ASSISTANT_SANDBOX_MAX_CONCURRENT` 控制智能助手的技能脚本沙盒并发上限。两个入口各有 4 个默认名额，实际执行时按需创建沙盒。工作空间任务并发还受 Worker 数量和每个 Worker 的 `CORE_WORKER_WORKSPACE_SLOTS` 限制。修改上限后，重新创建 API 与 Worker 容器使其读取新配置。
 
 ## 文件与恢复
 
