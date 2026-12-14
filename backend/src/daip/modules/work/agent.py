@@ -834,6 +834,11 @@ class WorkAgentStore:
             row.sandbox_id = sandbox_id
         row.status, row.error, row.updated_at = status, _visible_text(error)[:500] if error else None, utcnow()
 
+    async def sandbox_slot_count(self, session: AsyncSession) -> int:
+        """Include leases awaiting cleanup even after their execution deadline."""
+        query = select(func.count()).select_from(WorkSandboxLease).where(WorkSandboxLease.status != 'closed')
+        return (await session.execute(query)).scalar_one()
+
     async def sandbox_leases(
         self, session: AsyncSession, *, expired_before: datetime | None = None
     ) -> list[WorkSandboxInfo]:

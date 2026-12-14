@@ -4,7 +4,7 @@ import type { Connect, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 const platformFallback: Connect.NextHandleFunction = (request, response, next) => {
   const url = request.url ?? ''
-  const pathname = url.split('?')[0]
+  const pathname = url.split('?')[0] ?? ''
   if (pathname === '/guide') {
     response.writeHead(301, { Location: `/guide/${url.slice(pathname.length)}` })
     response.end()

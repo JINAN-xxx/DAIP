@@ -17,6 +17,7 @@ export type WorkExecutionState =
   | 'idle'
   | 'queued'
   | 'running'
+  | 'waiting_sandbox'
   | 'waiting_input'
   | 'paused'
   | 'completed'
@@ -159,6 +160,7 @@ function parseExecutionState(value: unknown): WorkExecutionState {
       'idle',
       'queued',
       'running',
+      'waiting_sandbox',
       'waiting_input',
       'paused',
       'completed',

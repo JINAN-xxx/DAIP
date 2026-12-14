@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -6,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from daip.application.work.context import WorkspacePolicy
 from daip.application.work.execution import ExecutionProgress
 from daip.application.work.tools import EMPTY_SHA256, WorkspaceTools
 from daip.infrastructure.sandbox import SandboxCommandResult, SandboxFile, SandboxInput
@@ -30,7 +33,7 @@ def make_tools(cached: object = None) -> WorkspaceTools:
             record_step=AsyncMock(),
             latest_workspace_files=AsyncMock(return_value=None),
         ),
-        policy=SimpleNamespace(tool_calls=24),
+        policy=WorkspacePolicy(),
     )
     service = SimpleNamespace(context=context, guard=AsyncMock(return_value=principal))
     return WorkspaceTools(cast('WorkAgentService', service), claim, principal, ExecutionProgress(), AsyncMock())
@@ -162,15 +165,63 @@ async def test_empty_checkpoint_files_use_manifest_without_managed_empty_upload(
 def prepare_factory(tools: WorkspaceTools) -> SimpleNamespace:
     lease = SimpleNamespace(id=uuid4())
     sandbox = SimpleNamespace(id='sandbox-123', close=AsyncMock())
-    tools.context.policy.sandbox_image = 'runtime:test'
-    tools.context.policy.run_seconds = 60
+    tools.context.policy = replace(tools.context.policy, sandbox_image='runtime:test', run_seconds=60)
     tools.context.runs = SimpleNamespace(lock_request=AsyncMock())
-    tools.context.tasks.sandbox_leases = AsyncMock(return_value=[])
+    tools.context.tasks.sandbox_slot_count = AsyncMock(return_value=0)
     tools.context.tasks.reserve_sandbox = AsyncMock(return_value=lease)
     tools.context.tasks.bind_sandbox = AsyncMock()
     tools.context.tasks.close_sandbox = AsyncMock()
     tools.context.sandbox = SimpleNamespace(check=AsyncMock(return_value=True), create=AsyncMock(return_value=sandbox))
     return sandbox
+
+
+@pytest.mark.asyncio
+async def test_sandbox_waits_at_capacity_then_reserves_a_freed_slot() -> None:
+    tools = make_tools()
+    sandbox = prepare_factory(tools)
+    tools.context.policy = replace(tools.context.policy, sandbox_max_concurrent=4)
+    tools.context.tasks.sandbox_slot_count.side_effect = [4, 3]
+    observed = []
+
+    async def project(*_args: object) -> None:
+        observed.append(tools.progress.waiting_sandbox)
+        if tools.progress.waiting_sandbox:
+            tools.context.tasks.reserve_sandbox.assert_not_awaited()
+            tools.context.sandbox.create.assert_not_awaited()
+
+    tools.project = project
+    with patch.object(tools, '_detail', AsyncMock(return_value=SimpleNamespace(inputs=[]))):
+        assert await tools._sandbox() is sandbox
+
+    assert observed == [True, False]
+    tools.context.tasks.reserve_sandbox.assert_awaited_once()
+    tools.context.sandbox.create.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_sandbox_wait_can_be_cancelled_without_reserving_a_slot() -> None:
+    tools = make_tools()
+    prepare_factory(tools)
+    tools.context.tasks.sandbox_slot_count.return_value = tools.context.policy.sandbox_max_concurrent
+    entered = asyncio.Event()
+
+    async def project(*_args: object) -> None:
+        assert tools.progress.waiting_sandbox
+        entered.set()
+
+    tools.project = project
+    with patch.object(tools, '_detail', AsyncMock(return_value=SimpleNamespace(inputs=[]))):
+        task = asyncio.create_task(tools._sandbox())
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=2)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    assert not tools.progress.waiting_sandbox
+    tools.context.tasks.reserve_sandbox.assert_not_awaited()
+    tools.context.sandbox.create.assert_not_awaited()
 
 
 @pytest.mark.asyncio

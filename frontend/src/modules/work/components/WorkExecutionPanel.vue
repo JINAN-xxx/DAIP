@@ -43,15 +43,12 @@ const names: Record<string, string> = {
 }
 const name = (step: WorkStep) =>
   names[step.name] ?? (step.kind === 'model' ? '分析与整理' : '处理任务步骤')
-const progress = computed(() =>
-  currentStep.value
-    ? name(currentStep.value)
-    : props.busy
-      ? '正在推进任务'
-      : props.state === 'completed'
-        ? '执行过程'
-        : workExecutionLabel[props.state]
-)
+const progress = computed(() => {
+  if (props.state === 'waiting_sandbox') return workExecutionLabel[props.state]
+  if (currentStep.value) return name(currentStep.value)
+  if (props.busy) return '正在推进任务'
+  return props.state === 'completed' ? '执行过程' : workExecutionLabel[props.state]
+})
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)

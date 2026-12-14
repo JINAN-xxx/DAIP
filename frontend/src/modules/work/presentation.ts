@@ -89,6 +89,7 @@ export const workExecutionLabel: Record<WorkExecutionState, string> = {
   idle: '等待指令',
   queued: '排队中',
   running: '正在执行',
+  waiting_sandbox: '等待执行环境',
   waiting_input: '待补充资料',
   paused: '已暂停',
   completed: '本轮已完成',

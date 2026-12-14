@@ -25,6 +25,7 @@ from daip.modules.work.public import (
     TaskDetail,
     WorkArtifactInfo,
     WorkPlanItem,
+    WorkSandboxInfo,
     normalize_work_fact,
 )
 from daip.runtime.contracts import ClaimedRun
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
 CODE_TOOLS = WORK_CODE_TOOLS
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
 MAX_TOOL_PREVIEW = 10000
+SANDBOX_SLOT_POLL_SECONDS = 0.5
 MIN_DOCUMENT_RESULT_TOKENS = 512
 MAX_DEPENDENCY_ERROR = 600
 EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
@@ -158,32 +160,49 @@ class WorkspaceTools:
             if info.sha256 != snapshot['sha256']:
                 raise AppError('file_integrity_error', '工作现场快照校验失败', 503)
             initial.append(SandboxInput(str(snapshot['path']), content))
-        async with self.context.database.sessions.begin() as session:
-            await self.context.runs.lock_request(session, UUID(int=0), uuid5(UUID(int=0), 'workspace-sandbox-slots'))
-            leases = await self.context.tasks.sandbox_leases(session)
-            active = [lease for lease in leases if lease.status != 'closed' and lease.expires_at > utcnow()]
-            if len(active) >= self.context.policy.sandbox_max_concurrent:
-                raise AppError('work_sandbox_busy', '执行环境繁忙，请稍后继续任务', 503)
-            lease = await self.context.tasks.reserve_sandbox(
-                session,
-                self.claim.resource_id,
-                self.claim.id,
-                self.claim.attempt_id,
-                image=self.context.policy.sandbox_image,
-                expires_at=utcnow() + timedelta(seconds=self.context.policy.run_seconds + 180),
-            )
-            self.lease_id = lease.id
-        created = await self.context.sandbox.create(
-            self.claim.id, self.claim.attempt_id, inputs=tuple(self.staged.values()), initial_files=tuple(initial)
-        )
-        self.session = created
         try:
-            async with self.context.database.sessions.begin() as session:
-                await self.context.tasks.bind_sandbox(session, lease.id, self.claim.attempt_id, created.id)
-        except BaseException:
-            await self.close()
-            raise
+            lease = await self._reserve_sandbox()
+            self.lease_id = lease.id
+            created = await self.context.sandbox.create(
+                self.claim.id, self.claim.attempt_id, inputs=tuple(self.staged.values()), initial_files=tuple(initial)
+            )
+            self.session = created
+            try:
+                async with self.context.database.sessions.begin() as session:
+                    await self.context.tasks.bind_sandbox(session, lease.id, self.claim.attempt_id, created.id)
+            except BaseException:
+                await self.close()
+                raise
+        finally:
+            waited = self.progress.waiting_sandbox
+            self.progress.waiting_sandbox = False
+        if waited:
+            await self.project(self.claim, self.progress)
         return created
+
+    async def _reserve_sandbox(self) -> WorkSandboxInfo:
+        deadline = self.progress.deadline or utcnow() + timedelta(seconds=self.context.policy.run_seconds)
+        while utcnow() < deadline:
+            async with self.context.database.sessions.begin() as session:
+                await self.context.runs.lock_request(
+                    session, UUID(int=0), uuid5(UUID(int=0), 'workspace-sandbox-slots')
+                )
+                occupied = await self.context.tasks.sandbox_slot_count(session)
+                if occupied < self.context.policy.sandbox_max_concurrent:
+                    return await self.context.tasks.reserve_sandbox(
+                        session,
+                        self.claim.resource_id,
+                        self.claim.id,
+                        self.claim.attempt_id,
+                        image=self.context.policy.sandbox_image,
+                        expires_at=utcnow() + timedelta(seconds=self.context.policy.run_seconds + 180),
+                    )
+            if not self.progress.waiting_sandbox:
+                self.progress.waiting_sandbox = True
+                await self.project(self.claim, self.progress)
+            remaining = max(0, (deadline - utcnow()).total_seconds())
+            await asyncio.sleep(min(SANDBOX_SLOT_POLL_SECONDS, remaining))
+        raise AppError('work_budget_exhausted', '等待执行环境已超时，可以继续任务', 409)
 
     async def _register(self, path: str, content: bytes, purpose: str, *, parent: UUID | None = None) -> FileInfo:
         key = await self.context.files.storage.put(content)

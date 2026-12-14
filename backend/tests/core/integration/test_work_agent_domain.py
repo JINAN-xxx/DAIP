@@ -10,7 +10,7 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from daip.modules.files.public import FileInfo
-from daip.modules.work.orm import WorkTask
+from daip.modules.work.orm import WorkSandboxLease, WorkTask
 from daip.modules.work.public import (
     AgentTurn,
     CreateAgentTask,
@@ -334,6 +334,34 @@ async def test_late_sandbox_id_is_retained_for_cleanup_after_cancellation(app: F
     with pytest.raises(AppError):
         async with container.database.sessions.begin() as session:
             await store.close_sandbox(session, lease.id, uuid4(), sandbox_id='another-sandbox')
+
+
+async def test_sandbox_capacity_counts_open_leases_beyond_the_cleanup_page(app: FastAPI) -> None:
+    container = app.state.container
+    store, principal, task = await owned_task(app)
+    run_id, claimed = await admitted_run(app, store, principal, task)
+    assert claimed is not None
+    deadline = utcnow() - timedelta(minutes=1)
+    rows = [
+        WorkSandboxLease(
+            task_id=task.id,
+            run_id=run_id,
+            attempt_id=claimed.attempt_id,
+            sandbox_id=f'sandbox-{index}',
+            image='office-runtime:test',
+            status='cleanup_pending',
+            expires_at=deadline,
+        )
+        for index in range(201)
+    ]
+    async with container.database.sessions.begin() as session:
+        session.add_all(rows)
+        await session.flush()
+        assert len(await store.sandbox_leases(session)) == 200
+        assert await store.sandbox_slot_count(session) == 201
+        await store.close_sandbox(session, rows[0].id, claimed.attempt_id)
+        await session.flush()
+        assert await store.sandbox_slot_count(session) == 200
 
 
 async def test_inputs_frozen_in_run_history_cannot_be_detached_but_drafts_can(app: FastAPI) -> None:
