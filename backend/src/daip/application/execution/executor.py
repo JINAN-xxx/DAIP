@@ -237,9 +237,7 @@ class InferenceExecutor:
             done, _ = await asyncio.wait({consume, observe, timeout}, return_when=asyncio.FIRST_COMPLETED)
             if observe in done:
                 reason = observe.result()
-                consume.cancel()
-                with suppress(asyncio.CancelledError):
-                    await consume
+                await self._stop_consume(claim, consume, renew=reason == 'cancel')
                 if reason == 'lost':
                     return
                 status = 'cancelled'
@@ -412,7 +410,7 @@ class InferenceExecutor:
         progress.clock.check()
         provider = await self._provider_factory(request.binding)
         if request.agent_messages and (
-            claim.resource_type not in {'work_agent_model', 'public'}
+            claim.resource_type not in {'work_agent_model', 'assistant_skill_model', 'public'}
             or not callable(getattr(provider, 'stream_agent', None))
         ):
             raise ProviderError(definitive_rejection=True, reason='invalid_options')
@@ -498,6 +496,24 @@ class InferenceExecutor:
             if progress.clock is not None:
                 progress.clock.check(completed=progress.completion_seen)
 
+    async def _stop_consume(self, claim: ClaimedRun, consume: asyncio.Task[None], *, renew: bool) -> None:
+        consume.cancel()
+        if renew:
+            await self._wait_cancel_cleanup(claim, consume)
+        with suppress(asyncio.CancelledError):
+            await consume
+
+    async def _wait_cancel_cleanup(self, claim: ClaimedRun, consume: asyncio.Task[None]) -> None:
+        # Sandbox termination can outlast a short lease. Recovery still fences
+        # this attempt if the worker disappears during cleanup.
+        while not consume.done():
+            done, _ = await asyncio.wait((consume,), timeout=min(1, self._lease_seconds / 3))
+            if done:
+                return
+            async with self._sessions.begin() as session:
+                if await self._runs.control(session, claim.id, claim.attempt_id, self._lease_seconds) == 'lost':
+                    return
+
     async def _observe(self, claim: ClaimedRun, progress: InferenceProgress | None = None) -> str:
         while True:
             await asyncio.sleep(0.2)
@@ -550,6 +566,24 @@ class InferenceExecutor:
                 cache_tokens=progress.cache_tokens,
                 reasoning_tokens=progress.reasoning_tokens,
             )
+            usage = RunUsage(
+                input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens, status=outcome.status
+            )
+            if claim.resource_type == 'agent_chat':
+                current = await self._runs.projection(session, claim.id)
+                if current.result and 'skill_execution' in current.result:
+                    result = current.result
+                    if status != 'completed' and result.get('skill_execution') in {'waiting_sandbox', 'running'}:
+                        result = {**result, 'skill_execution': status}
+                    child_usage = await self._runs.aggregate_children(session, claim.id)
+                    if child_usage.status == usage.status == 'known':
+                        usage = RunUsage(
+                            input_tokens=(usage.input_tokens or 0) + (child_usage.input_tokens or 0),
+                            output_tokens=(usage.output_tokens or 0) + (child_usage.output_tokens or 0),
+                            status='known',
+                        )
+                    else:
+                        usage = RunUsage(status='unknown')
             snapshot = await self._runs.finish(
                 session,
                 claim.id,
@@ -557,9 +591,7 @@ class InferenceExecutor:
                 status=status,
                 content=progress.text,
                 reasoning=progress.reasoning,
-                usage=RunUsage(
-                    input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens, status=outcome.status
-                ),
+                usage=usage,
                 error=error,
                 result=result,
                 finish_reason=progress.finish_reason,

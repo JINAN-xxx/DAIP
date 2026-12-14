@@ -460,6 +460,18 @@ class AssistantConversations:
         row.updated_at = utcnow()
         await session.flush()
 
+    async def turn_attachments(
+        self, session: AsyncSession, conversation_id: UUID, run_id: UUID
+    ) -> list[AttachmentSummary]:
+        attachments = await session.scalar(
+            select(AssistantTurn.attachments).where(
+                AssistantTurn.conversation_id == conversation_id, AssistantTurn.run_id == run_id
+            )
+        )
+        if attachments is None:
+            raise AppError('assistant_conversation_not_found', '助手对话不存在', 404)
+        return [AttachmentSummary.model_validate(item) for item in attachments]
+
     async def finish(
         self, session: AsyncSession, run_id: UUID, result: dict[str, object] | None, *, accepted: bool
     ) -> None:

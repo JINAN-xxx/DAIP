@@ -32,6 +32,7 @@ def require_execution_capabilities(
         'chat': ('chat', 'use'),
         'chat_summary': ('chat', 'use'),
         'agent_summary': ('agents', 'use'),
+        'assistant_skill_model': ('agents', 'execute_skill'),
         'agent_chat': ('agents', 'use'),
         'agent_preview': ('agents', 'debug'),
         'work_turn': ('work', 'use'),

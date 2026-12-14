@@ -1,15 +1,19 @@
 """Official Agent integration for latest-config assistants and durable native accounting."""
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from pathlib import PurePosixPath
 from typing import Protocol
 from uuid import UUID, uuid5
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.application.agents.attachments import AssistantAttachments
+from daip.application.agents.script_provider import AssistantScriptProvider
+from daip.application.agents.skill_scripts import SCRIPT_TYPES, AssistantSkillScripts, ScriptRequest
 from daip.application.execution.admission import AdmissionIdentity, RunAdmission
 from daip.application.execution.timeouts import remaining_seconds
 from daip.application.knowledge.preparation import KnowledgePreparation
@@ -25,11 +29,13 @@ from daip.modules.files.public import PreparedAttachment
 from daip.modules.identity.public import IdentityService
 from daip.modules.knowledge.public import Hit
 from daip.modules.models.public import (
+    AgentModelMessage,
     ModelBinding,
     ModelMessage,
     ModelProvider,
     ModelRequest,
     ModelService,
+    ModelToolCall,
     SummaryPolicy,
     estimate_messages,
     input_budget_for,
@@ -39,7 +45,7 @@ from daip.runtime.contracts import TERMINAL_STATUSES, ClaimedRun, RunSnapshot
 from daip.runtime.runs import RunStore
 from daip.shared.agent import AgentSettings
 from daip.shared.errors import AppError
-from daip.shared.platform_permissions import require_capability, require_execution_capabilities
+from daip.shared.platform_permissions import has_capability, require_capability, require_execution_capabilities
 from daip.shared.principal import Principal
 
 logger = logging.getLogger(__name__)
@@ -88,6 +94,8 @@ class AssistantAgentService:
         self.policy, self.input_tokens, self.timeout_seconds = policy, input_tokens, timeout_seconds
         self.attachments = attachments
         self.usage_facts = usage_facts
+        self.scripts: AssistantSkillScripts | None = None
+        self.model_executor: Callable[[UUID], Awaitable[None]] | None = None
 
     @staticmethod
     def thread(owner_id: UUID, agent_id: UUID, conversation_id: UUID) -> str:
@@ -243,6 +251,19 @@ class AssistantAgentService:
 
     async def guard(self, claim: ClaimedRun) -> None:
         async with self.database.sessions.begin() as session:
+            if claim.resource_type == 'assistant_skill_model':
+                child = ModelRequest.model_validate(claim.payload)
+                if child.parent_run_id != claim.resource_id or child.parent_attempt_id is None:
+                    raise AppError('execution_lost', '助手执行权已失效', 409)
+                await self.runs.lock_execution(session, claim.resource_id, child.parent_attempt_id, allow_cancel=False)
+                parent = await self.runs.projection(session, claim.resource_id)
+                if parent.resource_type != 'agent_chat':
+                    raise AppError('execution_lost', '助手执行权已失效', 409)
+                payload = await self.runs.resource_payload(session, parent.id, 'agent_chat', parent.resource_id)
+                await self._guard(
+                    session, parent.id, claim.owner_id, parent.resource_id, ModelRequest.model_validate(payload)
+                )
+                return
             if claim.resource_type == 'agent_summary':
                 link = await self.agents.summary_for_run(session, claim.id)
                 if link is None or link.parent_run_id != claim.resource_id or link.owner_id != claim.owner_id:
@@ -347,6 +368,12 @@ class AssistantAgentService:
         conversation_id = frozen.execution.api_conversation_id
         if claim.resource_type == 'agent_chat':
             conversation_id = claim.resource_id
+        if (
+            claim.resource_type == 'agent_chat'
+            and frozen.skills.revisions
+            and callable(getattr(provider, 'stream_agent', None))
+        ):
+            provider = await self._script_provider(claim, request, provider) or provider
         persistent = conversation_id is not None
         thread_id = self.thread(claim.owner_id, frozen.agent_id, conversation_id) if conversation_id else str(claim.id)
         async with self.factory(
@@ -358,6 +385,154 @@ class AssistantAgentService:
             persistent=persistent,
         ) as agent:
             yield agent
+
+    async def _script_provider(
+        self, claim: ClaimedRun, request: ModelRequest, provider: ModelProvider
+    ) -> AssistantScriptProvider | None:
+        scripts = self.scripts
+        if scripts is None or self.model_executor is None or request.execution_deadline is None:
+            return None
+        deadline = request.execution_deadline
+        async with self.database.sessions() as session:
+            principal = await self.identity.principal_for_user(session, claim.owner_id)
+            if not has_capability(principal, 'agents', 'execute_skill'):
+                return None
+            frozen = await self.store.snapshot(session, claim.id)
+            conversation = await self.store.authorize(session, principal, claim.resource_id, api=False)
+            current = await self.store.current(
+                session, principal, frozen.agent_id, plaza=conversation.plaza, load_skills=False
+            )
+            owner_id = current.skill_owner_id
+            attachments = await self.store.turn_attachments(session, claim.resource_id, claim.id)
+            available = []
+            for skill in frozen.skills.revisions:
+                package = await scripts.skills.frozen_package(session, owner_id, skill)
+                if any(PurePosixPath(path).suffix.lower() in SCRIPT_TYPES for path, _ in package.files):
+                    available.append(skill.slug)
+        if not available:
+            return None
+
+        async def guard() -> None:
+            await self.guard(claim)
+            async with self.database.sessions.begin() as session:
+                current_user = await self.identity.principal_for_user(session, claim.owner_id)
+                require_capability(current_user, 'agents', 'execute_skill')
+                await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
+
+        async def stage(status: str) -> None:
+            async with self.database.sessions.begin() as session:
+                await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
+                snapshot = await self.runs.projection(session, claim.id)
+                if not await self.runs.project(
+                    session,
+                    claim.id,
+                    claim.attempt_id,
+                    snapshot.text,
+                    snapshot.reasoning,
+                    result={
+                        **(snapshot.result or {}),
+                        'skill_execution': status,
+                    },
+                ):
+                    raise AppError('execution_lost', '助手执行权已失效', 409)
+
+        async def invoke(call: ModelToolCall) -> str:
+            await guard()
+            try:
+                arguments = ScriptRequest.parse(call.arguments)
+                if arguments.skill not in available:
+                    raise AppError('skill_unavailable', '所选技能没有可执行的脚本', 422)
+                stdout, files = await scripts.execute(
+                    claim,
+                    principal,
+                    owner_id,
+                    frozen.skills,
+                    attachments,
+                    arguments,
+                    deadline=deadline,
+                    guard=guard,
+                    stage=stage,
+                )
+            except AppError as error:
+                if error.status_code not in {409, 422, 503} or error.code in {'execution_lost', 'work_execution_lost'}:
+                    raise
+                await stage('failed')
+                return json.dumps({'error': error.message}, ensure_ascii=False)
+            await stage('completed')
+            return json.dumps(
+                {'output': stdout, 'files': [item.original_filename for item in files]}, ensure_ascii=False
+            )
+
+        context = (
+            '可运行的技能标识：'
+            + ', '.join(available)
+            + '。仅在任务需要实际执行时按技能说明选择包内脚本，使用 run_skill_script。'
+            + '工具返回后使用实际结果回答。'
+        )
+        if attachments:
+            paths = [
+                f'inputs/attachments/{index}/{file.original_filename}' for index, file in enumerate(attachments, 1)
+            ]
+            context += ' 当前消息附件路径：' + json.dumps(paths, ensure_ascii=False)
+        return AssistantScriptProvider(
+            provider, invoke, lambda messages: self._script_followup(claim, request, messages), context
+        )
+
+    async def _script_followup(
+        self, parent: ClaimedRun, request: ModelRequest, messages: tuple[AgentModelMessage, ...]
+    ) -> tuple[str, str, str]:
+        executor = self.model_executor
+        assert executor is not None
+        estimate = sum(len(message.model_dump_json().encode()) for message in messages)
+        binding = request.binding
+        budget = input_budget_for(
+            input_budget=self.input_tokens,
+            context_window_tokens=binding.context_window_tokens,
+            max_output_tokens=binding.output_reservation_tokens,
+        )
+        if budget is not None and estimate > budget:
+            raise AppError('context_input_too_long', '技能执行结果与对话上下文超过模型容量', 422)
+        async with self.database.sessions.begin() as session:
+            await self.runs.lock_execution(session, parent.id, parent.attempt_id, allow_cancel=False)
+            child = await self.admission.reserve(
+                session,
+                identity=AdmissionIdentity(
+                    owner_id=parent.owner_id,
+                    billing_owner_id=parent.billing_owner_id or parent.owner_id,
+                ),
+                resource_type='assistant_skill_model',
+                resource_id=parent.id,
+                client_request_id=uuid5(parent.id, 'assistant-skill-followup'),
+                fingerprint=str(parent.attempt_id),
+                request=ModelRequest(
+                    binding=binding,
+                    messages=(),
+                    agent_messages=messages,
+                    parent_run_id=parent.id,
+                    parent_attempt_id=parent.attempt_id,
+                    execution_deadline=request.execution_deadline,
+                ),
+                input_token_estimate=estimate,
+                usage_source='agent_chat',
+                count_request=False,
+            )
+        try:
+            await executor(child.id)
+            while True:
+                async with self.database.sessions() as session:
+                    result = await self.runs.projection(session, child.id)
+                if result.status in TERMINAL_STATUSES:
+                    break
+                await asyncio.sleep(0.1)
+            if result.status != 'completed' or result.finish_reason is None:
+                raise AppError('assistant_script_reply_failed', '技能已执行，模型整理结果时失败', 502)
+            return result.text, result.reasoning, result.finish_reason
+        except BaseException:
+            async with self.database.sessions.begin() as session:
+                _, release = await self.runs.cancel(session, child.id, parent.owner_id)
+                if release:
+                    await self.usage.settle(session, child.id, rejected_before_execution=True)
+            raise
 
     async def summarize(self, parent: ClaimedRun, request: ModelRequest, messages: tuple[ModelMessage, ...]) -> str:
         child_id: UUID | None = None

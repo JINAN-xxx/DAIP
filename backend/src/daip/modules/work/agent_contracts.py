@@ -156,7 +156,7 @@ class WorkArtifactInfo(Input):
 
 class WorkSandboxInfo(Input):
     id: UUID
-    task_id: UUID
+    task_id: UUID | None
     run_id: UUID
     attempt_id: UUID
     sandbox_id: str | None

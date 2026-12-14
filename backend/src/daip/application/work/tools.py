@@ -8,8 +8,9 @@ from dataclasses import asdict
 from datetime import timedelta
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, cast
-from uuid import UUID, uuid5
+from uuid import UUID
 
+from daip.application.execution.sandbox_slots import reserve_sandbox_slot
 from daip.application.work.document_budget import tool_result_tokens
 from daip.application.work.search_policy import SearchPolicy
 from daip.application.work.snapshots import skill_selection
@@ -44,7 +45,6 @@ if TYPE_CHECKING:
 CODE_TOOLS = WORK_CODE_TOOLS
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
 MAX_TOOL_PREVIEW = 10000
-SANDBOX_SLOT_POLL_SECONDS = 0.5
 MIN_DOCUMENT_RESULT_TOKENS = 512
 MAX_DEPENDENCY_ERROR = 600
 EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
@@ -181,28 +181,23 @@ class WorkspaceTools:
         return created
 
     async def _reserve_sandbox(self) -> WorkSandboxInfo:
-        deadline = self.progress.deadline or utcnow() + timedelta(seconds=self.context.policy.run_seconds)
-        while utcnow() < deadline:
-            async with self.context.database.sessions.begin() as session:
-                await self.context.runs.lock_request(
-                    session, UUID(int=0), uuid5(UUID(int=0), 'workspace-sandbox-slots')
-                )
-                occupied = await self.context.tasks.sandbox_slot_count(session)
-                if occupied < self.context.policy.sandbox_max_concurrent:
-                    return await self.context.tasks.reserve_sandbox(
-                        session,
-                        self.claim.resource_id,
-                        self.claim.id,
-                        self.claim.attempt_id,
-                        image=self.context.policy.sandbox_image,
-                        expires_at=utcnow() + timedelta(seconds=self.context.policy.run_seconds + 180),
-                    )
-            if not self.progress.waiting_sandbox:
-                self.progress.waiting_sandbox = True
-                await self.project(self.claim, self.progress)
-            remaining = max(0, (deadline - utcnow()).total_seconds())
-            await asyncio.sleep(min(SANDBOX_SLOT_POLL_SECONDS, remaining))
-        raise AppError('work_budget_exhausted', '等待执行环境已超时，可以继续任务', 409)
+        async def waiting() -> None:
+            self.progress.waiting_sandbox = True
+            await self.project(self.claim, self.progress)
+
+        policy = self.context.policy
+        return await reserve_sandbox_slot(
+            self.context.database,
+            self.context.runs,
+            self.context.tasks,
+            self.claim,
+            task_id=self.claim.resource_id,
+            limit=policy.sandbox_max_concurrent,
+            image=policy.sandbox_image,
+            lifetime=policy.run_seconds,
+            deadline=self.progress.deadline or utcnow() + timedelta(seconds=policy.run_seconds),
+            on_wait=waiting,
+        )
 
     async def _register(self, path: str, content: bytes, purpose: str, *, parent: UUID | None = None) -> FileInfo:
         key = await self.context.files.storage.put(content)

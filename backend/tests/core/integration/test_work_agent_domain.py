@@ -9,6 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from daip.application.execution.sandbox_slots import reserve_sandbox_slot
 from daip.modules.files.public import FileInfo
 from daip.modules.work.orm import WorkSandboxLease, WorkTask
 from daip.modules.work.public import (
@@ -19,6 +20,7 @@ from daip.modules.work.public import (
     WorkAgentStore,
     WorkbenchWork,
     WorkPlanItem,
+    WorkSandboxInfo,
 )
 from daip.runtime.contracts import ClaimedRun, RunUsage
 from daip.runtime.orm import Run
@@ -358,10 +360,70 @@ async def test_sandbox_capacity_counts_open_leases_beyond_the_cleanup_page(app: 
         session.add_all(rows)
         await session.flush()
         assert len(await store.sandbox_leases(session)) == 200
-        assert await store.sandbox_slot_count(session) == 201
+        assert await store.sandbox_slot_count(session, workspace=True) == 201
         await store.close_sandbox(session, rows[0].id, claimed.attempt_id)
         await session.flush()
-        assert await store.sandbox_slot_count(session) == 200
+        assert await store.sandbox_slot_count(session, workspace=True) == 200
+
+
+async def test_four_sandbox_slots_are_independent_for_each_entry_point(app: FastAPI) -> None:
+    container = app.state.container
+    store, principal, task = await owned_task(app)
+    _, workspace = await admitted_run(app, store, principal, task)
+    assert workspace is not None
+    async with container.database.sessions.begin() as session:
+        run = await container.runs.create(
+            session,
+            owner_id=principal.id,
+            resource_type='agent_chat',
+            resource_id=uuid4(),
+            request_id=uuid4(),
+            fingerprint='assistant-slot-test',
+            payload={},
+        )
+        assistant = await container.runs.claim(session, run.id, 60)
+    assert assistant is not None
+
+    async def allocate(claim: ClaimedRun, task_id: UUID | None, waiting: asyncio.Event) -> WorkSandboxInfo:
+        async def on_wait() -> None:
+            waiting.set()
+
+        return await reserve_sandbox_slot(
+            container.database,
+            container.runs,
+            store,
+            claim,
+            task_id=task_id,
+            limit=4,
+            image='office-runtime:test',
+            lifetime=60,
+            deadline=utcnow() + timedelta(seconds=10),
+            on_wait=on_wait,
+        )
+
+    work_waiting, assistant_waiting = asyncio.Event(), asyncio.Event()
+    first = await asyncio.gather(
+        *(allocate(workspace, task.id, work_waiting) for _ in range(4)),
+        *(allocate(assistant, None, assistant_waiting) for _ in range(4)),
+    )
+    assert not work_waiting.is_set() and not assistant_waiting.is_set()
+    extra_work = asyncio.create_task(allocate(workspace, task.id, work_waiting))
+    extra_assistant = asyncio.create_task(allocate(assistant, None, assistant_waiting))
+    try:
+        await asyncio.wait_for(asyncio.gather(work_waiting.wait(), assistant_waiting.wait()), timeout=5)
+        async with container.database.sessions.begin() as session:
+            assert await store.sandbox_slot_count(session, workspace=True) == 4
+            assert await store.sandbox_slot_count(session, workspace=False) == 4
+            await store.close_sandbox(session, first[-1].id, assistant.attempt_id)
+        replacement = await asyncio.wait_for(extra_assistant, timeout=5)
+        assert replacement.task_id is None and not extra_work.done()
+        async with container.database.sessions() as session:
+            assert await store.sandbox_slot_count(session, workspace=True) == 4
+            assert await store.sandbox_slot_count(session, workspace=False) == 4
+    finally:
+        extra_work.cancel()
+        extra_assistant.cancel()
+        await asyncio.gather(extra_work, extra_assistant, return_exceptions=True)
 
 
 async def test_inputs_frozen_in_run_history_cannot_be_detached_but_drafts_can(app: FastAPI) -> None:

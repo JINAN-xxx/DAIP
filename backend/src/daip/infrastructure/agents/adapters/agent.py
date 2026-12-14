@@ -228,13 +228,16 @@ class _NativeChatModel(BaseChatModel):
                         for name in counters
                     }
                 )
-            if delta.text or delta.reasoning or delta.finish_reason is not None:
+            if delta.text or delta.reasoning or delta.activity or delta.finish_reason is not None:
                 yield ChatGenerationChunk(
                     message=AIMessageChunk(
                         id=self._message_id,
                         content=delta.text,
                         additional_kwargs={'reasoning_content': delta.reasoning} if delta.reasoning else {},
-                        response_metadata={'finish_reason': delta.finish_reason} if delta.finish_reason else {},
+                        response_metadata={
+                            **({'finish_reason': delta.finish_reason} if delta.finish_reason else {}),
+                            **({'daip_activity': True} if delta.activity else {}),
+                        },
                     )
                 )
 
@@ -273,6 +276,7 @@ def _chunk_delta(chunk: AIMessageChunk) -> ModelDelta:
         text,
         reasoning=reasoning or block_reasoning,
         finish_reason=_completion_reason(chunk.response_metadata.get('finish_reason')),
+        activity=chunk.response_metadata.get('daip_activity') is True,
     )
 
 
@@ -537,7 +541,7 @@ class AgentProvider:
                 continue
             delta = _chunk_delta(chunk)
             self.model_completed = self.model_completed or delta.finish_reason is not None
-            if delta.text or delta.reasoning or delta.finish_reason is not None:
+            if delta.text or delta.reasoning or delta.activity or delta.finish_reason is not None:
                 yield delta
 
     async def stream(self, messages: tuple[ModelMessage, ...]) -> AsyncIterator[ModelDelta]:

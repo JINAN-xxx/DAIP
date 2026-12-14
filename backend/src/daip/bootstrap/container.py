@@ -8,6 +8,7 @@ from daip.application.agents.execution import AssistantAgentService
 from daip.application.agents.management import AgentManagementService
 from daip.application.agents.preparations import AgentPreparations
 from daip.application.agents.runs import AgentRunService
+from daip.application.agents.skill_scripts import AssistantSkillScripts
 from daip.application.billing.trace import InvocationTraceService
 from daip.application.chat.agent import ChatAgentService
 from daip.application.chat.context import ChatContextConfig, ChatContextService
@@ -369,6 +370,18 @@ class Container:
         self.outbox = OutboxStore()
         self.public_runs = PublicRunService(self.keys, self.models, self.usage, self.runs, admission=self.run_admission)
         self.sandbox = create_sandbox_factory(settings)
+        self.assistant_agent.scripts = AssistantSkillScripts(
+            self.database,
+            self.runs,
+            self.work_agent_store,
+            self.sandbox,
+            self.skills,
+            self.files,
+            self.file_objects,
+            limit=settings.assistant_sandbox_max_concurrent,
+            image=settings.sandbox_image,
+            lifetime=settings.sandbox_run_seconds,
+        )
         self.work_agent = WorkAgentService(
             WorkAgentContext(
                 database=self.database,
@@ -436,6 +449,8 @@ class Container:
             chat_agent=self.chat_agent,
             assistant_agent=self.assistant_agent,
         )
+
+        self.assistant_agent.model_executor = self.run_executor.execute
 
     def _configure_resource_facades(self) -> None:
         self.skill_commands = SkillCommands(

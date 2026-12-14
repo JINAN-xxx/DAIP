@@ -18,8 +18,14 @@ import { isTerminal, runStatusLabel } from '../../../shared/stream.ts'
 import AssistantWelcome from '../components/AssistantWelcome.vue'
 import AssistantHistoryDialog from '../components/AssistantHistoryDialog.vue'
 import { useAssistantWorkspace } from '../composables/useAssistantWorkspace.ts'
+import { parseAssistantAttachments } from '../api/conversations.ts'
 
 const router = useRouter()
+const skillExecutionLabel: Record<string, string> = {
+  waiting_sandbox: '等待执行环境',
+  running: '技能脚本执行中',
+  failed: '技能脚本执行失败'
+}
 const {
   agentId,
   plaza,
@@ -196,11 +202,20 @@ function composerKeydown(event: KeyboardEvent): void {
               :reasoning-content="turn.run.reasoning ?? ''"
               :loading="!isTerminal(turn.run)"
             />
+            <AssistantMessageFiles
+              :agent-id="agentId"
+              :conversation-id="selected?.id ?? null"
+              :files="parseAssistantAttachments(turn.run.result?.output_files)"
+            />
             <small
-              v-if="turn.run.status !== 'completed'"
+              v-if="
+                turn.run.status !== 'completed' || turn.run.result?.skill_execution === 'failed'
+              "
               class="message-run-status"
               :class="{ 'is-failed': !!turn.run.error }"
-              >{{ runStatusLabel[turn.run.status]
+              >{{
+                skillExecutionLabel[String(turn.run.result?.skill_execution)] ||
+                runStatusLabel[turn.run.status]
               }}<template v-if="turn.run.error"> · {{ turn.run.error.message }}</template></small
             >
             <MessageActions
@@ -253,6 +268,19 @@ function composerKeydown(event: KeyboardEvent): void {
             />
             <p v-else-if="outgoing.error" class="message-run-status is-failed" role="alert">
               {{ outgoing.error }}
+            </p>
+            <AssistantMessageFiles
+              v-if="outgoingRun"
+              :agent-id="agentId"
+              :conversation-id="outgoing.conversationId"
+              :files="parseAssistantAttachments(outgoingRun.result?.output_files)"
+            />
+            <p
+              v-if="outgoingRun && skillExecutionLabel[String(outgoingRun.result?.skill_execution)]"
+              class="message-run-status"
+              role="status"
+            >
+              {{ skillExecutionLabel[String(outgoingRun.result?.skill_execution)] }}
             </p>
             <MessageActions
               v-if="outgoingRun"

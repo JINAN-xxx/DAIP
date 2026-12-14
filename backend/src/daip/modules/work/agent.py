@@ -774,10 +774,36 @@ class WorkAgentStore:
         await session.flush()
         return self._artifact(row)
 
+    async def _sandbox_execution(
+        self, session: AsyncSession, task_id: UUID | None, run_id: UUID, attempt_id: UUID
+    ) -> None:
+        if task_id is not None:
+            await self._execution(session, task_id, run_id, attempt_id)
+            return
+        run = await session.scalar(
+            select(Run).where(Run.id == run_id).with_for_update().execution_options(populate_existing=True)
+        )
+        if (
+            run is None
+            or run.resource_type != 'agent_chat'
+            or run.attempt_id != attempt_id
+            or run.status != 'running'
+            or run.lease_until is None
+            or run.lease_until <= utcnow()
+        ):
+            raise AppError('execution_lost', '助手执行权已失效', 409)
+
     async def reserve_sandbox(
-        self, session: AsyncSession, task_id: UUID, run_id: UUID, attempt_id: UUID, *, image: str, expires_at: datetime
+        self,
+        session: AsyncSession,
+        task_id: UUID | None,
+        run_id: UUID,
+        attempt_id: UUID,
+        *,
+        image: str,
+        expires_at: datetime,
     ) -> WorkSandboxInfo:
-        await self._execution(session, task_id, run_id, attempt_id)
+        await self._sandbox_execution(session, task_id, run_id, attempt_id)
         if not image or len(image) > MAX_PATH_LENGTH or expires_at <= utcnow():
             raise AppError('invalid_work_sandbox', '执行环境配置无效', 422)
         row = WorkSandboxLease(
@@ -793,7 +819,7 @@ class WorkAgentStore:
         row = await session.get(WorkSandboxLease, lease_id)
         if row is None or row.attempt_id != attempt_id or row.status != 'creating':
             raise AppError('work_execution_lost', '任务执行权已失效', 409)
-        await self._execution(session, row.task_id, row.run_id, attempt_id)
+        await self._sandbox_execution(session, row.task_id, row.run_id, attempt_id)
         row = await session.scalar(
             select(WorkSandboxLease)
             .where(WorkSandboxLease.id == lease_id)
@@ -834,9 +860,12 @@ class WorkAgentStore:
             row.sandbox_id = sandbox_id
         row.status, row.error, row.updated_at = status, _visible_text(error)[:500] if error else None, utcnow()
 
-    async def sandbox_slot_count(self, session: AsyncSession) -> int:
-        """Include leases awaiting cleanup even after their execution deadline."""
-        query = select(func.count()).select_from(WorkSandboxLease).where(WorkSandboxLease.status != 'closed')
+    async def sandbox_slot_count(self, session: AsyncSession, *, workspace: bool) -> int:
+        """Count one pool, including any leases still awaiting cleanup."""
+        pool_filter = WorkSandboxLease.task_id.is_not(None) if workspace else WorkSandboxLease.task_id.is_(None)
+        query = (
+            select(func.count()).select_from(WorkSandboxLease).where(WorkSandboxLease.status != 'closed', pool_filter)
+        )
         return (await session.execute(query)).scalar_one()
 
     async def sandbox_leases(
