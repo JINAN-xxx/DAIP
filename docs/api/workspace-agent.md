@@ -61,6 +61,8 @@
 
 `execution_state` 包含 `idle/queued/running/waiting_input/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
 
+消息的 `skill_snapshots` 保存本轮所选技能的名称、标识和固定修订。成功执行 `load_skill` 后，该轮对应快照的 `loaded` 为 `true`。助手消息的 `web_sources` 来自本轮已确认的网页搜索结果，按链接去重。
+
 结果尚未确认的工具步骤标为 `unknown`，不自动重放可能已执行的写入；应先核对记录和已登记成果，再补充处理要求。取消会回收任务环境，但不会把已开始且未报告用量的模型调用计为零。
 
 ## 共享执行架构与工具协议
@@ -83,6 +85,7 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 | `read_document` | 按可用上下文预算读取全文或分页，支持长段落、长表格的段内续读，返回真实文件来源 |
 | `read_sheet` | 有界分页读取表格，返回真实文件来源 |
 | `load_skill` | 加载本任务已选技能固定修订的说明、文件清单和沙盒路径 |
+| `get_current_time` | 查询平台当前时间，返回工作空间时区和 ISO 8601 时间 |
 | `load_tools` | 按当前权限加载需要的工具组，加载结果写入执行记录与检查点 |
 | `write_todos`、`request_input`、`read_history` | 更新计划、请求必要信息、核对执行记录 |
 | `run_python`、`execute` | 在隔离环境执行代码与命令，按需声明 Python 索引依赖 |
@@ -101,7 +104,9 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 
 ## 按需工具加载
 
-工作空间保留原有 15 项业务工具，并增加 `load_tools` 发现入口。默认仅向模型提供 `list_inputs`、`read_document`、`read_sheet`、`load_skill`、`request_input`、`write_todos` 和 `load_tools`；已配置并受理了联网搜索能力的任务再提供 `web_search`。文件结构检查、完整历史和沙盒操作按需加载，无需用户按钮或额外模块开关。
+工作空间默认向模型提供 `get_current_time`、`list_inputs`、`read_document`、`read_sheet`、`load_skill`、`request_input`、`write_todos` 和 `load_tools`；已配置并受理了联网搜索能力的任务再提供 `web_search`。文件结构检查、完整历史和沙盒操作按需加载，无需用户按钮或额外模块开关。
+
+`get_current_time` 无需传参，返回 `current_datetime` 和 `timezone`，使用工作空间的 `Asia/Shanghai` 时区。续跑时，「今天」「明天」等相对日期以原请求时间为准。
 
 `load_tools` 的参数为 `groups`，取当前工具 Schema 中允许的一个或多个分组：
 

@@ -221,6 +221,11 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
         role: 'user',
         content: intent.message,
         inputFileIds,
+        skillSnapshots: (intent.skillSlugs ?? task.configuration?.skillSlugs ?? []).map((slug) => ({
+          slug,
+          name: tasks.workOptions.value?.skills.find((skill) => skill.slug === slug)?.name ?? slug,
+          loaded: false
+        })),
         sequence: task.messages.length + 1
       })
     if (
@@ -259,17 +264,26 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       return false
     const previous = intents.get(task.taskId) ?? null
     const confirming = retry && retryKind.value === 'uncertain'
+    const continuePrevious =
+      !retry &&
+      !input.resume &&
+      ['paused', 'failed', 'cancelled'].includes(task.executionState) &&
+      /^继续(?:任务)?[。！!]?$/u.test(input.message.trim()) &&
+      !input.skillSlugs?.length &&
+      !input.fileIds?.length &&
+      !pendingWorkInputs(task).length
+    const turn: WorkTurnInput = continuePrevious ? { message: '', resume: true } : input
     const intent = retry
       ? previous
       : nextWorkIntent(
           previous,
           {
             taskId: task.taskId,
-            message: input.message,
+            message: turn.message,
             expectedVersion: task.version,
-            fileIds: input.fileIds ?? [],
-            ...(input.skillSlugs === undefined ? {} : { skillSlugs: input.skillSlugs }),
-            resume: input.resume ?? false
+            fileIds: turn.fileIds ?? [],
+            ...(turn.skillSlugs === undefined ? {} : { skillSlugs: turn.skillSlugs }),
+            resume: turn.resume ?? false
           },
           createRequestId
         )

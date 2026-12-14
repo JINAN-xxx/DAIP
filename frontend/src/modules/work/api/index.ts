@@ -82,7 +82,19 @@ export interface WorkPlanItem {
   content: string
   status: 'pending' | 'in_progress' | 'completed'
 }
+export interface WorkSkillSnapshot {
+  slug: string
+  name: string
+  loaded: boolean
+}
+export interface WorkWebSource {
+  title: string
+  url: string
+  siteName: string
+}
 export interface WorkMessage {
+  skillSnapshots?: WorkSkillSnapshot[]
+  webSources?: WorkWebSource[]
   knowledgeSources: KnowledgeHit[]
   inputFileIds?: string[]
   messageId: string
@@ -191,6 +203,24 @@ function parseSummary(value: unknown): WorkSummary {
     updatedAt: string(data.updated_at)
   }
 }
+function parseWebSources(value: unknown): WorkWebSource[] {
+  return list((source): WorkWebSource[] => {
+    const data = object(source)
+    const url = string(data.url)
+    let address: URL
+    try {
+      address = new URL(url)
+    } catch {
+      return []
+    }
+    if (!['http:', 'https:'].includes(address.protocol) || address.username || address.password)
+      return []
+    return [
+      { title: string(data.title), url: address.href, siteName: string(data.site_name ?? '') }
+    ]
+  })(value).flat()
+}
+
 function parseMessage(value: unknown): WorkMessage {
   const data = object(value)
   if (data.role !== 'user' && data.role !== 'assistant') throw new Error('工作消息角色无效')
@@ -215,6 +245,11 @@ function parseMessage(value: unknown): WorkMessage {
     knowledgeSources:
       data.knowledge_sources == null ? [] : list(parseKnowledgeHit)(data.knowledge_sources),
     inputFileIds: list(string)(data.input_file_ids ?? []),
+    skillSnapshots: list((value): WorkSkillSnapshot => {
+      const skill = object(value)
+      return { slug: string(skill.slug), name: string(skill.name), loaded: boolean(skill.loaded) }
+    })(data.skill_snapshots ?? []),
+    webSources: parseWebSources(data.web_sources ?? []),
     messageId: string(data.id),
     clientRequestId: string(data.client_request_id),
     role: data.role,

@@ -5,11 +5,13 @@ import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 import { AiMessage, ChatEmptyState } from '../../chat/public.ts'
 import { formatFileSize } from '../../files/public.ts'
 import { formatKnowledgeCitations } from '../../knowledge/public.ts'
+import { SkillIdentityIcon } from '../../skills/public.ts'
 import type { WorkArtifact, WorkInput, WorkMessage } from '../api/index.ts'
 import { runStatusLabel } from '../../../shared/stream.ts'
 
 import { artifactsByRun, formatArtifactLinks } from '../artifacts.ts'
 import WorkMessageArtifacts from './WorkMessageArtifacts.vue'
+import WorkWebSources from './WorkWebSources.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -68,7 +70,7 @@ watch(
     props.messages
       .map(
         (item) =>
-          `${item.messageId}:${item.content.length}:${item.reasoningContent.length}:${item.runStatus}`
+          `${item.messageId}:${item.content.length}:${item.reasoningContent.length}:${item.runStatus}:${item.webSources?.length ?? 0}:${item.skillSnapshots?.length ?? 0}`
       )
       .join('|') + props.artifacts.map((item) => item.id).join('|'),
   async () => {
@@ -138,6 +140,7 @@ watch(
             :reasoning-content="message.reasoningContent"
             :loading="['pending', 'running', 'cancel_requested'].includes(message.runStatus)"
           />
+          <WorkWebSources v-if="message.webSources?.length" :sources="message.webSources" />
           <p v-if="message.errorSnapshot" class="run-error">{{ message.errorSnapshot.message }}</p>
           <WorkMessageArtifacts
             v-if="!legacy && message.runId"
@@ -147,6 +150,23 @@ watch(
           />
         </template>
         <p v-else class="user-message">{{ message.content }}</p>
+        <div
+          v-if="message.skillSnapshots?.length"
+          class="work-message__skills"
+          aria-label="本轮技能"
+        >
+          <span
+            v-for="skill in message.skillSnapshots"
+            :key="skill.slug"
+            class="work-message__skill"
+          >
+            <SkillIdentityIcon :slug="skill.slug" plain />
+            <span class="work-message__skill-name" :title="skill.name">{{ skill.name }}</span>
+            <small :class="{ 'is-loaded': skill.loaded }">{{
+              skill.loaded ? '已加载' : '已选择'
+            }}</small>
+          </span>
+        </div>
         <MessageActions
           :content="
             message.role === 'assistant'
@@ -185,7 +205,49 @@ watch(
   gap: 8px;
   margin-bottom: 8px;
 }
-.message-row.user .work-message__inputs {
+.message-row.user .work-message__inputs,
+.message-row.user .work-message__skills {
   justify-content: flex-end;
+}
+.work-message__skills {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+.work-message__skill {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--gray-200);
+  border-radius: 999px;
+  background: var(--gray-25);
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.work-message__skill :deep(.skill-identity-icon) {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  font-size: 14px;
+}
+.work-message__skill-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-message__skill small {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.work-message__skill small.is-loaded {
+  color: var(--color-success-700);
 }
 </style>

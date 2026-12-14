@@ -430,6 +430,12 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
     values = [
         _tool(
             context,
+            'get_current_time',
+            '读取平台此刻的日期和时间，使用工作空间时区。续跑时的相对日期仍以任务上下文的请求时间为准。',
+            {},
+        ),
+        _tool(
+            context,
             'load_tools',
             '按任务加载工具组：inspection 检查文件结构或完整历史；python 计算、制图和生成文件；shell 命令行程序；files 编辑沙盒文本和发布成果。加载不改变权限，不会启动沙盒。',
             {

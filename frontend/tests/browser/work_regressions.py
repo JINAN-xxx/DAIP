@@ -50,6 +50,52 @@ class WorkUIRegressions(DeveloperBoundary):
                 'configuration': {'model_id': 'model-1', 'skill_slugs': []},
                 'members': [], 'messages': [], 'inputs': [], 'steps': [], 'artifacts': [], 'plan': []}
 
+    async def test_history_shows_selected_skills_and_opens_web_sources(self):
+        user = self.message('user', {'client_request_id': 'history', 'message': '查询今日政策'}, self.run)
+        user['skill_snapshots'] = [
+            {'slug': 'documents', 'name': '文档制作', 'loaded': True},
+            {'slug': 'minutes', 'name': '会议纪要', 'loaded': False},
+        ]
+        self.task['messages'].append(user)
+        reply = self.message('assistant', {'client_request_id': 'history'}, self.run)
+        reply['web_sources'] = [
+            {'title': '官方政策页面', 'url': 'https://example.org/policy', 'site_name': '政策网站'},
+            {'title': '部署指南' * 35, 'url': 'https://docs.example.org/deploy', 'site_name': ''},
+            {'title': '常见问题', 'url': 'https://example.org/faq', 'site_name': '政策网站'},
+            {'title': '政策解读', 'url': 'https://example.org/guide', 'site_name': '政策网站'},
+            {'title': '不可用的来源', 'url': 'javascript:void(0)', 'site_name': ''},
+        ]
+        self.task['messages'].append(reply)
+        await self.open_task()
+        skills = self.page.get_by_label('本轮技能', exact=True)
+        await expect(skills.locator('.work-message__skill').filter(has_text='文档制作').get_by_text('已加载', exact=True)).to_be_visible()
+        await expect(skills.locator('.work-message__skill').filter(has_text='会议纪要').get_by_text('已选择', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('不可用的来源', exact=True)).to_have_count(0)
+        link = self.page.get_by_role('link', name='官方政策页面')
+        await expect(link).to_have_attribute('href', 'https://example.org/policy')
+        await self.page.context.route('https://example.org/policy', lambda route: route.fulfill(
+            body='政策原文', content_type='text/html; charset=utf-8'))
+        async with self.page.expect_popup() as popup_info:
+            await link.click()
+        popup = await popup_info.value
+        await expect(popup.get_by_text('政策原文')).to_be_visible()
+        await popup.close()
+        sources = self.page.get_by_role('region', name='网页来源', exact=True)
+        await expect(sources.get_by_role('link')).to_have_count(3)
+        await expect(sources.get_by_text('docs.example.org', exact=True)).to_be_visible()
+        await sources.get_by_role('button', name='查看其余 1 条').click()
+        await expect(sources.get_by_role('link', name='政策解读')).to_be_visible()
+        await sources.get_by_role('button', name='收起来源').click()
+        await expect(sources.get_by_role('link')).to_have_count(3)
+        await self.page.set_viewport_size({'width': 390, 'height': 844})
+        bounds = await sources.bounding_box()
+        self.assertIsNotNone(bounds)
+        self.assertGreaterEqual(bounds['x'], 0)
+        self.assertLessEqual(bounds['x'] + bounds['width'], 390)
+        await self.page.reload()
+        await expect(self.page.get_by_label('本轮技能', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('link', name='官方政策页面')).to_be_visible()
+
     def message(self, role, body, run=None):
         return {'id': f'msg-{len(self.task["messages"])+1}', 'client_request_id': body['client_request_id'],
                 'role': role, 'content': body.get('message', '') if role == 'user' else (run or self.run)['text'],

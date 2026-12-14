@@ -5,6 +5,7 @@ from types import MappingProxyType
 WORK_CODE_TOOLS = frozenset({'run_python', 'execute', 'write_file', 'read_file', 'list_files', 'publish_outputs'})
 WORK_CORE_TOOLS = frozenset(
     {
+        'get_current_time',
         'list_inputs',
         'read_document',
         'read_sheet',

@@ -24,6 +24,7 @@ const labels: Record<string, string> = {
   cancelled: '已停止'
 }
 const names: Record<string, string> = {
+  get_current_time: '查询当前时间',
   list_inputs: '查看任务资料',
   inspect_file: '识别文件结构',
   read_document: '读取文档',
@@ -61,6 +62,10 @@ function detail(step: WorkStep): string {
   const data = record(step.result?.data),
     error = record(step.result?.error),
     snapshot = record(step.result?.snapshot)
+  const currentTime =
+    step.name === 'get_current_time' && typeof data?.current_datetime === 'string'
+      ? data.current_datetime
+      : ''
   const query =
     step.name === 'web_search' && typeof data?.query === 'string' ? `查询：${data.query}` : ''
   const results =
@@ -75,7 +80,7 @@ function detail(step: WorkStep): string {
     snapshot?.status === 'failed' && typeof data?.exit_code === 'number'
       ? `命令退出码：${data.exit_code}`
       : ''
-  return [query, results, exit, snapshotError, data?.stdout, data?.stderr]
+  return [currentTime, query, results, exit, snapshotError, data?.stdout, data?.stderr]
     .filter((value): value is string => typeof value === 'string' && !!value)
     .join('\n')
     .slice(0, 12000)

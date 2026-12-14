@@ -107,6 +107,10 @@ async def test_search_is_builtin_for_work_use_without_a_new_switch_or_sandbox(
         assert searches[0]['status'] == 'succeeded'
         assert searches[0]['result']['data']['search_requests'] == 1
         assert searches[0]['result']['data']['results'][0]['url'] == SOURCE_URL
+        assert detail['messages'][0]['web_sources'] == []
+        assert detail['messages'][1]['web_sources'] == [
+            {'title': '官方文档', 'url': SOURCE_URL, 'site_name': '示例站点'}
+        ]
         assert SEARCH_KEY not in json.dumps(detail) and SEARCH_KEY not in json.dumps(workspace_provider.requests)
         assert all(
             'run_python' not in [tool['function']['name'] for tool in request.get('tools', [])]
