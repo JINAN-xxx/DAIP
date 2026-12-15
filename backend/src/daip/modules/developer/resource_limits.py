@@ -44,6 +44,9 @@ class ResourceLimitService:
         self.keys, self.platform_rpm = keys, platform_rpm
         self.redis, self.namespace = redis, namespace
 
+    def effective_rpm(self, key_limit: int) -> int:
+        return min(key_limit, self.platform_rpm)
+
     @asynccontextmanager
     async def mcp_slot(
         self, sessions: async_sessionmaker[AsyncSession], identity: DeveloperIdentity
@@ -91,7 +94,7 @@ class ResourceLimitService:
                 ResourceMinuteBucket.key_id.in_(members), ResourceMinuteBucket.minute == minute
             )
         )
-        if (count or 0) >= min(key.resource_rpm_limit, self.platform_rpm):
+        if (count or 0) >= self.effective_rpm(key.resource_rpm_limit):
             raise AppError('resource_rate_limit', '资源请求频率超过上限', 429, details={'retry_after': 60 - now % 60})
         bucket = await session.get(ResourceMinuteBucket, (identity.key_id, minute), populate_existing=True)
         if bucket is None:

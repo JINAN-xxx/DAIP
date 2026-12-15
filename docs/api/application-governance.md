@@ -7,10 +7,13 @@
 | 接口 | 能力 |
 | --- | --- |
 | GET `/api/admin/applications` | 分页读取应用标识、名称、所有者标识、用户／平台状态、容量上限及原始文件计数；可按 owner_id 筛选 |
+| GET `/api/admin/applications/{id}` | 读取应用调用、密钥状态及额度、授权资源的名称、状态和数量 |
 | PATCH `/api/admin/applications/{id}/state` | `{enabled, expected_version}` 调整独立平台开关 |
 | PATCH `/api/admin/applications/{id}/resource-quota` | `{source_file_limit, source_byte_limit, expected_version}` 修改容量上限 |
 
 列表不返回私有配置、资源清单、调用内容、密钥或密钥派生信息。接口不提供名称修改、资源绑定、删除应用或创建密钥等管理动作。个人 `/api/developer/applications/...` 入口始终验证所有者。
+
+详情中的模型执行量、已确认 Token、已扣积分以及已记录 API 请求按最近 7 天汇总。执行失败率按已完成、失败和中断的执行计算。成功流式请求以运行计量为准，API 请求日志按已记录条目单独统计。密钥额度显示有效密钥的配置范围，资源请求频率同时受平台上限约束。
 
 所有成功治理写入都递增应用版本并记录审计，旧版本返回409。文件数量上限为正 int32，字节上限为 JSON 可精确传输的正整数；不通过改变额度删除文件或改写账本。
 

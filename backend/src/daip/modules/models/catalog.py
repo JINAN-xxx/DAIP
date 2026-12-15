@@ -28,6 +28,16 @@ class ModelCatalog:
         )
         return dict(rows.tuples().all())
 
+    async def related_configuration(self, session: AsyncSession, model_ids: set[UUID]) -> dict[UUID, tuple[str, str]]:
+        if not model_ids:
+            return {}
+        rows = await session.execute(
+            select(ModelDefinition.id, ModelDefinition.name, ModelDefinition.upstream_model).where(
+                ModelDefinition.id.in_(model_ids), ModelDefinition.deleted_at.is_(None)
+            )
+        )
+        return {model_id: (name, upstream) for model_id, name, upstream in rows}
+
     async def matching_name_ids(self, session: AsyncSession, search: str) -> set[UUID]:
         rows = await session.scalars(
             select(ModelDefinition.id).where(ModelDefinition.name.icontains(search, autoescape=True))

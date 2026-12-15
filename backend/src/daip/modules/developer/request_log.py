@@ -1,7 +1,10 @@
 """Application-owner diagnostics without credentials or request contents."""
 
+from datetime import datetime
+from http import HTTPStatus
 from uuid import UUID
 
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +37,36 @@ async def record_public_request(
             error_code=error_code,
         )
     )
+
+
+class ApplicationRequestSummary(BaseModel):
+    last_request_at: datetime | None
+    recorded_requests: int
+    failed_requests: int
+    limit_rejections: int
+    points_rejections: int
+
+
+async def summarize_public_requests(
+    session: AsyncSession, application_id: UUID, since: datetime
+) -> ApplicationRequestSummary:
+    recent = PublicRequestLog.created_at >= since
+    statement = select(
+        func.max(PublicRequestLog.created_at).label('last_request_at'),
+        func.count().filter(recent).label('recorded_requests'),
+        func.count().filter(recent, PublicRequestLog.status >= HTTPStatus.BAD_REQUEST).label('failed_requests'),
+        func.count()
+        .filter(
+            recent,
+            PublicRequestLog.error_code.in_(('rate_limit_exceeded', 'resource_rate_limit', 'mcp_concurrency_limit')),
+        )
+        .label('limit_rejections'),
+        func.count()
+        .filter(recent, PublicRequestLog.error_code == 'key_points_limit_exceeded')
+        .label('points_rejections'),
+    ).where(PublicRequestLog.application_id == application_id)
+    row = (await session.execute(statement)).mappings().one()
+    return ApplicationRequestSummary.model_validate(row)
 
 
 async def list_public_requests(

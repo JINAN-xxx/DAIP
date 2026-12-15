@@ -13,6 +13,7 @@ from daip.application.billing.trace import InvocationTraceService
 from daip.application.chat.agent import ChatAgentService
 from daip.application.chat.context import ChatContextConfig, ChatContextService
 from daip.application.chat.runs import ChatRunService
+from daip.application.developer.governance import ApplicationGovernanceService
 from daip.application.developer.management import DeveloperManagementService
 from daip.application.developer.resources import DeveloperResourceQueries
 from daip.application.execution.admission import RunAdmission
@@ -193,6 +194,15 @@ class Container:
         )
         self._configure_resource_access()
         self.developer_management = DeveloperManagementService(self.applications, self.keys, self.models)
+        self.application_governance = ApplicationGovernanceService(
+            self.applications,
+            self.resource_access,
+            self.metering,
+            self.models,
+            self.agents,
+            self.mcp,
+            self.resource_limits,
+        )
         self.runs = RunStore()
         self.run_admission = RunAdmission(
             self.models, self.usage, self.runs, total_timeout_seconds=settings.provider_total_timeout_seconds

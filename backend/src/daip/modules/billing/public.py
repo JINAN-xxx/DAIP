@@ -1,6 +1,7 @@
 """Public credit values and the unified platform metering boundary."""
 
 from daip.modules.billing.contracts import (
+    ApplicationGovernanceUsage,
     ApplicationUsage,
     CreditAccountStatePatch,
     CreditAdjustment,
@@ -39,6 +40,7 @@ from daip.modules.billing.usage import UsageService
 from daip.modules.billing.workbench import WorkbenchBilling
 
 __all__ = [
+    'ApplicationGovernanceUsage',
     'ApplicationUsage',
     'BillingTrace',
     'BillingTraceQueries',

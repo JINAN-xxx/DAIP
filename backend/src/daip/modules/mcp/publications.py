@@ -71,6 +71,19 @@ class McpPublications:
             for row, server in entries
         ]
 
+    async def application_configuration(
+        self, session: AsyncSession, application_id: UUID, selected: set[UUID]
+    ) -> list[tuple[UUID, str, bool]]:
+        rows = await session.execute(
+            select(McpPublication, McpServer)
+            .join(McpServer, McpServer.id == McpPublication.server_id)
+            .where(
+                McpPublication.application_id == application_id,
+                McpPublication.withdrawn_at.is_(None) | McpPublication.id.in_(selected),
+            )
+        )
+        return [(row.id, row.name, row.withdrawn_at is None and self._available(row, server)) for row, server in rows]
+
     async def candidate_ids(self, session: AsyncSession, application_id: UUID) -> set[UUID]:
         return {
             row.id for row, server in await self._publications(session, application_id) if self._available(row, server)

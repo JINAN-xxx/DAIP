@@ -16,11 +16,40 @@ class ApplicationGovernanceRegressions(AdminRegressions):
             'source_file_limit': 1000, 'source_byte_limit': 1073741824,
             'source_count': 3, 'source_bytes': 1024}
         self.governance_reads = 0
+        self.detail_reads = 0
         self.changes = []
         self.private_reads = []
 
     async def respond(self, route):
         path = urlparse(route.request.url).path
+        if path == '/api/admin/applications/app-a' and route.request.method == 'GET':
+            self.detail_reads += 1
+            limit = {'minimum': '12', 'maximum': '12', 'configured_keys': 1}
+            authorization = {name: [{
+                'id': 'resource-' + name, 'name': label, 'model': model,
+                'status': 'unavailable', 'actions': [],
+            }] for name, label, model in (
+                ('models', '企业对话模型', 'example-chat-v2'),
+                ('assistants', '内部支持助手', '企业对话模型'),
+                ('knowledge_bases', '员工手册', None),
+                ('mcp_tools', '台账查询', None),
+            )}
+            await route.fulfill(json={
+                'application': self.application,
+                'last_called_at': '2026-12-15T01:10:00Z',
+                'owner_account_active': True, 'owner_can_invoke': True,
+                'usable_keys': 1, 'expired_keys': 0, 'revoked_keys': 0,
+                'requests': {'recorded_requests': 4, 'failed_requests': 1, 'limit_rejections': 1, 'points_rejections': 0},
+                'usage': {'executions': 4, 'completed': 3, 'failed': 1, 'unconfirmed_usage': 0,
+                          'input_tokens': 120, 'output_tokens': 240, 'charged_points': '8.25'},
+                'limits': {'resource_rpm': limit, 'rpm': None, 'tpm': None, 'concurrency': None,
+                           'monthly_points': None, 'monthly_budgets': {}},
+                'authorizations': {
+                    name: {'configured': 1, 'unavailable': 1, 'items': items}
+                    for name, items in authorization.items()
+                },
+            })
+            return
         if path.startswith('/api/admin/applications'):
             if route.request.method == 'GET':
                 self.governance_reads += 1
@@ -42,6 +71,26 @@ class ApplicationGovernanceRegressions(AdminRegressions):
         if path.startswith('/api/developer/applications/'):
             self.private_reads.append(path)
         await super().respond(route)
+
+    async def test_governance_detail_loads_on_demand_and_displays_only_aggregates(self):
+        await self.page.goto(self.origin + '/admin/applications')
+        await expect(self.page.get_by_role('button', name='查看详情', exact=True)).to_be_visible()
+        self.assertEqual(self.detail_reads, 0)
+        await self.page.get_by_role('button', name='查看详情', exact=True).click()
+        detail = self.page.get_by_role('region', name='应用详情', exact=True)
+        await expect(detail.get_by_role('heading', name='测试应用')).to_be_visible()
+        await expect(detail).to_contain_text('所有者已停用应用')
+        await expect(detail).to_contain_text('25%')
+        await expect(detail).to_contain_text('120 / 240')
+        await expect(detail).to_contain_text('8.25')
+        await expect(detail.get_by_role('region', name='授权概况')).to_contain_text('1 项不可用')
+        await expect(detail.get_by_text('example-chat-v2', exact=True)).to_be_visible()
+        await expect(detail.get_by_text('内部支持助手', exact=True)).to_be_visible()
+        await expect(detail.get_by_text('员工手册', exact=True)).to_be_visible()
+        await expect(detail.get_by_text('台账查询', exact=True)).to_be_visible()
+        self.assertEqual(self.detail_reads, 1)
+        self.assertEqual(self.private_reads, [])
+        self.assertEqual(self.changes, [])
 
     async def test_admin_edits_only_governance_quota_with_current_version(self):
         await self.page.goto(self.origin + '/admin/applications')
@@ -85,6 +134,7 @@ class ApplicationGovernanceRegressions(AdminRegressions):
         await self.page.goto(self.origin + '/admin/applications')
         await expect(self.page).to_have_url(self.origin + '/admin/users')
         self.assertEqual(self.governance_reads,0)
+        self.assertEqual(self.detail_reads, 0)
         self.assertEqual(self.private_reads,[])
 
 

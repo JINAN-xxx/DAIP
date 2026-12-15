@@ -429,6 +429,24 @@ class AgentService:
             for row in rows
         ]
 
+    async def application_configuration(
+        self, session: AsyncSession, owner_id: UUID, application_id: UUID, selected: set[UUID]
+    ) -> list[tuple[UUID, str, UUID, bool]]:
+        bound = Agent.config['application_id'].astext == str(application_id)
+        rows = await session.execute(
+            select(
+                Agent.id,
+                Agent.config['name'].astext,
+                Agent.config['model_id'].astext,
+                (Agent.enabled.is_(True) & bound),
+            ).where(
+                Agent.owner_id == owner_id,
+                Agent.deleted_at.is_(None),
+                or_(bound, Agent.id.in_(selected)),
+            )
+        )
+        return [(agent_id, name, UUID(model_id), available is True) for agent_id, name, model_id, available in rows]
+
     async def application_candidates(
         self, session: AsyncSession, owner_id: UUID, application_id: UUID
     ) -> list[tuple[UUID, str]]:

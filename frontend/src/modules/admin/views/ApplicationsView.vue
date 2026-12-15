@@ -7,6 +7,7 @@ import {
   Modal
 } from 'ant-design-vue'
 import AdminPage from '../components/AdminPage.vue'
+import ApplicationGovernanceDrawer from '../components/ApplicationGovernanceDrawer.vue'
 import AdminDialog from '../components/AdminDialog.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import { errorMessage } from '../../../shared/http.ts'
@@ -31,6 +32,7 @@ const columns = [
   { title: '文件容量', key: 'capacity' },
   { title: '操作', key: 'actions' }
 ]
+const applicationId = ref<string | null>(null)
 const ownerSearch = ref(''),
   selected = ref<GovernedApplication | null>(null)
 const count = ref<number | string | null>(1000),
@@ -159,7 +161,8 @@ onBeforeUnmount(() => {
           ></template
         >
         <template v-else-if="column.key === 'actions'"
-          ><AButton type="link" :disabled="saving" @click="quota(row)">调整额度</AButton>
+          ><AButton type="link" @click="applicationId = row.id">查看详情</AButton>
+          <AButton type="link" :disabled="saving" @click="quota(row)">调整额度</AButton>
           <AButton
             type="link"
             :danger="row.platformEnabled"
@@ -171,6 +174,7 @@ onBeforeUnmount(() => {
       </template>
     </ResourceTable>
   </AdminPage>
+  <ApplicationGovernanceDrawer :application-id="applicationId" @close="applicationId = null" />
   <AdminDialog
     :open="!!selected"
     title="调整资源额度"

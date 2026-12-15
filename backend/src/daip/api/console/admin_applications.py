@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
 from daip.api.common.platform_access import console_access
+from daip.application.developer.governance import ApplicationGovernanceDetail
 from daip.modules.developer.public import (
     ApplicationGovernanceInfo,
     ApplicationGovernancePage,
@@ -31,6 +32,17 @@ async def applications(
     return await container.applications.governance_list(
         session, principal, owner_id=owner_id, page=page, page_size=page_size, owner_search=owner_search.strip()
     )
+
+
+@router.get('/{application_id}')
+@console_access()
+async def detail(
+    application_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+) -> ApplicationGovernanceDetail:
+    return await container.application_governance.detail(session, principal, application_id)
 
 
 @router.patch('/{application_id}/state')

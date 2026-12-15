@@ -42,6 +42,27 @@ class ModelBindings:
             .execution_options(populate_existing=True)
         )
 
+    async def available_ids(self, session: AsyncSession, model_ids: set[UUID]) -> set[UUID]:
+        if not model_ids:
+            return set()
+        query = (
+            select(ModelDefinition.id)
+            .join(ModelConnection, ModelConnection.id == ModelDefinition.connection_id)
+            .join(
+                ConnectionRevision,
+                (ConnectionRevision.connection_id == ModelConnection.id)
+                & (ConnectionRevision.version == ModelConnection.revision),
+            )
+            .where(
+                ModelDefinition.id.in_(model_ids),
+                ModelDefinition.enabled.is_(True),
+                ModelDefinition.deleted_at.is_(None),
+                ModelConnection.enabled.is_(True),
+                ModelConnection.deleted_at.is_(None),
+            )
+        )
+        return set(await session.scalars(query))
+
     async def resolve_many(self, session: AsyncSession, model_ids: list[UUID]) -> dict[UUID, ModelBinding]:
         """Freeze binding metadata while allowing invocation foreign-key checks."""
         models = list(

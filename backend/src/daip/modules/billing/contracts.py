@@ -255,6 +255,17 @@ class DepartmentUsageSummary(BaseModel):
     chart_members: list[DepartmentUsageMember]
 
 
+class ApplicationGovernanceUsage(CreditValue):
+    last_invoked_at: datetime | None
+    executions: int
+    completed: int
+    failed: int
+    unconfirmed_usage: int
+    input_tokens: int
+    output_tokens: int
+    charged_points: Decimal
+
+
 class ApplicationUsage(BaseModel):
     id: UUID
     run_id: UUID

@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from daip.modules.billing.contracts import (
+    ApplicationGovernanceUsage,
     ApplicationUsage,
     DailyTokenUsage,
     DepartmentUsageMember,
@@ -567,6 +568,28 @@ class MeteringService:
         if result is None:
             raise AppError('usage_not_found', '调用记录不存在', 404)
         return self._department_usage_record(result[0], result[1])
+
+    async def application_governance_usage(
+        self, session: AsyncSession, application_id: UUID, since: datetime
+    ) -> ApplicationGovernanceUsage:
+        recent = Invocation.created_at >= since
+        statement = (
+            select(
+                func.max(Invocation.created_at).label('last_invoked_at'),
+                func.count().filter(recent).label('executions'),
+                func.count().filter(recent, Run.status == 'completed').label('completed'),
+                func.count().filter(recent, Run.status.in_(('failed', 'interrupted'))).label('failed'),
+                func.count().filter(recent, Invocation.status == 'unknown').label('unconfirmed_usage'),
+                func.coalesce(func.sum(Invocation.input_tokens).filter(recent), 0).label('input_tokens'),
+                func.coalesce(func.sum(Invocation.output_tokens).filter(recent), 0).label('output_tokens'),
+                func.coalesce(func.sum(CreditHold.charged_points).filter(recent), 0).label('charged_points'),
+            )
+            .outerjoin(Run, Run.id == Invocation.run_id)
+            .outerjoin(CreditHold, CreditHold.run_id == Invocation.run_id)
+            .where(Invocation.application_id == application_id)
+        )
+        row = (await session.execute(statement)).mappings().one()
+        return ApplicationGovernanceUsage.model_validate(row)
 
     async def application_usage(
         self,

@@ -198,6 +198,12 @@ class KeyService:
             row.retire_at = None
             row.deleted_at = utcnow()
 
+    async def governance_keys(self, session: AsyncSession, application_id: UUID) -> Sequence[KeyInfo]:
+        rows = await session.scalars(
+            select(DeveloperKey).where(DeveloperKey.application_id == application_id, DeveloperKey.deleted_at.is_(None))
+        )
+        return [self.info(row) for row in rows]
+
     async def authenticate(
         self, session: AsyncSession, token: str, *, lock: bool = False, scope: Scope | None = None
     ) -> DeveloperIdentity:
