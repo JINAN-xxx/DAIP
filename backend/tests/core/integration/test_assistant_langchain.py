@@ -227,15 +227,32 @@ async def test_retrieval_context_is_temporary_and_removed_historical_sources_blo
     assert len(provider.requests) == prior
 
 
-async def test_checkpoint_failure_preserves_raw_usage_without_advancing_memory_or_replaying(
-    admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize('has_history', [False, True])
+async def test_checkpoint_failure_preserves_usage_and_recovers_only_user_input(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    model_id: str,
+    provider: ProviderServer,
+    monkeypatch: pytest.MonkeyPatch,
+    has_history: bool,
 ) -> None:
     from daip.infrastructure.agents.adapters.agent import AgentProvider
     from daip.shared.errors import AppError
 
     agent = await assistant(admin, model_id)
     chat = await conversation(admin, agent['id'])
-    run = await send(admin, agent['id'], chat['id'], 'FAILED SAVE')
+    history = []
+    accepted_id = None
+    if has_history:
+        first = await send(admin, agent['id'], chat['id'], 'EARLIER QUESTION')
+        await execute(app, first['id'])
+        accepted_id = UUID(first['id'])
+        history = [('user', 'EARLIER QUESTION'), ('assistant', '你好')]
+    async with app.state.container.database.sessions() as session:
+        row = await session.get(AssistantConversation, UUID(chat['id']))
+        accepted_head = row.checkpoint_id
+
+    run = await send(admin, agent['id'], chat['id'], '查一下贵阳出发大理的车票')
     original = AgentProvider._checkpoint_result
 
     async def failed(*args: object, **kwargs: object) -> None:
@@ -248,13 +265,19 @@ async def test_checkpoint_failure_preserves_raw_usage_without_advancing_memory_o
     assert result['usage'] == {'input_tokens': 8, 'output_tokens': 2, 'status': 'known'}
     async with app.state.container.database.sessions() as session:
         row = await session.get(AssistantConversation, UUID(chat['id']))
-        assert row.checkpoint_id is None and row.memory_run_id is None
-    assert len(provider.requests) == 1
+        assert row.checkpoint_id == accepted_head and row.memory_run_id == accepted_id
+    assert len(provider.requests) == 1 + has_history
+
     monkeypatch.setattr(AgentProvider, '_checkpoint_result', original)
-    next_run = await send(admin, agent['id'], chat['id'], 'NEXT QUESTION')
+    next_run = await send(admin, agent['id'], chat['id'], '重新查一下')
     await execute(app, next_run['id'])
-    assert wire_messages(provider) == [('user', 'NEXT QUESTION')]
-    assert len(provider.requests) == 2
+    recovered = [*history, ('user', '查一下贵阳出发大理的车票'), ('user', '重新查一下')]
+    assert wire_messages(provider) == recovered
+    assert len(provider.requests) == 2 + has_history
+
+    follow_up = await send(admin, agent['id'], chat['id'], '看看明天的')
+    await execute(app, follow_up['id'])
+    assert wire_messages(provider) == [*recovered, ('assistant', '你好'), ('user', '看看明天的')]
 
 
 async def test_cancelled_reasoning_retains_unknown_usage_and_no_effective_checkpoint(

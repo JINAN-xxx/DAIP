@@ -542,7 +542,7 @@ class InferenceExecutor:
                     'reasoning_tokens': progress.reasoning_tokens,
                 },
             }
-        if claim.resource_type == 'work_agent_model':
+        if claim.resource_type in {'work_agent_model', 'assistant_skill_model'}:
             result = {
                 'agent_message_json': json.dumps(
                     {

@@ -1,4 +1,4 @@
-"""Verify the built Python runtime and optionally write its reproducible manifest."""
+"""Verify the built execution runtime and optionally write its reproducible manifest."""
 
 import argparse
 import hashlib
@@ -103,14 +103,27 @@ def verify(lock: Path) -> dict[str, object]:
         timeout=30,
         check=True,
     ).stdout.strip()
+    node = subprocess.run(
+        [
+            '/usr/local/bin/node',
+            '--input-type=module',
+            '--eval',
+            "import { existsSync } from 'node:fs'; if (!existsSync('/workspace') || typeof fetch !== 'function') process.exit(1); console.log(process.version)",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    ).stdout.strip()
     return {
         'python': platform.python_version(),
+        'node': node,
         'architecture': platform.machine(),
         'lock_sha256': hashlib.sha256(lock.read_bytes()).hexdigest(),
         'requirements_sha256': hashlib.sha256(lock.with_name('requirements.in').read_bytes()).hexdigest(),
         'packages': packages,
         'office': office,
-        'checks': ['image', 'dataframe', 'xlsx', 'docx', 'pdf', 'matplotlib'],
+        'checks': ['image', 'dataframe', 'xlsx', 'docx', 'pdf', 'matplotlib', 'nodejs'],
     }
 
 

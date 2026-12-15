@@ -396,7 +396,7 @@ class AssistantConversationService:
                 )
             await self.knowledge.check(session, prepared, source_owner)
             messages = (*prepared.agent_prefix(), *messages)
-        metadata = await self.execution.prepare(
+        messages, metadata = await self.execution.prepare(
             session,
             principal,
             value,

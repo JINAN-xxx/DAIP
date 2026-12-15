@@ -116,6 +116,13 @@ class AssistantAgentService:
                 ) from error
             raise
 
+    def _input_budget(self, binding: ModelBinding) -> int | None:
+        return input_budget_for(
+            input_budget=self.input_tokens,
+            context_window_tokens=binding.context_window_tokens,
+            max_output_tokens=binding.output_reservation_tokens,
+        )
+
     def settings(
         self,
         binding: ModelBinding,
@@ -130,11 +137,7 @@ class AssistantAgentService:
     ) -> AssistantExecutionSpec:
         prefix = tuple(message for message in messages if message.role in {'system', 'developer'})
         current = messages[-1]
-        budget = input_budget_for(
-            input_budget=self.input_tokens,
-            context_window_tokens=binding.context_window_tokens,
-            max_output_tokens=binding.output_reservation_tokens,
-        )
+        budget = self._input_budget(binding)
         if budget is not None and estimate_messages((*prefix, current)) > budget:
             raise AppError('context_input_too_long', '本轮配置、资料和问题超过模型输入容量，请缩短内容', 422)
         policy = self.policy.resolve(
@@ -185,7 +188,7 @@ class AssistantAgentService:
         attachments: tuple[PreparedAttachment, ...] = (),
         api: bool = False,
         reference_message_index: int | None = None,
-    ) -> AssistantExecutionSpec:
+    ) -> tuple[tuple[ModelMessage, ...], AssistantExecutionSpec]:
         row = await self.store.authorize(session, principal, value.info.id, lock=True, api=api)
         if row.runtime_version != 1:
             raise AppError('assistant_memory_legacy', '旧对话保留查看，请新建对话使用自动记忆', 409)
@@ -215,7 +218,30 @@ class AssistantAgentService:
         if len(by_file) > MAX_MEMORY_SOURCE_REFS:
             raise AppError('assistant_memory_files_limit', '会话附件过多，请新建对话', 422)
         await self.attachments.validate(session, principal, list(by_file.values()), binding)
-        ids = tuple([f'prefix:{index}' for index in range(len(messages) - 1)] + [str(uuid5(row.id, str(request_id)))])
+        accepted_sequence = previous.execution.sequence if previous else 0
+        failed = (
+            await self.store.failed_user_inputs(session, row, accepted_sequence, sequence)
+            if sequence > accepted_sequence + 1
+            else []
+        )
+        recovered: list[tuple[UUID, ModelMessage]] = []
+        budget = self._input_budget(binding)
+        remaining = budget - estimate_messages(messages) if budget is not None else None
+        for failed_request_id, content in failed:
+            message = ModelMessage('user', content)
+            cost = estimate_messages((message,))
+            if remaining is not None:
+                if cost > remaining:
+                    break
+                remaining -= cost
+            recovered.append((failed_request_id, message))
+        recovered.reverse()
+        ids = (
+            *(f'prefix:{index}' for index in range(len(messages) - 1)),
+            *(str(uuid5(row.id, str(failed_request_id))) for failed_request_id, _ in recovered),
+            str(uuid5(row.id, str(request_id))),
+        )
+        messages = (*messages[:-1], *(message for _, message in recovered), messages[-1])
         metadata = self.settings(
             binding,
             messages,
@@ -226,7 +252,7 @@ class AssistantAgentService:
             sequence=sequence,
             history_sources=history_sources,
         )
-        return metadata.model_copy(
+        return messages, metadata.model_copy(
             update={
                 'history_files': list(by_file.values()),
                 'plaza_version': value.plaza_version,
@@ -436,7 +462,7 @@ class AssistantAgentService:
                 ):
                     raise AppError('execution_lost', '助手执行权已失效', 409)
 
-        async def invoke(call: ModelToolCall) -> str:
+        async def invoke(call: ModelToolCall) -> dict[str, object]:
             await guard()
             try:
                 arguments = ScriptRequest.parse(call.arguments)
@@ -457,17 +483,16 @@ class AssistantAgentService:
                 if error.status_code not in {409, 422, 503} or error.code in {'execution_lost', 'work_execution_lost'}:
                     raise
                 await stage('failed')
-                return json.dumps({'error': error.message}, ensure_ascii=False)
+                return {'error': error.message}
             await stage('completed')
-            return json.dumps(
-                {'output': stdout, 'files': [item.original_filename for item in files]}, ensure_ascii=False
-            )
+            return {'output': stdout, 'files': [item.original_filename for item in files]}
 
         context = (
             '可运行的技能标识：'
             + ', '.join(available)
             + '。仅在任务需要实际执行时按技能说明选择包内脚本，使用 run_skill_script。'
-            + '工具返回后使用实际结果回答。'
+            + '如果任务需要多步查询，请根据工具结果继续调用脚本，完成查询后再用实际结果回答。'
+            + '追问只修改部分条件时，沿用用户未修改的条件。优先查询符合当前条件的结果，避免重复查询。'
         )
         if attachments:
             paths = [
@@ -475,12 +500,20 @@ class AssistantAgentService:
             ]
             context += ' 当前消息附件路径：' + json.dumps(paths, ensure_ascii=False)
         return AssistantScriptProvider(
-            provider, invoke, lambda messages: self._script_followup(claim, request, messages), context
+            provider,
+            invoke,
+            lambda messages, step, tools: self._script_followup(claim, request, messages, step, tools),
+            context,
         )
 
     async def _script_followup(
-        self, parent: ClaimedRun, request: ModelRequest, messages: tuple[AgentModelMessage, ...]
-    ) -> tuple[str, str, str]:
+        self,
+        parent: ClaimedRun,
+        request: ModelRequest,
+        messages: tuple[AgentModelMessage, ...],
+        step: int,
+        tools: tuple[dict[str, object], ...],
+    ) -> tuple[AgentModelMessage, str]:
         executor = self.model_executor
         assert executor is not None
         estimate = sum(len(message.model_dump_json().encode()) for message in messages)
@@ -502,12 +535,13 @@ class AssistantAgentService:
                 ),
                 resource_type='assistant_skill_model',
                 resource_id=parent.id,
-                client_request_id=uuid5(parent.id, 'assistant-skill-followup'),
+                client_request_id=uuid5(parent.id, f'assistant-skill-followup:{step}'),
                 fingerprint=str(parent.attempt_id),
                 request=ModelRequest(
                     binding=binding,
                     messages=(),
                     agent_messages=messages,
+                    tools=tools,
                     parent_run_id=parent.id,
                     parent_attempt_id=parent.attempt_id,
                     execution_deadline=request.execution_deadline,
@@ -526,7 +560,10 @@ class AssistantAgentService:
                 await asyncio.sleep(0.1)
             if result.status != 'completed' or result.finish_reason is None:
                 raise AppError('assistant_script_reply_failed', '技能已执行，模型整理结果时失败', 502)
-            return result.text, result.reasoning, result.finish_reason
+            message = (result.result or {}).get('agent_message_json')
+            if not isinstance(message, str):
+                raise AppError('assistant_script_reply_failed', '技能已执行，模型整理结果时失败', 502)
+            return AgentModelMessage.model_validate_json(message), result.finish_reason
         except BaseException:
             async with self.database.sessions.begin() as session:
                 _, release = await self.runs.cancel(session, child.id, parent.owner_id)

@@ -20,7 +20,14 @@ from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 from daip.shared.text import storage_text
 
-SCRIPT_TYPES = {'.py': '/usr/local/bin/python', '.sh': '/bin/bash'}
+NODE = '/usr/local/bin/node'
+SCRIPT_TYPES = {
+    '.py': '/usr/local/bin/python',
+    '.sh': '/bin/bash',
+    '.js': NODE,
+    '.mjs': NODE,
+    '.cjs': NODE,
+}
 MAX_SCRIPT_ARGS = 32
 MAX_SCRIPT_ARG_BYTES = 2048
 MAX_SCRIPT_CALLS = 4
@@ -51,7 +58,20 @@ def _launch_script(request: ScriptRequest) -> str:
         raise AppError('assistant_script_invalid', '请选择技能包内的脚本', 422)
     interpreter = SCRIPT_TYPES.get(PurePosixPath(path).suffix.lower())
     if interpreter is None:
-        raise AppError('assistant_script_invalid', '请选择技能包内的 Python 或 Shell 脚本', 422)
+        raise AppError('assistant_script_invalid', '请选择技能包内的 Python、Shell 或 Node.js 脚本', 422)
+    if interpreter == NODE:
+        relative = path.removeprefix('inputs/skill/')
+        # Some Node.js skills create caches relative to their own script directory.
+        return (
+            'import shutil, subprocess, tempfile\n'
+            'from pathlib import Path\n'
+            "with tempfile.TemporaryDirectory(dir='/workspace/working') as directory:\n"
+            "    package = Path(directory) / 'skill'\n"
+            "    shutil.copytree('/workspace/inputs/skill', package, copy_function=shutil.copyfile)\n"
+            f'    entry = package / {relative!r}\n'
+            f'    command = [{interpreter!r}, str(entry), *{request.args!r}]\n'
+            '    raise SystemExit(subprocess.run(command, check=False).returncode)\n'
+        )
     command = [interpreter, '/workspace/' + path, *request.args]
     return f'import subprocess\nraise SystemExit(subprocess.run({command!r}, check=False).returncode)\n'
 

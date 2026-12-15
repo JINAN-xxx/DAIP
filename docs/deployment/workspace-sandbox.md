@@ -8,7 +8,7 @@
 - `opensandbox-server==1.2.1`：独立管理服务镜像 `daip-sandbox-manager:1.2.1`，使用单独的 Python 环境。
 - `opensandbox/execd:release-1.2.1`：提供执行与进程隔离程序；仅拉取此镜像还不具备办公 Python 环境。
 - `opensandbox/egress:release-1.2.1`：官方出口服务，为任务容器提供出站网络和 DNS，出站默认允许访问各域名。
-- `daip-workspace-runtime:0.2.0`：办公执行镜像，预装 NumPy、Pandas、OpenCV headless、Matplotlib、Pillow 及表格、Word、PDF 依赖，另含 LibreOffice 和中文字体。
+- `daip-workspace-runtime:0.2.0`：办公执行镜像，预装 NumPy、Pandas、OpenCV headless、Matplotlib、Pillow 及表格、Word、PDF 依赖，另含 LibreOffice、中文字体和 Node.js 24。
 
 运行镜像基础 Python 镜像固定摘要，Python 依赖由 `deploy/sandbox/runtime/requirements.in` 声明，`requirements.lock` 锁定全部直接、间接依赖与文件哈希。构建通过 `--require-hashes --only-binary=:all:` 安装，并运行图片、表格、Word、PDF 与 Matplotlib 校验；验证后的环境清单位于镜像内 `/opt/zhiheng/runtime-manifest.json`。
 
@@ -41,6 +41,8 @@ COMPOSE_PROFILES=workspace ./deploy.sh up
 管理服务采用 host 网络，只绑定 Docker 默认网桥的网关地址，默认端口 19192，不绑定局域网地址。API / Worker 通过 `host.docker.internal:host-gateway` 访问。官方 SDK 使用经认证的服务端代理访问执行端口；这些端口也只发布在 Docker 网桥地址上。外部不需要开放执行端口。
 
 `CORE_SANDBOX_DNS_SERVERS` 用于出口侧车。WSL 的 DNS 隧道地址通常只供宿主进程使用，无法直接供默认 Docker 网桥容器访问。示例使用公共解析器 `223.5.5.5,1.1.1.1`；企业内网可填写从 Docker 网桥可访问的企业 DNS。
+
+智能助手可执行绑定技能包内的 Python、Shell 和 Node.js 脚本。Node.js 支持 `.js`、`.mjs`、`.cjs`。脚本使用沙盒内的可写副本存放包内缓存，交付文件写入 `/workspace/outputs/`。已有部署通过 `COMPOSE_PROFILES=workspace ./deploy.sh build sandbox-runtime` 重建运行镜像，随后让 API 和 Worker 使用该镜像。可通过 `CORE_SANDBOX_NODE_IMAGE` 指定带有兼容 Linux 二进制文件的 Node.js 镜像。
 
 ## 隔离与容量
 

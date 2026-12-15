@@ -1,4 +1,6 @@
 ARG PYTHON_IMAGE=python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+ARG NODE_IMAGE=node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+FROM ${NODE_IMAGE} AS node-runtime
 FROM ${PYTHON_IMAGE}
 USER 0:0
 ARG PIP_INDEX_URL=https://pypi.org/simple
@@ -20,6 +22,8 @@ RUN sed -i "s|http://deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/deb
 COPY requirements.in requirements.lock /opt/zhiheng/
 RUN /usr/local/bin/python -m pip install --no-cache-dir --timeout 60 --retries 3 --require-hashes --only-binary=:all: --index-url ${PIP_INDEX_URL} -r /opt/zhiheng/requirements.lock
 COPY verify_runtime.py /opt/zhiheng/verify_runtime.py
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/LICENSE /opt/zhiheng/node-LICENSE
 RUN /usr/local/bin/python -I /opt/zhiheng/verify_runtime.py --manifest /opt/zhiheng/runtime-manifest.json
 COPY runtime_runner.py environment_runner.py /opt/zhiheng/
 COPY isolation.toml /opt/zhiheng/isolation.toml

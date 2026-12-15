@@ -366,7 +366,7 @@ class AgentRunService:
             raise AppError('assistant_execution_unavailable', '智能助手执行服务未装配', 503)
         if conversation:
             sequence = await self._api_turn(session, conversation, prepared)
-            metadata = await self.execution.prepare(
+            messages, metadata = await self.execution.prepare(
                 session,
                 actor,
                 conversation,

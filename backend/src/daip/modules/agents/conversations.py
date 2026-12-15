@@ -15,11 +15,13 @@ from daip.modules.agents.orm import Agent, AgentRunAudit, AssistantConversation,
 from daip.modules.files.public import AttachmentSummary
 from daip.modules.skills.public import SkillSelection, resolve_selection
 from daip.runtime.contracts import RunStatus
+from daip.runtime.orm import Run
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 from daip.shared.time import utcnow
 
 PLAZA_HISTORY_PAGE_SIZE = 12
+FAILED_INPUT_LIMIT = 8
 
 
 class AssistantConversationInfo(BaseModel):
@@ -335,6 +337,25 @@ class AssistantConversations:
             query = query.where(AssistantTurn.sequence < before)
         rows = await session.scalars(query.order_by(AssistantTurn.sequence.desc()).limit(limit))
         return [AssistantTurnInfo.model_validate(row, from_attributes=True) for row in reversed(list(rows))]
+
+    async def failed_user_inputs(
+        self, session: AsyncSession, conversation: AssistantConversation, after: int, before: int
+    ) -> list[tuple[UUID, str]]:
+        rows = await session.execute(
+            select(AssistantTurn.request_id, AssistantTurn.content)
+            .join(Run, Run.id == AssistantTurn.run_id)
+            .where(
+                AssistantTurn.conversation_id == conversation.id,
+                AssistantTurn.owner_id == conversation.owner_id,
+                AssistantTurn.sequence > after,
+                AssistantTurn.sequence < before,
+                Run.owner_id == conversation.owner_id,
+                Run.status.in_(('failed', 'interrupted')),
+            )
+            .order_by(AssistantTurn.sequence.desc())
+            .limit(FAILED_INPUT_LIMIT)
+        )
+        return list(rows.tuples())
 
     async def add_turn(  # noqa: PLR0913 - frozen turn data and its ownership context
         self,

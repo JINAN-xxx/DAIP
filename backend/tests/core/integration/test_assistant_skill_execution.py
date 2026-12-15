@@ -31,35 +31,93 @@ from tests.core.workspace_provider import WorkspaceProvider
 
 
 @pytest.mark.skipif(not all(os.getenv(key) for key in SANDBOX_VARIABLES), reason='Real OpenSandbox opt-in is required')
-async def test_assistant_runs_bound_script_and_returns_owned_artifact(
-    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(('extension', 'reasoning_only'), [('py', False), ('mjs', False), ('mjs', True)])
+async def test_assistant_runs_bound_script_and_returns_owned_artifact(  # noqa: PLR0915 - verify execution, billing and ownership together
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    extension: str,
+    reasoning_only: bool,
 ) -> None:
-    await install_package(
-        admin,
-        archive(
-            [
-                ('SKILL.md', markdown(SLUG, 'Run scripts/report.py')),
+    script = f'scripts/report.{extension}'
+    if extension == 'mjs':
+        package_files = [
+            (
+                script,
                 (
-                    'scripts/report.py',
-                    (
-                        b'from pathlib import Path\n'
-                        b'data = Path("inputs/attachments/1/source.txt").read_bytes()\n'
-                        b'Path("outputs/report.txt").write_bytes(b"result=" + data)\n'
-                        b'print("report created")\n'
-                    ),
+                    b"import { load } from './cache.mjs';\n"
+                    b"import { readFileSync, writeFileSync } from 'node:fs';\n"
+                    b"const input = readFileSync('inputs/attachments/1/source.txt', 'utf8');\n"
+                    b"writeFileSync('outputs/report.txt', 'result=' + load(input));\n"
+                    b"console.log('report created');\n"
                 ),
-            ]
-        ),
-    )
+            ),
+            (
+                'scripts/cache.mjs',
+                (
+                    b"import { mkdirSync, writeFileSync } from 'node:fs';\n"
+                    b'export function load(value) {\n'
+                    b"  const folder = new URL('../data/', import.meta.url);\n"
+                    b'  mkdirSync(folder, { recursive: true });\n'
+                    b"  writeFileSync(new URL('stations.json', folder), JSON.stringify(value));\n"
+                    b'  return value;\n'
+                    b'}\n'
+                ),
+            ),
+            ('scripts/stations.mjs', b'console.log("station found: " + process.argv[2]);\n'),
+        ]
+    else:
+        package_files = [
+            (
+                script,
+                (
+                    b'from pathlib import Path\n'
+                    b'data = Path("inputs/attachments/1/source.txt").read_bytes()\n'
+                    b'Path("outputs/report.txt").write_bytes(b"result=" + data)\n'
+                    b'print("report created")\n'
+                ),
+            )
+        ]
+    await install_package(admin, archive([('SKILL.md', markdown(SLUG, f'Run {script}')), *package_files]))
     model = await workspace_model(admin, workspace_provider, 'assistant-script')
     workspace_provider.requests.clear()
     agent = await assistant(admin, model, skill_slugs=[SLUG])
     chat = await conversation(admin, agent['id'])
 
     def respond(body: dict[str, object]) -> dict[str, object]:
-        if body.get('tools'):
-            return WorkspaceProvider.tool('run_skill_script', {'skill': SLUG, 'script': 'scripts/report.py'}, 'skill-1')
-        assert any(item['role'] == 'tool' and 'report created' in str(item['content']) for item in body['messages'])
+        outputs = [str(item['content']) for item in body['messages'] if item['role'] == 'tool']
+        if extension == 'mjs' and not outputs:
+            assert body.get('tools')
+            calls = [
+                WorkspaceProvider.tool(
+                    'run_skill_script',
+                    {'skill': SLUG, 'script': 'scripts/stations.mjs', 'args': [city]},
+                    f'station-{index}',
+                )['tool_calls'][0]
+                for index, city in enumerate(('贵阳', '大理'))
+            ]
+            return {'role': 'assistant', 'content': '', 'tool_calls': calls}
+        if not any('report created' in output for output in outputs):
+            assert body.get('tools')
+            if extension == 'mjs':
+                assert len(outputs) == 2 and all('station found:' in output for output in outputs)
+            return WorkspaceProvider.tool('run_skill_script', {'skill': SLUG, 'script': script}, 'report')
+        if reasoning_only:
+            if len(outputs) == 3:
+                assert body.get('tools')
+                calls = [
+                    WorkspaceProvider.tool(
+                        'run_skill_script',
+                        {'skill': SLUG, 'script': 'scripts/stations.mjs', 'args': [city]},
+                        f'followup-{index}',
+                    )['tool_calls'][0]
+                    for index, city in enumerate(('凯里', '超额调用'))
+                ]
+                return {'role': 'assistant', 'content': '', 'tool_calls': calls}
+            assert not body.get('tools')
+            assert len(outputs) == 5 and 'station found: 凯里' in outputs[-2] and '"skipped": true' in outputs[-1]
+            return {'role': 'assistant', 'content': '', 'reasoning_content': '整理查票结果'}
         return {'role': 'assistant', 'content': '技能脚本已生成报告。'}
 
     monkeypatch.setattr(workspace_provider, 'response', respond)
@@ -74,9 +132,18 @@ async def test_assistant_runs_bound_script_and_returns_owned_artifact(
     response = await admin.get(path)
     assert response.status_code == 200, response.text
     turn = response.json()['turns'][0]['run']
-    assert turn['status'] == 'completed' and turn['text'] == '技能脚本已生成报告。', turn
-    assert turn['usage'] == {'input_tokens': 34, 'output_tokens': 6, 'status': 'known'}
-    assert len(workspace_provider.requests) == 2
+    assert turn['status'] == 'completed', turn
+    if reasoning_only:
+        assert 'report created' in turn['text'] and '模型未生成最终答复' in turn['text']
+        assert '整理查票结果' not in turn['text']
+        assert 'station found: 凯里' in turn['text']
+        assert '另有 1 项调用未执行' in turn['text']
+    else:
+        assert turn['text'] == '技能脚本已生成报告。'
+    model_calls = (3 if extension == 'mjs' else 2) + int(reasoning_only)
+    script_calls = (3 if extension == 'mjs' else 1) + int(reasoning_only)
+    assert turn['usage'] == {'input_tokens': 17 * model_calls, 'output_tokens': 3 * model_calls, 'status': 'known'}
+    assert len(workspace_provider.requests) == model_calls
     file = turn['result']['output_files'][0]
     download = await admin.get(f'{path}/attachments/{file["file_id"]}/download')
     assert download.status_code == 200 and download.content == b'result=42'
@@ -86,13 +153,13 @@ async def test_assistant_runs_bound_script_and_returns_owned_artifact(
     )
     assert unrelated.status_code == 404
     leases = await leases_for(app)
-    assert len(leases) == 1 and leases[0].task_id is None and leases[0].status == 'closed'
+    assert len(leases) == script_calls and all(lease.task_id is None and lease.status == 'closed' for lease in leases)
     repeated = await send(
         admin, agent['id'], chat['id'], [source['id']], message='运行技能脚本生成报告', request_id=request_id
     )
     assert repeated.status_code == 202 and repeated.json()['id'] == accepted.json()['id']
     await execute_run(app.state.container, UUID(repeated.json()['id']))
-    assert len(workspace_provider.requests) == 2 and len(await leases_for(app)) == 1
+    assert len(workspace_provider.requests) == model_calls and len(await leases_for(app)) == script_calls
 
 
 async def wait_for_assistant_sandbox(app: FastAPI, run_id: UUID) -> RunSnapshot:
@@ -142,7 +209,7 @@ async def test_assistant_and_workspace_have_independent_sandbox_slots(  # noqa: 
             if not any('work result' in str(item['content']) for item in messages if item['role'] == 'tool'):
                 return WorkspaceProvider.tool('run_python', {'code': "print('work result')"}, 'work-1')
             return {'role': 'assistant', 'content': '工作空间已完成。'}
-        if 'run_skill_script' in names:
+        if 'run_skill_script' in names and not any(item['role'] == 'tool' for item in messages):
             return WorkspaceProvider.tool('run_skill_script', {'skill': SLUG, 'script': 'scripts/report.py'}, 'skill-1')
         assert any(item['role'] == 'tool' and 'report created' in str(item['content']) for item in messages)
         return {'role': 'assistant', 'content': '技能脚本已生成报告。'}
