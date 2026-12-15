@@ -12,7 +12,7 @@ services:
     build:
       args:
         NODE_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:node-24-alpine
-        NGINX_IMAGE: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:nginx-1.28-alpine
+        NGINX_IMAGE: ${CORE_NGINX_IMAGE:-registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:nginx-1.30.9-alpine}
 
   postgres:
     image: registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:postgres-16-alpine

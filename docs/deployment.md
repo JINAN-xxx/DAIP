@@ -39,7 +39,7 @@ Compose 默认项目名为 `daip-core`，`./deploy.sh init` 会将该值写入�
 
 ## 阿里云镜像部署
 
-Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像仓库拉取 Python、Node.js、Nginx 和 PostgreSQL、Redis、Milvus、etcd、MinIO 等依赖。镜像可匿名拉取。API 与网页在部署机器上从源码构建，后端和沙盒使用清华 PyPI 源。
+Linux x86_64 可使用仓库中的 `compose.acr.yaml` 从阿里云公开镜像仓库拉取 Python、Node.js、Nginx、PostgreSQL、Redis、Milvus、etcd 和 MinIO 等依赖。Nginx 默认使用 `registry.cn-hangzhou.aliyuncs.com/ai_docker_ja/daip:nginx-1.30.9-alpine`，可通过 `CORE_NGINX_IMAGE` 指定内网镜像地址。镜像可匿名拉取。API 与网页在部署机器上从源码构建，后端和沙盒使用清华 PyPI 源。
 
 先按首次部署流程初始化配置。如果已有旧版配置，执行 `./deploy.sh init-redis` 补齐 Redis 密码。然后在仓库根目录运行：
 

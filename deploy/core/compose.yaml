@@ -331,7 +331,7 @@ services:
       dockerfile: Dockerfile.core
       args:
         NODE_IMAGE: ${CORE_NODE_IMAGE:-node:24-alpine}
-        NGINX_IMAGE: ${CORE_NGINX_IMAGE:-nginx:1.28-alpine}
+        NGINX_IMAGE: ${CORE_NGINX_IMAGE:-nginx:1.30.9-alpine}
         VITE_GUIDE_URL: ${CORE_GUIDE_URL:-}
     ports:
       - '${CORE_WEB_BIND:-127.0.0.1}:${CORE_WEB_PORT:-19080}:80'

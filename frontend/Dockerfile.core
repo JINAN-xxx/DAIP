@@ -1,5 +1,5 @@
 ARG NODE_IMAGE=node:24-alpine
-ARG NGINX_IMAGE=nginx:1.28-alpine
+ARG NGINX_IMAGE=nginx:1.30.9-alpine
 FROM ${NODE_IMAGE} AS build
 WORKDIR /build
 RUN npm install --global npm@11.9.0
