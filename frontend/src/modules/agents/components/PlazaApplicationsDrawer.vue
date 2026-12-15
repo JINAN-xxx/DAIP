@@ -132,6 +132,10 @@ onBeforeUnmount(() => scope.dispose())
             <strong>{{ selected.status === 'rejected' ? '驳回原因' : '审批意见' }}</strong>
             {{ selected.reviewNote }}
           </p>
+          <p v-if="selected.config.knowledgeBaseIds.length">
+            <strong>来源展示</strong>
+            {{ selected.allowSourceDisplay ? '展示文档名和引用片段' : '按知识库权限展示' }}
+          </p>
           <template v-if="review">
             <dl class="application-resources">
               <dt>申请人</dt>

@@ -154,10 +154,11 @@ class KnowledgePreparation:
         base_ids: list[UUID],
         *,
         lock: bool = False,
+        display: bool = False,
     ) -> Principal:
         require_capability(principal, 'agents', 'use')
         owner_id = await AssistantConversations().plaza_knowledge_owner(
-            session, principal, conversation_id, version, base_ids, lock=lock
+            session, principal, conversation_id, version, base_ids, lock=lock, display=display
         )
         owner = (await self.knowledge.identity.principal_for_user(session, owner_id)).personal()
         require_capability(owner, 'knowledge', 'query')

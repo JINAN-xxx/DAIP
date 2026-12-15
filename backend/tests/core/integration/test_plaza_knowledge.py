@@ -1,6 +1,7 @@
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
@@ -26,8 +27,9 @@ async def complete_plaza_retrieval(app: FastAPI, preparation_id: UUID) -> None:
             return
 
 
-async def test_department_assistant_delegates_retrieval_without_lending_library_access(
-    admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer
+@pytest.mark.parametrize('allow_source_display', [False, True])
+async def test_department_assistant_delegates_retrieval_without_lending_library_access(  # noqa: PLR0915 - full publication and revocation lifecycle
+    admin: httpx.AsyncClient, app: FastAPI, model_id: str, provider: ProviderServer, allow_source_display: bool
 ) -> None:
     knowledge, _, _, vectors = await ready(admin, app, provider)
     kb = knowledge['id']
@@ -39,7 +41,15 @@ async def test_department_assistant_delegates_retrieval_without_lending_library_
     publish = {'expected_version': agent['version'], 'department_id': department, 'reason': '财务助手'}
     without_consent = await admin.put(f'{base}/plaza', json=publish)
     assert without_consent.json()['error']['code'] == 'assistant_plaza_knowledge_consent'
-    released = await approve_plaza(admin, admin, base, agent['version'], department=department, allow_knowledge=True)
+    released = await approve_plaza(
+        admin,
+        admin,
+        base,
+        agent['version'],
+        department=department,
+        allow_knowledge=True,
+        allow_source_display=allow_source_display,
+    )
     assert released.status_code == 200, released.text
     permissions = grants('platform:agents', 'use')
     async with account(admin, app, *permissions) as (member, _, user):
@@ -69,11 +79,23 @@ async def test_department_assistant_delegates_retrieval_without_lending_library_
         assert result.status_code == 200, result.text
         turn = result.json()['turns'][0]
         assert turn['run']['status'] == 'completed', turn
-        assert turn['sources'] == []
+        sources = turn['sources']
+        if allow_source_display:
+            assert sources and all(source['citation_only'] for source in sources)
+            assert all(
+                set(source) == {'citation_only', 'chunk_id', 'document_id', 'title', 'content'} for source in sources
+            )
+            assert all(source['title'] and source['content'] for source in sources)
+        else:
+            assert sources == []
         async with app.state.container.database.sessions() as session:
             audit = await session.get(AgentRunAudit, UUID(turn['run']['id']))
             run = await session.get(Run, UUID(turn['run']['id']))
             assert audit and audit.knowledge and run and str(run.billing_owner_id) == user['id']
+            original_document = audit.knowledge[0]['document_id']
+        for action in ('preview', 'download'):
+            original = f'/api/knowledge/bases/{kb}/documents/{original_document}/{action}'
+            assert (await member.get(original)).status_code in {403, 404}
         changed = await admin.patch(
             base,
             json={
@@ -86,6 +108,8 @@ async def test_department_assistant_delegates_retrieval_without_lending_library_
         assert changed.status_code == 200, changed.text
         replacement = await approve_plaza(admin, admin, base, changed.json()['version'], department=department)
         assert replacement.status_code == 200, replacement.text
+        history = await member.get(path)
+        assert history.status_code == 200 and history.json()['turns'][0]['sources'] == [], history.text
         revoked = await member.post(f'{path}/runs', json={'client_request_id': str(uuid4()), 'message': '再讲一次'})
         assert revoked.status_code == 409, revoked.text
         assert revoked.json()['error']['code'] == 'assistant_history_source_unavailable'

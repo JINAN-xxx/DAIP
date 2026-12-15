@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, replace
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,7 @@ from daip.shared.platform_permissions import require_execution_capabilities
 from daip.shared.principal import Principal
 
 CONVERSATION_PAGE_SIZE = 50
+PLAZA_SOURCE_EXCERPT_LENGTH = 500
 
 
 def message_fingerprint(conversation_id: UUID, message: str, file_ids: Sequence[UUID] | None = None) -> str:
@@ -144,13 +145,11 @@ class AssistantConversationService:
             items: list[dict[str, object]] = []
             for turn in turns:
                 run = await self.runs.resource_snapshot(session, turn.run_id, 'agent_chat', info.id)
-                hits = await self.knowledge.visible_hits(
-                    session, principal, [Hit.model_validate(row) for row in turn.sources]
-                )
+                hits = [Hit.model_validate(row) for row in turn.sources]
                 items.append(
                     {
-                        **turn.model_dump(mode='json'),
-                        'sources': [hit.model_dump(mode='json') for hit in hits],
+                        **turn.model_dump(mode='json', exclude={'sources'}),
+                        'sources': await self._turn_sources(session, principal, info, turn.run_id, hits),
                         'run': run.model_dump(mode='json'),
                     }
                 )
@@ -160,6 +159,53 @@ class AssistantConversationService:
                 'turns': items,
                 'next_before': turns[0].sequence if len(turns) == CONVERSATION_PAGE_SIZE else None,
             }
+
+    async def _turn_sources(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        conversation: AssistantConversationInfo,
+        run_id: UUID,
+        hits: Sequence[Hit],
+    ) -> Sequence[dict[str, object]]:
+        if not hits:
+            return []
+        visible = await self.knowledge.visible_hits(session, principal, hits)
+        full_sources = {hit.chunk_id: hit.model_dump(mode='json') for hit in visible}
+        if not conversation.plaza or len(visible) == len(hits):
+            return list(full_sources.values())
+        try:
+            frozen = await self.store.snapshot(session, run_id)
+            version = frozen.execution.plaza_version
+            if version is None:
+                return list(full_sources.values())
+            base_ids = frozen.config.knowledge_base_ids
+            publisher = await self.knowledge.assistant_sources(
+                session, principal, conversation.id, version, base_ids, display=True
+            )
+        except AppError:
+            return list(full_sources.values())
+        candidates = [hit for hit in hits if hit.chunk_id not in full_sources and hit.knowledge_base_id in base_ids]
+        shared = await self.knowledge.visible_hits(session, publisher, candidates)
+        excerpts = {hit.chunk_id: self._plaza_excerpt(conversation.id, hit) for hit in shared}
+        return [
+            full_sources.get(hit.chunk_id) or excerpts[hit.chunk_id]
+            for hit in hits
+            if hit.chunk_id in full_sources or hit.chunk_id in excerpts
+        ]
+
+    @staticmethod
+    def _plaza_excerpt(conversation_id: UUID, hit: Hit) -> dict[str, object]:
+        content = hit.content[:PLAZA_SOURCE_EXCERPT_LENGTH].rstrip()
+        if len(hit.content) > PLAZA_SOURCE_EXCERPT_LENGTH:
+            content += '…'
+        return {
+            'citation_only': True,
+            'chunk_id': str(uuid5(conversation_id, f'chunk:{hit.chunk_id}')),
+            'document_id': str(uuid5(conversation_id, f'document:{hit.knowledge_base_id}:{hit.document_id}')),
+            'title': hit.title,
+            'content': content,
+        }
 
     async def change(
         self,

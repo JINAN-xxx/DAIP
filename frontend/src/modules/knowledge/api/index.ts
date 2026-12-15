@@ -128,6 +128,7 @@ export interface KnowledgeJob {
   cancel_allowed: boolean
 }
 export interface KnowledgeHit {
+  citation_only?: true
   chunk_id: string
   document_id: string
   file_id: string
@@ -388,6 +389,19 @@ function parseJob(value: unknown): KnowledgeJob {
 }
 export function parseHit(value: unknown): KnowledgeHit {
   const d = object(value)
+  if (d.citation_only === true)
+    return {
+      citation_only: true,
+      chunk_id: string(d.chunk_id),
+      document_id: string(d.document_id),
+      file_id: '',
+      source_id: '',
+      knowledge_base_id: '',
+      index_revision: '',
+      title: string(d.title),
+      content: string(d.content),
+      score: 0
+    }
   return {
     chunk_id: string(d.chunk_id),
     document_id: string(d.document_id),

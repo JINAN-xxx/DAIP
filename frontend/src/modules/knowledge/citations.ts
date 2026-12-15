@@ -40,6 +40,7 @@ export function formatKnowledgeCitations(
     aliases.set(String(document.number), document.number)
     for (const hit of document.hits) {
       for (const value of [hit.source_id, hit.document_id, hit.file_id, hit.chunk_id]) {
+        if (!value) continue
         const key = value.toLowerCase()
         aliases.set(
           key,

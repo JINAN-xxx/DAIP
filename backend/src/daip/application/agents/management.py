@@ -181,6 +181,7 @@ class AgentManagementService:
             **agent.configuration.model_dump(),
             department_id=request.department_id,
             allow_knowledge=request.allow_knowledge,
+            allow_source_display=request.allow_source_display,
         )
         await self._validate_plaza(session, principal, published)
         return await self._agents.apply_plaza(
@@ -210,6 +211,8 @@ class AgentManagementService:
         )
 
     async def _validate_plaza(self, session: AsyncSession, principal: Principal, config: PlazaConfig) -> None:
+        if config.allow_source_display and not (config.allow_knowledge and config.knowledge_base_ids):
+            raise AppError('assistant_plaza_sources_require_knowledge', '展示来源需要授权检索绑定的知识库', 422)
         if config.skill_slugs:
             require_capability(principal, 'skills', 'use')
             await resolve_selection(session, principal.id, config.skill_slugs)

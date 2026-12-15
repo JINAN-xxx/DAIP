@@ -98,6 +98,7 @@ class AgentService:
                 'updated_at': row.updated_at,
                 'plaza_version': row.plaza_version,
                 'plaza_department_id': row.plaza_config.get('department_id') if row.plaza_config else None,
+                'plaza_allow_source_display': bool(row.plaza_config and row.plaza_config.get('allow_source_display')),
             }
         )
 

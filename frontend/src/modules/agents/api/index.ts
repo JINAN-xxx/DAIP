@@ -22,6 +22,7 @@ export interface Agent extends AgentConfig {
   version: number
   plazaVersion?: number | null
   plazaDepartmentId?: string | null
+  plazaAllowSourceDisplay?: boolean
   status: 'disabled' | 'enabled'
   updatedAt?: string
 }
@@ -65,6 +66,7 @@ function parseAgent(value: unknown): Agent {
     version: number(data.version),
     plazaVersion: data.plaza_version == null ? null : number(data.plaza_version),
     plazaDepartmentId: data.plaza_department_id == null ? null : string(data.plaza_department_id),
+    plazaAllowSourceDisplay: data.plaza_allow_source_display === true,
     status: data.status,
     ...(data.updated_at === undefined ? {} : { updatedAt: string(data.updated_at) })
   }
@@ -157,7 +159,12 @@ export const listPlazaDepartments = (signal: AbortSignal) =>
   })
 export const publishAssistant = (
   agent: Agent,
-  scope: { department_id: string | null; allow_knowledge: boolean; reason: string },
+  scope: {
+    department_id: string | null
+    allow_knowledge: boolean
+    allow_source_display: boolean
+    reason: string
+  },
   signal: AbortSignal
 ) =>
   http.request(`${path(agent.agentId)}/plaza`, {
@@ -172,6 +179,7 @@ export interface PlazaApplication {
   agentVersion: number
   config: AgentConfig
   allowKnowledge: boolean
+  allowSourceDisplay: boolean
   departmentId: string | null
   status: string
   reason: string
@@ -196,6 +204,7 @@ function parsePlazaApplication(value: unknown): PlazaApplication {
     agentVersion: number(data.agent_version),
     config: settings,
     allowKnowledge: config.allow_knowledge === true,
+    allowSourceDisplay: config.allow_source_display === true,
     departmentId: config.department_id == null ? null : string(config.department_id),
     status: string(data.status),
     reason: string(data.reason),

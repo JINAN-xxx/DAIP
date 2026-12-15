@@ -19,6 +19,7 @@ async def approve_plaza(
     *,
     department: str | None = None,
     allow_knowledge: bool = False,
+    allow_source_display: bool = False,
 ) -> httpx.Response:
     submitted = await applicant.put(
         f'{base}/plaza',
@@ -26,6 +27,7 @@ async def approve_plaza(
             'expected_version': version,
             'department_id': department,
             'allow_knowledge': allow_knowledge,
+            'allow_source_display': allow_source_display,
             'reason': '广场发布回归',
         },
     )

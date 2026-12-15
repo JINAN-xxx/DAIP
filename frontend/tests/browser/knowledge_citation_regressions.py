@@ -45,7 +45,7 @@ class KnowledgeCitationRegressions(AssistantConversationRegressions):
                 return await route.fulfill(status=403, json={'error': {'code': 'forbidden', 'message': '无权查看该资料'}})
             return await route.fulfill(json={'document_id': path.split('/')[-2], 'title': '接口资料',
                                             'file_id': 'fixture-file', 'parser_version': 'fixture-parser',
-                                            'chunk_count': 2, 'text': '授权后返回的真实文档正文'})
+                                            'chunk_count': 2, 'text': '## 授权后返回的真实文档正文\n\n| 字段 | 类型 |\n| --- | --- |\n| ID | integer |'})
         return await super().respond(route)
 
     async def show_answer(self):
@@ -62,7 +62,8 @@ class KnowledgeCitationRegressions(AssistantConversationRegressions):
         await expect(reply.get_by_text('知识来源 · 2', exact=True)).to_be_visible()
         await reply.locator('.ai-message-content').get_by_role('link', name='Link: 查看来源 2：接口补充.pdf', exact=True).click()
         modal = self.page.get_by_role('dialog')
-        await expect(modal).to_contain_text('授权后返回的真实文档正文')
+        await expect(modal.get_by_role('heading', name='授权后返回的真实文档正文')).to_be_visible()
+        await expect(modal.get_by_role('table').get_by_text('integer')).to_be_visible()
         self.assertEqual(self.preview_requests, [f'/api/knowledge/bases/base-1/documents/{SECOND}/preview'])
         self.assertEqual(self.sources, original)
         self.assertEqual(self.submissions, [])
@@ -74,6 +75,43 @@ class KnowledgeCitationRegressions(AssistantConversationRegressions):
         await expect(reply.get_by_role('button', name='查看来源：接口说明.pdf', exact=True)).to_contain_text('[1] 接口说明.pdf')
         await expect(reply.get_by_role('button', name='查看来源：接口补充.pdf', exact=True)).to_contain_text('[2] 接口补充.pdf')
         await expect(reply.get_by_text('命中 2 个片段', exact=True)).to_be_visible()
+
+    async def test_shared_excerpt_renders_markdown_without_loading_the_document(self):
+        self.answer = '已找到接口资料[1]。'
+        self.turns['citation-session'][0]['sources'] = [{
+            'citation_only': True, 'document_id': 'excerpt-document', 'chunk_id': 'excerpt-chunk',
+            'title': '接口说明.pdf', 'content': '## 接口字段\n\n- **状态码**\n- 请求 ID',
+        }]
+        reply = await self.show_answer()
+        await reply.get_by_text('知识来源 · 1', exact=True).click()
+        await reply.get_by_text('命中 1 个片段', exact=True).click()
+        await expect(reply.get_by_role('heading', name='接口字段')).to_be_visible()
+        await reply.locator('.ai-message-content').get_by_role(
+            'link', name='Link: 查看来源 1：接口说明.pdf', exact=True
+        ).click()
+        modal = self.page.get_by_role('dialog')
+        await expect(modal.get_by_role('heading', name='接口字段')).to_be_visible()
+        await expect(modal.get_by_role('listitem').filter(has_text='状态码')).to_be_visible()
+        await expect(modal.get_by_role('button', name='下载资料')).to_have_count(0)
+        self.assertEqual(self.preview_requests, [])
+
+    async def test_mineru_table_fragment_renders_as_a_table(self):
+        self.answer = '已找到接口资料[1]。'
+        self.turns['citation-session'][0]['sources'] = [{
+            'citation_only': True, 'document_id': 'expense-document', 'chunk_id': 'expense-chunk',
+            'title': '差旅标准.pdf',
+            'content': '市</td><td>800</td></tr><tr><td>贵阳市</td><td>450</td></tr><tr><td>遵义市</td><t',
+        }]
+        reply = await self.show_answer()
+        await reply.get_by_text('知识来源 · 1', exact=True).click()
+        await reply.get_by_text('命中 1 个片段', exact=True).click()
+        await expect(reply.get_by_role('table').get_by_text('贵阳市')).to_be_visible()
+        await expect(reply.get_by_role('table').get_by_text('450')).to_be_visible()
+        await expect(reply).not_to_contain_text('<td>')
+        await reply.get_by_role('button', name='查看来源：差旅标准.pdf', exact=True).click()
+        modal = self.page.get_by_role('dialog')
+        await expect(modal.get_by_role('table').get_by_text('贵阳市')).to_be_visible()
+        self.assertEqual(self.preview_requests, [])
 
     async def test_source_preview_continues_to_enforce_server_access(self):
         self.preview_denied = True

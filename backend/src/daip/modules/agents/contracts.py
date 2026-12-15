@@ -81,6 +81,7 @@ class VersionRequest(BaseModel):
 class PlazaPublishRequest(VersionRequest):
     department_id: UUID | None = None
     allow_knowledge: bool = Field(default=False, strict=True)
+    allow_source_display: bool = Field(default=False, strict=True)
     reason: str = Field(min_length=1, max_length=500)
 
     @field_validator('reason')
@@ -95,6 +96,7 @@ class PlazaPublishRequest(VersionRequest):
 class PlazaConfig(AgentConfig):
     department_id: UUID | None = None
     allow_knowledge: bool = Field(default=False, strict=True)
+    allow_source_display: bool = Field(default=False, strict=True)
 
     def assistant_config(self) -> AgentConfig:
         return AgentConfig.model_validate(self.model_dump(include=set(AgentConfig.model_fields)))
@@ -155,6 +157,7 @@ class AgentInfo(AgentConfig):
     updated_at: datetime
     plaza_version: int | None = None
     plaza_department_id: UUID | None = None
+    plaza_allow_source_display: bool = False
 
     @property
     def enabled(self) -> bool:

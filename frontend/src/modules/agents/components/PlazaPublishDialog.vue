@@ -20,6 +20,7 @@ const department = ref('')
 const departmentOptions = ref<{ value: string; label: string }[]>([])
 const titles = ref<string[]>([])
 const consent = ref(false)
+const allowSourceDisplay = ref(false)
 const reason = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -38,6 +39,7 @@ async function load(): Promise<void> {
   departmentOptions.value = []
   error.value = ''
   reason.value = ''
+  allowSourceDisplay.value = agent?.plazaAllowSourceDisplay ?? false
   if (!agent) return
   loading.value = true
   department.value = agent.plazaDepartmentId ?? ''
@@ -94,6 +96,7 @@ async function publish(): Promise<void> {
       {
         department_id: department.value || null,
         allow_knowledge: consent.value,
+        allow_source_display: titles.value.length > 0 && consent.value && allowSourceDisplay.value,
         reason: reason.value.trim()
       },
       context.signal
@@ -153,6 +156,12 @@ onBeforeUnmount(() => scope.dispose())
         <a-checkbox v-model:checked="consent" :disabled="saving"
           >允许上述范围内的用户通过此助手检索这些知识库</a-checkbox
         >
+        <a-checkbox v-model:checked="allowSourceDisplay" :disabled="saving || !consent">
+          允许展示来源
+        </a-checkbox>
+        <small class="publication-hint">
+          可见范围内的用户可看到命中的文档名和引用片段。查看完整原文和下载需要知识库授权。
+        </small>
       </template>
       <a-alert v-if="error" type="error" show-icon :message="error" />
     </div>
@@ -165,6 +174,9 @@ onBeforeUnmount(() => scope.dispose())
   min-width: 0;
   gap: 10px;
   margin-block: 12px;
+}
+.publication-hint {
+  color: var(--color-text-secondary);
 }
 .publication-form ul {
   max-height: 156px;

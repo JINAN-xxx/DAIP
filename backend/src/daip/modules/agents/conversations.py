@@ -72,6 +72,7 @@ class CurrentAssistant:
     skill_owner_id: UUID
     plaza_version: int | None = None
     source_owner_id: UUID | None = None
+    allow_source_display: bool = False
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,7 @@ class AssistantConversations:
                 agent.owner_id,
                 agent.plaza_version,
                 agent.owner_id if published.allow_knowledge else None,
+                published.allow_source_display,
             )
         if agent is None:
             raise AppError('agent_not_found', '智能助手不存在', 404)
@@ -153,6 +155,7 @@ class AssistantConversations:
         base_ids: list[UUID],
         *,
         lock: bool = False,
+        display: bool = False,
     ) -> UUID:
         row = await self.authorize(session, principal, conversation_id)
         if not row.plaza:
@@ -161,6 +164,7 @@ class AssistantConversations:
         if (
             published.plaza_version != version
             or published.source_owner_id is None
+            or (display and not published.allow_source_display)
             or set(base_ids) != set(published.config.knowledge_base_ids)
         ):
             raise AppError('assistant_plaza_knowledge_revoked', '广场知识授权已变化，请新建对话', 409)
