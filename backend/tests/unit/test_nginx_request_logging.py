@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 
 FAKE_SHARE_TOKEN = 'qa_only_' + 'B' * 35
+WEB_HOST = '192.0.2.15'
 NGINX_CONFIG = Path(__file__).resolve().parents[3] / 'frontend' / 'nginx.core.conf'
 
 
@@ -19,12 +20,17 @@ def docker(*arguments: str) -> subprocess.CompletedProcess[str]:
 def nginx_probe(tmp_path: Path) -> Iterator[str]:
     image = os.getenv('ZHIHENG_TEST_NGINX_IMAGE')
     if not image:
-        pytest.skip('An existing frontend image must be explicitly selected for the isolated Nginx probe')
+        pytest.skip('Select an Nginx image for the isolated probe')
     config = tmp_path / 'nginx.conf'
     config.write_text(
         NGINX_CONFIG.read_text().replace('set $core_api http://api-proxy:19090;', 'set $core_api http://127.0.0.1:9;')
     )
-    name = 'qa-share-logging-' + uuid4().hex
+    hosts = tmp_path / 'hosts'
+    hosts.mkdir()
+    (hosts / 'allowed.conf').write_text(f'default 1;\n"{WEB_HOST}|{WEB_HOST}" 0;\n"{WEB_HOST}|{WEB_HOST}:80" 0;\n')
+    page = tmp_path / 'platform.html'
+    page.write_text('<!doctype html><title>DAIP</title>')
+    name = 'qa-daip-nginx-' + uuid4().hex
     try:
         started = docker(
             'run',
@@ -40,6 +46,10 @@ def nginx_probe(tmp_path: Path) -> Iterator[str]:
             '/var/run',
             '--mount',
             f'type=bind,src={config},dst=/etc/nginx/conf.d/default.conf,readonly',
+            '--mount',
+            f'type=bind,src={hosts},dst=/etc/nginx/daip-hosts,readonly',
+            '--mount',
+            f'type=bind,src={page},dst=/usr/share/nginx/html/platform.html,readonly',
             '--entrypoint',
             'nginx',
             image,
@@ -51,11 +61,11 @@ def nginx_probe(tmp_path: Path) -> Iterator[str]:
         (tmp_path / 'nginx-syntax.log').write_text(syntax.stdout + syntax.stderr)
         assert syntax.returncode == 0, syntax.stderr + docker('logs', name).stderr
         for _ in range(30):
-            ready = docker('exec', name, 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/platform.html')
-            if ready.returncode == 0:
+            ready = request(name, '/platform.html')
+            if 'HTTP/1.1 200' in ready:
                 break
             time.sleep(0.02)
-        assert ready.returncode == 0, ready.stderr
+        assert 'HTTP/1.1 200' in ready, ready
         yield name
     finally:
         removed = docker('rm', '--force', name)
@@ -63,10 +73,10 @@ def nginx_probe(tmp_path: Path) -> Iterator[str]:
         assert docker('inspect', name).returncode != 0
 
 
-def request(name: str, target: str, *, referer: str = '') -> str:
-    arguments = ['exec', name, 'wget', '-S', '-O', '/dev/null', '-T', '3']
+def request(name: str, target: str, *, referer: str = '', host: str = WEB_HOST) -> str:
+    arguments = ['exec', name, 'curl', '-sS', '-D', '-', '-o', '/dev/null', '--max-time', '3', '-H', 'Host: ' + host]
     if referer:
-        arguments.extend(['--header', 'Referer: ' + referer])
+        arguments.extend(['-H', 'Referer: ' + referer])
     result = docker(*arguments, 'http://127.0.0.1' + target)
     return result.stdout + result.stderr
 
@@ -92,3 +102,19 @@ def test_nginx_share_headers_and_all_log_channels_hide_fake_tokens(nginx_probe: 
     assert 'Cache-Control: no-store' in response
     assert 'X-Robots-Tag: noindex' in response
     assert 'Referrer-Policy: no-referrer' in response
+
+
+def test_nginx_http_security_headers_and_host_policy(nginx_probe: str) -> None:
+    assert 'HTTP/1.1 200' in request(nginx_probe, '/', host=f'{WEB_HOST}:80')
+    assert 'HTTP/1.1 421' in request(nginx_probe, '/', host='unknown.example')
+    for path, status in (('/platform.html', '200'), ('/api', '404'), ('/api/models', '502')):
+        response = request(nginx_probe, path)
+        assert f'HTTP/1.1 {status}' in response
+        assert 'Server: nginx\n' in response
+        assert "Content-Security-Policy: base-uri 'self'; frame-ancestors 'none'; object-src 'none'" in response
+        assert 'X-Frame-Options: DENY' in response
+        assert 'X-Content-Type-Options: nosniff' in response
+        assert 'X-Download-Options: noopen' in response
+        assert 'X-Permitted-Cross-Domain-Policies: none' in response
+        assert 'X-XSS-Protection: 0' in response
+        assert response.count('Referrer-Policy: no-referrer') == 1

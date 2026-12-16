@@ -188,6 +188,8 @@ cd ..
 
 新配置默认在 `0.0.0.0:19080` 提供 HTTP。若服务器需要使用 80 端口，将 `CORE_WEB_PORT` 设为 80，并把浏览器实际使用的完整来源加入 `CORE_ALLOWED_ORIGINS`。客户端使用服务器实际 IP 或域名，不使用 0.0.0.0。应用启动后再验证浏览器入口、登录和流式响应。
 
+使用固定 IP 或域名提供服务时，在当前实例的环境文件中设置 `CORE_WEB_ALLOWED_HOST`。填写实际访问的 IP 或域名，省略协议和端口。Web 容器会检查 Host，允许该地址及其 `CORE_WEB_PORT` 端口形式。其他 Host 返回 HTTP 421。反向代理转发请求时应保留配置的 Host。更新后通过原有 Compose 配置重建并启动 `web` 服务。
+
 生产入口由可信反向代理提供 HTTPS，CORE_COOKIE_SECURE=true。数据库、Redis 和向量服务保持内部网络访问。WSL 网络模式、Windows 防火墙和外部路由分别决定跨设备连通性，见[局域网访问](api/lan-access.md)。
 
 也可由 DAIP 的 Nginx 直接提供 HTTPS。使用 Docker Compose 2.24.4 或更新版本，在实例环境文件中设置 `CORE_TLS_CERT_FILE` 和 `CORE_TLS_KEY_FILE` 为服务器证书链及私钥的绝对路径，并将真实的 HTTPS 来源加入 `CORE_ALLOWED_ORIGINS`。证书须覆盖客户端访问的域名或 IP，使用内部 CA 时由各客户端信任该 CA。

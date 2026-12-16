@@ -335,6 +335,11 @@ services:
         VITE_GUIDE_URL: ${CORE_GUIDE_URL:-}
     ports:
       - '${CORE_WEB_BIND:-127.0.0.1}:${CORE_WEB_PORT:-19080}:80'
+    environment:
+      CORE_WEB_ALLOWED_HOST: ${CORE_WEB_ALLOWED_HOST:-}
+    configs:
+      - source: web-host-policy
+        target: /etc/nginx/daip-hosts/allowed.conf
     networks:
       default:
       login-proxy:
@@ -343,7 +348,9 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/platform.html]
+      test:
+        - CMD-SHELL
+        - 'wget -q -O /dev/null --header "Host: $${CORE_WEB_ALLOWED_HOST:-127.0.0.1}" http://127.0.0.1/platform.html'
       interval: 10s
       timeout: 3s
       retries: 6
@@ -357,6 +364,11 @@ networks:
         - subnet: ${CORE_LOGIN_PROXY_SUBNET:-172.30.63.0/29}
 
 configs:
+  web-host-policy:
+    content: |
+      default "${CORE_WEB_ALLOWED_HOST:+1}";
+      "${CORE_WEB_ALLOWED_HOST:-}|${CORE_WEB_ALLOWED_HOST:-}" 0;
+      "${CORE_WEB_ALLOWED_HOST:-}|${CORE_WEB_ALLOWED_HOST:-}:${CORE_WEB_PORT:-19080}" 0;
   postgres-auth:
     content: |
       # TYPE  DATABASE     USER  ADDRESS       METHOD
