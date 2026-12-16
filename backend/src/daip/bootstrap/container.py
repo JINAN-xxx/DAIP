@@ -52,6 +52,7 @@ from daip.application.skills.queries import SkillQueries
 from daip.application.work.agent import WorkAgentService
 from daip.application.work.context import WorkAgentContext, WorkspacePolicy
 from daip.application.work.runs import WorkRunService
+from daip.application.work.schedules import WorkSchedules
 from daip.application.work.tasks import WorkTasks
 from daip.bootstrap.adapters import (
     create_assistant_agent_factory,
@@ -425,6 +426,7 @@ class Container:
                 ),
             )
         )
+        self.work_schedules = WorkSchedules(self.work_agent)
         self.work_tasks = WorkTasks(self.work, self.work_agent, self.work_runs)
         self.execution_authorization = ModelExecutionAuthorization(
             database=self.database,

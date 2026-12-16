@@ -9,6 +9,8 @@ from daip.modules.work.orm import (
     WorkMember,
     WorkMessage,
     WorkSandboxLease,
+    WorkSchedule,
+    WorkScheduleRun,
     WorkStep,
     WorkTask,
 )
@@ -17,5 +19,15 @@ from daip.modules.work.orm import (
 def schema_tables() -> tuple[Table, ...]:
     return tuple(
         Base.metadata.tables[row.__tablename__]
-        for row in (WorkTask, WorkMember, WorkMessage, WorkInput, WorkStep, WorkArtifact, WorkSandboxLease)
+        for row in (
+            WorkTask,
+            WorkMember,
+            WorkMessage,
+            WorkInput,
+            WorkStep,
+            WorkArtifact,
+            WorkSandboxLease,
+            WorkSchedule,
+            WorkScheduleRun,
+        )
     )

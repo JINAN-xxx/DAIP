@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { HistoryOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { ClockCircleOutlined, HistoryOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Alert as AAlert,
@@ -18,10 +18,12 @@ import type { WorkTurnInput } from '../composables/turns.ts'
 import WorkHistoryDialog from '../components/WorkHistoryDialog.vue'
 import WorkEmptyState from '../components/WorkEmptyState.vue'
 import WorkTaskPage from '../components/WorkTaskPage.vue'
+import WorkSchedulesPanel from '../components/WorkSchedulesPanel.vue'
 
 const route = useRoute(),
   router = useRouter(),
   workStore = useWorkWorkspace()
+const schedulesOpen = ref(false)
 const historyOpen = ref(false),
   error = ref(''),
   draftMessage = ref(''),
@@ -46,6 +48,10 @@ async function newWork(): Promise<void> {
   draftMessage.value = ''
   await router.push('/work')
   historyOpen.value = false
+}
+function openScheduledTask(id: string): void {
+  schedulesOpen.value = false
+  void router.push({ path: '/work', query: { taskId: id } })
 }
 async function loadCurrentTask(): Promise<void> {
   if (taskId.value) await Promise.all([workStore.loadTask(taskId.value), workStore.loadOptions()])
@@ -153,8 +159,27 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
 <template>
   <div class="work-view">
     <WorkHistoryDialog v-model:open="historyOpen" />
+    <WorkSchedulesPanel
+      :open="schedulesOpen"
+      :options="workStore.workOptions"
+      @close="schedulesOpen = false"
+      @navigate="openScheduledTask"
+    />
     <main class="work-view__content">
       <header class="chat-toolbar work-view__toolbar">
+        <AButton
+          v-if="canUseCapability('work', 'read')"
+          type="text"
+          class="chat-toolbar-action"
+          aria-label="自动化任务"
+          title="自动化任务"
+          :aria-expanded="schedulesOpen"
+          @click="schedulesOpen = true"
+        >
+          <ClockCircleOutlined aria-hidden="true" /><span class="chat-toolbar__label"
+            >自动化任务</span
+          >
+        </AButton>
         <button
           type="button"
           class="chat-toolbar-action"

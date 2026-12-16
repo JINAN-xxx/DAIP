@@ -90,7 +90,7 @@ class WorkAgentService:
         require_capability(current, 'work', action)
         return current
 
-    async def _configuration(
+    async def validate_configuration(
         self,
         session: AsyncSession,
         principal: Principal,
@@ -133,15 +133,18 @@ class WorkAgentService:
 
     async def create(self, principal: Principal, body: CreateAgentTask) -> TaskDetail:
         async with self.context.database.sessions.begin() as session:
-            principal = await self.current(session, principal, 'create')
-            await self.context.runs.lock_request(session, principal.id, body.client_request_id)
-            await self._configuration(session, principal, body)
-            task = await self.context.tasks.create(session, principal, body, fingerprint(body.model_dump(mode='json')))
-            for file_id in body.file_ids:
-                info = await self.context.files.get(session, principal.personal(), file_id)
-                await self.context.tasks.attach_input(session, principal, task.id, info)
-                await self.bind_file(session, principal, task.id, info)
-            return await self.context.tasks.detail(session, principal, task.id)
+            return await self.create_in(session, principal, body)
+
+    async def create_in(self, session: AsyncSession, principal: Principal, body: CreateAgentTask) -> TaskDetail:
+        principal = await self.current(session, principal, 'create')
+        await self.context.runs.lock_request(session, principal.id, body.client_request_id)
+        await self.validate_configuration(session, principal, body)
+        task = await self.context.tasks.create(session, principal, body, fingerprint(body.model_dump(mode='json')))
+        for file_id in body.file_ids:
+            info = await self.context.files.get(session, principal.personal(), file_id)
+            await self.context.tasks.attach_input(session, principal, task.id, info)
+            await self.bind_file(session, principal, task.id, info)
+        return await self.context.tasks.detail(session, principal, task.id)
 
     async def detail(self, session: AsyncSession, principal: Principal, task_id: UUID) -> TaskDetail:
         principal = await self.current(session, principal, 'read')
@@ -161,7 +164,7 @@ class WorkAgentService:
             current = await self.context.tasks.configuration(session, principal, task_id)
             fields = body.model_dump(exclude_unset=True, include=set(AgentTaskConfiguration.model_fields))
             candidate = AgentTaskConfiguration.model_validate({**current.model_dump(), **fields})
-            await self._configuration(session, principal, candidate)
+            await self.validate_configuration(session, principal, candidate)
             return await self.context.tasks.update(session, principal, task_id, body)
 
     async def remove(self, session: AsyncSession, principal: Principal, task_id: UUID, expected_version: int) -> None:
@@ -251,102 +254,104 @@ class WorkAgentService:
             await self.context.tasks.artifact(session, principal, task_id, artifact_id)
         return result
 
+    async def require_owner_idle(self, session: AsyncSession, owner_id: UUID) -> None:
+        await self.context.runs.lock_request(session, owner_id, uuid5(owner_id, 'workspace-active'))
+        if await self.context.runs.owner_active(session, owner_id, 'work_agent'):
+            raise AppError('work_busy', '你已有一个任务正在执行，请等待完成或先停止', 409)
+
     async def admit(self, principal: Principal, task_id: UUID, body: AgentTurn) -> RunSnapshot:
+        async with self.context.database.sessions.begin() as session:
+            return await self.admit_in(session, principal, task_id, body)
+
+    async def admit_in(
+        self, session: AsyncSession, principal: Principal, task_id: UUID, body: AgentTurn
+    ) -> RunSnapshot:
         data = body.model_dump(mode='json')
         if body.skill_slugs is None:
             data.pop('skill_slugs')
         intent = fingerprint({'task_id': str(task_id), **data})
-        async with self.context.database.sessions.begin() as session:
-            principal = await self.current(session, principal)
-            await self.context.tasks.configuration(session, principal, task_id)
-            await self.context.runs.lock_request(session, principal.id, body.client_request_id)
-            existing = await self.context.runs.existing_request(session, principal.id, body.client_request_id, intent)
-            if existing is not None:
-                if existing.resource_type != 'work_agent' or existing.resource_id != task_id:
-                    raise AppError('idempotency_conflict', '请求编号已用于其他操作', 409)
-                return existing
-            await self.context.runs.lock_request(session, principal.id, uuid5(principal.id, 'workspace-active'))
-            if await self.context.runs.owner_active(session, principal.id, 'work_agent'):
-                raise AppError('work_busy', '你已有一个任务正在执行，请等待完成或先停止', 409)
-            task = await self.context.tasks.detail(session, principal, task_id)
-            if task.version != body.expected_version:
-                raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)
-            configuration = await self.context.tasks.configuration(session, principal, task_id)
-            if body.skill_slugs is not None:
-                configuration = configuration.model_copy(update={'skill_slugs': body.skill_slugs})
-            frozen_selection: SkillSelection | None = None
-            for file_id in body.file_ids:
-                info = await self.context.files.get(session, principal.personal(), file_id)
-                await self.context.tasks.attach_input(session, principal, task_id, info)
-                await self.bind_file(session, principal, task_id, info)
-            task = await self.context.tasks.detail(session, principal, task_id)
-            if sum(item.size for item in task.inputs) > self.context.policy.max_input_bytes:
-                raise AppError('work_inputs_too_large', '任务资料合计超过100MiB，请拆分处理', 422)
-            memory = await self.context.tasks.execution_memory(session, principal, task_id)
-            message_id = str(uuid5(body.client_request_id, 'user'))
-            reseed_message: str | None = None
-            web_search_enabled = self.context.web_search is not None and self.context.web_search.available
-            latest_request = next((item for item in reversed(task.messages) if item.role == 'user'), None)
-            if body.resume and latest_request is not None and latest_request.run_id is not None:
-                original = await self.context.runs.resource_payload(
-                    session, latest_request.run_id, 'work_agent', task_id
-                )
-                web_search_enabled = original.get('web_search_enabled') is True
-                frozen_selection = skill_selection(original)
-                configuration = configuration.model_copy(
-                    update={'skill_slugs': [revision.slug for revision in frozen_selection.revisions]}
-                )
-                # No trusted checkpoint advanced past this request. Reuse its
-                # exact user input instead of resuming an older completed turn.
-                if memory.get('checkpoint_id') == original.get('checkpoint_id'):
-                    reseed_message = latest_request.content
-                    message_id = str(original.get('message_id') or message_id)
-            binding, skills = await self._configuration(session, principal, configuration, frozen_selection)
-            binding = binding.model_copy(
-                update={
-                    'options': binding.options.model_copy(
-                        update={'provider_output_default': True, 'response_format': None}
-                    )
-                }
+        principal = await self.current(session, principal)
+        await self.context.tasks.configuration(session, principal, task_id)
+        await self.context.runs.lock_request(session, principal.id, body.client_request_id)
+        existing = await self.context.runs.existing_request(session, principal.id, body.client_request_id, intent)
+        if existing is not None:
+            if existing.resource_type != 'work_agent' or existing.resource_id != task_id:
+                raise AppError('idempotency_conflict', '请求编号已用于其他操作', 409)
+            return existing
+        await self.require_owner_idle(session, principal.id)
+        task = await self.context.tasks.detail(session, principal, task_id)
+        if task.version != body.expected_version:
+            raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)
+        configuration = await self.context.tasks.configuration(session, principal, task_id)
+        if body.skill_slugs is not None:
+            configuration = configuration.model_copy(update={'skill_slugs': body.skill_slugs})
+        frozen_selection: SkillSelection | None = None
+        for file_id in body.file_ids:
+            info = await self.context.files.get(session, principal.personal(), file_id)
+            await self.context.tasks.attach_input(session, principal, task_id, info)
+            await self.bind_file(session, principal, task_id, info)
+        task = await self.context.tasks.detail(session, principal, task_id)
+        if sum(item.size for item in task.inputs) > self.context.policy.max_input_bytes:
+            raise AppError('work_inputs_too_large', '任务资料合计超过100MiB，请拆分处理', 422)
+        memory = await self.context.tasks.execution_memory(session, principal, task_id)
+        message_id = str(uuid5(body.client_request_id, 'user'))
+        reseed_message: str | None = None
+        web_search_enabled = self.context.web_search is not None and self.context.web_search.available
+        latest_request = next((item for item in reversed(task.messages) if item.role == 'user'), None)
+        if body.resume and latest_request is not None and latest_request.run_id is not None:
+            original = await self.context.runs.resource_payload(session, latest_request.run_id, 'work_agent', task_id)
+            web_search_enabled = original.get('web_search_enabled') is True
+            frozen_selection = skill_selection(original)
+            configuration = configuration.model_copy(
+                update={'skill_slugs': [revision.slug for revision in frozen_selection.revisions]}
             )
-            run = await self.context.runs.create(
-                session,
-                owner_id=principal.id,
-                resource_type='work_agent',
-                resource_id=task_id,
-                request_id=body.client_request_id,
-                fingerprint=intent,
-                payload={
-                    'version': 1,
-                    'execution_deadline': (utcnow() + timedelta(seconds=self.context.policy.run_seconds)).isoformat(),
-                    'binding': binding.model_dump(mode='json'),
-                    'configuration': configuration.model_dump(mode='json'),
-                    'skills': frozen_skills(skills),
-                    'web_search_enabled': web_search_enabled,
-                    'inputs': [item.model_dump(mode='json') for item in task.inputs],
-                    'checkpoint_id': memory.get('checkpoint_id'),
-                    'workspace_files': memory.get('files', []),
-                    'message': body.message,
-                    'message_id': message_id,
-                    'reseed_message': reseed_message,
-                    'latest_request': latest_request.content
-                    if latest_request is not None and body.resume
-                    else body.message,
-                    'resume': body.resume,
-                    'goal': task.goal or body.message,
-                    'sandbox_image': self.context.policy.sandbox_image,
-                    'limits': {
-                        'model_calls': self.context.policy.model_calls,
-                        'tool_calls': self.context.policy.tool_calls,
-                        'run_seconds': self.context.policy.run_seconds,
-                    },
+            # No trusted checkpoint advanced past this request. Reuse its
+            # exact user input instead of resuming an older completed turn.
+            if memory.get('checkpoint_id') == original.get('checkpoint_id'):
+                reseed_message = latest_request.content
+                message_id = str(original.get('message_id') or message_id)
+        binding, skills = await self.validate_configuration(session, principal, configuration, frozen_selection)
+        binding = binding.model_copy(
+            update={
+                'options': binding.options.model_copy(update={'provider_output_default': True, 'response_format': None})
+            }
+        )
+        run = await self.context.runs.create(
+            session,
+            owner_id=principal.id,
+            resource_type='work_agent',
+            resource_id=task_id,
+            request_id=body.client_request_id,
+            fingerprint=intent,
+            payload={
+                'version': 1,
+                'execution_deadline': (utcnow() + timedelta(seconds=self.context.policy.run_seconds)).isoformat(),
+                'binding': binding.model_dump(mode='json'),
+                'configuration': configuration.model_dump(mode='json'),
+                'skills': frozen_skills(skills),
+                'web_search_enabled': web_search_enabled,
+                'inputs': [item.model_dump(mode='json') for item in task.inputs],
+                'checkpoint_id': memory.get('checkpoint_id'),
+                'workspace_files': memory.get('files', []),
+                'message': body.message,
+                'message_id': message_id,
+                'reseed_message': reseed_message,
+                'latest_request': latest_request.content
+                if latest_request is not None and body.resume
+                else body.message,
+                'resume': body.resume,
+                'goal': task.goal or body.message,
+                'sandbox_image': self.context.policy.sandbox_image,
+                'limits': {
+                    'model_calls': self.context.policy.model_calls,
+                    'tool_calls': self.context.policy.tool_calls,
+                    'run_seconds': self.context.policy.run_seconds,
                 },
-            )
-            accepted = body.model_copy(
-                update={'expected_version': task.version, 'skill_slugs': configuration.skill_slugs}
-            )
-            await self.context.tasks.admit(session, principal, task_id, accepted, run, intent)
-            return run
+            },
+        )
+        accepted = body.model_copy(update={'expected_version': task.version, 'skill_slugs': configuration.skill_slugs})
+        await self.context.tasks.admit(session, principal, task_id, accepted, run, intent)
+        return run
 
     async def snapshot_in(
         self, session: AsyncSession, principal: Principal, task_id: UUID, run_id: UUID

@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from daip.shared.errors import AppError
 
-SCHEMA_REVISION = '0060_assistant_skill_sandbox'
+SCHEMA_REVISION = '0061_work_schedules'
 
 
 class Base(DeclarativeBase):

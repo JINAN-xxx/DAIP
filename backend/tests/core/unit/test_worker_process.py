@@ -98,6 +98,7 @@ def process_fixture(monkeypatch: pytest.MonkeyPatch, failure: str = '') -> tuple
         redis=SimpleNamespace(pipeline=lambda: pipeline, zrem=remove_heartbeat),
         graph_jobs=object(),
         mcp=SimpleNamespace(refresh_connections=AsyncMock()),
+        work_schedules=SimpleNamespace(tick=AsyncMock()),
     )
     monkeypatch.setattr(process, 'create_pool', create_pool)
     monkeypatch.setattr(process, 'GraphRunner', Runner)

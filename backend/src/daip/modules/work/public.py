@@ -28,6 +28,15 @@ from daip.modules.work.contracts import (
     WorkTurn,
 )
 from daip.modules.work.facts import normalize_work_fact
+from daip.modules.work.schedules import (
+    CreateWorkSchedule,
+    RunWorkSchedule,
+    UpdateWorkSchedule,
+    WorkScheduleConfig,
+    WorkScheduleInfo,
+    WorkScheduleRunInfo,
+    WorkScheduleStore,
+)
 from daip.modules.work.service import MemberSnapshot, WorkService
 from daip.modules.work.toolsets import WORK_CODE_TOOLS, WORK_CODE_TOOLSETS, WORK_CORE_TOOLS, WORK_TOOLSETS
 from daip.modules.work.workbench import WorkbenchWork
@@ -44,11 +53,13 @@ __all__ = [
     'CheckpointWriter',
     'CreateAgentTask',
     'CreateTask',
+    'CreateWorkSchedule',
     'ExecutionState',
     'MemberSnapshot',
     'ModelInvoker',
     'ModelTurn',
     'ProgressWriter',
+    'RunWorkSchedule',
     'StepStatus',
     'TaskDetail',
     'TaskPage',
@@ -59,6 +70,7 @@ __all__ = [
     'ToolInvoker',
     'UpdateAgentTask',
     'UpdateTask',
+    'UpdateWorkSchedule',
     'UpgradeMember',
     'WorkAgentConfig',
     'WorkAgentStore',
@@ -68,6 +80,10 @@ __all__ = [
     'WorkOptions',
     'WorkPlanItem',
     'WorkSandboxInfo',
+    'WorkScheduleConfig',
+    'WorkScheduleInfo',
+    'WorkScheduleRunInfo',
+    'WorkScheduleStore',
     'WorkService',
     'WorkSkillOption',
     'WorkStepInfo',

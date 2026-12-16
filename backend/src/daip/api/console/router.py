@@ -25,6 +25,7 @@ from daip.api.console.runs import router as runs_router
 from daip.api.console.skills import router as skills_router
 from daip.api.console.usage import router as usage_router
 from daip.api.console.work import router as work_router
+from daip.api.console.work_schedules import router as work_schedules_router
 
 router = APIRouter()
 router.include_router(overview_router)
@@ -50,5 +51,6 @@ router.include_router(runs_router)
 router.include_router(skills_router)
 router.include_router(usage_router)
 router.include_router(work_router)
+router.include_router(work_schedules_router)
 router.include_router(mcp_router)
 router.include_router(shared_messages_router)

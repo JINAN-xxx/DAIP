@@ -29,6 +29,8 @@ MAINTENANCE_INTERVAL_SECONDS = 1
 FILE_SWEEP_TIMEOUT_SECONDS = 180
 MCP_REFRESH_POLL_SECONDS = 10
 MCP_REFRESH_TIMEOUT_SECONDS = 55
+WORK_SCHEDULE_POLL_SECONDS = 5
+WORK_SCHEDULE_POLL_TIMEOUT_SECONDS = 20
 
 
 class WorkerProcess:
@@ -80,6 +82,7 @@ class WorkerProcess:
             if not self.burst:
                 self._tasks.append(asyncio.create_task(self._sweep_files(), name='worker-file-sweep'))
                 self._tasks.append(asyncio.create_task(self._refresh_mcp(), name='worker-mcp-health'))
+                self._tasks.append(asyncio.create_task(self._dispatch_work_schedules(), name='worker-work-schedules'))
             if self._runner.poller is None:
                 raise RuntimeError('Graph runner did not start')
             self._tasks.append(self._runner.poller)
@@ -142,6 +145,15 @@ class WorkerProcess:
         while True:
             await housekeeping(self.container)
             await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)
+
+    async def _dispatch_work_schedules(self) -> None:
+        while True:
+            await run_cleanup_step(
+                'Workspace schedule dispatch',
+                self.container.work_schedules.tick,
+                timeout_seconds=WORK_SCHEDULE_POLL_TIMEOUT_SECONDS,
+            )
+            await asyncio.sleep(WORK_SCHEDULE_POLL_SECONDS)
 
     async def _refresh_mcp(self) -> None:
         while True:

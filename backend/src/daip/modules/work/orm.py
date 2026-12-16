@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -154,3 +154,34 @@ class WorkSandboxLease(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     error: Mapped[str | None] = mapped_column(String(500))
+
+
+class WorkSchedule(Base):
+    __tablename__ = 'work_schedules'
+    __table_args__ = (
+        Index('ix_work_schedule_due', 'available_at', 'id', postgresql_where=text('available_at IS NOT NULL')),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'), index=True)
+    config: Mapped[dict[str, object]] = mapped_column(JSONB)
+    create_fingerprint: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WorkScheduleRun(Base):
+    __tablename__ = 'work_schedule_runs'
+    __table_args__ = (
+        UniqueConstraint('schedule_id', 'scheduled_for', name='uq_work_schedule_occurrence'),
+        CheckConstraint('(run_id IS NOT NULL) <> (error_message IS NOT NULL)', name='ck_work_schedule_run_outcome'),
+        Index('ix_work_schedule_history', 'schedule_id', 'created_at'),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    schedule_id: Mapped[UUID] = mapped_column(ForeignKey('work_schedules.id'))
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    run_id: Mapped[UUID | None] = mapped_column(ForeignKey('runtime_runs.id'))
+    error_message: Mapped[str | None] = mapped_column(String(300))
