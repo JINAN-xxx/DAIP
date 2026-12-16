@@ -160,6 +160,14 @@ async def test_resource_knowledge_native_index_query_operations_and_replay(
     assert len(provider.requests) == 1
     documents = await admin.get(endpoint + '/documents', headers=auth(key))
     assert len(documents.json()['items']) == 1 and documents.json()['has_more'] is False
+    document_id = documents.json()['items'][0]['id']
+    download = await admin.get(f'{endpoint}/documents/{document_id}/download', headers=auth(key))
+    assert download.status_code == 200 and download.content == b'four'
+    assert download.headers['content-type'].split(';', 1)[0] == 'text/plain'
+    schema = (await admin.get('/openapi/resources-v1.json')).json()
+    download_path = '/api/v1/knowledge-bases/{base_id}/documents/{document_id}/download'
+    content = schema['paths'][download_path]['get']['responses']['200']['content']
+    assert content == {'*/*': {'schema': {'type': 'string', 'format': 'binary'}}}
     query_key = uuid4()
     queries = await asyncio.gather(
         *(admin.post(endpoint + '/query', headers=auth(key, query_key), json={'query': 'four'}) for _ in range(3))

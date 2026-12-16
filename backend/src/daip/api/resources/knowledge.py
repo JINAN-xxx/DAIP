@@ -387,7 +387,8 @@ async def remove_base(
     responses={
         200: {
             'description': '原始文件字节，Content-Type 沿用原文件类型；请按文件保存。',
-            'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}},
+            # The response uses the stored file MIME type, which varies by document.
+            'content': {'*/*': {'schema': {'type': 'string', 'format': 'binary'}}},
             'headers': {'Content-Disposition': {'description': '下载原文件名。', 'schema': {'type': 'string'}}},
         }
     },

@@ -523,10 +523,13 @@ class DeveloperUIRegressions(DeveloperBoundary):
         nav = self.page.get_by_role('navigation', name='API 文档目录', exact=True)
         await nav.get_by_text('推理 API', exact=True).click()
         await expect(self.page.get_by_text(self.origin + '/v1', exact=True)).to_be_visible()
-        for title in ('查询允许的模型', '对话生成', '向量生成', '文本排序'):
-            await expect(nav.get_by_role('link', name=re.compile(title))).to_be_visible()
-        await nav.get_by_role('link', name=re.compile('对话生成')).click()
-        await expect(self.page.get_by_role('heading', name='对话生成', exact=True)).to_be_in_viewport()
+        await expect(nav.get_by_role('link', name='GET 查询允许的模型', exact=True)).to_be_visible()
+        for title in ('向量生成', '文本排序'):
+            await expect(nav.get_by_role('link', name=f'POST {title}', exact=True)).to_be_visible()
+        for protocol in ('Chat Completions', 'Responses'):
+            title = f'对话生成（{protocol}）'
+            await nav.get_by_role('link', name=f'POST {title}', exact=True).click()
+            await expect(self.page.get_by_role('heading', name=title, exact=True)).to_be_in_viewport()
         swagger = self.page.locator('a[href="/docs/inference"]')
         await expect(swagger).to_have_text('在线调试')
         await expect(self.page.get_by_text('upstream-private', exact=True)).to_have_count(0)
