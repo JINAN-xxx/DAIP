@@ -562,10 +562,10 @@ onBeforeUnmount(() => {
   transition: transform 280ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .assistant-float__launcher.is-peeking .assistant-float__character {
-  transform: translateX(28%) rotate(-7deg);
+  transform: translateX(7%) rotate(-5deg);
 }
 .assistant-float__launcher.is-peeking.is-left .assistant-float__character {
-  transform: translateX(-28%) rotate(7deg);
+  transform: translateX(-7%) rotate(5deg);
 }
 .assistant-float__launcher.is-peeking:is(:hover, :focus-visible) .assistant-float__character {
   transform: none;
@@ -574,17 +574,19 @@ onBeforeUnmount(() => {
   transform: rotate(var(--assistant-drag-lean));
   transition-duration: 100ms;
 }
-.assistant-float__character :deep(.wave-arm) {
-  transform-origin: 161px 181px;
+.assistant-float__launcher.is-left .assistant-float__character > svg {
+  transform: scaleX(-1);
 }
-.assistant-float__launcher.is-dragging :deep(.wave-arm) {
-  transform: rotate(28deg);
-}
-.assistant-float__launcher.is-peeking:is(:hover, :focus-visible) :deep(.wave-arm) {
-  animation: assistant-wave 700ms ease-in-out 2;
-}
-.assistant-float__launcher[aria-expanded='true'] :deep(.character-head) {
-  animation: assistant-nod 420ms ease-in-out;
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-float__launcher.is-dragging :deep(.wave-arm) {
+    transform: rotate(-16deg);
+  }
+  .assistant-float__launcher.is-peeking:is(:hover, :focus-visible) :deep(.wave-arm) {
+    animation: assistant-wave 620ms ease-in-out 2;
+  }
+  .assistant-float__launcher[aria-expanded='true'] :deep(.character-head) {
+    animation: assistant-nod 420ms ease-in-out;
+  }
 }
 .assistant-float__launcher .assistant-dock-leave-active {
   position: absolute;
@@ -624,10 +626,10 @@ onBeforeUnmount(() => {
 @keyframes assistant-wave {
   25%,
   75% {
-    transform: rotate(-14deg);
+    transform: rotate(21deg);
   }
   50% {
-    transform: rotate(4deg);
+    transform: rotate(-6deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -635,8 +637,7 @@ onBeforeUnmount(() => {
   .assistant-float__character {
     transition: none;
   }
-  .assistant-float__launcher.is-dragging .assistant-float__character,
-  .assistant-float__launcher.is-dragging :deep(.wave-arm) {
+  .assistant-float__launcher.is-dragging .assistant-float__character {
     transform: none;
   }
   .assistant-float__launcher .assistant-dock-leave-active {
@@ -662,6 +663,19 @@ onBeforeUnmount(() => {
   border-right: 1px solid #e5e1f3;
   border-left: 0;
   border-radius: 0 8px 8px 0;
+}
+.assistant-float__launcher:not(.is-docked):focus-visible {
+  outline: none;
+  background: radial-gradient(ellipse, var(--main-100) 15%, transparent 70%);
+}
+.assistant-float__launcher:not(.is-docked):focus-visible .assistant-float__character {
+  filter: drop-shadow(0 0 1.5px var(--main-700));
+}
+@media (forced-colors: active) {
+  .assistant-float__launcher:not(.is-docked):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
 }
 .assistant-float button:focus-visible,
 .assistant-float a:focus-visible {
