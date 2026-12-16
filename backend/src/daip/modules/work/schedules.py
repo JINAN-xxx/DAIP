@@ -16,7 +16,7 @@ from daip.runtime.orm import Run
 from daip.shared.errors import AppError
 
 
-class WorkScheduleConfig(AgentTaskConfiguration):
+class WorkScheduleDraft(Input):
     title: Annotated[str, Field(min_length=1, max_length=100)]
     goal: Annotated[str, Field(min_length=1, max_length=32000)]
     time: Annotated[str, Field(pattern=r'^(?:[01][0-9]|2[0-3]):[0-5][0-9]$')]
@@ -29,6 +29,10 @@ class WorkScheduleConfig(AgentTaskConfiguration):
         if not text:
             raise ValueError('请输入任务名称和任务指令')
         return text
+
+
+class WorkScheduleConfig(AgentTaskConfiguration, WorkScheduleDraft):
+    pass
 
 
 class CreateWorkSchedule(WorkScheduleConfig):

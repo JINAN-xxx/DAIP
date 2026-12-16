@@ -447,6 +447,23 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
                 )
             },
         ),
+        _tool(
+            context,
+            'draft_work_schedule',
+            '根据用户对话填写自动化计划草稿。只在用户要求每天或每周定时执行并且执行日和时间明确时使用。保存从计划表单完成。',
+            {
+                'title': (str, Field(min_length=1, max_length=100)),
+                'goal': (str, Field(min_length=1, max_length=32000, description='每次实际执行的指令，不包含调度时间')),
+                'time': (
+                    str,
+                    Field(pattern=r'^(?:[01][0-9]|2[0-3]):[0-5][0-9]$', description='北京时间，24 小时制 HH:MM'),
+                ),
+                'weekday': (
+                    int | None,
+                    Field(default=None, ge=0, le=6, strict=True, description='每天留空；每周指定星期一 0 到星期日 6'),
+                ),
+            },
+        ),
         _tool(context, 'list_inputs', '查看当前任务的输入、成果版本及可用文件编号。', {}),
         _tool(
             context,

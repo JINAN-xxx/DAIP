@@ -25,11 +25,14 @@ from daip.modules.work.public import (
     WORK_CODE_TOOLS,
     WORK_CODE_TOOLSETS,
     WORK_TOOLSETS,
+    AgentTaskConfiguration,
     StepStatus,
     TaskDetail,
     WorkArtifactInfo,
     WorkPlanItem,
     WorkSandboxInfo,
+    WorkScheduleConfig,
+    WorkScheduleDraft,
     normalize_work_fact,
 )
 from daip.runtime.contracts import ClaimedRun
@@ -536,6 +539,7 @@ class WorkspaceTools:
     async def _dispatch(self, name: str, arguments: dict[str, object]) -> dict[str, object]:
         handlers: dict[str, Callable[[dict[str, object]], Awaitable[dict[str, object]]]] = {
             'get_current_time': self._get_current_time,
+            'draft_work_schedule': self._draft_work_schedule,
             'load_tools': self._load_tools,
             'list_inputs': self._list_inputs,
             'inspect_file': self._inspect_file,
@@ -561,6 +565,24 @@ class WorkspaceTools:
     @staticmethod
     def _success(data: object) -> dict[str, object]:
         return {'success': True, 'data': data, 'error': None}
+
+    @property
+    def can_draft_schedule(self) -> bool:
+        return (
+            has_capability(self.principal, 'work', 'create')
+            and self.claim.payload.get('schedule_drafts_enabled', True) is True
+        )
+
+    async def _draft_work_schedule(self, arguments: dict[str, object]) -> dict[str, object]:
+        if not self.can_draft_schedule:
+            raise AppError('work_schedule_unavailable', '当前任务无法生成自动化计划', 409)
+        try:
+            draft = WorkScheduleDraft.model_validate(arguments)
+        except ValueError:
+            raise AppError('invalid_work_schedule', '请输入有效的指令、执行频率和北京时间', 422) from None
+        configuration = AgentTaskConfiguration.model_validate(self.claim.payload['configuration'])
+        plan = WorkScheduleConfig(**configuration.model_dump(), **draft.model_dump())
+        return self._success({'schedule_draft': plan.model_dump(mode='json')})
 
     async def _get_current_time(self, _arguments: dict[str, object]) -> dict[str, object]:
         current = utcnow().astimezone(WORKSPACE_TIMEZONE)
@@ -847,6 +869,7 @@ class WorkspaceTools:
     def _label(name: str) -> str:
         return {
             'get_current_time': '查询当前时间',
+            'draft_work_schedule': '生成自动化计划',
             'list_inputs': '查看任务资料',
             'inspect_file': '检查文件结构',
             'read_document': '读取文档',

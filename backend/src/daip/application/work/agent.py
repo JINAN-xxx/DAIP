@@ -264,7 +264,13 @@ class WorkAgentService:
             return await self.admit_in(session, principal, task_id, body)
 
     async def admit_in(
-        self, session: AsyncSession, principal: Principal, task_id: UUID, body: AgentTurn
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        task_id: UUID,
+        body: AgentTurn,
+        *,
+        allow_schedule_drafts: bool = True,
     ) -> RunSnapshot:
         data = body.model_dump(mode='json')
         if body.skill_slugs is None:
@@ -297,10 +303,12 @@ class WorkAgentService:
         message_id = str(uuid5(body.client_request_id, 'user'))
         reseed_message: str | None = None
         web_search_enabled = self.context.web_search is not None and self.context.web_search.available
+        schedule_drafts_enabled = allow_schedule_drafts
         latest_request = next((item for item in reversed(task.messages) if item.role == 'user'), None)
         if body.resume and latest_request is not None and latest_request.run_id is not None:
             original = await self.context.runs.resource_payload(session, latest_request.run_id, 'work_agent', task_id)
             web_search_enabled = original.get('web_search_enabled') is True
+            schedule_drafts_enabled = original.get('schedule_drafts_enabled', True) is True
             frozen_selection = skill_selection(original)
             configuration = configuration.model_copy(
                 update={'skill_slugs': [revision.slug for revision in frozen_selection.revisions]}
@@ -330,6 +338,7 @@ class WorkAgentService:
                 'configuration': configuration.model_dump(mode='json'),
                 'skills': frozen_skills(skills),
                 'web_search_enabled': web_search_enabled,
+                'schedule_drafts_enabled': schedule_drafts_enabled,
                 'inputs': [item.model_dump(mode='json') for item in task.inputs],
                 'checkpoint_id': memory.get('checkpoint_id'),
                 'workspace_files': memory.get('files', []),

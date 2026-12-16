@@ -47,6 +47,7 @@ import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 import { formatFileSize } from '../../files/public.ts'
 import WorkMessageTimeline from './WorkMessageTimeline.vue'
+import type { ScheduleDraft } from '../api/schedules.ts'
 import WorkExecutionPanel from './WorkExecutionPanel.vue'
 import WorkFilesPanel from './WorkFilesPanel.vue'
 import WorkUploadList from './WorkUploadList.vue'
@@ -87,6 +88,7 @@ const emit = defineEmits<{
   save: [changes: Omit<UpdateWorkBody, 'expected_version'>, done: () => void]
   send: [payload: WorkTurnInput, restore: () => void]
   status: [status: WorkStatus]
+  'save-schedule': [draft: ScheduleDraft]
 }>()
 const message = ref(props.initialMessage ?? ''),
   turnSkills = ref([...(props.initialSkillSlugs ?? [])]),
@@ -385,10 +387,13 @@ async function removeInput(file: WorkInput): Promise<void> {
           :messages="task.messages"
           :inputs="task.inputs"
           :artifacts="task.artifacts"
+          :steps="task.steps"
+          :can-save-schedules="canRun && canUseCapability('work', 'create')"
           :legacy="!isAgent"
           :show-progress="showProgress"
           @preview="previewArtifact = $event"
           @open-input="filesOpen = true"
+          @save-schedule="emit('save-schedule', $event)"
         >
           <template #progress
             ><WorkExecutionPanel

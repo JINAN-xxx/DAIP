@@ -6,7 +6,10 @@ import { AiMessage, ChatEmptyState } from '../../chat/public.ts'
 import { formatFileSize } from '../../files/public.ts'
 import { formatKnowledgeCitations } from '../../knowledge/public.ts'
 import { SkillIdentityIcon } from '../../skills/public.ts'
-import type { WorkArtifact, WorkInput, WorkMessage } from '../api/index.ts'
+import { Button as AButton } from 'ant-design-vue'
+import { scheduleDraftFromStep } from '../api/schedules.ts'
+import type { ScheduleDraft } from '../api/schedules.ts'
+import type { WorkArtifact, WorkInput, WorkMessage, WorkStep } from '../api/index.ts'
 import { runStatusLabel } from '../../../shared/stream.ts'
 
 import { artifactsByRun, formatArtifactLinks } from '../artifacts.ts'
@@ -19,12 +22,31 @@ const props = withDefaults(
     messages: WorkMessage[]
     inputs: WorkInput[]
     artifacts: WorkArtifact[]
+    steps?: WorkStep[]
+    canSaveSchedules?: boolean
     legacy?: boolean
     showProgress?: boolean
   }>(),
-  { legacy: false, showProgress: false }
+  { steps: () => [], canSaveSchedules: false, legacy: false, showProgress: false }
 )
-const emit = defineEmits<{ preview: [artifact: WorkArtifact]; 'open-input': [] }>()
+const emit = defineEmits<{
+  preview: [artifact: WorkArtifact]
+  'open-input': []
+  'save-schedule': [draft: ScheduleDraft]
+}>()
+const schedulesByRun = computed(() => {
+  const result = new Map<string, ScheduleDraft[]>()
+  for (const step of props.steps) {
+    const draft = scheduleDraftFromStep(step)
+    if (draft) result.set(step.runId, [draft])
+  }
+  return result
+})
+const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+function draftScheduleTime(config: ScheduleDraft['configuration']): string {
+  const cadence = config.weekday == null ? '每天' : '每' + (weekdays[config.weekday] ?? '')
+  return cadence + ' ' + config.time + '（北京时间）'
+}
 const inputsById = computed(() => new Map(props.inputs.map((input) => [input.fileId, input])))
 function messageInputs(message: WorkMessage): WorkInput[] {
   return (message.inputFileIds ?? []).flatMap((id) => inputsById.value.get(id) ?? [])
@@ -141,6 +163,18 @@ watch(
             :loading="['pending', 'running', 'cancel_requested'].includes(message.runStatus)"
           />
           <WorkWebSources v-if="message.webSources?.length" :sources="message.webSources" />
+          <section
+            v-for="draft in message.runId ? (schedulesByRun.get(message.runId) ?? []) : []"
+            :key="draft.id"
+            class="work-schedule-draft"
+            aria-label="自动化计划草稿"
+          >
+            <strong>{{ draft.configuration.title }}</strong>
+            <span>{{ draftScheduleTime(draft.configuration) }}</span>
+            <AButton v-if="canSaveSchedules" size="small" @click="emit('save-schedule', draft)">
+              打开计划
+            </AButton>
+          </section>
           <p v-if="message.errorSnapshot" class="run-error">{{ message.errorSnapshot.message }}</p>
           <WorkMessageArtifacts
             v-if="!legacy && message.runId"
@@ -249,5 +283,21 @@ watch(
 }
 .work-message__skill small.is-loaded {
   color: var(--color-success-700);
+}
+.work-schedule-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border, #d9d9d9);
+  border-radius: 8px;
+}
+.work-schedule-draft strong {
+  overflow-wrap: anywhere;
+}
+.work-schedule-draft :deep(.ant-btn) {
+  margin-left: auto;
 }
 </style>

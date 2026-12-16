@@ -1,10 +1,12 @@
 """Workspace schedules share the task queue and preserve owned execution history."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from sqlalchemy import update
 
@@ -12,7 +14,7 @@ from daip.application.work.schedules import next_occurrence
 from daip.modules.work.orm import WorkSchedule
 from daip.modules.work.public import WorkScheduleConfig
 from daip.shared.time import utcnow
-from tests.core.integration.test_work_agent_execution import consume, workspace_model
+from tests.core.integration.test_work_agent_execution import consume, turn, workspace_model
 from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
 from tests.core.permission_support import account, grants
 from tests.core.workspace_provider import WorkspaceProvider
@@ -75,6 +77,11 @@ async def test_due_schedules_deduplicate_and_wait_for_the_owners_existing_run(
     result = (await admin.get(f'/api/work/tasks/{history[0]["task_id"]}')).json()
     assert len([item for item in result['messages'] if item['role'] == 'user']) == 1
     assert any(item['role'] == 'assistant' and item['content'] for item in result['messages'])
+    assert workspace_provider.requests and all(
+        item['function']['name'] != 'draft_work_schedule'
+        for request in workspace_provider.requests
+        for item in request.get('tools', [])
+    )
 
 
 async def test_schedule_crud_and_history_are_private(
@@ -106,3 +113,48 @@ async def test_schedule_crud_and_history_are_private(
         removed = await member.delete(path, params={'expected_version': enabled.json()['version']})
         assert removed.status_code == 204
         assert (await member.get(BASE)).json() == []
+
+
+async def test_workspace_conversation_prepares_schedule_for_the_existing_form(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-schedule-draft')
+    goal = '每周五下午五点整理一份销售周报'
+
+    def reply(body: dict[str, object]) -> dict[str, object]:
+        outputs = [item for item in body['messages'] if item['role'] == 'tool']
+        if not outputs:
+            assert any(item['function']['name'] == 'draft_work_schedule' for item in body['tools'])
+            return WorkspaceProvider.tool(
+                'draft_work_schedule',
+                {'title': '销售周报', 'goal': '整理一份销售周报', 'time': '17:00', 'weekday': 4},
+                'schedule-draft',
+            )
+        assert json.loads(outputs[0]['content'])['data']['schedule_draft']['model_id'] == model_id
+        return {'role': 'assistant', 'content': '已生成计划，请打开计划保存。'}
+
+    monkeypatch.setattr(workspace_provider, 'response', reply)
+    response = await admin.post(
+        '/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model_id, 'goal': goal}
+    )
+    assert response.status_code == 201, response.text
+    task = response.json()
+    await turn(admin, task, goal, initial=True)
+    await consume(app)
+    detail = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
+    (step,) = [item for item in detail['steps'] if item['name'] == 'draft_work_schedule']
+    assert step['status'] == 'succeeded' and step['result']['success']
+    draft = step['result']['data']['schedule_draft']
+    assert draft == {
+        'model_id': model_id,
+        'title': '销售周报',
+        'goal': '整理一份销售周报',
+        'time': '17:00',
+        'weekday': 4,
+        'skill_slugs': [],
+    }
+    assert (await admin.get(BASE)).json() == []
+    body = {**draft, 'client_request_id': step['id']}
+    saved = await admin.post(BASE, json=body)
+    assert saved.status_code == 201 and saved.json()['configuration'] == draft
+    assert (await admin.post(BASE, json=body)).json()['id'] == saved.json()['id']

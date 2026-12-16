@@ -163,6 +163,7 @@ class WorkSchedules:
             owner,
             task.id,
             AgentTurn(client_request_id=occurrence_id, expected_version=task.version, message=config.goal),
+            allow_schedule_drafts=False,
         )
 
     @staticmethod

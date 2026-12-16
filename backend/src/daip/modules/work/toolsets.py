@@ -6,6 +6,7 @@ WORK_CODE_TOOLS = frozenset({'run_python', 'execute', 'write_file', 'read_file',
 WORK_CORE_TOOLS = frozenset(
     {
         'get_current_time',
+        'draft_work_schedule',
         'list_inputs',
         'read_document',
         'read_sheet',

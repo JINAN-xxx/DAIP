@@ -24,9 +24,13 @@ import {
   runSchedule,
   updateSchedule
 } from '../api/schedules.ts'
-import type { ScheduleConfig, ScheduleRun, WorkSchedule } from '../api/schedules.ts'
+import type { ScheduleConfig, ScheduleDraft, ScheduleRun, WorkSchedule } from '../api/schedules.ts'
 
-const props = defineProps<{ open: boolean; options: WorkOptions | null }>()
+const props = defineProps<{
+  open: boolean
+  options: WorkOptions | null
+  draft?: ScheduleDraft | null
+}>()
 const emit = defineEmits<{ close: []; navigate: [id: string] }>()
 const confirmation = useConfirmation()
 const scope = new RequestScope()
@@ -41,6 +45,7 @@ const history = ref<WorkSchedule | null>(null)
 const page = ref(0)
 const requestIds = new Map<string, string>()
 let draftRequest: { fingerprint: string; id: string } | null = null
+let scheduleDraftId: string | null = null
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const recurrence = [
@@ -116,6 +121,7 @@ function edit(schedule: WorkSchedule | null): void {
   selected.value = schedule
   error.value = ''
   draftRequest = null
+  scheduleDraftId = null
   editor.value = schedule
     ? { ...schedule.configuration, skill_slugs: [...schedule.configuration.skill_slugs] }
     : {
@@ -174,7 +180,7 @@ async function save(): Promise<void> {
   const current = selected.value
   const key = JSON.stringify(next)
   if (draftRequest?.fingerprint !== key) draftRequest = { fingerprint: key, id: createRequestId() }
-  const requestId = draftRequest.id
+  const requestId = scheduleDraftId ?? draftRequest.id
   if (
     await mutate((signal) =>
       current
@@ -218,6 +224,14 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
+      if (props.draft && canCreate.value) {
+        edit(null)
+        scheduleDraftId = props.draft.id
+        editor.value = {
+          ...props.draft.configuration,
+          skill_slugs: [...props.draft.configuration.skill_slugs]
+        }
+      }
       void refresh()
       return
     }
@@ -341,16 +355,8 @@ onBeforeUnmount(() => scope.dispose())
         </li>
       </ul>
       <div v-if="page || runs.length === 20" class="schedule-actions">
-        <AButton
-          :disabled="page === 0"
-          @click="changePage(-1)"
-          >上一页</AButton
-        >
-        <AButton
-          :disabled="runs.length < 20"
-          @click="changePage(1)"
-          >下一页</AButton
-        >
+        <AButton :disabled="page === 0" @click="changePage(-1)">上一页</AButton>
+        <AButton :disabled="runs.length < 20" @click="changePage(1)">下一页</AButton>
       </div>
     </template>
     <AEmpty

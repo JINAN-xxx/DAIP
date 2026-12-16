@@ -31,6 +31,7 @@ def test_initial_tool_schemas_are_smaller_and_groups_expose_only_their_own_actio
     initial = middleware.select_tools({})
     assert {tool.name for tool in initial} == {
         'get_current_time',
+        'draft_work_schedule',
         'list_inputs',
         'read_document',
         'read_sheet',

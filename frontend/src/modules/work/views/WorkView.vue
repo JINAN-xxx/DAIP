@@ -19,11 +19,13 @@ import WorkHistoryDialog from '../components/WorkHistoryDialog.vue'
 import WorkEmptyState from '../components/WorkEmptyState.vue'
 import WorkTaskPage from '../components/WorkTaskPage.vue'
 import WorkSchedulesPanel from '../components/WorkSchedulesPanel.vue'
+import type { ScheduleDraft } from '../api/schedules.ts'
 
 const route = useRoute(),
   router = useRouter(),
   workStore = useWorkWorkspace()
 const schedulesOpen = ref(false)
+const scheduleDraft = ref<ScheduleDraft | null>(null)
 const historyOpen = ref(false),
   error = ref(''),
   draftMessage = ref(''),
@@ -49,8 +51,16 @@ async function newWork(): Promise<void> {
   await router.push('/work')
   historyOpen.value = false
 }
-function openScheduledTask(id: string): void {
+function openSchedules(draft: ScheduleDraft | null = null): void {
+  scheduleDraft.value = draft
+  schedulesOpen.value = true
+}
+function closeSchedules(): void {
   schedulesOpen.value = false
+  scheduleDraft.value = null
+}
+function openScheduledTask(id: string): void {
+  closeSchedules()
   void router.push({ path: '/work', query: { taskId: id } })
 }
 async function loadCurrentTask(): Promise<void> {
@@ -162,7 +172,8 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
     <WorkSchedulesPanel
       :open="schedulesOpen"
       :options="workStore.workOptions"
-      @close="schedulesOpen = false"
+      :draft="scheduleDraft"
+      @close="closeSchedules"
       @navigate="openScheduledTask"
     />
     <main class="work-view__content">
@@ -174,7 +185,7 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           aria-label="自动化任务"
           title="自动化任务"
           :aria-expanded="schedulesOpen"
-          @click="schedulesOpen = true"
+          @click="openSchedules()"
         >
           <ClockCircleOutlined aria-hidden="true" /><span class="chat-toolbar__label"
             >自动化任务</span
@@ -254,6 +265,7 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           @remove-upload="workStore.removeUpload"
           @save="saveTask"
           @status="setStatus"
+          @save-schedule="openSchedules($event)"
         />
         <WorkEmptyState
           v-else

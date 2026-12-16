@@ -1,5 +1,6 @@
 import { decodeVoid, http } from '../../../shared/http.ts'
 import { boolean, list, number, object, string } from '../../../shared/validation.ts'
+import type { WorkStep } from './index.ts'
 
 export interface ScheduleConfig {
   title: string
@@ -8,6 +9,11 @@ export interface ScheduleConfig {
   skill_slugs: string[]
   time: string
   weekday: number | null
+}
+
+export interface ScheduleDraft {
+  id: string
+  configuration: ScheduleConfig
 }
 
 export interface WorkSchedule {
@@ -28,24 +34,45 @@ export interface ScheduleRun {
 }
 
 const nullableString = (value: unknown) => (value == null ? null : string(value))
+function parseConfiguration(value: unknown): ScheduleConfig {
+  const config = object(value)
+  return {
+    title: string(config.title),
+    goal: string(config.goal),
+    model_id: string(config.model_id),
+    skill_slugs: list(string)(config.skill_slugs),
+    time: string(config.time),
+    weekday: config.weekday == null ? null : number(config.weekday)
+  }
+}
 function parseSchedule(value: unknown): WorkSchedule {
   const row = object(value)
-  const config = object(row.configuration)
   return {
     id: string(row.id),
-    configuration: {
-      title: string(config.title),
-      goal: string(config.goal),
-      model_id: string(config.model_id),
-      skill_slugs: list(string)(config.skill_slugs),
-      time: string(config.time),
-      weekday: config.weekday == null ? null : number(config.weekday)
-    },
+    configuration: parseConfiguration(row.configuration),
     version: number(row.version),
     nextRunAt: nullableString(row.next_run_at),
     waitingForCapacity: boolean(row.waiting_for_capacity)
   }
 }
+
+export function scheduleDraftFromStep(step: WorkStep): ScheduleDraft | null {
+  if (
+    step.name !== 'draft_work_schedule' ||
+    step.status !== 'succeeded' ||
+    step.result?.success !== true
+  )
+    return null
+  try {
+    return {
+      id: step.id,
+      configuration: parseConfiguration(object(step.result.data).schedule_draft)
+    }
+  } catch {
+    return null
+  }
+}
+
 function parseRun(value: unknown): ScheduleRun {
   const row = object(value)
   return {
