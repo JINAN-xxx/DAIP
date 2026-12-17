@@ -236,20 +236,6 @@ class RunStore:
         )
         return [self._snapshot(row) for row in rows]
 
-    async def owner_active(self, session: AsyncSession, owner_id: UUID, resource_type: str) -> bool:
-        return (
-            await session.scalar(
-                select(Run.id)
-                .where(
-                    Run.owner_id == owner_id,
-                    Run.resource_type == resource_type,
-                    Run.status.in_(('pending', *ACTIVE_STATUSES)),
-                )
-                .limit(1)
-            )
-            is not None
-        )
-
     async def orphaned_children(self, session: AsyncSession, *, resource_type: str) -> list[ActiveRunReference]:
         parent = aliased(Run)
         rows = await session.scalars(

@@ -42,7 +42,7 @@ async def due(app: FastAPI, schedule_id: str) -> None:
         )
 
 
-async def test_due_schedules_deduplicate_and_wait_for_the_owners_existing_run(
+async def test_manual_and_scheduled_tasks_queue_independently(
     admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider
 ) -> None:
     model = await workspace_model(admin, workspace_provider, 'workspace-greeting')
@@ -54,34 +54,80 @@ async def test_due_schedules_deduplicate_and_wait_for_the_owners_existing_run(
     assert (await admin.post(BASE, json=create)).json()['id'] == row['id']
     path = f'{BASE}/{row["id"]}'
     await due(app, row['id'])
+
     occurrence = {'client_request_id': str(uuid4())}
-    manual = await admin.post(f'{path}/runs', json=occurrence)
-    assert manual.status_code == 202, manual.text
-    assert (await admin.post(f'{path}/runs', json=occurrence)).json()['run_id'] == manual.json()['run_id']
+    immediate = await admin.post(f'{path}/runs', json=occurrence)
+    assert immediate.status_code == 202, immediate.text
+    immediate_run = immediate.json()
+    assert (await admin.post(f'{path}/runs', json=occurrence)).json()['run_id'] == immediate_run['run_id']
+
+    goal = '你好'
+    created = await admin.post(
+        '/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model, 'goal': goal}
+    )
+    assert created.status_code == 201, created.text
+    task = created.json()
+    manual = await turn(admin, task, goal, initial=True)
 
     schedules = app.state.container.work_schedules
     await asyncio.gather(schedules.tick(), schedules.tick())
-    waiting = (await admin.get(BASE)).json()[0]
-    assert waiting['waiting_for_capacity'] is True
-    assert len((await admin.get(f'{path}/runs')).json()) == 1
-    await consume(app)
-    await due(app, row['id'])
-    await asyncio.gather(schedules.tick(), schedules.tick())
     history = (await admin.get(f'{path}/runs')).json()
-    assert len(history) == 2 and history[0]['scheduled_for']
-    assert history[0]['run_id'] != manual.json()['run_id']
+    assert len(history) == 2
+    scheduled, first = history
+    assert scheduled['scheduled_for'] and first['run_id'] == immediate_run['run_id']
+    assert len({manual['resource_id'], scheduled['task_id'], first['task_id']}) == 3
+    assert all(item['status'] == 'pending' for item in history)
+
+    stopped = await admin.post(f'/api/work/tasks/{first["task_id"]}/runs/{first["run_id"]}/cancel', json={})
+    assert stopped.status_code == 200 and stopped.json()['status'] == 'cancelled', stopped.text
+    pending = await admin.get(f'/api/work/tasks/{task["id"]}/runs/{manual["id"]}')
+    assert pending.json()['status'] == 'pending'
+    statuses = {item['run_id']: item['status'] for item in (await admin.get(f'{path}/runs')).json()}
+    assert statuses == {first['run_id']: 'cancelled', scheduled['run_id']: 'pending'}
+
     await consume(app)
     await schedules.tick()
     history = (await admin.get(f'{path}/runs')).json()
-    assert len(history) == 2 and all(item['status'] == 'completed' for item in history)
-    result = (await admin.get(f'/api/work/tasks/{history[0]["task_id"]}')).json()
-    assert len([item for item in result['messages'] if item['role'] == 'user']) == 1
-    assert any(item['role'] == 'assistant' and item['content'] for item in result['messages'])
-    assert workspace_provider.requests and all(
-        item['function']['name'] != 'draft_work_schedule'
+    assert [item['status'] for item in history] == ['completed', 'cancelled']
+    result = (await admin.get(f'/api/work/tasks/{scheduled["task_id"]}')).json()
+    assert [item['role'] for item in result['messages']] == ['user', 'assistant']
+    assert result['messages'][-1]['content']
+    result = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{manual["id"]}')).json()
+    assert result['status'] == 'completed'
+    scheduled_requests = [
+        request
         for request in workspace_provider.requests
+        if any(message['role'] == 'user' and config['goal'] in message['content'] for message in request['messages'])
+    ]
+    assert scheduled_requests and all(
+        item['function']['name'] != 'draft_work_schedule'
+        for request in scheduled_requests
         for item in request.get('tools', [])
     )
+
+
+async def test_overlapping_requests_on_one_task_only_admit_one_turn(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    created = await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})
+    assert created.status_code == 201, created.text
+    task = created.json()
+    path = f'/api/work/tasks/{task["id"]}/runs'
+    bodies = [
+        {'client_request_id': str(uuid4()), 'expected_version': task['version'], 'message': message}
+        for message in ('你好', '另一个请求')
+    ]
+    first, second = await asyncio.gather(*(admin.post(path, json=body) for body in bodies))
+    assert sorted((first.status_code, second.status_code)) == [202, 409]
+    accepted_index = 0 if first.status_code == 202 else 1
+    accepted = (first, second)[accepted_index].json()
+    replay = await admin.post(path, json=bodies[accepted_index])
+    assert replay.status_code == 202 and replay.json()['id'] == accepted['id']
+    await consume(app)
+    result = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
+    assert [item['role'] for item in result['messages']] == ['user', 'assistant']
+    assert result['messages'][0]['content'] == bodies[accepted_index]['message']
 
 
 async def test_schedule_crud_and_history_are_private(

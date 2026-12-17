@@ -264,6 +264,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       return false
     const previous = intents.get(task.taskId) ?? null
     const confirming = retry && retryKind.value === 'uncertain'
+    const retryingInitial = retry && retryKind.value === 'unstarted'
     const continuePrevious =
       !retry &&
       !input.resume &&
@@ -322,13 +323,15 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
         observation.runError.value = errorMessage(reason)
         if (intents.has(task.taskId)) {
           const definite = !confirming && isDefiniteRejection(reason)
-          retryKind.value = definite ? '' : 'uncertain'
           if (definite) {
-            intents.delete(task.taskId)
+            const waitingForSlot = retryingInitial && reason.code === 'work_busy'
+            retryKind.value = waitingForSlot ? 'unstarted' : ''
+            if (!waitingForSlot) intents.delete(task.taskId)
             taskLocks.delete(task.taskId)
             discardPending(task, intent)
-            if (reason.status === 409) void options.reloadTask(task.taskId)
+            if (reason.code === 'work_version_conflict') void options.reloadTask(task.taskId)
           } else {
+            retryKind.value = 'uncertain'
             const pending = task.messages.find(
               (message) => message.messageId === 'local:assistant:' + intent.clientRequestId
             )

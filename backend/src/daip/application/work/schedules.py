@@ -24,7 +24,6 @@ from daip.shared.platform_permissions import require_capability
 from daip.shared.principal import Principal
 from daip.shared.time import utcnow
 
-BUSY_RECHECK = timedelta(seconds=15)
 SCHEDULE_BATCH_SIZE = 10
 
 
@@ -136,18 +135,13 @@ class WorkSchedules:
                         run = await self._enqueue(session, owner, config, occurrence_id)
                         self.store.record(session, row.id, occurrence_id, scheduled_for, run_id=run.id)
                 except AppError as error:
-                    if error.code == 'work_busy':
-                        row.available_at = now + BUSY_RECHECK
-                        continue
                     self.store.record(session, row.id, occurrence_id, scheduled_for, error=error.message[:300])
                 row.next_run_at = row.available_at = next_occurrence(config, now)
 
     async def _enqueue(
         self, session: AsyncSession, owner: Principal, config: WorkScheduleConfig, occurrence_id: UUID
     ) -> RunSnapshot:
-        # Skip creating a draft when the user's execution slot is occupied.
         await self.work.context.runs.lock_request(session, owner.id, occurrence_id)
-        await self.work.require_owner_idle(session, owner.id)
         task = await self.work.create_in(
             session,
             owner,

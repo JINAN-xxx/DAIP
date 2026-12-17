@@ -254,11 +254,6 @@ class WorkAgentService:
             await self.context.tasks.artifact(session, principal, task_id, artifact_id)
         return result
 
-    async def require_owner_idle(self, session: AsyncSession, owner_id: UUID) -> None:
-        await self.context.runs.lock_request(session, owner_id, uuid5(owner_id, 'workspace-active'))
-        if await self.context.runs.owner_active(session, owner_id, 'work_agent'):
-            raise AppError('work_busy', '你已有一个任务正在执行，请等待完成或先停止', 409)
-
     async def admit(self, principal: Principal, task_id: UUID, body: AgentTurn) -> RunSnapshot:
         async with self.context.database.sessions.begin() as session:
             return await self.admit_in(session, principal, task_id, body)
@@ -284,7 +279,6 @@ class WorkAgentService:
             if existing.resource_type != 'work_agent' or existing.resource_id != task_id:
                 raise AppError('idempotency_conflict', '请求编号已用于其他操作', 409)
             return existing
-        await self.require_owner_idle(session, principal.id)
         task = await self.context.tasks.detail(session, principal, task_id)
         if task.version != body.expected_version:
             raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)

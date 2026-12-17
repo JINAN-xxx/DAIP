@@ -247,6 +247,26 @@ class WorkUIRegressions(DeveloperBoundary):
         self.assertEqual(self.posts[0]['client_request_id'], self.runs[0]['client_request_id'])
         self.assertEqual(self.runs[0]['message'], '研究目标')
 
+    async def test_initial_task_retries_after_owner_execution_slot_is_busy(self):
+        attempts = []
+        reason = '你已有一个任务正在执行，请等待完成或先停止'
+
+        async def admit(route):
+            attempts.append(route.request.post_data_json)
+            if len(attempts) == 1:
+                await route.fulfill(status=409, json={'error': {'code': 'work_busy', 'message': reason}})
+            else:
+                await self.respond(route)
+
+        await self.page.route('**/api/work/tasks/task-1/runs', admit)
+        await self.start_work('请你查一下明天的天气')
+        await expect(self.page.get_by_text(reason, exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('目标已保存，尚未执行', exact=True)).to_have_count(0)
+        await self.page.get_by_role('button', name='继续执行', exact=True).click()
+        await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(attempts, [attempts[0], attempts[0]])
+
     async def test_upload_first_creates_draft_then_uses_refreshed_version(self):
         admitted, release = asyncio.Event(), asyncio.Event()
 
