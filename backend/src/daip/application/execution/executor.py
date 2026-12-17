@@ -410,7 +410,7 @@ class InferenceExecutor:
         progress.clock.check()
         provider = await self._provider_factory(request.binding)
         if request.agent_messages and (
-            claim.resource_type not in {'work_agent_model', 'assistant_skill_model', 'public'}
+            claim.resource_type not in {'work_agent_model', 'assistant_skill_model', 'assistant_tool_model', 'public'}
             or not callable(getattr(provider, 'stream_agent', None))
         ):
             raise ProviderError(definitive_rejection=True, reason='invalid_options')
@@ -542,7 +542,7 @@ class InferenceExecutor:
                     'reasoning_tokens': progress.reasoning_tokens,
                 },
             }
-        if claim.resource_type in {'work_agent_model', 'assistant_skill_model'}:
+        if claim.resource_type in {'work_agent_model', 'assistant_skill_model', 'assistant_tool_model'}:
             result = {
                 'agent_message_json': json.dumps(
                     {
@@ -569,11 +569,15 @@ class InferenceExecutor:
             usage = RunUsage(
                 input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens, status=outcome.status
             )
-            if claim.resource_type == 'agent_chat':
+            if claim.resource_type in {'agent_chat', 'agent_preview'}:
                 current = await self._runs.projection(session, claim.id)
-                if current.result and 'skill_execution' in current.result:
-                    result = current.result
-                    if status != 'completed' and result.get('skill_execution') in {'waiting_sandbox', 'running'}:
+                if current.result and ('skill_execution' in current.result or current.result.get('used_time_tool')):
+                    result = {key: value for key, value in current.result.items() if key != 'used_time_tool'} or result
+                    if (
+                        result
+                        and status != 'completed'
+                        and result.get('skill_execution') in {'waiting_sandbox', 'running'}
+                    ):
                         result = {**result, 'skill_execution': status}
                     child_usage = await self._runs.aggregate_children(session, claim.id)
                     if child_usage.status == usage.status == 'known':

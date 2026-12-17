@@ -13,7 +13,6 @@ from uuid import UUID
 from packaging.requirements import InvalidRequirement, Requirement
 
 from daip.application.execution.sandbox_slots import reserve_sandbox_slot
-from daip.application.work.context import WORKSPACE_TIMEZONE
 from daip.application.work.document_budget import tool_result_tokens
 from daip.application.work.search_policy import SearchPolicy
 from daip.application.work.snapshots import skill_selection
@@ -39,7 +38,7 @@ from daip.runtime.contracts import ClaimedRun
 from daip.shared.errors import AppError
 from daip.shared.platform_permissions import has_capability
 from daip.shared.principal import Principal
-from daip.shared.time import utcnow
+from daip.shared.time import platform_time, utcnow
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -585,10 +584,7 @@ class WorkspaceTools:
         return self._success({'schedule_draft': plan.model_dump(mode='json')})
 
     async def _get_current_time(self, _arguments: dict[str, object]) -> dict[str, object]:
-        current = utcnow().astimezone(WORKSPACE_TIMEZONE)
-        return self._success(
-            {'current_datetime': current.isoformat(timespec='seconds'), 'timezone': WORKSPACE_TIMEZONE.key}
-        )
+        return self._success(platform_time(utcnow()))
 
     async def _web_search(self, arguments: dict[str, object]) -> dict[str, object]:
         try:

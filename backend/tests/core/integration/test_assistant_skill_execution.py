@@ -1,8 +1,10 @@
 """Assistant skill execution through console chat and the real sandbox adapter."""
 
 import asyncio
+import json
 import os
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -115,7 +117,7 @@ async def test_assistant_runs_bound_script_and_returns_owned_artifact(  # noqa: 
                     for index, city in enumerate(('凯里', '超额调用'))
                 ]
                 return {'role': 'assistant', 'content': '', 'tool_calls': calls}
-            assert not body.get('tools')
+            assert {tool['function']['name'] for tool in body.get('tools', [])} == {'get_current_time'}
             assert len(outputs) == 5 and 'station found: 凯里' in outputs[-2] and '"skipped": true' in outputs[-1]
             return {'role': 'assistant', 'content': '', 'reasoning_content': '整理查票结果'}
         return {'role': 'assistant', 'content': '技能脚本已生成报告。'}
@@ -292,6 +294,60 @@ async def test_assistant_and_workspace_have_independent_sandbox_slots(  # noqa: 
         await asyncio.gather(*running, return_exceptions=True)
 
 
+@pytest.mark.parametrize('preview', [False, True], ids=['conversation', 'preview'])
+async def test_assistant_clock_runs_without_skills_or_sandbox(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    preview: bool,
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'assistant-clock')
+    workspace_provider.requests.clear()
+    monkeypatch.setattr(
+        'daip.application.agents.tool_provider.utcnow', lambda: datetime(2026, 12, 16, 17, 2, 3, tzinfo=UTC)
+    )
+
+    def respond(body: dict) -> dict[str, object]:
+        tools = {tool['function']['name'] for tool in body.get('tools', [])}
+        outputs = [message for message in body['messages'] if message['role'] == 'tool']
+        if not outputs:
+            assert tools == {'get_current_time'}
+            return WorkspaceProvider.tool('get_current_time', {}, 'clock')
+        assert not tools and outputs[-1]['tool_call_id'] == 'clock'
+        assert json.loads(outputs[-1]['content']) == {
+            'current_datetime': '2026-12-17T01:02:03+08:00',
+            'timezone': 'Asia/Shanghai',
+        }
+        return {'role': 'assistant', 'content': '现在是北京时间 01:02:03。'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    permissions = grants('platform:agents', 'use', 'create', 'publish', 'debug')
+    async with account(admin, app, *permissions) as (member, _, _):
+        agent = await assistant(member, model)
+        root = f'/api/agents/{agent["id"]}'
+        if preview:
+            response = await member.post(
+                root + '/preview',
+                json={
+                    'client_request_id': str(uuid4()),
+                    'messages': [{'role': 'user', 'content': '现在几点？'}],
+                },
+            )
+        else:
+            chat = await conversation(member, agent['id'])
+            response = await send(member, agent['id'], chat['id'], [], message='现在几点？')
+        assert response.status_code == 202, response.text
+        identifier = response.json()['id']
+        await execute_run(app.state.container, UUID(identifier))
+        result = (await member.get(f'/api/runs/{identifier}')).json()
+        assert result['status'] == 'completed', result
+        assert result['text'] == '现在是北京时间 01:02:03。'
+        assert result['usage'] == {'input_tokens': 34, 'output_tokens': 6, 'status': 'known'}
+        assert len(workspace_provider.requests) == 2
+        assert await leases_for(app) == []
+
+
 async def test_assistant_requires_script_permission(
     admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -303,7 +359,7 @@ async def test_assistant_requires_script_permission(
         chat = await conversation(member, agent['id'])
 
         def respond(body: dict[str, object]) -> dict[str, object]:
-            assert not body.get('tools')
+            assert {tool['function']['name'] for tool in body.get('tools', [])} == {'get_current_time'}
             return {'role': 'assistant', 'content': '可以按技能说明回答。'}
 
         monkeypatch.setattr(workspace_provider, 'response', respond)
