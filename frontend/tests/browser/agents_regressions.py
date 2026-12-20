@@ -158,7 +158,7 @@ class AgentsUIRegressions(DeveloperBoundary):
         await dialog.get_by_role('button', name='申请上架', exact=True).click()
         await expect(dialog).to_be_hidden()
         self.assertEqual(calls, [('PUT', {
-            'expected_version': 5, 'department_id': None, 'allow_knowledge': False, 'reason': '财务部门试用',
+            'expected_version': 5, 'department_id': None, 'allow_knowledge': False, 'allow_source_display': False, 'reason': '财务部门试用',
         })])
 
     async def test_reviewer_without_publish_permission_can_open_review_queue(self):

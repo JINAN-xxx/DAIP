@@ -18,6 +18,7 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import event
 
+from daip.api.main import HTTP_KEEP_ALIVE_SECONDS
 from daip.bootstrap.container import Container
 from daip.bootstrap.settings import Settings
 from daip.runtime.contracts import TERMINAL_STATUSES
@@ -166,7 +167,11 @@ async def test_50_users(  # noqa: PLR0915 - keep the HTTP server, worker and cli
     load_provider: WorkspaceProvider,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    api = uvicorn.Server(uvicorn.Config(app, lifespan='off', log_level='warning', access_log=False))
+    api = uvicorn.Server(
+        uvicorn.Config(
+            app, lifespan='off', timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS, log_level='warning', access_log=False
+        )
+    )
     with socket() as listener:
         listener.bind(('127.0.0.1', 0))
         url = f'http://127.0.0.1:{listener.getsockname()[1]}'

@@ -32,13 +32,20 @@ const error = ref(''),
   models = ref<ChatModel[]>([])
 const defaultRanker = ref<string | null>(null),
   defaultRankerReady = ref(false)
-const form = reactive({
+const form = reactive<{
+  name: string
+  description: string
+  embed: string
+  ranker: string
+  size: number | null
+  overlap: number | null
+}>({
   name: '',
   description: '',
   embed: '',
   ranker: 'default',
-  size: 1000 as number | null,
-  overlap: 200 as number | null
+  size: 1000,
+  overlap: 200
 })
 const confirmed = ref(false)
 const read = new RequestScope(),

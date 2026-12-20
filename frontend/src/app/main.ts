@@ -15,7 +15,7 @@ import {
 import { http } from '../shared/http.ts'
 import { migrateBrandStorage } from '../shared/storageBrand.ts'
 import { initializeLightTheme } from '../shared/theme.ts'
-import App from './App.vue'
+import PlatformRoot from './PlatformRoot.vue'
 import { router } from './router.ts'
 import { accessRedirect } from './access.ts'
 migrateBrandStorage()
@@ -54,7 +54,7 @@ window.setInterval(() => {
   if (identity.value && document.visibilityState === 'visible')
     void restoreIdentity().catch(() => undefined)
 }, 30000)
-const app = createApp(App)
+const app = createApp(PlatformRoot)
 app.use(router)
 void router.isReady().then(
   () => app.mount('#app'),

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive } from 'vue'
 import { Alert as AAlert, Button as AButton, Modal as AModal, Spin as ASpin } from 'ant-design-vue'
-import { MarkdownRender } from 'markstream-vue'
-import 'markstream-vue/index.css'
+import { MarkdownRender } from '../../../shared/markdownRender.ts'
 import { copyMarkdownCode } from '../../../shared/markdownClipboard.ts'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { saveBlob } from '../../files/public.ts'

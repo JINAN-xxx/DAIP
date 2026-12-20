@@ -396,9 +396,7 @@ class InferenceExecutor:
         )
         return request.model_copy(update={'execution_deadline': progress.clock.deadline_at})
 
-    async def _consume(  # noqa: PLR0915 - inference lifetimes share deadline, reservation and projection handling.
-        self, claim: ClaimedRun, progress: InferenceProgress
-    ) -> None:
+    async def _consume(self, claim: ClaimedRun, progress: InferenceProgress) -> None:
         request = self._execution_request(claim, progress)
         async with self._sessions() as session:
             await self._usage.require_reservation(
@@ -440,21 +438,35 @@ class InferenceExecutor:
                 provider = await resources.enter_async_context(handler.provider(claim, request, provider, start_model))
             else:
                 await start_model()
-            last_projection = 0.0
+            await self._stream_progress(claim, progress, request, provider)
 
-            async def read_stream() -> None:
-                nonlocal last_projection
-                tool_state: dict[str, object] | None = None
-                stream = _managed_stream(
-                    resources,
-                    (
-                        cast('AgentModelProvider', provider).stream_agent(request.agent_messages, request.tools)
-                        if request.agent_messages
-                        else provider.stream(request.messages)
-                    ),
-                )
-                async for chunk in stream:
-                    progress.append(chunk, agent_execution=agent_execution, tool_execution=bool(request.agent_messages))
+    async def _stream_progress(
+        self,
+        claim: ClaimedRun,
+        progress: InferenceProgress,
+        request: ModelRequest,
+        provider: ModelProvider,
+    ) -> None:
+        # Reading the next delta must never wait for a database write. One writer
+        # coalesces updates, so a slow projection cannot build an unbounded queue.
+        changed = asyncio.Event()
+        finished = False
+        pending: tuple[str, str, dict[str, object] | None] | None = None
+
+        async def read_stream() -> None:
+            nonlocal pending, finished
+            last_projection = 0.0
+            tool_state: dict[str, object] | None = None
+            agent_execution = claim.resource_type in self._agents
+            tool_execution = bool(request.agent_messages)
+            stream = (
+                cast('AgentModelProvider', provider).stream_agent(request.agent_messages, request.tools)
+                if request.agent_messages
+                else provider.stream(request.messages)
+            )
+            async with AsyncExitStack() as resources:
+                async for chunk in _managed_stream(resources, stream):
+                    progress.append(chunk, agent_execution=agent_execution, tool_execution=tool_execution)
                     public_tool_update = claim.resource_type == 'public' and bool(chunk.tool_progress)
                     if public_tool_update:
                         tool_state = {
@@ -463,32 +475,53 @@ class InferenceExecutor:
                                 ensure_ascii=True,
                             )
                         }
+                    now = monotonic()
                     if (claim.resource_type == 'chat' and chunk.finish_reason is not None) or (
                         (chunk.text or chunk.reasoning or public_tool_update)
-                        and monotonic() - last_projection > PROJECTION_INTERVAL_SECONDS
+                        and now - last_projection > PROJECTION_INTERVAL_SECONDS
                     ):
-                        async with self._sessions.begin() as session:
-                            if not await self._runs.project(
-                                session,
-                                claim.id,
-                                claim.attempt_id,
-                                progress.text,
-                                progress.reasoning,
-                                result=tool_state,
-                            ):
-                                raise AppError('execution_lost', '执行权已失效', 409)
-                            await self._lifecycle.project(session, await self._runs.projection(session, claim.id))
-                        last_projection = monotonic()
-                if not progress.completion_seen:
-                    raise ProviderError(reason='incomplete_stream')
-                if (
-                    claim.resource_type in {'chat', 'agent_chat', 'agent_preview', 'agent_invocation'}
-                    and progress.finish_reason == 'stop'
-                    and not progress.text.strip()
-                ):
-                    raise AppError('chat_empty_response', '模型未返回有效正文，请重新生成或重试', 502)
+                        pending = progress.text, progress.reasoning, tool_state
+                        changed.set()
+                        last_projection = now
+            if not progress.completion_seen:
+                raise ProviderError(reason='incomplete_stream')
+            if (
+                claim.resource_type in {'chat', 'agent_chat', 'agent_preview', 'agent_invocation'}
+                and progress.finish_reason == 'stop'
+                and not progress.text.strip()
+            ):
+                raise AppError('chat_empty_response', '模型未返回有效正文，请重新生成或重试', 502)
+            finished = True
+            changed.set()
 
-            await read_stream()
+        async def publish() -> None:
+            nonlocal pending
+            while not finished or pending is not None:
+                await changed.wait()
+                changed.clear()
+                if pending is None:
+                    return
+                content, reasoning, result = pending
+                pending = None
+                async with self._sessions.begin() as session:
+                    if not await self._runs.project(
+                        session, claim.id, claim.attempt_id, content, reasoning, result=result
+                    ):
+                        raise AppError('execution_lost', '执行权已失效', 409)
+                    await self._lifecycle.project(session, await self._runs.projection(session, claim.id))
+
+        reader = asyncio.create_task(read_stream())
+        writer = asyncio.create_task(publish())
+        try:
+            # wait() leaves cancellation to the single cleanup path below.
+            done, _ = await asyncio.wait((reader, writer), return_when=asyncio.FIRST_COMPLETED)
+            if writer in done:
+                writer.result()
+            await reader
+            await writer
+        finally:
+            # Join both tasks before closing the provider or committing the final snapshot.
+            await _cancel_tasks(reader, writer)
 
     async def _watch_timeouts(self, progress: InferenceProgress) -> None:
         while True:

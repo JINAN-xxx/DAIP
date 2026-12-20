@@ -8,7 +8,7 @@ import {
   Spin as ASpin
 } from 'ant-design-vue'
 import { DownloadOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons-vue'
-import { MarkdownRender } from 'markstream-vue'
+import { MarkdownRender } from '../markdownRender.ts'
 import { formatFileSize, saveBlob } from '../messageFiles.ts'
 import type {
   FilePreviewKind,

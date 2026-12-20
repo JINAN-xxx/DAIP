@@ -149,6 +149,8 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
             return await route.fulfill(json={'conversation': session, 'preparing_message': self.preparations.get(session['preparation_id']), 'turns': [
                 {**t, 'run': self.snapshot(t['run_id'], cid)} for t in self.turns[cid]
             ], 'next_before': None})
+        if path == '/api/runs/unread':
+            return await route.fulfill(json={'chat': [], 'work': []})
         if path.startswith('/api/runs/'):
             rid = path.split('/')[3]
             cid = next(cid for cid, values in self.turns.items() if any(t['run_id'] == rid for t in values))
@@ -180,7 +182,8 @@ class AssistantConversationRegressions(unittest.IsolatedAsyncioTestCase):
     async def test_list_use_starts_private_persistent_conversation_with_welcome(self):
         await self.page.goto(self.origin + '/agents?tab=mine')
         await expect(self.page.get_by_role('heading', name='智能助手', exact=True)).to_be_visible()
-        await self.page.get_by_role('button', name='使用', exact=True).click()
+        await self.page.locator('.agent-card').get_by_role('button', name='更多操作', exact=True).click()
+        await self.page.get_by_role('menuitem', name='使用', exact=True).click()
         await expect(self.page.locator('.assistant-chat__welcome')).to_contain_text(self.config['welcome_message'])
         self.assertEqual(self.submissions, [])
         await self.ask('报销需要哪些材料？')

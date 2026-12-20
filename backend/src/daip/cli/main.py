@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'serve':
             import uvicorn
 
-            from daip.api.main import create_app
+            from daip.api.main import HTTP_KEEP_ALIVE_SECONDS, create_app
             from daip.api.request_logging import uvicorn_log_config
 
             if args.reload:
@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
                     reload=True,
                     reload_dirs=[str(Path(__file__).resolve().parents[1])],
                     proxy_headers=False,
+                    timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS,
                     log_config=uvicorn_log_config(),
                 )
             else:
@@ -91,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
                     host=args.host,
                     port=args.port,
                     proxy_headers=False,
+                    timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS,
                     log_config=uvicorn_log_config(),
                 )
         elif args.command == 'worker':

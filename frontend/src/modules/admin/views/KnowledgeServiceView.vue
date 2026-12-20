@@ -26,11 +26,17 @@ const loading = ref(false),
   error = ref('')
 const models = ref<ChatModel[]>([])
 const writable = computed(() => canUseCapability('knowledge_settings', 'update'))
-const form = reactive({
-  default_embed_model_id: null as string | null,
-  default_rerank_model_id: null as string | null,
-  chunk_size: 1000 as number | null,
-  chunk_overlap: 200 as number | null,
+const form = reactive<{
+  default_embed_model_id: string | null
+  default_rerank_model_id: string | null
+  chunk_size: number | null
+  chunk_overlap: number | null
+  version: number
+}>({
+  default_embed_model_id: null,
+  default_rerank_model_id: null,
+  chunk_size: 1000,
+  chunk_overlap: 200,
   version: 1
 })
 function options(kind: 'embedding' | 'rerank', selected: string | null) {

@@ -119,17 +119,29 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
   const busy = computed(
     () => actionBusy.value || uploading.value || !!selected.value?.active_job_id
   )
-  const editor = reactive({
+  const editor = reactive<{
+    open: boolean
+    kind: EditorKind
+    base: KnowledgeBase | null
+    folder: KnowledgeFolder | null
+    doc: KnowledgeDocument | null
+    name: string
+    description: string
+    embedModel: string
+    size: number | null
+    overlap: number | null
+    key: string
+  }>({
     open: false,
-    kind: 'create' as EditorKind,
-    base: null as KnowledgeBase | null,
-    folder: null as KnowledgeFolder | null,
-    doc: null as KnowledgeDocument | null,
+    kind: 'create',
+    base: null,
+    folder: null,
+    doc: null,
     name: '',
     description: '',
     embedModel: '',
-    size: 1000 as number | null,
-    overlap: 200 as number | null,
+    size: 1000,
+    overlap: 200,
     key: ''
   })
   const editorError = ref('')
@@ -483,15 +495,24 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
       if (ticket.isCurrent()) actionBusy.value = false
     }
   }
-  const deletion = reactive({
+  const deletion = reactive<{
+    open: boolean
+    kind: 'base' | 'folder' | 'document' | 'rebuild'
+    item: KnowledgeBase | KnowledgeFolder | KnowledgeDocument | null
+    key: string
+    loadingReferences: boolean
+    referencesError: boolean
+    confirmReferences: boolean
+    references: Awaited<ReturnType<typeof api.baseReferences>> | null
+  }>({
     open: false,
-    kind: 'base' as 'base' | 'folder' | 'document' | 'rebuild',
-    item: null as KnowledgeBase | KnowledgeFolder | KnowledgeDocument | null,
+    kind: 'base',
+    item: null,
     key: '',
     loadingReferences: false,
     referencesError: false,
     confirmReferences: false,
-    references: null as Awaited<ReturnType<typeof api.baseReferences>> | null
+    references: null
   })
   async function askDelete(
     kind: typeof deletion.kind,

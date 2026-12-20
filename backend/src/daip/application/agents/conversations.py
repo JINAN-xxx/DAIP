@@ -170,7 +170,7 @@ class AssistantConversationService:
     ) -> Sequence[dict[str, object]]:
         if not hits:
             return []
-        visible = await self.knowledge.visible_hits(session, principal, hits)
+        visible = await self.knowledge.visible_hits(session, principal, list(hits))
         full_sources = {hit.chunk_id: hit.model_dump(mode='json') for hit in visible}
         if not conversation.plaza or len(visible) == len(hits):
             return list(full_sources.values())

@@ -342,7 +342,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await expect(self.page.get_by_role('menuitem', name='测试模型', exact=True)).to_be_enabled()
         await self.page.keyboard.press('Escape')
         await expect(self.page.locator('.workspace-toolbar__subtitle')).to_have_text('管理平台可用模型与调用配置')
-        await expect(self.page.locator('.panel-toolbar')).to_be_visible()
+        await expect(self.page.get_by_role('textbox', name='搜索模型', exact=True)).to_be_visible()
         await self.page.goto(self.origin + '/ai/usage')
         await self.page.get_by_role('tab', name='Token 用量', exact=True).click()
         await expect(self.page.locator('.token-mobile-records article')).to_have_count(1)
@@ -373,6 +373,35 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await expect(copy).to_have_count(1)
         await copy.click()
         self.assertEqual((await read_clipboard(self.page)).strip(), 'print("hello")')
+
+    async def test_lazy_markdown_languages_math_and_diagrams_render(self):
+        highlight = 'pre code span[style*="color"]'
+        diagram = 'svg[aria-roledescription]'
+        examples = [
+            ('~~~cpp\nint main() { return 42; }\n~~~', highlight),
+            ('~~~emacs-lisp\n(defun demo (x) (+ x 1))\n~~~', highlight),
+            ('$$\nx^2 + y^2 = r^2\n$$', '.katex'),
+            ('~~~mermaid\ngraph TD\nA[Start] --> B[End]\n~~~', diagram),
+            ('~~~mermaid\npacket-beta\n0-7: "Header"\n8-15: "Payload"\n~~~', diagram),
+        ]
+
+        async def history(route):
+            await route.fulfill(json=[
+                {'id': f'sample-{index}', 'role': 'assistant', 'content': text,
+                 'run_id': f'done-{index}', 'created_at': '2026-10-23T00:00:00Z'}
+                for index, (text, _) in enumerate(examples)
+            ])
+
+        await self.page.route('**/api/chat/conversations/c1/messages*', history)
+        await self.page.goto(self.origin + '/chat')
+        await self.select_conversation('恢复中会话')
+        messages = self.page.locator('.ai-message-content')
+        await expect(messages).to_have_count(len(examples))
+        for index, (text, selector) in enumerate(examples):
+            with self.subTest(example=text.splitlines()[0], index=index):
+                message = messages.nth(index)
+                await message.scroll_into_view_if_needed()
+                await expect(message.locator(selector)).not_to_have_count(0, timeout=10000)
 
     async def test_assistant_markdown_renders_structure_and_filters_active_content(self):
         async def history(route):

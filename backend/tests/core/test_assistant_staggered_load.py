@@ -16,6 +16,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
+from daip.api.main import HTTP_KEEP_ALIVE_SECONDS
 from daip.bootstrap.container import Container
 from daip.bootstrap.settings import Settings
 from daip.runtime.contracts import TERMINAL_STATUSES
@@ -234,7 +235,11 @@ async def test_users_in_staggered_waves(
 ) -> None:
     settings.provider_timeout_seconds = 30
     settings.lease_seconds = 30
-    api = uvicorn.Server(uvicorn.Config(app, lifespan='off', log_level='warning', access_log=False))
+    api = uvicorn.Server(
+        uvicorn.Config(
+            app, lifespan='off', timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS, log_level='warning', access_log=False
+        )
+    )
     worker_container = Container(settings)
     worker = build_worker(worker_container, max_jobs=scenario.worker_slots)
     with socket() as listener:

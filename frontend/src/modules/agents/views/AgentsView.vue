@@ -277,7 +277,10 @@ const statusFilters: { value: StatusFilter; label: string }[] = [
   { value: 'disabled', label: '未启用' }
 ]
 const statusFilter = ref<StatusFilter>('all')
-const displayedQuery = reactive({ status: 'all' as StatusFilter, keyword: '' })
+const displayedQuery = reactive<{ status: StatusFilter; keyword: string }>({
+  status: 'all',
+  keyword: ''
+})
 let countedKeyword = ''
 const statusCounts = reactive<Record<StatusFilter, number | null>>({
   all: null,

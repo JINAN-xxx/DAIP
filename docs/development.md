@@ -14,6 +14,8 @@ npm ci
 cd ..
 ~~~
 
+数据库检查点、LangGraph SDK、LangSmith 和 Milvus 客户端的依赖需要一起升级。当前锁文件通过上游 SDK 使用 `meteorjson`。升级旧开发环境时，请使用新的虚拟环境或从锁文件重建镜像，避免保留旧版 `orjson`。维护方对 [meteorjson](https://github.com/trailofbits/meteorjson) 的支持计划截至 2027 年 5 月 31 日，届时需复核上游 SDK 的迁移方案。更新依赖后应验证旧检查点续聊、模型用量、Milvus 检索和图谱重建。
+
 使用独立开发配置，先按[部署指南](deployment.md)启动依赖，再运行 `dev.sh`。API 自动重载，前端热更新。Worker 修改后通过同一环境文件或显式接管参数执行 `restart-worker`。受管文件统一使用业务 MinIO，API 与 Worker 使用同一私有桶及专用应用账号。
 
 ## 后端检查
@@ -95,10 +97,12 @@ python -m pytest tests/core/integration/test_workspace_sandbox.py -q
 在上述独立测试依赖就绪后，从 `backend/` 运行：
 
 ```bash
-ZHIHENG_LOAD_TEST=1 python -m pytest tests/core/test_concurrent_runs_load.py -q -s
+ZHIHENG_LOAD_TEST=1 python -m pytest tests/core/test_concurrent_runs_load.py tests/core/test_assistant_staggered_load.py -q -s
 ```
 
 用例启动无热重载的 HTTP 服务、Worker 和确定性的测试模型，在临时数据库创建 50 个账号。对话、工作空间和混合场景均按 5、10、25、50 用户递增。每档输出 JSON，包含请求接纳、SSE 首次离开排队、首次收到文本、完成及数据库连接获取耗时的 P95。SSE 状态耗时包含观测延迟，连接获取耗时包含连接建立与校验。
+
+智能助手另测 20 人与 50 人错峰各两轮，验证回答、历史归属和实际并发。压测和 API 启动入口共用 15 秒 HTTP 空闲连接保留时间，为默认保留 5 秒空闲连接的 HTTPX 客户端留出调度余量。这项设置只影响两次请求之间的空闲连接，不改变模型空闲超时、生成总时限或正在传输的 SSE。不要用自动重试掩盖生成请求的提交失败。
 
 ## 可选的 schema 模板
 

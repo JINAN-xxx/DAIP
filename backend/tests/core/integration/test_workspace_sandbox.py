@@ -190,12 +190,12 @@ async def test_native_wheel_loads_inside_the_isolated_task(sandbox_factory: Open
     session = await sandbox_factory.create(uuid4(), uuid4())
     try:
         result = await session.execute(
-            "import orjson; from pathlib import Path; assert Path(orjson.__file__).is_relative_to('/workspace/.environments'); print(orjson.dumps({'value': 42}).decode())",
-            packages=('orjson==3.11.3',),
+            "import meteorjson; from pathlib import Path; assert Path(meteorjson.__file__).is_relative_to('/workspace/.environments'); print(meteorjson.dumps({'value': 42}).decode())",
+            packages=('meteorjson==3.13.0',),
         )
         assert result.exit_code == 0, result.stderr
         assert json.loads(result.stdout) == {'value': 42}
-        assert any(item.lower() == 'orjson==3.11.3' for item in result.environment)
+        assert any(item.lower() == 'meteorjson==3.13.0' for item in result.environment)
     finally:
         await session.close()
 

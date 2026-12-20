@@ -221,7 +221,7 @@ export interface KnowledgeAcl {
 function choice<const T extends readonly string[]>(value: unknown, values: T): T[number] {
   const result = string(value)
   if (!values.includes(result)) throw new Error('知识库返回了未知状态')
-  return result as T[number]
+  return result
 }
 const nullableString = (value: unknown) => (value === null ? null : string(value))
 function failure(value: unknown): Failure {
