@@ -4,24 +4,76 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>源码开发与验证 · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
-  <header><div class="bar">
-    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
-    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2" aria-current="true">技术参考</a>
+      </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-  </div></header>
+    </div>
+  </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="admin-console.html">后台管理与审计</a><a href="module-permissions.html">模块与操作权限</a><a href="deployment.html">部署与升级参考</a><a href="lan-access.html">局域网与 HTTPS</a><a href="workspace-sandbox.html">工作空间执行环境</a><a href="development.html" aria-current="page">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="admin-console.html">后台管理与审计</a><a href="module-permissions.html">模块与操作权限</a><a href="deployment.html">部署与升级参考</a><a href="lan-access.html">局域网与 HTTPS</a><a href="workspace-sandbox.html">工作空间执行环境</a><a href="development.html" aria-current="page">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group" open><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2" aria-current="page">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
     <main class="docs-article">
-      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>平台管理与运维</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#reference">技术参考</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
       <h1>源码开发与验证</h1>
-      <h2 id="环境与源码运行">环境与源码运行</h2>
+<p class="lead">本页面向维护平台源码的开发者。只需从业务系统调用模型或助手时，请从<a href="../developers/index.html?v=2">创建应用与授权</a>开始。</p>
+<h2 id="环境与源码运行">环境与源码运行</h2>
 <p>后端包的最低 Python 版本为 3.11。核心单测、静态检查和打包在 Python 3.11 与 3.13 上运行。部署镜像及平台完整集成以 Python 3.12 为基准。前端使用 Node 24 与 npm 11，依赖按锁文件安装。</p>
 <pre><code class="language-bash">python3 -m venv .venv
 source .venv/bin/activate
@@ -31,7 +83,8 @@ cd frontend
 npm ci
 cd ..
 </code></pre>
-<p>使用独立开发配置，先按<a href="deployment.html">部署指南</a>启动依赖，再运行 <code>dev.sh</code>。API 自动重载，前端热更新。Worker 修改后通过同一环境文件或显式接管参数执行 <code>restart-worker</code>。受管文件统一使用业务 MinIO，API 与 Worker 使用同一私有桶及专用应用账号。</p>
+<p>数据库检查点、LangGraph SDK、LangSmith 和 Milvus 客户端的依赖需要一起升级。当前锁文件通过上游 SDK 使用 <code>meteorjson</code>。升级旧开发环境时，请使用新的虚拟环境或从锁文件重建镜像，避免保留旧版 <code>orjson</code>。维护方对 <a href="https://github.com/trailofbits/meteorjson">meteorjson</a> 的支持计划截至 2027 年 5 月 31 日，届时需复核上游 SDK 的迁移方案。更新依赖后应验证旧检查点续聊、模型用量、Milvus 检索和图谱重建。</p>
+<p>使用独立开发配置，先按<a href="deployment.html?v=2">部署指南</a>启动依赖，再运行 <code>dev.sh</code>。API 自动重载，前端热更新。Worker 修改后通过同一环境文件或显式接管参数执行 <code>restart-worker</code>。受管文件统一使用业务 MinIO，API 与 Worker 使用同一私有桶及专用应用账号。</p>
 <h2 id="后端检查">后端检查</h2>
 <pre><code class="language-bash">cd backend
 python -m ruff check --config ruff.toml src tests/unit tests/core ../tools
@@ -52,7 +105,6 @@ bash tools/verify-core.sh browser --base-url http://127.0.0.1:15191 \
 </code></pre>
 <p>后端集成阶段需要下文列出的独立测试服务，包括 Milvus。缺少必需环境变量时直接失败，测试跳过原因会单列。浏览器阶段要求已启动的构建站点和源码 fixture host，准备方式见下文。已安装 wheel 的真实 API E2E 还需按 <code>.github/workflows/core-platform.yml</code> 单独运行。</p>
 <h3 id="gitee-合并门禁">Gitee 合并门禁</h3>
-<p>2026-11-24 使用 Gitee 公共 API 核对 <code>cyhja/zhiheng</code>，<code>main</code> 返回 <code>protected: false</code>，没有打开的合并请求可以核对检查状态。仓库中的 GitHub Actions 文件不会自行成为 Gitee 的合并保护。</p>
 <ol>
 <li>在 Gitee 为合并请求配置流水线，使用本节的仓库命令。基础验证与平台集成使用各自的依赖和测试服务。启用工作空间执行的发布另跑沙盒专项。</li>
 <li>先在测试分支确认流水线能上报失败和成功，记录实际的检查名称。配置 <code>main</code> 分支保护，将这些检查设为合并前必需。</li>
@@ -79,18 +131,36 @@ npm run build:platform
 <pre><code class="language-bash">python -m pytest tests/core/integration/test_work_agent_execution.py tests/core/integration/test_file_objects.py -q
 python -m pytest tests/core/integration/test_workspace_sandbox.py -q
 </code></pre>
-<p>这些用例分别验证真实任务队列、模型子调用计量、CSV→Excel/Word 与 PDF 预览、跨轮文件快照、旧成果字节不可变、空工作文件、控制字符、代码执行权限，以及多个文件对象登记的回滚、丢提交回执与取消。沙盒底层另覆盖实际隔离、超时、依赖和清理。测试服务应独立配置，不能复用生产任务环境；镜像及管理服务配置见<a href="workspace-sandbox.html">工作空间执行环境</a>。测试通过不表示真实云端模型已完成兼容性与任务质量验证。</p>
+<p>这些用例分别验证真实任务队列、模型子调用计量、CSV→Excel/Word 与 PDF 预览、跨轮文件快照、旧成果字节不可变、空工作文件、控制字符、代码执行权限，以及多个文件对象登记的回滚、丢提交回执与取消。沙盒底层另覆盖实际隔离、超时、依赖和清理。测试服务应独立配置，不能复用生产任务环境；镜像及管理服务配置见<a href="workspace-sandbox.html?v=2">工作空间执行环境</a>。测试通过不表示真实云端模型已完成兼容性与任务质量验证。</p>
 <h3 id="并发压测">并发压测</h3>
 <p>在上述独立测试依赖就绪后，从 <code>backend/</code> 运行：</p>
-<pre><code class="language-bash">ZHIHENG_LOAD_TEST=1 python -m pytest tests/core/test_concurrent_runs_load.py -q -s
+<pre><code class="language-bash">ZHIHENG_LOAD_TEST=1 python -m pytest tests/core/test_concurrent_runs_load.py tests/core/test_assistant_staggered_load.py -q -s
 </code></pre>
 <p>用例启动无热重载的 HTTP 服务、Worker 和确定性的测试模型，在临时数据库创建 50 个账号。对话、工作空间和混合场景均按 5、10、25、50 用户递增。每档输出 JSON，包含请求接纳、SSE 首次离开排队、首次收到文本、完成及数据库连接获取耗时的 P95。SSE 状态耗时包含观测延迟，连接获取耗时包含连接建立与校验。</p>
+<p>智能助手另测 20 人与 50 人错峰各两轮，验证回答、历史归属和实际并发。压测和 API 启动入口共用 15 秒 HTTP 空闲连接保留时间，为默认保留 5 秒空闲连接的 HTTPX 客户端留出调度余量。这项设置只影响两次请求之间的空闲连接，不改变模型空闲超时、生成总时限或正在传输的 SSE。不要用自动重试掩盖生成请求的提交失败。</p>
 <h2 id="可选的-schema-模板">可选的 schema 模板</h2>
 <p>设置 <code>ZHIHENG_TEST_SCHEMA_TEMPLATE=1</code> 可减少反复应用同一组迁移的成本。每个 pytest 进程创建一个仅含当前迁移和默认目录数据的模板，并禁止连接修改；普通 app 用例从该模板创建各自的新数据库，随后照常检查迁移版本、初始化账号。数据库中的测试数据不跨用例复用。</p>
 <p>仅使用 <code>settings</code> 的迁移专项仍从空数据库开始，继续验证真实升级、降级及回填。模板本身和每例数据库都登记并精确清理。未设置该变量时保留原初始化流程。</p>
 <p>本机资源有限时，可按测试模块分进程执行，释放 SDK 和连接缓存；每例超时与大型参数化模块的总时限应分别设置。中断后的补验保留原结果和尝试标记，不覆盖业务断言失败。统计按唯一测试 ID 对齐，不能把调用阶段通过视作整个中断会话已完成。</p>
 <p>图谱并行专项包含连续三次构建，每次最多轮询 120 秒；其进程时限需覆盖完整三轮及资源清理，不能直接套用普通用例的 120 秒时限。延长测试外层时限不修改业务任务时限或跳过构建／计费断言。</p>
 <p>长参数化模块建议进一步按最多25项切分为独立 pytest 进程，保留每批完整的退出状态、调用和清理结果。被内存上限中断的模块应整组复验；只有完整完成的模块才能在同一源码快照的续跑中复用。大文件参数使用简短用例标识，避免把二进制内容展开为数 MB 的节点名。</p>
+<h2 id="guide-目录与翻页">Guide 目录与翻页</h2>
+<p>目录结构、旧链接映射和任务导航由 <code>frontend/tools/guide.py</code> 统一生成。正文仍保存在 <code>frontend/public/guide/</code> 各篇静态 HTML 中，编辑范围为文章标题至本章翻页之前。新增或合并页面时同步更新 <code>CHAPTERS</code> 和 <code>ALIASES</code>，保留外部书签引用的章节 ID。导航页 <code>intro/index.html</code> 和旧地址跳转页由脚本完全生成。</p>
+<p>从仓库根目录执行以下命令，先生成，再检查导航是否一致、文档链接与资源是否存在。重新构建后，Web 镜像直接提供静态文件。</p>
+<pre><code class="language-bash">python frontend/tools/guide.py
+python frontend/tools/guide.py --check
+python frontend/tests/guide/check.py
+</code></pre>
+<p>浏览器检查使用本机独立的静态服务和 Chromium，验证六章的翻页顺序、旧链接、图文步骤、放大、复制和示例下载。无须启动业务实例。</p>
+<h2 id="图文教程截图">图文教程截图</h2>
+<p>平台说明的 7 组教程位于 <code>frontend/public/guide/</code>。截图脚本读取前端构建产物，在本机临时启动只提供静态文件的预览服务，使用浏览器回归中的演示数据。无需业务登录、真实模型或服务商密钥。请在装有中文字体、Pillow 及 Python Playwright 的环境执行。</p>
+<pre><code class="language-bash">cd frontend
+npm run build:platform
+python -m playwright install chromium
+python tests/guide/generate.py
+python tests/guide/check.py
+</code></pre>
+<p>脚本在所有场景完成后更新 <code>public/guide/assets/tutorials/</code> 的标注图和示例资料，并同步文章中的图片尺寸和放大定位。发布前检查示例中没有真实账号、凭据或私有内容，再重新构建前端。仅修改文字时不需要重拍。</p>
 <h2 id="浏览器回归">浏览器回归</h2>
 <p><code>frontend/tests/browser/run_regressions.py</code> 发现所有 <code>*regressions.py</code> 中本地声明的测试方法，避免把继承来的同一用例重复计数。默认单进程串行执行；失败保留原始结果，不自动重试。</p>
 <p>先在仓库根目录导出当前公开 API schema。该命令只执行 ASGI OpenAPI 端点，不启动应用服务，也不连接数据库或供应商。</p>
@@ -111,6 +181,7 @@ node node_modules/vite/bin/vite.js --config tests/browser/vite.config.ts --host 
 <p><code>--base-url</code> 使用当前前端构建的独立静态站点。站点的 <code>/api</code> 与 <code>/v1</code> 应返回 404，不能代理正常业务实例；用例自行提供受控 HTTP/SSE 响应。<code>--source-url</code> 是同一源码的 Vite 服务，只用于直接导入 <code>/src/</code> 的组件测试。静态站点还应提供 <code>/openapi/resources-v1.json</code> 与 <code>/openapi/inference-v1.json</code>。该层验证真实浏览器交互与接口边界，API、Worker、数据库及真实模型协议需要另做集成测试。</p>
 <p>运行前设置 <code>PLATFORM_SCHEMA_FIXTURES</code> 为上述两份公开 schema 的目录，<code>PLATFORM_RESOURCE_SCREENSHOTS</code> 为可写截图目录。各模块可用自己的 <code>*_EVIDENCE</code> 环境变量设置截图目录。需要 Python Playwright 和 Chromium；Node 与前端依赖版本按 <code>frontend/package.json</code>。</p>
 <h2 id="windows-与局域网-http">Windows 与局域网 HTTP</h2>
+<p>配置部署入口和证书见<a href="lan-access.html?v=2">局域网与 HTTPS</a>。前端通过 <code>frontend/src/shared/requestId.ts</code> 生成请求编号，重试时复用已保存的编号。普通文本与代码块复制分别由 <code>clipboard.ts</code> 和 <code>markdownClipboard.ts</code> 处理。浏览器不提供异步剪贴板接口时，使用选中复制并恢复焦点，失败后提示手动复制。业务组件直接调用受限接口会触发 ESLint 检查。</p>
 <p>使用 Windows Python 安装的 Playwright，可通过 <code>--executable-path</code> 指定 Chrome 或 Edge。<code>--map-host lan-check.test</code> 仅给该测试浏览器添加 <code>lan-check.test → 127.0.0.1</code> 映射，不修改系统 DNS。配合 <code>--base-url http://lan-check.test:端口</code> 验证非安全上下文；必须另外核实 <code>window.isSecureContext === false</code>，不能打开“把不安全地址视为安全”的浏览器开关。</p>
 <p>读取复制结果需要同一端口的可信 localhost 页面。runner 默认把 <code>CLIPBOARD_READ_ORIGIN</code> 设为 <code>--base-url</code>；局域网 HTTP 测试应显式设置 <code>PLATFORM_CLIPBOARD_READER_URL=http://127.0.0.1:端口/platform.html</code> 和 <code>CLIPBOARD_READ_ORIGIN=http://127.0.0.1:端口</code>。读取端验证浏览器的真实剪贴板，不给受测页面补造 <code>navigator.clipboard</code>。</p>
 <p>浏览器内的 HTTP 探针使用页面的同源 fetch；Playwright 独立 APIRequestContext 不继承浏览器 DNS 映射。此方式验证浏览器限制，不代表实际另一台设备的网络、防火墙和路由也已通过。真实跨设备入口须单独检查。</p>
@@ -129,13 +200,29 @@ node node_modules/vite/bin/vite.js --config tests/browser/vite.config.ts --host 
 python tools/export_source.py --output /absolute/path/outside-project/zhiheng-ai-source.zip
 </code></pre>
 <p>新仓库需要从该快照重新初始化 Git，才能让已删除的旧源码和过程文档不进入新仓库历史。不要把旧仓库 .git 目录一起复制。运行数据库、向量、用户文件和部署密钥使用独立备份迁移，不通过源码包发布。</p>
-
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="workspace-sandbox.html">← 工作空间执行环境</a>
-        <a href="../versions/index.html">版本变更记录 →</a>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../developers/model-provider-usage.html?v=2">← 厂商计量与结算归属</a>
+        <a rel="next" href="../versions/index.html?v=2">版本记录 →</a>
       </nav>
     </main>
-    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E7%8E%AF%E5%A2%83%E4%B8%8E%E6%BA%90%E7%A0%81%E8%BF%90%E8%A1%8C">环境与源码运行</a><a href="#%E5%90%8E%E7%AB%AF%E6%A3%80%E6%9F%A5">后端检查</a><a href="#%E5%89%8D%E7%AB%AF%E6%A3%80%E6%9F%A5">前端检查</a><a href="#%E6%9E%84%E5%BB%BA%E9%AA%8C%E8%AF%81">构建验证</a><a href="#%E5%90%8E%E7%AB%AF%E9%9B%86%E6%88%90%E6%B5%8B%E8%AF%95">后端集成测试</a><a href="#%E5%8F%AF%E9%80%89%E7%9A%84-schema-%E6%A8%A1%E6%9D%BF">可选的 schema 模板</a><a href="#%E6%B5%8F%E8%A7%88%E5%99%A8%E5%9B%9E%E5%BD%92">浏览器回归</a><a href="#windows-%E4%B8%8E%E5%B1%80%E5%9F%9F%E7%BD%91-http">Windows 与局域网 HTTP</a><a href="#%E7%BB%93%E6%9E%9C%E4%B8%8E%E8%B5%84%E6%BA%90">结果与资源</a><a href="#%E5%87%86%E5%A4%87%E5%8F%91%E5%B8%83%E6%BA%90%E7%A0%81">准备发布源码</a></nav></aside>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#环境与源码运行">环境与源码运行</a>
+        <a href="#后端检查">后端检查</a>
+        <a href="#前端检查">前端检查</a>
+        <a href="#构建验证">构建验证</a>
+        <a href="#后端集成测试">后端集成测试</a>
+        <a href="#可选的-schema-模板">可选的 schema 模板</a>
+        <a href="#guide-目录与翻页">Guide 目录与翻页</a>
+        <a href="#图文教程截图">图文教程截图</a>
+        <a href="#浏览器回归">浏览器回归</a>
+        <a href="#windows-与局域网-http">Windows 与局域网 HTTP</a>
+        <a href="#结果与资源">结果与资源</a>
+        <a href="#准备发布源码">准备发布源码</a>
+      </nav>
+    </aside>
   </div>
-  <script src="../assets/docs-nav.js" defer></script>
-</body></html>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+</body>
+</html>

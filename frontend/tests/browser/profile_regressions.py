@@ -132,6 +132,48 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(facts.get_by_text('岗位',exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('textbox', name='账号', exact=True)).to_have_count(0)
 
+    async def test_account_menu_opens_guide_directory_in_new_tab(self):
+        await self.open_profile()
+        await self.page.get_by_role('button', name='用户菜单', exact=True).click()
+        link = self.page.get_by_role('link', name='平台说明', exact=True)
+        await expect(link).to_have_attribute('target', '_blank')
+        rel = (await link.get_attribute('rel') or '').split()
+        self.assertTrue({'noopener', 'noreferrer'}.issubset(rel))
+        target = await link.evaluate('a => a.href')
+        destination = urlparse(target)
+        self.assertIn(destination.scheme, ('http', 'https'))
+        configured = await self.page.evaluate(
+            """value => {
+                if (!URL.canParse(value)) return null
+                const url = new URL(value)
+                return ['http:', 'https:'].includes(url.protocol) ? url.href : null
+            }""",
+            os.environ.get('VITE_GUIDE_URL', ''),
+        )
+        if configured:
+            self.assertEqual(target, configured)
+        elif destination.netloc == urlparse(self.origin).netloc:
+            # An external docs site may be configured at build time only.
+            self.assertEqual(destination.path, '/guide/intro/index.html')
+
+        # Intercept the new page's first request so this test never contacts a configured guide site.
+        async def serve_guide(route):
+            if route.request.is_navigation_request():
+                await route.fulfill(content_type='text/html', body='<title>Guide fixture</title>')
+            else:
+                await route.fallback()
+
+        await self.context.route('**/*', serve_guide)
+        async with self.page.expect_popup() as opened:
+            await link.click()
+        guide = await opened.value
+        try:
+            await expect(guide).to_have_url(target)
+            self.assertTrue(await guide.evaluate('window.opener === null'))
+            await expect(self.page).to_have_url(self.origin + '/profile')
+        finally:
+            await guide.close()
+
     async def test_admin_entry_remains_permission_based_in_account_menu(self):
         self.user['permissions'] = granted_permissions('system:users:read')
         await self.open_profile()

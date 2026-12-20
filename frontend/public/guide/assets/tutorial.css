@@ -1,0 +1,270 @@
+/* Illustrated articles share the documentation shell and its responsive navigation. */
+.walkthrough { --ink: #5742df; --muted: #706c80; }
+.walkthrough strong { color: var(--text); font-weight: 600; }
+.walkthrough .lead { max-width: none; }
+.product-link { font-size: 14px; font-weight: 500; }
+.tour-heading, .tour-downloads, .tour-tools, .tour-footer, .tour-prompt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tour-heading, .tour-footer { justify-content: space-between; flex-wrap: wrap; }
+.tour-downloads { flex-wrap: wrap; gap: 8px; }
+.tour-downloads a, .tour-tools button, .tour-zoom, .tour-prompt button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: 500 14px/1.5 var(--daip-font-text);
+  background: white;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tour-downloads a { color: var(--ink); }
+.tour-downloads a::before, .tour-zoom::before, .tour-prompt button::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.tour-downloads a::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'/%3E%3C/svg%3E");
+}
+.tour-zoom::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 6 6M7 10h6m-3-3v6'/%3E%3C/svg%3E");
+}
+.tour-prompt button::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='8' y='8' width='12' height='13' rx='2'/%3E%3Cpath d='M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E");
+}
+.tour-downloads a:hover, .tour-tools button:hover, .tour-zoom:hover, .tour-prompt button:hover {
+  color: var(--ink);
+  background: var(--wash);
+  text-decoration: none;
+}
+.tour { margin-top: 25px; }
+.tour-tabs { display: flex; align-items: center; gap: 14px; }
+.tour-tabs button {
+  border: 0;
+  padding: 5px 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  font: 500 15px/1.45 var(--daip-font-text);
+}
+.tour-tabs span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #736e85;
+  background: #f2f1f7;
+  width: 26px;
+  height: 26px;
+  font: 600 13px/1 Inter, sans-serif;
+}
+.tour-tabs i { flex: 1; height: 1px; background: var(--border); }
+.tour-tabs button:hover, .tour-tabs [aria-selected="true"] { color: var(--ink); }
+.tour-tabs [aria-selected="true"] { font-weight: 650; }
+.tour-tabs [aria-selected="true"] span { color: white; background: var(--ink); }
+.tour-tabs [data-complete] span { background: #eeebff; color: var(--ink); }
+.tour-tabs [data-complete] + i { background: #c6bffa; }
+.tour-step { margin-top: 18px; }
+.tour-step p { color: #49455c; }
+.tour-step[role="tabpanel"] > h3 { display: none; }
+.tour-image {
+  display: block;
+  margin: 16px 0 0;
+  padding: clamp(7px,1.2vw,15px);
+  border: 1px solid #e9e6f7;
+  border-radius: 14px;
+  background: linear-gradient(120deg,#f7f6ff,#f2f1fb);
+  cursor: zoom-in;
+}
+.tour-image:hover { border-color: #c7bfef; }
+.tour-image img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 450px;
+  margin-inline: auto;
+  border-radius: 8px;
+  box-shadow: 0 1px 5px #403b7212;
+  background: white;
+}
+.tour-footer { margin-top: 12px; }
+.tour-zoom { border: 0; color: var(--muted); padding-inline: 0 5px; }
+.tour-tools button { padding-inline: 16px; }
+.tour-tools .tour-next { color: white; background: var(--ink); border-color: var(--ink); }
+.tour-tools .tour-next:hover { background: #4531cd; color: white; }
+.tour-tools [hidden], .tour-zoom[hidden] { display: none; }
+.tour-zoom[hidden] + .tour-tools { margin-left: auto; }
+.tour-prompt {
+  border-left: 3px solid #a399ff;
+  border-radius: 0 8px 8px 0;
+  padding: 12px 14px;
+  margin-top: 14px;
+  background: var(--wash);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.75;
+  justify-content: space-between;
+}
+.tour-prompt button { padding-inline: 9px; color: var(--ink); font-size: 13px; }
+.tour-note { font-size: 14px; line-height: 1.75; }
+.tour-follow { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border); }
+.walkthrough .tour-follow h2 { margin-top: 0; font-size: 20px; }
+.tour-directory { display: grid; gap: 10px; margin-top: 14px; }
+.tour-directory a {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 15px 18px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 5px 14px;
+  align-items: center;
+}
+.tour-directory a:hover { text-decoration: none; background: #faf9ff; border-color: #c7bfef; }
+.tour-directory a:hover strong { color: var(--ink); }
+.tour-directory span { color: var(--soft); font-size: 14px; line-height: 1.65; }
+.tour-directory b { grid-area: 1 / 2 / 3; font-size: 14px; font-weight: 500; }
+.tour-dialog {
+  width: fit-content;
+  max-width: 96vw;
+  max-height: 96dvh;
+  background: white;
+  color: var(--text);
+  border: none;
+  border-radius: 14px;
+  padding: 0;
+  box-shadow: 0 16px 80px #100e2840;
+}
+.tour-dialog::backdrop { background: rgba(23, 20, 42, .69); }
+body:has(.tour-dialog[open]) { overflow: hidden; }
+.tour-dialog .tour-tools { justify-content: flex-end; padding: 10px 13px; border-bottom: 1px solid var(--border); }
+.tour-dialog .tour-tools strong { flex: 1; margin-left: 5px; font-size: 15px; }
+.tour-focus { overflow: auto; max-height: calc(94dvh - 62px); max-width: 95vw; overscroll-behavior: contain; }
+.tour-focus img { display: block; margin: auto; max-width: min(95vw,1440px); max-height: calc(94dvh - 62px); cursor: zoom-in; }
+.tour-focus.enlarged img { max-width: none; max-height: none; cursor: zoom-out; }
+@media (max-width: 760px) {
+  .tour-focus.enlarged img { width: max(110vw, var(--zoom-width)); }
+  .tour-tabs { gap: 6px; }
+  .tour-tabs span { width: 23px; height: 23px; font-size: 12px; }
+  .tour-tabs button { flex-direction: column; gap: 5px; flex: 1; font-size: 13px; }
+  .tour-tabs i { flex: .35; margin-top: -23px; }
+  .tour-heading { gap: 12px; }
+  .tour { margin-top: 18px; }
+  .tour-step { margin-top: 10px; }
+  .tour-step p { font-size: 15px; line-height: 1.75; }
+  .tour-prompt { flex-wrap: wrap; }
+  .tour-prompt button { margin-left: auto; }
+  .tour-tools { gap: 6px; }
+  .tour-tools button { padding-inline: 10px; }
+  .tour-footer .tour-tools { margin-left: auto; }
+  .tour-directory b { font-size: 0; }
+  .tour-directory b::after { content: '→'; font-size: 18px; }
+}
+@media print {
+  .tour-step[hidden] { display: block; }
+  .tour-step[role="tabpanel"] > h3 { display: block; }
+  .tour-step { break-inside: avoid; }
+  .tour-tabs, .tour-footer, .tour-downloads, .tour-prompt button { display: none; }
+}
+.toc a.tour-all { margin-top: 17px; padding-left: 0; border: 0; color: var(--purple); font-weight: 550; }
+
+/* Longer tutorials keep the current step and the two optional paths in view. */
+.tour-extended .tour-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+  background: #f8f7fc;
+  border-radius: 12px;
+}
+.tour-extended .tour-tabs i { display: none; }
+.tour-extended .tour-tabs button {
+  padding: 9px 6px;
+  justify-content: center;
+  border-radius: 8px;
+  color: #534e65;
+  font-size: 14px;
+}
+.tour-extended .tour-tabs button:hover { color: var(--ink); background: #eeebfc; }
+.tour-extended .tour-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 5px #21115616, inset 0 0 0 1px #e2dcfa;
+}
+.tour-extended .tour-tabs span { background: #ebe9f3; }
+.tour-extended .tour-tabs [aria-selected="true"] span { background: var(--ink); }
+.tour-extended p code { overflow-wrap: anywhere; }
+.tour-prompt span { white-space: pre-wrap; min-width: 0; }
+.tour-code { display: grid; grid-template-columns: minmax(0, 1fr); }
+.tour-code span {
+  font: 13px/1.65 var(--daip-font-code);
+  overflow-wrap: anywhere;
+  max-height: 355px;
+  overflow: auto;
+}
+.tour-code button { grid-row: 1; justify-self: end; }
+.tour-detail {
+  margin-top: 14px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  scroll-margin-top: 12px;
+}
+.tour-detail[open] { padding-bottom: 15px; }
+.tour-detail summary {
+  padding-block: 13px;
+  font-weight: 550;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--purple);
+  cursor: pointer;
+}
+.tour-detail summary + p { margin-top: 2px; }
+.tour-detail .tour-image img { max-height: 600px; }
+.toc a[aria-current="step"] { border-color: var(--purple); color: var(--purple); font-weight: 600; }
+@media (max-width: 760px) {
+  .tour-extended .tour-tabs { padding: 4px; gap: 3px; }
+  .tour-extended .tour-tabs button { font-size: 12px; padding: 7px 0; line-height: 1.5; }
+  .tour-detail { padding-inline: 11px; }
+  .tour-detail summary { font-size: 14px; }
+}
+@media print {
+  .tour-extended .tour-tabs { display: none; }
+  .tour-code span { max-height: none; }
+}
+
+
+.start-links, .chapter-links { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+.start-links { margin: 20px 0 28px; }
+.start-links a, .chapter-links a {
+  padding: 8px 13px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+.start-links a:hover, .chapter-links a:hover { border-color: #c5bdf5; background: var(--wash); text-decoration: none; }
+.start-links a:first-child { color: #fff; background: var(--ink); border-color: var(--ink); }
+.start-links a:first-child:hover { background: #4934c6; }
+.chapter { margin: 23px 0 0; }
+.chapter + .chapter { border-top: 1px solid var(--border); padding-top: 22px; }
+.docs-article .chapter h2 { margin: 0; font-size: 20px; }
+.chapter .tour-directory a { padding: 12px 16px; }
+.chapter .tour-directory b { color: var(--purple); }
+#directory + .tour-detail { margin-top: 28px; }
+@media(max-width:760px) {
+  .chapter-links a { padding: 7px 10px; }
+}

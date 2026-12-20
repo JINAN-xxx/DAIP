@@ -3,37 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>工作台与运行总览 · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <title>工作台与个人用量 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
-  <header><div class="bar">
-    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
-    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2" aria-current="true">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-  </div></header>
+    </div>
+  </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="workbench.html" aria-current="page">工作台与运行总览</a><a href="usage.html">平台使用指南</a><a href="model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="assistant-conversations.html">使用智能助手</a><a href="assistant-attachments.html">助手会话附件</a><a href="skills.html">技能包与上架审批</a><a href="workspace-agent.html">工作空间任务</a><a href="mcp.html">MCP 工具集成</a><a href="knowledge-sharing.html">知识库共享与维护</a><a href="knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="workbench.html" aria-current="page">工作台与运行总览</a><a href="usage.html">平台使用指南</a><a href="model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="assistant-conversations.html">使用智能助手</a><a href="assistant-attachments.html">助手会话附件</a><a href="skills.html">技能包与上架审批</a><a href="workspace-agent.html">工作空间任务</a><a href="mcp.html">MCP 工具集成</a><a href="knowledge-sharing.html">知识库共享与维护</a><a href="knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group" open><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2" aria-current="page">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
     <main class="docs-article">
-      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>项目介绍</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
-      <h1>工作台与运行总览</h1>
-      <p>「工作台」适合快速查看今天的调用量、成功率、Token 趋势、运行提醒和近期使用的资源。</p>
-<h2 id="查看自己的情况">查看自己的情况</h2>
-<p>登录后打开「工作台」，切换近 7 天或近 30 天查看趋势。遇到失败或用量待核对的记录，可以到「用量与调用」查看详情。</p>
-<h2 id="查看团队统计">查看团队统计</h2>
-<p>有「全平台统计」权限的账号可以切换到全平台视图。部门负责人可在「用量与调用」查看已授权部门及成员的用量。</p>
-<p><a href="../operations/module-permissions.html">模块与操作权限</a></p>
-
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="../intro/scenarios.html">← 典型使用场景</a>
-        <a href="usage.html">平台使用指南 →</a>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#daily">日常使用</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <h1>工作台与个人用量</h1>
+      <p class="lead">刚才的对话是否成功？消耗了多少 Token，实际扣了多少积分？记下大致时间和模型名称，就能找到相应的调用记录。</p>
+      <h2 id="查看自己的情况">查找刚才的调用</h2>
+      <ol>
+        <li>打开「工作台」。如果能切换统计范围，先选「仅本人」。查看今日调用、成功率和运行提醒，切换「近 7 天」或「近 30 天」查看调用趋势。</li>
+        <li>进入「用量与调用 → Token 用量」，按调用类型筛选，用时间找到这次对话。点击「调用详情」，核对来源、模型和执行状态。</li>
+        <li>在同一窗口查看输入、输出 Token 和结算情况。需要核对积分变化时，再到「我的积分 → 积分消费」查看对应记录。</li>
+      </ol>
+      <h2 id="usage-status">读懂用量和扣费</h2>
+      <dl class="detail-list">
+        <dt>Token 用量</dt><dd>表示模型处理的输入和生成的输出。未启用积分计费时，调用仍可记录 Token。</dd>
+        <dt>积分消费</dt><dd>扣费以结算后的「实际消费」为准。「原始预占」是调用受理时暂时保留的积分。</dd>
+        <dt>待核对</dt><dd>用量尚未确认，不能按零消耗理解。即使回复成功，厂商也可能没有返回完整计量。记录运行标识和受理时间，交给管理员<a href="../operations/credits.html?v=2">核对用量与积分</a>。</dd>
+      </dl>
+      <h2 id="查看团队统计">查看团队统计</h2>
+      <p>有部门统计权限时，可在「用量与调用 → 部门用量」查看获授权的范围。只有具备全平台统计权限，工作台才提供「全平台」视图。如果缺少入口，请管理员核对<a href="../operations/module-permissions.html?v=2">角色权限</a>。</p>
+      <p><a href="../intro/index.html?v=2">按任务选择下一个入口 →</a></p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../guide/workspace-agent.html?v=2">← 工作空间与文件成果</a>
+        <a rel="home" href="../intro/index.html?v=2">返回任务导航 ↑</a>
       </nav>
     </main>
-    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E6%9F%A5%E7%9C%8B%E8%87%AA%E5%B7%B1%E7%9A%84%E6%83%85%E5%86%B5">查看自己的情况</a><a href="#%E6%9F%A5%E7%9C%8B%E5%9B%A2%E9%98%9F%E7%BB%9F%E8%AE%A1">查看团队统计</a></nav></aside>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#查看自己的情况">查找刚才的调用</a>
+        <a href="#usage-status">读懂用量和扣费</a>
+        <a href="#查看团队统计">查看团队统计</a>
+      </nav>
+    </aside>
   </div>
-  <script src="../assets/docs-nav.js" defer></script>
-</body></html>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+</body>
+</html>

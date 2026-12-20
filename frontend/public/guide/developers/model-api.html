@@ -1,60 +1,127 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="用同一把 Bearer Key 查询可用模型，并选择返回的模型 ID 调用对话接口。以下地址是本地实例示例。">
-  <title>调用模型 API · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <title>调用模型 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="stylesheet" href="../assets/tutorial.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
   <header>
     <div class="bar">
-      <a href="../" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
       <nav aria-label="主导航">
-        <a href="../intro/">项目介绍</a>
-      <a href="../developers/" aria-current="true">开发接入</a>
-      <a href="../mechanisms/">机制详解</a>
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2" aria-current="true">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
       </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-
     </div>
   </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="index.html">开发接入概览</a><a href="model-api.html" aria-current="page">调用模型 API</a><a href="model-inference.html">模型 API 参考</a><a href="resources.html">调用资源 API</a><a href="resources-v1.html">资源 API 参考</a><a href="developer-keys.html">访问密钥与资源授权</a><a href="application-governance.html">应用治理与限速</a><a href="model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="index.html">开发接入概览</a><a href="model-api.html" aria-current="page">调用模型 API</a><a href="model-inference.html">模型 API 参考</a><a href="resources.html">调用资源 API</a><a href="resources-v1.html">资源 API 参考</a><a href="developer-keys.html">访问密钥与资源授权</a><a href="application-governance.html">应用治理与限速</a><a href="model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group" open><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2" aria-current="page">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
-    <main>
-      <div class="breadcrumb">
-        <a href="../">DAIP</a><span aria-hidden="true">/</span><a href="./">开发接入</a><span aria-hidden="true">/</span><span>调用模型 API</span>
-      <a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
-      <h1>调用模型 API</h1>
-      <p class="lead">用同一把 Bearer Key 查询可用模型，并选择返回的模型 ID 调用对话接口。以下地址是本地实例示例。</p>
-      <section id="catalog"><h2>查询已授权模型</h2><pre><code>curl http://127.0.0.1:19080/v1/models \
-  -H "Authorization: Bearer $DAIP_API_KEY"</code></pre><p>将返回的 <code>data[].id</code> 中的目标模型 ID 写入 <code>DAIP_MODEL_ID</code>，并在终端环境中设置平台签发的 <code>DAIP_API_KEY</code>。</p></section>
-      <section id="chat"><h2>发送一条对话请求</h2><pre><code>curl http://127.0.0.1:19080/v1/chat/completions \
+    <main class="docs-article walkthrough">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#developer">开发接入</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <h1>调用模型</h1>
+      <p class="lead">用同一把应用密钥查询可用模型，再向其中一个对话模型发送消息。以下命令在同一个 Bash 终端依次运行。发起对话会产生真实用量。</p>
+      <h2 id="prepare">准备地址和密钥</h2>
+      <p>先<a href="index.html?v=2#dev-grants">签发有「模型调用」能力的密钥</a>，授权一个已启用的对话模型。在可信终端中输入平台地址，例如本机的 <code>http://127.0.0.1:19080</code>。命令会自动补上 <code>/v1</code>，密钥输入时不回显。</p>
+      <div class="tour-prompt tour-code"><span>read -r -p 'DAIP 平台地址（含 http:// 或 https://）: ' DAIP_ORIGIN
+export DAIP_BASE_URL="${DAIP_ORIGIN%/}/v1"
+read -r -s -p 'DAIP 应用访问密钥: ' DAIP_API_KEY
+printf '\n'
+export DAIP_API_KEY</span></div>
+      <h2 id="catalog">查询已授权模型</h2>
+      <div class="tour-prompt tour-code"><span>curl -sS -i "$DAIP_BASE_URL/models" \
+  -H "Authorization: Bearer $DAIP_API_KEY"</span></div>
+      <p>应收到 HTTP 200。复制返回的 <code>data[].id</code> 中目标对话模型的 UUID。可到「模型目录」核对平台模型 ID。不要填写显示名称、供应商模型标识或助手 ID。</p>
+      <h2 id="chat">发送第一条消息</h2>
+      <p>运行命令，按提示粘贴刚查到的平台模型 ID。</p>
+      <div class="tour-prompt tour-code"><span>read -r -p '平台对话模型 ID: ' DAIP_MODEL_ID
+export DAIP_MODEL_ID
+curl -sS -i "$DAIP_BASE_URL/chat/completions" \
   -H "Authorization: Bearer $DAIP_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d "{\"model\":\"$DAIP_MODEL_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"你好\"}]}"</code></pre></section>
-      <section id="reference"><h2>查询接口定义</h2><p>配置 OpenAI 兼容 SDK 时，把 Base URL 指向 DAIP 实例的 <code>/v1</code>。在实例内打开 <code>/docs/inference</code> 查询当前版本的推理接口定义。</p></section>
-      <section class="reading" id="sources"><h2>相关文档</h2><ul class="sources"><li><a href="developer-keys.html">访问密钥与调用示例 ↗</a></li></ul></section>
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="./index.html">← 开发接入</a>
-        <a href="./resources.html">调用资源 API →</a>
+  -H 'Content-Type: application/json' \
+  --data-binary @- &lt;&lt;EOF
+{
+  "model": "$DAIP_MODEL_ID",
+  "messages": [{"role": "user", "content": "你好，请用一句话介绍自己。"}],
+  "stream": false
+}
+EOF</span></div>
+      <h2 id="verify">核对回复和用量</h2>
+      <p>成功时返回 HTTP 200，正文在 <code>choices[0].message.content</code>。检查 <code>usage</code>，再打开「开发接入 → 对应应用 → 调用记录」，按时间和模型核对本次请求。未返回有效计量时保留待核对状态。</p>
+      <p>列表为空时检查模型是否启用、密钥是否选中该模型。遇到 401 或 403，请核对应用密钥和授权。遇到 404，请检查地址是否重复拼接了 <code>/v1</code>，以及模型 ID 是否正确。</p>
+      <h2 id="reference">继续接入</h2>
+      <p>在同一终端可沿用上述环境变量，查看<a href="model-inference.html?v=2#调用示例">流式调用与 Python SDK 示例</a>。结束测试后执行 <code>unset DAIP_API_KEY</code>。当前部署支持的字段和示例见「开发接入 → API 说明 → 推理 API」或平台的 <code>/docs/inference</code>。</p>
+      <p id="sources">如需定位失败请求，查看<a href="application-governance.html?v=2">监控、限流与密钥轮换</a>。</p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../developers/index.html?v=2">← 创建应用与授权</a>
+        <a rel="next" href="../developers/agent-api.html?v=2">调用智能体 →</a>
       </nav>
     </main>
     <aside class="toc">
       <nav aria-label="本页目录">
         <strong>本页目录</strong>
+        <a href="#prepare">准备地址和密钥</a>
         <a href="#catalog">查询已授权模型</a>
-        <a href="#chat">发送一条对话请求</a>
-        <a href="#reference">查询接口定义</a>
-        <a href="#sources">相关文档</a>
+        <a href="#chat">发送第一条消息</a>
+        <a href="#verify">核对回复和用量</a>
+        <a href="#reference">继续接入</a>
       </nav>
     </aside>
   </div>
-<script src="../assets/docs-nav.js" defer></script>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+  <script src="../assets/tutorial.js?v=2" defer></script>
 </body>
 </html>

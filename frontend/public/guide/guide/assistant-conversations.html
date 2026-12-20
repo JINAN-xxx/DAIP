@@ -4,42 +4,134 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>使用智能助手 · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="stylesheet" href="../assets/tutorial.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
-  <header><div class="bar">
-    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
-    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2" aria-current="true">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-  </div></header>
+    </div>
+  </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="workbench.html">工作台与运行总览</a><a href="usage.html">平台使用指南</a><a href="model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="assistant-conversations.html" aria-current="page">使用智能助手</a><a href="assistant-attachments.html">助手会话附件</a><a href="skills.html">技能包与上架审批</a><a href="workspace-agent.html">工作空间任务</a><a href="mcp.html">MCP 工具集成</a><a href="knowledge-sharing.html">知识库共享与维护</a><a href="knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="workbench.html">工作台与运行总览</a><a href="usage.html">平台使用指南</a><a href="model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="assistant-conversations.html" aria-current="page">使用智能助手</a><a href="assistant-attachments.html">助手会话附件</a><a href="skills.html">技能包与上架审批</a><a href="workspace-agent.html">工作空间任务</a><a href="mcp.html">MCP 工具集成</a><a href="knowledge-sharing.html">知识库共享与维护</a><a href="knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group" open><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2" aria-current="page">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
-    <main class="docs-article">
-      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>智能助手与工作空间</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
-      <h1>使用智能助手</h1>
-      <p>智能助手适合处理重复出现的问题。可以为它指定常用模型、提示词、欢迎语、知识库和技能。</p>
-<h2 id="创建并使用助手">创建并使用助手</h2>
-<ol>
-<li>从「智能助手 → 我的助手」新建助手。</li>
-<li>设置助手的职责和回答方式，需要查资料时在「技能与知识」绑定知识库。</li>
-<li>先调试并核对回答和来源，再启用助手，点击「使用」开始正式会话。</li>
-</ol>
-<h2 id="分享给团队">分享给团队</h2>
-<p>从「我的助手」提交上架申请。审批通过后，其他成员可以在授权范围内从助手广场使用该版本。需要更新广场内容时，为新版本重新提交申请。</p>
-<h2 id="继续已有会话">继续已有会话</h2>
-<p>从会话历史回到原对话，可以继续提问或查看以前的附件。针对新主题可以另建会话。外部应用使用会话接口时，可以保存响应中的会话标识，用于后续消息。</p>
-<p><a href="./assistant-attachments.html">助手会话附件</a> · <a href="../developers/developer-keys.html">访问密钥与资源授权</a></p>
-
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="model-trials.html">← 模型试用</a>
-        <a href="assistant-attachments.html">助手会话附件 →</a>
+    <main class="docs-article walkthrough">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#daily">日常使用</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <div class="tour-heading"><h1>使用智能助手</h1></div>
+      <p class="lead">从助手广场选择团队已开放的助手，用一个实际问题核对回答和引用。下文使用演示用的「差旅报销助手」，请以所在团队的制度为准。</p>
+      <div class="tour" id="ask" data-finish="#继续已有会话" data-cta="继续会话">
+        <section class="tour-step" id="assistant-open">
+          <h3>打开助手</h3>
+          <p>进入<strong>应用 → 智能助手 → 助手广场</strong>，找到负责解答差旅制度的助手，在卡片上点击「使用」。</p>
+          <a class="tour-image" href="../assets/tutorials/assistant-open.webp" target="_blank" rel="noopener" aria-label="放大截图，打开助手">
+            <img src="../assets/tutorials/assistant-open.webp" width="2108" height="636" data-focus="0.289,0.818" alt="助手广场中差旅报销助手卡片右下角的使用按钮。" decoding="async">
+          </a>
+        </section>
+        <section class="tour-step" id="assistant-ask">
+          <h3>提出问题</h3>
+          <p>在输入框里写清要查的事项，点击<strong>发送</strong>。本例直接查询团队制度，无需再上传制度文件。</p>
+          <div class="tour-prompt"><span>差旅报销需要哪些凭证？出差后多久内要提交？</span></div>
+          <a class="tour-image" href="../assets/tutorials/assistant-ask.webp" target="_blank" rel="noopener" aria-label="放大截图，提出问题">
+            <img src="../assets/tutorials/assistant-ask.webp" width="2038" height="690" data-focus="0.942,0.870" alt="差旅报销助手会话里填好的问题和右下角的发送按钮。" loading="lazy" decoding="async">
+          </a>
+        </section>
+        <section class="tour-step" id="assistant-source">
+          <h3>核对来源</h3>
+          <p>展开<strong>知识来源</strong>，点击「命中 1 个片段」或文件名查看引用。对照示例制度，确认回答包含差旅审批单、交通票据和住宿发票，提交时限为出差结束后 10 个工作日内。</p>
+          <a class="tour-image" href="../assets/tutorials/assistant-source.webp" target="_blank" rel="noopener" aria-label="放大截图，核对来源">
+            <img src="../assets/tutorials/assistant-source.webp" width="1956" height="954" data-focus="0.105,0.661" alt="展开知识来源后，点击差旅报销制度文件名可核对引用片段。" loading="lazy" decoding="async">
+          </a>
+        </section>
+      </div>
+      <section class="tour-follow">
+        <h2 id="添加附件">让助手核对一份材料</h2>
+        <p>在正式会话中点击「添加附件」，选择文档并等待上传完成，再输入「找出这份采购申请中缺少的材料」一类的要求，和文件一起发送。图片需要助手使用的模型支持视觉。单个文件最大 20 MiB，每条消息的附件合计最多 50 MB。</p>
+      </section>
+      <h2 id="继续已有会话">继续提问和查阅附件</h2>
+      <p id="查阅历史文件">从「历史记录」打开原会话，追问「那住宿费还要附什么明细？」在原消息上可以按当前权限预览或下载附件。换个主题时点「新建对话」。供团队长期检索的资料应交给维护人<a href="../intro/knowledge.html?v=2">加入知识库</a>。</p>
+      <h2 id="help">找不到助手或看不到原文</h2>
+      <ul>
+        <li>广场里找不到助手时，请维护人确认助手已启用、已获批上架且可见范围包含你的部门，再请管理员核对你的助手使用权限。</li>
+        <li>没有显示引用时，请维护人检查资料是否命中、发布时是否允许展示来源。即使能看见引用片段，查看完整原文和下载文件仍需相应的知识库权限。</li>
+      </ul>
+      <h2 id="创建并使用助手">自己创建助手</h2>
+      <p>已有可用的团队助手时，可以直接继续对话。需要维护提示词和知识库绑定时，可按<a href="agent-configuration.html?v=2">创建与发布智能助手</a>完成配置。</p>
+      <p id="分享给团队">自己创建的助手启用后，从「我的助手 → 更多操作 → 使用」开始正式会话。要让同事从广场使用，由创建者<a href="agent-configuration.html?v=2#agent-publish">申请上架</a>。</p>
+      <p>临时整理材料可用<a href="../intro/quick-start.html?v=2">对话体验</a>。需要生成可下载文件时，前往<a href="workspace-agent.html?v=2">工作空间</a>。</p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../intro/quick-start.html?v=2">← 第一次对话与附件</a>
+        <a rel="next" href="../guide/workspace-agent.html?v=2">工作空间与文件成果 →</a>
       </nav>
     </main>
-    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E5%88%9B%E5%BB%BA%E5%B9%B6%E4%BD%BF%E7%94%A8%E5%8A%A9%E6%89%8B">创建并使用助手</a><a href="#%E5%88%86%E4%BA%AB%E7%BB%99%E5%9B%A2%E9%98%9F">分享给团队</a><a href="#%E7%BB%A7%E7%BB%AD%E5%B7%B2%E6%9C%89%E4%BC%9A%E8%AF%9D">继续已有会话</a></nav></aside>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#assistant-open">打开助手</a>
+        <a href="#assistant-ask">提出问题</a>
+        <a href="#assistant-source">核对来源</a>
+        <a href="#添加附件">让助手核对一份材料</a>
+        <a href="#继续已有会话">继续提问和查阅附件</a>
+        <a href="#help">找不到助手或看不到原文</a>
+        <a href="#创建并使用助手">自己创建助手</a>
+      </nav>
+    </aside>
   </div>
-  <script src="../assets/docs-nav.js" defer></script>
-</body></html>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+  <script src="../assets/tutorial.js?v=2" defer></script>
+</body>
+</html>

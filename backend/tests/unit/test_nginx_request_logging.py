@@ -30,6 +30,9 @@ def nginx_probe(tmp_path: Path) -> Iterator[str]:
     (hosts / 'allowed.conf').write_text(f'default 1;\n"{WEB_HOST}|{WEB_HOST}" 0;\n"{WEB_HOST}|{WEB_HOST}:80" 0;\n')
     page = tmp_path / 'platform.html'
     page.write_text('<!doctype html><title>DAIP</title>')
+    guide = tmp_path / 'guide'
+    (guide / 'intro').mkdir(parents=True)
+    (guide / 'intro/index.html').write_text('<!doctype html><title>Guide</title>')
     name = 'qa-daip-nginx-' + uuid4().hex
     try:
         started = docker(
@@ -50,6 +53,8 @@ def nginx_probe(tmp_path: Path) -> Iterator[str]:
             f'type=bind,src={hosts},dst=/etc/nginx/daip-hosts,readonly',
             '--mount',
             f'type=bind,src={page},dst=/usr/share/nginx/html/platform.html,readonly',
+            '--mount',
+            f'type=bind,src={guide},dst=/usr/share/nginx/html/guide,readonly',
             '--entrypoint',
             'nginx',
             image,
@@ -118,3 +123,14 @@ def test_nginx_http_security_headers_and_host_policy(nginx_probe: str) -> None:
         assert 'X-Permitted-Cross-Domain-Policies: none' in response
         assert 'X-XSS-Protection: 0' in response
         assert response.count('Referrer-Policy: no-referrer') == 1
+
+
+def test_guide_redirects_preserve_public_origin_and_cached_pages_revalidate(nginx_probe: str) -> None:
+    for path in ('/guide', '/guide/intro'):
+        headers = request(nginx_probe, path + '?v=2').lower().splitlines()
+        assert f'location: {path}/?v=2' in headers
+    for path in ('/guide/intro/', '/guide/intro/index.html?v=2'):
+        headers = request(nginx_probe, path).lower()
+        assert 'http/1.1 200' in headers
+        assert 'cache-control: no-cache' in headers
+        assert 'x-content-type-options: nosniff' in headers

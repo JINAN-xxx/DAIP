@@ -116,6 +116,34 @@ ZHIHENG_LOAD_TEST=1 python -m pytest tests/core/test_concurrent_runs_load.py tes
 
 长参数化模块建议进一步按最多25项切分为独立 pytest 进程，保留每批完整的退出状态、调用和清理结果。被内存上限中断的模块应整组复验；只有完整完成的模块才能在同一源码快照的续跑中复用。大文件参数使用简短用例标识，避免把二进制内容展开为数 MB 的节点名。
 
+## Guide 目录与翻页
+
+目录结构、旧链接映射和任务导航由 `frontend/tools/guide.py` 统一生成。正文仍保存在 `frontend/public/guide/` 各篇静态 HTML 中，编辑范围为文章标题至本章翻页之前。新增或合并页面时同步更新 `CHAPTERS` 和 `ALIASES`，保留外部书签引用的章节 ID。导航页 `intro/index.html` 和旧地址跳转页由脚本完全生成。
+
+从仓库根目录执行以下命令，先生成，再检查导航是否一致、文档链接与资源是否存在。重新构建后，Web 镜像直接提供静态文件。
+
+```bash
+python frontend/tools/guide.py
+python frontend/tools/guide.py --check
+python frontend/tests/guide/check.py
+```
+
+浏览器检查使用本机独立的静态服务和 Chromium，验证六章的翻页顺序、旧链接、图文步骤、放大、复制和示例下载。无须启动业务实例。
+
+## 图文教程截图
+
+平台说明的 7 组教程位于 `frontend/public/guide/`。截图脚本读取前端构建产物，在本机临时启动只提供静态文件的预览服务，使用浏览器回归中的演示数据。无需业务登录、真实模型或服务商密钥。请在装有中文字体、Pillow 及 Python Playwright 的环境执行。
+
+```bash
+cd frontend
+npm run build:platform
+python -m playwright install chromium
+python tests/guide/generate.py
+python tests/guide/check.py
+```
+
+脚本在所有场景完成后更新 `public/guide/assets/tutorials/` 的标注图和示例资料，并同步文章中的图片尺寸和放大定位。发布前检查示例中没有真实账号、凭据或私有内容，再重新构建前端。仅修改文字时不需要重拍。
+
 ## 浏览器回归
 
 `frontend/tests/browser/run_regressions.py` 发现所有 `*regressions.py` 中本地声明的测试方法，避免把继承来的同一用例重复计数。默认单进程串行执行；失败保留原始结果，不自动重试。

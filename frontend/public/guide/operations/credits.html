@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>用量与积分管理 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2" aria-current="true">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group" open><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2" aria-current="page">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
+    </aside>
+    <main class="docs-article">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#admin">平台管理</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <h1>用量与积分管理</h1>
+      <p class="lead">先确认平台是否计费，再检查模型价格和成员余额。用一个普通成员账号发起一次对话，按运行编号把供应商用量、积分消费和账户流水对起来。</p>
+      <h2 id="计费状态">确认当前计费状态</h2>
+      <p>进入<strong>用量与调用 → 我的积分</strong>，查看右上角的「积分计费已启用」或「积分计费已停用」。只有超级管理员能使用「计费设置」切换全平台状态。初次启用前先完成下面两步。</p>
+      <ul>
+        <li><strong>停用时</strong>，新调用继续记录供应商返回的 Token，不要求积分余额或模型费率，不新增积分预占或扣费，密钥的 Token、金额和积分预算也暂停校验。身份与资源授权、密钥请求频率、并发限制仍生效。</li>
+        <li><strong>启用时</strong>，平台按已配置的价格预占积分，收到实际用量后结算。账户暂停、缺少费率或可用积分不足都可能阻止新调用。</li>
+      </ul>
+      <p>切换状态只影响新调用。停用前已产生的预占仍按原价格处理，已记录的消费和流水保留。</p>
+      <h2 id="模型费率">为每个调用环节设置价格</h2>
+      <ol>
+        <li>在<strong>模型目录</strong>找到目标模型，点「费率」或从「更多操作」进入「费率配置」。查看需要「模型目录 → 查看」和「模型费率 → 查看」，改价还需「模型费率 → 新增」。</li>
+        <li>对话和向量模型按<strong>积分 / 百万 Token</strong>填写输入、输出和缓存单价。缓存命中是输入的一部分，按缓存单价单独计费。重排模型按<strong>积分 / 检索单元</strong>填写检索单价。</li>
+        <li>如果不收费，勾选「设为免费」。所有单价为零时必须明确标记免费。点「保存价格」，在「价格调整记录」核对新价格和时间。</li>
+      </ol>
+      <p>例如，差旅报销助手用对话模型回答，还会用向量和重排模型检索资料。启用计费前逐一核对这三个模型，包括免费的模型。价格变更只作用于之后受理的调用。</p>
+      <h2 id="用户积分">准备成员余额</h2>
+      <p>进入<strong>用量与调用 → 用户积分</strong>，按用户名或姓名搜索。此页需要「用量与调用 → 查看本人用量」和「积分与额度管理 → 查看全平台用户积分」。部门用量权限单独控制统计范围。</p>
+      <ul>
+        <li>有「发放与扣减」权限时，点「发放」，输入积分数量、操作原因，点「确认发放」。打开「明细 → 积分流水」，核对账户、操作人、变动额和可用余额。</li>
+        <li>「回收」只涉及未消费且未预占的可用积分。有「配置」权限时可单独「暂停」或「恢复」积分账户。暂停会阻止该账户新的积分消费，原有消费仍会结算。</li>
+      </ul>
+      <p>外部应用还可能受密钥的月度积分上限约束。账户余额充足时，若只有某个应用被拒绝，请应用所有者检查<a href="../developers/application-governance.html?v=2">密钥限额和请求诊断</a>。</p>
+      <h2 id="结算验证">切换计费并验证一次结算</h2>
+      <ol>
+        <li>确认费率和余额已备妥。需要切换时，超级管理员打开「计费设置」，调整「启用积分计费」，可填写备注，再点「保存设置」。在用实例只需核对当前状态，无需为了测试反复切换。</li>
+        <li>请测试成员在「对话体验」新建对话，选择已定价的模型，发送一句短问题。记下模型、调用时间和运行编号。</li>
+        <li>回到该成员的积分「明细 → 积分消费」，核对「原始预占」「实际消费」与价格版本。计费开启且用量已确认时，查看「积分流水」核对本次结算。计费关闭时，转到「Token 用量」验证本次消耗。</li>
+      </ol>
+      <p><strong>算例。</strong>假设输入、输出、缓存单价依次为每百万 Token 2、4、0.5 积分。一次成功调用的输入为 1,000 Token，其中 200 命中缓存，输出为 250 Token。实际消费为 <code>(800 × 2 + 200 × 0.5 + 250 × 4) ÷ 1,000,000 = 0.0027</code> 积分。请使用本次调用保存的单价复算。</p>
+      <h2 id="查看用量">按运行编号查看用量</h2>
+      <p>自己的记录在<strong>用量与调用 → Token 用量</strong>。管理人员可从「用户积分」中点击对应成员的「Token 用量」。按调用类型、状态筛选，点「调用详情」核对时间、模型、来源和运行编号。累计 Token 表示消耗量，可用积分表示账户余额。</p>
+      <p>一次助手提问可能产生多条模型调用。核对时分别看检索、回答和摘要等记录。不同入口的付费人和计量字段见<a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>。</p>
+      <h2 id="处理待核对记录">核实未知用量</h2>
+      <ol>
+        <li>「待核算」时先等待执行和结算完成。「待核对」表示缺少确认用量，请用运行编号、时间和模型对照供应商记录。无法确认时保持原状态，已有预占会保留。</li>
+        <li>有「用量核对」权限的人员可在「Token 用量」点击「核对用量」，或从「积分消费」点击「核对」。按表单补齐已核实的输入、输出及缓存 Token，或实际检索单元。未知数值不可填零。</li>
+        <li>仅在确认请求执行前已被拒绝时，才选择「已确认在执行前被拒绝，释放全部预占」。填写核对依据，点「确认核对」，再查同一运行的状态和流水。遇到版本冲突，先关闭窗口并刷新最新记录。</li>
+      </ol>
+      <p>若只需要看本人近期消耗，参阅<a href="../guide/workbench.html?v=2">工作台与个人用量</a>。缺少操作按钮时，先核对<a href="module-permissions.html?v=2#成员验收">账号的有效权限</a>。</p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../operations/module-permissions.html?v=2">← 用户、部门与角色</a>
+        <a rel="next" href="../operations/admin-console.html?v=2">应用治理、存储与审计 →</a>
+      </nav>
+    </main>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#计费状态">确认当前计费状态</a>
+        <a href="#模型费率">为每个调用环节设置价格</a>
+        <a href="#用户积分">准备成员余额</a>
+        <a href="#结算验证">切换计费并验证一次结算</a>
+        <a href="#查看用量">按运行编号查看用量</a>
+        <a href="#处理待核对记录">核实未知用量</a>
+      </nav>
+    </aside>
+  </div>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+</body>
+</html>
