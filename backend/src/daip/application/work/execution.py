@@ -7,7 +7,7 @@ import logging
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid5
 
 from daip.application.execution.admission import AdmissionIdentity
@@ -25,7 +25,16 @@ from daip.modules.models.public import (
     estimate_messages,
     input_budget_for,
 )
-from daip.modules.work.public import ModelTurn, WorkPlanItem, normalize_work_fact, valid_work_summary
+from daip.modules.work.public import (
+    MAX_APPROVAL_ACTIONS,
+    AgentTaskConfiguration,
+    ApprovalDecision,
+    ModelTurn,
+    ToolApproval,
+    WorkPlanItem,
+    normalize_work_fact,
+    valid_work_summary,
+)
 from daip.runtime.contracts import TERMINAL_STATUSES, ClaimedRun, RunError, RunSnapshot, RunStatus
 from daip.shared.errors import AppError
 from daip.shared.platform_permissions import has_capability
@@ -39,6 +48,7 @@ logger = logging.getLogger(__name__)
 SUMMARY_INITIAL_OUTPUT_TOKENS = 2048
 SUMMARY_MAX_AUTO_OUTPUT_TOKENS = 4096
 SUMMARY_OUTPUT_LIMIT = 'work_summary_output_limit'
+MAX_APPROVAL_BYTES = 128 * 1024
 PROMPT = """你是 DAIP 工作空间的任务助手，直接帮助用户理解资料、查询信息、处理文件并自然交流。
 
 【回应当前问题】
@@ -69,6 +79,7 @@ PDF 提取不到文字不等于页面没有内容；必要时说明 OCR 的缺�
 简单任务直接处理；复杂任务按需维护清单，用真实工具结果更新进度。
 每次调用都应推进用户目标；避免重复操作和无关环境排查。明确错误可以有限修正，反复失败且没有进展时说明阻塞。
 不伪造依赖、吞掉异常或擅自改变用户指定的方法来宣称成功。
+用户拒绝某次工具操作后，告知用户该操作未执行。可以用无需该操作的方式继续，不重新发起同一操作的审批。
 生成文件后用 publish_outputs 校验和登记，区分执行成功、文件生成和满足业务要求；结构或预览检查不能替代内容验收。
 根据用户实际要求检查结果；普通问答不需要可下载文件，不把用户未要求的成果列为缺失项。
 成果通过页面文件卡片提供，不重复内部编号、SHA、路径或 API 下载地址。引用公开网页时保留真实来源链接。
@@ -101,6 +112,7 @@ class ExecutionProgress:
     tool_result_tokens: int = 65536
     code_execution_started: bool = False
     waiting_sandbox: bool = False
+    approval: ToolApproval | None = None
 
 
 def _model_completed(result: RunSnapshot, purpose: str) -> bool:
@@ -202,19 +214,29 @@ class WorkAgentExecutor:
                 plan=[WorkPlanItem.model_validate(item) for item in progress.plan],
             )
 
-    async def _consume(self, claim: ClaimedRun, progress: ExecutionProgress) -> None:
+    async def _consume(self, claim: ClaimedRun, progress: ExecutionProgress) -> None:  # noqa: PLR0915
         principal = await self.service.guard(claim)
         binding = ModelBinding.model_validate(claim.payload['binding'])
         selection = skill_selection(claim.payload)
         async with self.context.database.sessions() as session:
             task = await self.context.tasks.detail(session, principal, claim.resource_id)
+        configuration = AgentTaskConfiguration.model_validate(claim.payload['configuration'])
+        approval_tools = frozenset({'execute', 'run_python'})
+        if configuration.approval_mode == 'confirm':
+            approval_tools |= {'write_file'}
+        decisions = cast('dict[str, ApprovalDecision] | None', claim.payload.get('approval_decisions'))
+        sandbox_decision = cast('ApprovalDecision | None', claim.payload.get('sandbox_decision'))
         tools = WorkspaceTools(self.service, claim, principal, progress, self._project)
+        tools.approval_tools = approval_tools
+        tools.approval_decisions = decisions or {}
+        tools.sandbox_decision = sandbox_decision
         tools.search_policy.restore(task.steps, claim.id)
         requested_at = next(
             (item.created_at for item in reversed(task.messages) if item.role == 'user'), task.created_at
         )
         system = (
             PROMPT
+            + ('\n用户已拒绝本轮沙盒操作，请使用剩余能力继续或说明受阻事项。' if sandbox_decision == 'reject' else '')
             + '\n任务目标与资料：\n'
             + json.dumps(
                 {
@@ -325,6 +347,9 @@ class WorkAgentExecutor:
                     keep_tokens=summary.keep_tokens,
                     write_tool_context=tool_context,
                     execution_instructions=EXECUTION_INSTRUCTIONS,
+                    approval_tools=approval_tools,
+                    approval_decisions=decisions,
+                    sandbox_decision=sandbox_decision,
                     tool_available=lambda name: (
                         (name != 'web_search' or tools.search_policy.available)
                         and (name != 'draft_work_schedule' or tools.can_draft_schedule)
@@ -333,6 +358,18 @@ class WorkAgentExecutor:
                 timeout=remaining_seconds(progress.deadline, self.context.policy.run_seconds),
             )
             progress.plan = outcome.plan
+            if outcome.approval is not None:
+                approval = outcome.approval
+                actions = normalize_work_fact(dict(approval.actions))
+                if (
+                    len(actions) > MAX_APPROVAL_ACTIONS
+                    or len(json.dumps(actions, ensure_ascii=False).encode()) > MAX_APPROVAL_BYTES
+                ):
+                    raise AppError('work_approval_too_large', '待确认的操作过多或参数过长，请拆分任务后重试', 422)
+                progress.approval = approval
+                progress.state = 'waiting_approval'
+                progress.text = storage_text(outcome.text)
+                return
             await tools.finalize_outputs()
             progress.state = (
                 'waiting_input'
@@ -567,6 +604,26 @@ class WorkAgentExecutor:
     ) -> None:
         async with self.context.database.sessions.begin() as session:
             await self.context.runs.lock_execution(session, claim.id, claim.attempt_id)
+            if status == 'completed' and progress.approval is not None:
+                current = await self.context.runs.projection(session, claim.id)
+                if current.status == 'cancel_requested':
+                    status, progress.state = 'cancelled', 'cancelled'
+            if status == 'completed' and progress.approval is not None:
+                await self.context.tasks.record_step(
+                    session,
+                    claim.resource_id,
+                    claim.id,
+                    claim.attempt_id,
+                    action_id=f'approval:{claim.id}',
+                    kind='approval',
+                    name='tool_approval',
+                    status='pending',
+                    summary='等待确认操作',
+                    details={
+                        'checkpoint_id': progress.approval.checkpoint_id,
+                        'actions': progress.approval.actions,
+                    },
+                )
             usage = await self.context.runs.aggregate_children(session, claim.id)
             snapshot = await self.context.runs.finish(
                 session,

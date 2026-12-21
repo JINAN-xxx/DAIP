@@ -37,6 +37,7 @@ const names: Record<string, string> = {
   list_files: '查看工作文件',
   publish_outputs: '检查交付成果',
   request_input: '等待补充信息',
+  tool_approval: '操作确认',
   write_todos: '更新任务计划',
   model: '分析任务',
   summary: '整理任务上下文',
@@ -45,7 +46,8 @@ const names: Record<string, string> = {
 const name = (step: WorkStep) =>
   names[step.name] ?? (step.kind === 'model' ? '分析与整理' : '处理任务步骤')
 const progress = computed(() => {
-  if (props.state === 'waiting_sandbox') return workExecutionLabel[props.state]
+  if (props.state === 'waiting_sandbox' || props.state === 'waiting_approval')
+    return workExecutionLabel[props.state]
   if (currentStep.value) return name(currentStep.value)
   if (props.busy) return '正在推进任务'
   return props.state === 'completed' ? '执行过程' : workExecutionLabel[props.state]
@@ -56,6 +58,14 @@ function record(value: unknown): Record<string, unknown> | null {
     : null
 }
 function detail(step: WorkStep): string {
+  const review = record(step.result?.decisions)
+  if (review && step.kind === 'approval') {
+    const choices = Object.values(review)
+    const approved = choices.filter((choice) => choice === 'approve').length
+    if (step.result?.scope === 'sandbox_turn')
+      return approved ? '已授权本轮沙盒操作' : '已拒绝本轮沙盒操作'
+    return `允许 ${approved} 项，拒绝 ${choices.length - approved} 项`
+  }
   const data = record(step.result?.data),
     error = record(step.result?.error),
     snapshot = record(step.result?.snapshot)

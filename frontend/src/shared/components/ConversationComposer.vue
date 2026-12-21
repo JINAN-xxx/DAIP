@@ -20,6 +20,7 @@ const props = withDefaults(
     submitLabel?: string
     stopLabel?: string
     selectingSkills?: boolean
+    expandedPanel?: boolean
   }>(),
   {
     inputLabel: '消息内容',
@@ -35,7 +36,8 @@ const props = withDefaults(
     stopDisabled: false,
     submitLabel: '发送消息',
     stopLabel: '停止生成',
-    selectingSkills: false
+    selectingSkills: false,
+    expandedPanel: false
   }
 )
 const emit = defineEmits<{
@@ -50,6 +52,7 @@ const emit = defineEmits<{
   stop: []
 }>()
 const surface = ref<HTMLElement | null>(null)
+const composer = ref<HTMLElement | null>(null)
 const inputPlaceholder = computed(() => {
   if (!props.shortcuts) return props.placeholder ?? '输入消息，或选择技能开始'
   const base = props.placeholder ?? '发送消息或开始任务…'
@@ -90,13 +93,15 @@ function onKeydown(event: KeyboardEvent): void {
 
 defineExpose({
   focus: () => surface.value?.querySelector('textarea')?.focus(),
-  contains: (node: Node) => surface.value?.contains(node) ?? false
+  contains: (node: Node) => composer.value?.contains(node) ?? false
 })
 </script>
 
 <template>
   <footer
+    ref="composer"
     class="composer"
+    :class="{ 'has-expanded-panel': expandedPanel }"
     @dragover="emit('dragover', $event)"
     @drop="emit('drop', $event)"
     @paste="emit('paste', $event)"
@@ -161,6 +166,14 @@ defineExpose({
   align-self: center;
   padding: 10px var(--chat-gutter, 24px) 12px;
   background: transparent;
+}
+.composer.has-expanded-panel {
+  flex-shrink: 1;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.composer.has-expanded-panel .composer-surface {
+  min-height: 116px;
 }
 .composer-surface {
   display: flex;

@@ -313,7 +313,7 @@ class SkillsUIRegressions(DeveloperBoundary):
         await self.page.goto(self.origin + '/chat')
         composer = self.page.get_by_role('textbox', name='消息内容')
         await composer.fill('不要提前发送')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         search = self.page.get_by_role('combobox', name='搜索技能', exact=True)
         await search.fill('找不到这个技能')
         await search.press('Enter')
@@ -326,7 +326,7 @@ class SkillsUIRegressions(DeveloperBoundary):
     async def test_chat_picker_selection_limit_and_ime_enter(self):
         self.items = [{**self.skill, 'id': f'skill-{index}', 'slug': f'skill-{index}', 'name': f'技能 {index}'} for index in range(6)]
         await self.page.goto(self.origin + '/chat')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         search = self.page.get_by_role('combobox', name='搜索技能', exact=True)
         await expect(self.page.get_by_role('option', name='技能 0', exact=True)).to_be_visible()
         await search.dispatch_event('keydown', {'key': 'Enter', 'isComposing': True})
@@ -346,7 +346,7 @@ class SkillsUIRegressions(DeveloperBoundary):
         await self.page.goto(self.origin + '/chat')
         composer = self.page.get_by_role('textbox', name='消息内容')
         await composer.fill('输入法确认时保留草稿')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         await expect(self.page.get_by_role('option', name='示例技能', exact=True)).to_be_visible()
         await composer.focus()
         await composer.dispatch_event('keydown', {'key': 'Enter', 'keyCode': 229, 'isComposing': False})

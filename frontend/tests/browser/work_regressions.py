@@ -276,7 +276,7 @@ class WorkUIRegressions(DeveloperBoundary):
             await self.respond(route)
 
         await self.page.goto(self.origin+'/work')
-        await expect(self.page.get_by_role('button', name='添加附件', exact=True)).to_be_enabled()
+        await expect(self.page.get_by_role('button', name='添加附件或技能', exact=True)).to_be_enabled()
         goal = self.page.get_by_role('textbox', name='工作目标', exact=True)
         await expect(goal).to_have_attribute('placeholder', '发送消息或开始任务… / 使用技能 @ 添加资料')
         async with self.page.expect_file_chooser() as chooser:
@@ -478,7 +478,7 @@ class WorkUIRegressions(DeveloperBoundary):
         await self.open_task()
         text = self.page.get_by_role('textbox', name='工作消息', exact=True)
         await text.fill('修改报告')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         picker = self.page.locator('.skill-picker-panel')
         await picker.get_by_role('option', name='文档制作', exact=True).click()
         await picker.get_by_role('button', name='收起技能选择', exact=True).click()
@@ -490,7 +490,7 @@ class WorkUIRegressions(DeveloperBoundary):
     async def test_skill_limit_and_mobile_layout_keep_the_composer_usable(self):
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await self.page.goto(self.origin+'/work')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         picker = self.page.locator('.skill-picker-panel')
         for name in ['文档制作', '表格分析', '图表制作', '会议纪要', '数据核对', '报告检查']:
             await picker.get_by_role('option', name=name, exact=True).click()
@@ -499,7 +499,7 @@ class WorkUIRegressions(DeveloperBoundary):
         await picker.get_by_role('combobox', name='搜索技能', exact=True).press('Escape')
         await expect(picker).to_have_count(0)
         self.assertFalse(await self.page.evaluate('document.documentElement.scrollWidth > window.innerWidth'))
-        await expect(self.page.get_by_role('button', name='添加附件', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('button', name='添加附件或技能', exact=True)).to_be_visible()
 
     async def test_running_tool_is_visible_without_expanding_nested_records(self):
         self.task.update(current_run_id='work-run', execution_state='queued')
@@ -883,6 +883,44 @@ class WorkUIRegressions(DeveloperBoundary):
         await (await chooser.value).set_files({'name':'extra.txt','mimeType':'text/plain','buffer':b'x'})
         await expect(self.page.locator('.ant-drawer-open').get_by_text('extra.txt',exact=True)).to_be_visible()
         await expect(self.page.get_by_role('tab',name='资料 1',exact=True)).to_have_attribute('aria-selected','true')
+
+    async def test_approval_card_persists_after_dismissal_and_refresh(self):
+        action = 'a' * 64
+        original = {'client_request_id': 'original-approval', 'message': '运行测试脚本'}
+        prior = {**self.run, 'id': 'approval-run', 'text': ''}
+        self.task['messages'] = [
+            self.message('user', original),
+            self.message('assistant', original, prior),
+        ]
+        self.task.update(execution_state='waiting_approval', version=4)
+        self.task['steps'] = [{
+            'id': 'approval-step', 'run_id': prior['id'], 'action_id': 'approval:approval-run',
+            'kind': 'approval', 'name': 'tool_approval', 'status': 'pending',
+            'summary': '等待确认操作', 'result': None, 'created_at': STAMP, 'updated_at': STAMP,
+            'details': {'actions': {action: {'name': 'run_python', 'arguments': {'code': 'print(42)'}}}},
+        }]
+        await self.open_task()
+        dialog = self.page.get_by_role('region', name='需要操作沙盒')
+        await expect(dialog).to_be_visible()
+        await expect(dialog.get_by_text('print(42)', exact=False)).to_have_count(0)
+        await dialog.get_by_role('button', name='查看详情').click()
+        await expect(dialog.get_by_text('print(42)', exact=False)).to_be_visible()
+        await dialog.get_by_role('button', name='稍后处理').click()
+        await expect(dialog.get_by_role('button', name='允许本轮')).to_have_count(0)
+        await expect(self.page.get_by_role('textbox', name='工作消息')).to_be_disabled()
+        await self.page.get_by_role('button', name='查看待确认操作').click()
+        await expect(dialog).to_be_visible()
+        await self.page.reload()
+        await expect(dialog).to_be_visible()
+        await dialog.get_by_role('button', name='拒绝本轮', exact=True).click()
+        await expect(dialog).to_be_hidden()
+        await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
+        self.assertEqual(self.runs[0]['approval'], {
+            'step_id': 'approval-step', 'scope': 'sandbox_turn', 'decisions': {action: 'reject'},
+        })
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['expected_version'], 4)
+        self.assertEqual(sum(message['role'] == 'user' for message in self.task['messages']), 1)
 
     async def test_failed_task_continue_uses_checkpoint_without_resending_goal(self):
         original = {'client_request_id': 'original-request', 'message': '只制作一次报告'}

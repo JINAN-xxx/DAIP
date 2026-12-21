@@ -284,7 +284,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await expect(self.page.get_by_text('恢复后的完整回复', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('textbox', name='消息内容')).to_be_visible()
         await expect(self.page.get_by_role('navigation', name='主导航', exact=True).get_by_role('link', name='智能助手', exact=True)).to_be_visible()
-        await expect(self.page.get_by_role('button', name='选择技能', exact=True)).to_be_enabled()
+        await expect(self.page.get_by_role('button', name='添加附件或技能', exact=True)).to_be_enabled()
         await self.page.get_by_role('button', name='展开侧栏', exact=True).click()
         await expect(self.page.get_by_text('恢复后的完整回复', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('dialog', name='历史记录', exact=True)).to_be_hidden()

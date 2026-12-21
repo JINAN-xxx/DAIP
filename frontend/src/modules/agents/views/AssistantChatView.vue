@@ -6,10 +6,12 @@ import { AiMessage } from '../../chat/public.ts'
 import { CHAT_FILE_ACCEPT } from '../../../shared/attachmentQueue.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
 import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
-import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
+import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
+import { SkillPicker } from '../../skills/public.ts'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 import MessageActions from '../../../shared/components/MessageActions.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatFileSize } from '../../files/public.ts'
 import AssistantMessageFiles from '../components/AssistantMessageFiles.vue'
 import { formatKnowledgeCitations, preparationFinished } from '../../knowledge/public.ts'
@@ -79,6 +81,16 @@ const {
   removed
 } = useAssistantWorkspace()
 const fileInput = ref<HTMLInputElement | null>(null)
+const composerSurface = ref<InstanceType<typeof ConversationComposer> | null>(null)
+const addPanelOpen = ref(false)
+function openFilePicker(): void {
+  if (!canSend.value || confirmationNeeded.value) return
+  addPanelOpen.value = false
+  fileInput.value?.click()
+}
+watch([agentId, () => selected.value?.id], () => {
+  addPanelOpen.value = false
+})
 const queuedFileBytes = computed(() =>
   queuedFiles.value.reduce((total, file) => total + file.sizeBytes, 0)
 )
@@ -307,10 +319,13 @@ function composerKeydown(event: KeyboardEvent): void {
       </article>
     </section>
     <ConversationComposer
+      ref="composerSurface"
       v-model="draft"
       input-label="发送给助手的消息"
       :placeholder="`向${name}发送消息`"
       :max-rows="7"
+      :expanded-panel="addPanelOpen"
+      :selecting-skills="addPanelOpen"
       :disabled="!canSend || confirmationNeeded"
       :submit-disabled="
         !canSend || (!draft.trim() && !queuedFiles.length) || !fileQueueReady || confirmationNeeded
@@ -371,7 +386,7 @@ function composerKeydown(event: KeyboardEvent): void {
           {{ formatFileSize(queuedFileBytes) }} / 50 MB
         </p>
       </template>
-      <template #tools>
+      <template #before-surface>
         <input
           ref="fileInput"
           type="file"
@@ -381,11 +396,27 @@ function composerKeydown(event: KeyboardEvent): void {
           class="attachment-input"
           @change="chooseFiles"
         />
-        <AttachmentButton
-          aria-label="添加助手附件"
-          title="每条消息附件合计最多50MB，单个文件最大20MiB；图片需要模型支持视觉"
+        <SkillPicker
+          v-model:open="addPanelOpen"
+          :show-skills="false"
+          composer-panel
           :disabled="!canSend || confirmationNeeded"
-          @click="fileInput?.click()"
+          @dismiss="composerSurface?.focus()"
+        >
+          <template #actions>
+            <ConversationAddActions
+              :disabled="!canSend || confirmationNeeded"
+              @attach="openFilePicker"
+            />
+          </template>
+        </SkillPicker>
+      </template>
+      <template #tools>
+        <ConversationAddButton
+          label="添加助手资料"
+          :disabled="!canSend || confirmationNeeded"
+          :open="addPanelOpen"
+          @toggle="addPanelOpen = !addPanelOpen"
         />
       </template>
     </ConversationComposer>

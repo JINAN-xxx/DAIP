@@ -65,7 +65,7 @@ class ChatIdentityRegressions(DeveloperBoundary):
         await expect(retry).to_be_visible()
         await expect(draft).to_have_value('')
         await expect(self.page.locator('.message-row.user').get_by_text('A账号的私有待确认问题', exact=True)).to_be_visible()
-        await self.page.get_by_role('button', name='添加图片或附件', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         await self.page.locator('input[type=file]').set_input_files({
             'name': 'A-private.txt', 'mimeType': 'text/plain', 'buffer': b'private bytes'})
         await expect(self.page.get_by_role('button', name='移除附件：A-private.txt', exact=True)).to_be_visible()
@@ -98,7 +98,7 @@ class ChatIdentityRegressions(DeveloperBoundary):
                 await expect(self.page.get_by_text('A账号的私有正文', exact=True)).to_be_visible()
                 await expect(self.page.get_by_role('button', name='新建对话', exact=True)).to_have_count(0)
                 await expect(self.page.get_by_role('button', name='发送消息', exact=True)).to_have_count(0)
-                await expect(self.page.get_by_role('button', name='添加图片或附件', exact=True)).to_have_count(0)
+                await expect(self.page.get_by_role('button', name='添加附件或技能', exact=True)).to_have_count(0)
                 await expect(self.page.get_by_role('button', name='重新生成', exact=True)).to_have_count(0)
                 await expect(self.page.get_by_role('button', name='复制回复', exact=True)).to_be_visible()
                 await expect(self.page.get_by_role('button', name='赞同', exact=True)).to_have_count(0)

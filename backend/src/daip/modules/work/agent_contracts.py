@@ -10,15 +10,28 @@ from daip.modules.work.base import Input, Version, safe_text
 from daip.modules.work.facts import visible_work_text
 
 MAX_PLAN_DISPLAY_CHARS = 2000
+MAX_APPROVAL_ACTIONS = 100
 
 ExecutionState = Literal[
-    'idle', 'queued', 'running', 'waiting_sandbox', 'waiting_input', 'paused', 'completed', 'failed', 'cancelled'
+    'idle',
+    'queued',
+    'running',
+    'waiting_sandbox',
+    'waiting_input',
+    'waiting_approval',
+    'paused',
+    'completed',
+    'failed',
+    'cancelled',
 ]
+ApprovalMode = Literal['confirm', 'auto']
+ApprovalDecision = Literal['approve', 'reject']
+
 PlanStatus = Literal['pending', 'in_progress', 'completed']
 StepStatus = Literal['pending', 'running', 'succeeded', 'completed', 'failed', 'unknown', 'cancelled']
 
 
-class AgentTaskConfiguration(Input):
+class WorkModelConfiguration(Input):
     model_id: UUID
     skill_slugs: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=5)
 
@@ -28,6 +41,10 @@ class AgentTaskConfiguration(Input):
         if len(value) != len(set(value)):
             raise ValueError('技能不能重复')
         return value
+
+
+class AgentTaskConfiguration(WorkModelConfiguration):
+    approval_mode: ApprovalMode = 'confirm'
 
 
 class CreateAgentTask(AgentTaskConfiguration):
@@ -54,6 +71,7 @@ class UpdateAgentTask(Input):
     goal: Annotated[str, Field(min_length=1, max_length=32000)] | None = None
     status: Literal['active', 'completed', 'archived'] | None = None
     model_id: UUID | None = None
+    approval_mode: ApprovalMode | None = None
     skill_slugs: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=5)
 
     @model_validator(mode='after')
@@ -73,6 +91,20 @@ class UpdateAgentTask(Input):
         return self
 
 
+class DecideWorkApproval(Input):
+    step_id: UUID
+    scope: Literal['action', 'sandbox_turn'] = 'action'
+    decisions: dict[Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')], ApprovalDecision] = Field(
+        min_length=1, max_length=MAX_APPROVAL_ACTIONS
+    )
+
+    @model_validator(mode='after')
+    def consistent_scope(self) -> 'DecideWorkApproval':
+        if self.scope == 'sandbox_turn' and len(set(self.decisions.values())) != 1:
+            raise ValueError('本轮沙盒授权须采用同一决定')
+        return self
+
+
 class AgentTurn(Input):
     client_request_id: UUID
     expected_version: Version
@@ -80,6 +112,8 @@ class AgentTurn(Input):
     file_ids: list[UUID] = Field(default_factory=list, max_length=20)
     resume: bool = Field(default=False, strict=True)
     skill_slugs: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=5)
+
+    approval: DecideWorkApproval | None = None
 
     @model_validator(mode='after')
     def valid_turn(self) -> 'AgentTurn':
@@ -89,6 +123,8 @@ class AgentTurn(Input):
                 raise ValueError('继续执行时沿用原有技能')
             if len(self.skill_slugs) != len(set(self.skill_slugs)):
                 raise ValueError('技能不能重复')
+        if self.approval is not None and (not self.resume or self.file_ids):
+            raise ValueError('确认操作时须沿用原任务资料和配置')
         if self.resume and self.message:
             raise ValueError('继续执行时不应重复发送消息')
         if not self.resume and not self.message:

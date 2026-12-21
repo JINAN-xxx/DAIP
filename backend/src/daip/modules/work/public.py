@@ -1,13 +1,17 @@
 from daip.modules.work.agent import WorkAgentStore
 from daip.modules.work.agent_contracts import (
+    MAX_APPROVAL_ACTIONS,
     AgentTaskConfiguration,
     AgentTurn,
+    ApprovalDecision,
     CreateAgentTask,
+    DecideWorkApproval,
     ExecutionState,
     StepStatus,
     UpdateAgentTask,
     WorkArtifactInfo,
     WorkInputInfo,
+    WorkModelConfiguration,
     WorkModelOption,
     WorkOptions,
     WorkPlanItem,
@@ -39,22 +43,32 @@ from daip.modules.work.schedules import (
     WorkScheduleStore,
 )
 from daip.modules.work.service import MemberSnapshot, WorkService
-from daip.modules.work.toolsets import WORK_CODE_TOOLS, WORK_CODE_TOOLSETS, WORK_CORE_TOOLS, WORK_TOOLSETS
+from daip.modules.work.toolsets import (
+    WORK_CODE_TOOLS,
+    WORK_CODE_TOOLSETS,
+    WORK_CORE_TOOLS,
+    WORK_SANDBOX_APPROVAL_TOOLS,
+    WORK_TOOLSETS,
+)
 from daip.modules.work.workbench import WorkbenchWork
 
 __all__ = [
+    'MAX_APPROVAL_ACTIONS',
     'WORK_CODE_TOOLS',
     'WORK_CODE_TOOLSETS',
     'WORK_CORE_TOOLS',
+    'WORK_SANDBOX_APPROVAL_TOOLS',
     'WORK_TOOLSETS',
     'AddMember',
     'AgentKernelOutcome',
     'AgentTaskConfiguration',
     'AgentTurn',
+    'ApprovalDecision',
     'CheckpointWriter',
     'CreateAgentTask',
     'CreateTask',
     'CreateWorkSchedule',
+    'DecideWorkApproval',
     'ExecutionState',
     'MemberSnapshot',
     'ModelInvoker',
@@ -66,6 +80,7 @@ __all__ = [
     'TaskPage',
     'TaskProgress',
     'TaskSummary',
+    'ToolApproval',
     'ToolAvailability',
     'ToolContextWriter',
     'ToolInvoker',
@@ -77,6 +92,7 @@ __all__ = [
     'WorkAgentStore',
     'WorkArtifactInfo',
     'WorkInputInfo',
+    'WorkModelConfiguration',
     'WorkModelOption',
     'WorkOptions',
     'WorkPlanItem',
@@ -104,6 +120,7 @@ from daip.modules.work.agent_ports import (
     ModelInvoker,
     ModelTurn,
     ProgressWriter,
+    ToolApproval,
     ToolAvailability,
     ToolContextWriter,
     ToolInvoker,

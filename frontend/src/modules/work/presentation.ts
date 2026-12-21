@@ -1,4 +1,10 @@
-import type { WorkExecutionState, WorkInput, WorkTask } from './api/index.ts'
+import type {
+  WorkApprovalMode,
+  WorkApprovalResponse,
+  WorkExecutionState,
+  WorkInput,
+  WorkTask
+} from './api/index.ts'
 
 export function pendingWorkInputs(task: Pick<WorkTask, 'inputs' | 'messages'>): WorkInput[] {
   const sent = new Set(task.messages.flatMap((message) => message.inputFileIds ?? []))
@@ -6,6 +12,7 @@ export function pendingWorkInputs(task: Pick<WorkTask, 'inputs' | 'messages'>): 
 }
 
 export interface WorkDraft {
+  approvalMode?: WorkApprovalMode
   goal: string
   modelId: string | null
   skillSlugs: string[]
@@ -21,6 +28,7 @@ export interface WorkIntent {
   fileIds: string[]
   skillSlugs?: string[]
   resume: boolean
+  approval?: WorkApprovalResponse
 }
 const sameSet = (left: string[], right: string[]) =>
   JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())
@@ -35,6 +43,9 @@ export function nextWorkIntent(
     previous.taskId === input.taskId &&
     previous.message === message &&
     previous.resume === input.resume &&
+    previous.approval?.step_id === input.approval?.step_id &&
+    previous.approval?.scope === input.approval?.scope &&
+    JSON.stringify(previous.approval?.decisions) === JSON.stringify(input.approval?.decisions) &&
     (previous.skillSlugs === undefined) === (input.skillSlugs === undefined) &&
     sameSet(previous.skillSlugs ?? [], input.skillSlugs ?? []) &&
     sameSet(previous.fileIds, input.fileIds)
@@ -58,12 +69,14 @@ export function nextCreateIntent(
     previous &&
     previous.goal === goal &&
     previous.modelId === draft.modelId &&
+    previous.approvalMode === draft.approvalMode &&
     sameSet(previous.skillSlugs, draft.skillSlugs)
   )
     return previous
   return {
     goal,
     modelId: draft.modelId,
+    ...(draft.approvalMode === undefined ? {} : { approvalMode: draft.approvalMode }),
     skillSlugs: [...draft.skillSlugs],
     clientRequestId: createId()
   }
@@ -91,6 +104,7 @@ export const workExecutionLabel: Record<WorkExecutionState, string> = {
   running: '正在执行',
   waiting_sandbox: '等待执行环境',
   waiting_input: '待补充资料',
+  waiting_approval: '待确认操作',
   paused: '已暂停',
   completed: '本轮已完成',
   failed: '执行未完成',

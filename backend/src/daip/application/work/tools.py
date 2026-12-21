@@ -23,8 +23,10 @@ from daip.modules.skills.public import ParsedSkillPackage, SkillRevisionValue
 from daip.modules.work.public import (
     WORK_CODE_TOOLS,
     WORK_CODE_TOOLSETS,
+    WORK_SANDBOX_APPROVAL_TOOLS,
     WORK_TOOLSETS,
     AgentTaskConfiguration,
+    ApprovalDecision,
     StepStatus,
     TaskDetail,
     WorkArtifactInfo,
@@ -89,6 +91,9 @@ class WorkspaceTools:
         self._workspace_run_id: UUID | None = None
         self._mutation_pending = False
         self._lock = asyncio.Lock()
+        self.approval_tools: frozenset[str] = frozenset()
+        self.approval_decisions: dict[str, ApprovalDecision] = {}
+        self.sandbox_decision: ApprovalDecision | None = None
         self.search_policy = SearchPolicy(getattr(self.context.policy, 'web_search_calls', 6))
 
     @property
@@ -338,6 +343,13 @@ class WorkspaceTools:
         async with self._lock:
             return await self._invoke(name, arguments, action_id)
 
+    def _approval_decision(self, name: str, action_id: str) -> ApprovalDecision | None:
+        if action_id in self.approval_decisions:
+            return self.approval_decisions[action_id]
+        if name in WORK_SANDBOX_APPROVAL_TOOLS or (self.sandbox_decision == 'reject' and name in CODE_TOOLS):
+            return self.sandbox_decision
+        return None
+
     async def _invoke(self, name: str, arguments: dict[str, object], action_id: str) -> dict[str, object]:
         groups = arguments.get('groups')
         code = name in CODE_TOOLS or (
@@ -345,16 +357,33 @@ class WorkspaceTools:
             and isinstance(groups, list)
             and any(isinstance(group, str) and group in WORK_CODE_TOOLSETS for group in groups)
         )
-        self.principal = await self.service.guard(self.claim, code=code)
+        decision = self._approval_decision(name, action_id)
+        self.principal = await self.service.guard(self.claim, code=code and decision != 'reject')
         await self._restore_workspace()
         cached = await self._cached_result(name, arguments, action_id)
         if cached is not None:
             if name == 'web_search':
                 self.search_policy.cached(cached)
             return self._shown(name, cached, action_id)
+        if name in self.approval_tools and decision is None:
+            raise AppError('work_approval_required', '此工具调用需要先确认，操作未执行', 409)
         if self.progress.tool_calls >= self.context.policy.tool_calls:
             raise AppError('work_budget_exhausted', '本轮工具调用预算已用完，可以继续任务', 409)
         self.progress.tool_calls += 1
+        if decision == 'reject':
+            result: dict[str, object] = {
+                'success': False,
+                'error': {'code': 'work_approval_rejected', 'message': '用户已拒绝本次操作，操作未执行'},
+            }
+            await self._record(
+                name,
+                arguments,
+                action_id,
+                status='failed',
+                summary='用户拒绝，操作未执行',
+                result=self._confirmed_result(result),
+            )
+            return self._shown(name, result, action_id)
         await self._record(name, arguments, action_id, status='running')
         await self.project(self.claim, self.progress)
         self._mutation_pending = False
@@ -580,7 +609,11 @@ class WorkspaceTools:
         except ValueError:
             raise AppError('invalid_work_schedule', '请输入有效的指令、执行频率和北京时间', 422) from None
         configuration = AgentTaskConfiguration.model_validate(self.claim.payload['configuration'])
-        plan = WorkScheduleConfig(**configuration.model_dump(), **draft.model_dump())
+        plan = WorkScheduleConfig(
+            model_id=configuration.model_id,
+            skill_slugs=configuration.skill_slugs,
+            **draft.model_dump(),
+        )
         return self._success({'schedule_draft': plan.model_dump(mode='json')})
 
     async def _get_current_time(self, _arguments: dict[str, object]) -> dict[str, object]:
@@ -885,6 +918,8 @@ class WorkspaceTools:
         }.get(name, '处理任务')
 
     async def finalize_outputs(self) -> None:
+        if self.sandbox_decision == 'reject':
+            return
         self.principal = await self.service.guard(self.claim)
         await self._restore_workspace()
         code_enabled = has_capability(self.principal, 'work', 'execute_code')

@@ -27,7 +27,7 @@ from langchain_core.runnables import Runnable
 from langchain_core.tools import StructuredTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
-from langgraph.types import Command
+from langgraph.types import Command, interrupt
 from langsmith import tracing_context
 from pydantic import ConfigDict, Field, PrivateAttr, create_model
 
@@ -42,11 +42,14 @@ from daip.modules.models.public import (
 from daip.modules.work.public import (
     WORK_CODE_TOOLS,
     WORK_CORE_TOOLS,
+    WORK_SANDBOX_APPROVAL_TOOLS,
     WORK_TOOLSETS,
     AgentKernelOutcome,
+    ApprovalDecision,
     CheckpointWriter,
     ModelInvoker,
     ProgressWriter,
+    ToolApproval,
     ToolAvailability,
     ToolContextWriter,
     ToolInvoker,
@@ -63,10 +66,16 @@ if TYPE_CHECKING:
     from langgraph.runtime import Runtime
     from langgraph.types import StateSnapshot
 
+
+def _action_key(parent: str | None, call: Mapping[str, Any]) -> str:
+    return hashlib.sha256(json.dumps({'message': parent, 'call': call}, sort_keys=True).encode()).hexdigest()
+
+
 ACTIVE_ACTION: ContextVar[str] = ContextVar('workspace_action', default='')
 FATAL_TOOL_ERRORS = frozenset(
     {
         'forbidden',
+        'work_approval_required',
         'unauthenticated',
         'execution_lost',
         'work_budget_exhausted',
@@ -236,6 +245,9 @@ class _ExecutionContext:
     tool_available: ToolAvailability | None = None
     recovered_toolsets: frozenset[str] = frozenset()
     retried_unavailable_tool: bool = False
+    approval_tools: frozenset[str] = frozenset()
+    approval_decisions: dict[str, ApprovalDecision] | None = None
+    sandbox_decision: ApprovalDecision | None = None
 
 
 class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
@@ -314,7 +326,28 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         return await handler(request.override(system_message=SystemMessage(content=system + correction)))
 
     @hook_config(can_jump_to=['model'])
-    def after_model(self, state: WorkspaceState, runtime: Any) -> dict[str, Any] | None:
+    async def aafter_model(self, state: WorkspaceState, runtime: Any) -> dict[str, Any] | None:
+        last = state['messages'][-1]
+        if isinstance(last, AIMessage) and last.tool_calls:
+            active = self._active_names(state)
+            actions = {
+                _action_key(last.id, call): {'name': call['name'], 'arguments': call['args']}
+                for call in last.tool_calls
+                if call['name'] in self.context.approval_tools
+                and call['name'] in active
+                and (self.context.tool_available is None or self.context.tool_available(call['name']))
+            }
+            if actions:
+                acknowledged = interrupt(actions)
+                if (
+                    acknowledged is not True
+                    or not self.context.approval_decisions
+                    or set(self.context.approval_decisions) != set(actions)
+                ):
+                    raise AppError('work_approval_mismatch', '待确认操作已经变化，请重新提交任务', 409)
+                if self.context.sandbox_decision is not None:
+                    self.context.approval_tools -= WORK_SANDBOX_APPROVAL_TOOLS
+            return None
         if (
             state.get('reviewed')
             or state.get('awaiting_input')
@@ -386,7 +419,7 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
                 ),
                 self.context.schemas,
             )
-        key = hashlib.sha256(json.dumps({'message': parent, 'call': call}, sort_keys=True).encode()).hexdigest()
+        key = _action_key(parent, call)
         token = ACTIVE_ACTION.set(key)
         try:
             if self.context.available_tools and call['name'] not in self._active_names(request.state) and not legacy:
@@ -698,7 +731,7 @@ class WorkspaceKernel:
     def __init__(self, database_url: str) -> None:
         self.checkpoints = CheckpointStore(database_url, 'work_checkpoints')
 
-    async def run(  # noqa: PLR0913 - accepted task settings and native execution callbacks form one boundary
+    async def run(  # noqa: PLR0913, PLR0915 - accepted task settings and native execution callbacks form one boundary
         self,
         *,
         task_id: UUID,
@@ -719,6 +752,9 @@ class WorkspaceKernel:
         write_tool_context: ToolContextWriter | None = None,
         execution_instructions: str = '',
         tool_available: ToolAvailability | None = None,
+        approval_tools: frozenset[str] = frozenset(),
+        approval_decisions: dict[str, ApprovalDecision] | None = None,
+        sandbox_decision: ApprovalDecision | None = None,
     ) -> AgentKernelOutcome:
         planning = TodoListMiddleware(
             system_prompt='复杂任务先维护任务清单；用真实工具结果核对进度。简单问答直接回答。不要提前标记完成。'
@@ -728,6 +764,9 @@ class WorkspaceKernel:
         )
         context.execution_instructions = execution_instructions
         context.tool_available = tool_available
+        context.approval_tools = approval_tools
+        context.approval_decisions = approval_decisions
+        context.sandbox_decision = sandbox_decision
         tools = _tools(context, code_enabled, web_search_enabled)
         context.available_tools = (*tools, *planning.tools)
         model = _WorkspaceModel(invoke_model)
@@ -798,18 +837,31 @@ class WorkspaceKernel:
                     'reviewed': False,
                     'review_note': '',
                 }
+            if approval_decisions is not None and (initial is not None or not saved.interrupts):
+                raise AppError('work_approval_stale', '待确认的执行位置已失效，请重新提交任务', 409)
+            graph_input: dict[str, Any] | Command[Any] | None = (
+                Command(resume=True) if approval_decisions is not None else initial
+            )
             latest_id = checkpoint_id
+            latest_config = config
+            interrupted = False
             with tracing_context(enabled=False):
                 async for mode, data in graph.astream(
-                    cast('InputAgentState | None', initial), config=config, stream_mode=['updates', 'checkpoints']
+                    cast('InputAgentState | Command[Any] | None', graph_input),
+                    config=config,
+                    stream_mode=['updates', 'checkpoints'],
                 ):
-                    if mode != 'checkpoints' or not isinstance(data, dict):
+                    if not isinstance(data, dict):
+                        continue
+                    if mode == 'updates':
+                        interrupted = '__interrupt__' in data or interrupted
                         continue
                     values = data.get('values')
                     checkpoint_config = data.get('config')
                     if not isinstance(values, dict) or not isinstance(checkpoint_config, dict):
                         continue
                     latest = values
+                    latest_config = cast('RunnableConfig', checkpoint_config)
                     plan = tuple(cast('dict[str, object]', item) for item in values.get('todos', []))
                     await write_progress(plan)
                     messages = values.get('messages', [])
@@ -817,8 +869,15 @@ class WorkspaceKernel:
                         isinstance(messages[-1], ToolMessage)
                         or (isinstance(messages[-1], AIMessage) and not messages[-1].tool_calls)
                     ):
-                        latest_id = self.checkpoints.result_checkpoint_id(cast('RunnableConfig', checkpoint_config))
+                        latest_id = self.checkpoints.result_checkpoint_id(latest_config)
                         await write_checkpoint(latest_id)
+            final = await graph.aget_state(latest_config) if interrupted else None
+            approval = None
+            if final is not None:
+                actions = final.interrupts[0].value if len(final.interrupts) == 1 else None
+                if not isinstance(actions, dict) or not actions:
+                    raise AppError('work_approval_unavailable', '无法保存待确认操作', 409)
+                approval = ToolApproval(self.checkpoints.result_checkpoint_id(final.config), actions)
             messages = latest.get('messages', [])
             text = _text(messages[-1]) if messages else ''
             return AgentKernelOutcome(
@@ -826,4 +885,5 @@ class WorkspaceKernel:
                 latest_id,
                 bool(latest.get('awaiting_input')),
                 tuple(cast('dict[str, object]', item) for item in latest.get('todos', [])),
+                approval,
             )

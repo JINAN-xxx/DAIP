@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from daip.modules.models.public import AgentModelMessage, ModelToolCall
+from daip.modules.work.agent_contracts import ApprovalDecision
 
 
 @dataclass(frozen=True)
@@ -17,11 +18,18 @@ class ModelTurn:
 
 
 @dataclass(frozen=True)
+class ToolApproval:
+    checkpoint_id: str
+    actions: dict[str, dict[str, object]]
+
+
+@dataclass(frozen=True)
 class AgentKernelOutcome:
     text: str
     checkpoint_id: str | None
     waiting_input: bool
     plan: tuple[dict[str, object], ...]
+    approval: ToolApproval | None = None
 
 
 ModelInvoker = Callable[[tuple[AgentModelMessage, ...], tuple[dict[str, object], ...], str, str], Awaitable[ModelTurn]]
@@ -65,4 +73,7 @@ class WorkspaceAgentKernel(Protocol):
         write_tool_context: ToolContextWriter | None = None,
         execution_instructions: str = '',
         tool_available: ToolAvailability | None = None,
+        approval_tools: frozenset[str] = frozenset(),
+        approval_decisions: dict[str, ApprovalDecision] | None = None,
+        sandbox_decision: ApprovalDecision | None = None,
     ) -> AgentKernelOutcome: ...

@@ -3,7 +3,7 @@ import { createRequestId } from '../../../shared/requestId.ts'
 import { errorMessage, isAborted, isDefiniteRejection, RequestScope } from '../../../shared/http.ts'
 import type { RunSnapshot } from '../../../shared/stream.ts'
 import * as api from '../api/index.ts'
-import type { UpdateWorkBody, WorkSummary, WorkTask } from '../api/index.ts'
+import type { UpdateWorkBody, WorkApprovalResponse, WorkSummary, WorkTask } from '../api/index.ts'
 import {
   emptyWorkDraft,
   MAX_WORK_FILE_BYTES,
@@ -29,6 +29,7 @@ export interface WorkTurnInput {
   fileIds?: string[]
   skillSlugs?: string[]
   resume?: boolean
+  approval?: WorkApprovalResponse
 }
 export interface WorkUpload {
   id: string
@@ -148,6 +149,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     createDraft.value = {
       goal: intent.goal,
       modelId: intent.modelId,
+      ...(intent.approvalMode === undefined ? {} : { approvalMode: intent.approvalMode }),
       skillSlugs: [...intent.skillSlugs]
     }
     const context = createScope.replace()
@@ -158,6 +160,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
         {
           goal: intent.goal,
           model_id: intent.modelId,
+          ...(intent.approvalMode === undefined ? {} : { approval_mode: intent.approvalMode }),
           skill_slugs: intent.goal ? intent.skillSlugs : [],
           file_ids: [],
           client_request_id: intent.clientRequestId
@@ -257,6 +260,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       task.mode !== 'agent' ||
       !options.canRun(task) ||
       task.status !== 'active' ||
+      (task.executionState === 'waiting_approval' && !input.approval) ||
       runLocked.value ||
       observation.disconnected.value ||
       (!retry && (taskLocks.has(task.taskId) || retryKind.value === 'uncertain'))
@@ -284,7 +288,8 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
             expectedVersion: task.version,
             fileIds: turn.fileIds ?? [],
             ...(turn.skillSlugs === undefined ? {} : { skillSlugs: turn.skillSlugs }),
-            resume: turn.resume ?? false
+            resume: turn.resume ?? false,
+            ...(turn.approval ? { approval: turn.approval } : {})
           },
           createRequestId
         )
@@ -305,7 +310,8 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
           expected_version: intent.expectedVersion,
           file_ids: intent.fileIds,
           ...(intent.skillSlugs === undefined ? {} : { skill_slugs: intent.skillSlugs }),
-          resume: intent.resume
+          resume: intent.resume,
+          ...(intent.approval ? { approval: intent.approval } : {})
         },
         context.signal
       )
@@ -329,7 +335,8 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
             if (!waitingForSlot) intents.delete(task.taskId)
             taskLocks.delete(task.taskId)
             discardPending(task, intent)
-            if (reason.code === 'work_version_conflict') void options.reloadTask(task.taskId)
+            if (['work_version_conflict', 'work_approval_stale'].includes(reason.code))
+              void options.reloadTask(task.taskId)
           } else {
             retryKind.value = 'uncertain'
             const pending = task.messages.find(
@@ -362,7 +369,12 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     const pending = intents.get(task.taskId)
     if (pending) {
       await runMessage(
-        { message: pending.message, fileIds: pending.fileIds, resume: pending.resume },
+        {
+          message: pending.message,
+          fileIds: pending.fileIds,
+          resume: pending.resume,
+          ...(pending.approval ? { approval: pending.approval } : {})
+        },
         true
       )
       return
@@ -378,7 +390,13 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     operation: (task: WorkTask, signal: AbortSignal) => Promise<WorkTask>
   ): Promise<boolean> {
     const task = tasks.currentTask.value
-    if (!task || task.mode !== 'agent' || !options.canEdit(task) || submissionBlocked.value)
+    if (
+      !task ||
+      task.mode !== 'agent' ||
+      !options.canEdit(task) ||
+      task.executionState === 'waiting_approval' ||
+      submissionBlocked.value
+    )
       return false
     const context = mutationScope.replace(),
       parent = tasks.taskScope.current()
@@ -414,6 +432,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     const task = tasks.currentTask.value
     return task?.mode === 'agent' &&
       task.status === 'active' &&
+      task.executionState !== 'waiting_approval' &&
       options.canRun(task) &&
       !submissionBlocked.value
       ? task
