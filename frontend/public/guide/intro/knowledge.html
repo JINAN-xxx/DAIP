@@ -1,56 +1,153 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="以公司报销制度为例，从上传文档开始，验证员工能问到具体规定并找到出处。">
-  <title>搭建知识问答 · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <title>搭建与维护知识库 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="stylesheet" href="../assets/tutorial.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
   <header>
     <div class="bar">
-      <a href="../" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
       <nav aria-label="主导航">
-        <a href="../intro/" aria-current="true">项目介绍</a>
-      <a href="../developers/">开发接入</a>
-      <a href="../mechanisms/">机制详解</a>
+        <a href="../intro/index.html?v=2" aria-current="true">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
       </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-
     </div>
   </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="index.html">认识 DAIP</a><a href="quick-start.html">快速开始</a><a href="models.html">接入模型</a><a href="knowledge.html" aria-current="page">搭建知识问答</a><a href="scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="index.html">认识 DAIP</a><a href="quick-start.html">快速开始</a><a href="models.html">接入模型</a><a href="knowledge.html" aria-current="page">搭建知识问答</a><a href="scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="../operations/admin-console.html">后台管理与审计</a><a href="../operations/module-permissions.html">模块与操作权限</a><a href="../operations/deployment.html">部署与升级参考</a><a href="../operations/lan-access.html">局域网与 HTTPS</a><a href="../operations/workspace-sandbox.html">工作空间执行环境</a><a href="../operations/development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group" open><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2" aria-current="page">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
-    <main>
-      <div class="breadcrumb">
-        <a href="../">DAIP</a><span aria-hidden="true">/</span><a href="./">项目介绍</a><span aria-hidden="true">/</span><span>搭建知识问答</span>
-      <a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
-      <h1>搭建知识问答</h1>
-      <p class="lead">以公司报销制度为例，从上传文档开始，验证员工能问到具体规定并找到出处。</p>
-      <section id="prepare"><h2>创建知识库并加入资料</h2><p>先配置可用的 Embedding 和 Rerank 模型，再创建知识库、上传测试制度文件。等索引构建完成后，使用检索测试验证一条实际问题，例如「餐费报销需要哪些凭证」。</p></section>
-      <section id="assistant"><h2>绑定知识库并测试助手</h2><p>在「智能助手」新建或编辑助手，在「技能与知识」中加入知识库。启用后开始会话，确认回答中的来源编号可以打开对应原文。</p></section>
-      <section id="share"><h2>让团队访问</h2><p>知识库所有者可以通过邀请共享资料，并授予维护权限。要通过助手广场向团队开放问答，提交上架申请，由审批者确认可见范围。</p></section>
-      <section class="reading" id="sources"><h2>相关文档</h2><ul class="sources"><li><a href="../guide/knowledge-sharing.html">知识库共享与维护 ↗</a></li><li><a href="../guide/assistant-conversations.html">智能助手会话 ↗</a></li><li><a href="../guide/knowledge-retrieval.html">检索和重排策略 ↗</a></li></ul></section>
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="./models.html">← 接入模型</a>
-
+    <main class="docs-article walkthrough">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#resources">配置团队资源</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <div class="tour-heading"><h1>搭建与维护知识库</h1><div class="tour-downloads"><a href="../assets/tutorials/差旅报销制度.pdf" download>下载示例制度</a></div></div>
+      <p class="lead">下载示例制度，验证能否找到报销时限。完成前 3 步即可检索。只有同事需要直接查阅库内资料时，才需要发出第 4 步的邀请。</p>
+      <p>先确认账号有新建知识库、导入资料和检索权限。请管理员<a href="models.html?v=2">接入并启用向量模型和重排模型</a>，再到「资源 → 知识库」列表右上角的「更多操作 → 默认配置」选定这两个模型。</p>
+      <div class="tour" id="prepare" data-finish="#share" data-cta="管理成员">
+        <section class="tour-step" id="kb-create">
+          <h3>创建知识库</h3>
+          <p>打开<strong>资源 → 知识库 → 新建知识库</strong>。输入「团队差旅报销制度」，在描述中说明资料用途，点击「保存」。</p>
+          <a class="tour-image" href="../assets/tutorials/kb-create.webp" target="_blank" rel="noopener" aria-label="放大截图，创建知识库">
+            <img src="../assets/tutorials/kb-create.webp" width="1200" height="656" data-focus="0.907,0.885" alt="创建知识库窗口，示例名称和描述已填写，右下角为保存按钮。" decoding="async">
+          </a>
+        </section>
+        <section class="tour-step" id="kb-upload">
+          <h3>添加资料</h3>
+          <p>打开新建的库，点击<strong>添加资料</strong>。先选存放位置，再选择「差旅报销制度.pdf」，点击「添加并自动处理」。</p>
+          <a class="tour-image" href="../assets/tutorials/kb-upload.webp" target="_blank" rel="noopener" aria-label="放大截图，添加资料">
+            <img src="../assets/tutorials/kb-upload.webp" width="1280" height="1048" data-focus="0.861,0.919" alt="添加资料窗口中的示例 PDF 和添加并自动处理按钮。" loading="lazy" decoding="async">
+          </a>
+          <p>平台先解析正文，再生成检索索引。回到「资料」查看文件状态，等「处理中」变为「可用」再检索。处理资料会产生模型用量。</p>
+        </section>
+        <section class="tour-step" id="kb-query">
+          <h3>验证检索</h3>
+          <p>切换到<strong>检索测试</strong>，输入下面的问题，点击「检索」。查看命中的文档和片段，再点击文件名打开原文。</p>
+          <div class="tour-prompt"><span>出差结束后，多久内需要提交报销申请？</span></div>
+          <a class="tour-image" href="../assets/tutorials/kb-query.webp" target="_blank" rel="noopener" aria-label="放大截图，验证检索">
+            <img src="../assets/tutorials/kb-query.webp" width="1824" height="1036" data-focus="0.145,0.831" alt="检索测试返回制度片段，文件名可打开原文。" loading="lazy" decoding="async">
+          </a>
+          <p>示例原文应写明「出差结束后 10 个工作日内」。还要核对文件名和条款是否来自当前有效的制度。如果只需要让同事提问，可直接<a href="#assistant">绑定助手</a>。</p>
+        </section>
+        <section class="tour-step" id="kb-share">
+          <h3>邀请成员</h3>
+          <p>需要同事直接查阅资料时，由有共享权限的所有者点击<strong>共享 → 生成一次性邀请链接</strong>，私下发给指定成员。链接 24 小时内有效，由第一位登录并确认接受的人领取。</p>
+          <a class="tour-image" href="../assets/tutorials/kb-share.webp" target="_blank" rel="noopener" aria-label="放大截图，邀请成员">
+            <img src="../assets/tutorials/kb-share.webp" width="1280" height="888" data-focus="0.178,0.580" alt="共享窗口中的生成一次性邀请链接按钮，未创建实际链接。" loading="lazy" decoding="async">
+          </a>
+          <p>请对方登录后确认加入，在「知识库 → 与我共享」打开该库，检索同一个问题并核对原文。加入后可按权限检索、查看和下载库内资料。</p>
+        </section>
+      </div>
+      <section class="tour-follow">
+        <h2 id="assistant">只提供问答服务</h2>
+        <p>在<a href="../guide/agent-configuration.html?v=2#agent-knowledge">助手的「技能与知识」</a>中绑定已验证的知识库，保存后用相同问题调试。启用后，从「我的助手 → 更多操作 → 使用」<a href="../guide/agent-configuration.html?v=2#agent-debug">验证个人会话</a>。</p>
+        <p>要让同事使用，由助手创建者按条件<a href="../guide/agent-configuration.html?v=2#agent-publish">申请上架</a>。审批通过后，请范围内的成员从<a href="../guide/assistant-conversations.html?v=2">助手广场</a>提问。允许展示来源时，成员可以看到命中文件名和引用片段。查看完整原文或下载文件仍需知识库权限。</p>
+      </section>
+      <h2 id="kb-troubleshooting">从资料状态查到原文</h2>
+      <ul>
+        <li id="kb-parse"><strong>处理失败。</strong>看文件下方的错误提示。扫描件可先做文字识别，确认能复制出正文。格式无法识别时，转换格式再添加。解析服务恢复后，可对失败的资料点「重试处理」。</li>
+        <li><strong>资料可用但没有命中。</strong>先核对原文，换用条款中的关键词检索。检查切片是否拆散了问题与答案，再检查重排模型。重排失败时不会直接返回未经重排的结果。</li>
+        <li><strong>检索正确，助手却没引用。</strong>检查助手绑定的库、最大召回片段数和已保存的提示词。只有广场回答不一致时，再检查上架版本及来源展示授权。</li>
+      </ul>
+      <h2 id="share">维护资料和管理成员</h2>
+      <p>所有者可在「共享 → 已授权成员」把同事设为维护人。维护人仍需相应的账号权限，才能增删资料、调整知识库设置或重新处理资料。</p>
+      <p>更换向量模型或调整切片设置后，按页面提示确认重新处理。新索引建成前保留原有可用索引。看到「处理失败（旧索引可用）」时，检索到的仍可能是旧内容。仅更换重排模型无需重建索引。更新后再用同一个问题核对原文。</p>
+      <p>未领取的链接可点「撤销邀请」，关闭窗口不会撤销邀请。已加入的成员可点「撤销维护」降为只读，或点「移除成员」取消直接访问。再请对方重新打开知识库，确认权限符合预期。</p>
+      <section class="reading" id="sources">
+        <h2>继续操作</h2>
+        <p><a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a> · <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a></p>
+      </section>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../intro/models.html?v=2">← 接入与验证模型</a>
+        <a rel="next" href="../guide/agent-configuration.html?v=2">创建与发布智能助手 →</a>
       </nav>
     </main>
     <aside class="toc">
       <nav aria-label="本页目录">
         <strong>本页目录</strong>
-        <a href="#prepare">创建知识库并加入资料</a>
-        <a href="#assistant">绑定知识库并测试助手</a>
-        <a href="#share">让团队访问</a>
-        <a href="#sources">相关文档</a>
+        <a href="#kb-create">创建知识库</a>
+        <a href="#kb-upload">添加资料</a>
+        <a href="#kb-query">验证检索</a>
+        <a href="#kb-share">邀请成员</a>
+        <a href="#assistant">只提供问答服务</a>
+        <a href="#kb-troubleshooting">从资料状态查到原文</a>
+        <a href="#share">维护资料和管理成员</a>
+        <a href="#sources">继续操作</a>
       </nav>
     </aside>
   </div>
-<script src="../assets/docs-nav.js" defer></script>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+  <script src="../assets/tutorial.js?v=2" defer></script>
 </body>
 </html>

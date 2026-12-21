@@ -10,6 +10,7 @@ import pytest_asyncio
 import uvicorn
 from sqlalchemy import text
 
+from daip.api.main import HTTP_KEEP_ALIVE_SECONDS
 from tests.core.integration.test_chat_runs import admit
 
 
@@ -18,7 +19,9 @@ async def tcp_server(app: object) -> AsyncIterator[tuple[uvicorn.Server, str]]:
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
     listener.listen()
-    server = uvicorn.Server(uvicorn.Config(app, lifespan='off', log_level='error'))
+    server = uvicorn.Server(
+        uvicorn.Config(app, lifespan='off', timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS, log_level='error')
+    )
     serving = asyncio.create_task(server.serve(sockets=[listener]))
     try:
         deadline = monotonic() + 3

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>创建与发布智能助手 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="stylesheet" href="../assets/tutorial.css?v=2">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2" aria-current="true">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group" open><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2" aria-current="page">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
+    </aside>
+    <main class="docs-article walkthrough">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#resources">配置团队资源</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <div class="tour-heading">
+        <h1>创建与发布智能助手</h1>
+        <div class="tour-downloads"><a href="../assets/tutorials/差旅报销制度.pdf" download>下载示例制度</a></div>
+      </div>
+      <p class="lead">用示例制度搭建一个差旅报销助手。完成前 6 步即可自用。需要让同事从广场使用时选<a href="#agent-publish">第 7 步</a>，对接业务系统时选<a href="#agent-api">第 8 步</a>。这两种方式可以独立配置。</p>
+      <p>开始前，确认有可用的<a href="../intro/models.html?v=2">对话模型</a>，并将上方 PDF 加入<a href="../intro/knowledge.html?v=2">团队差旅报销制度</a>知识库。用「检索测试」找到报销时限后再配置助手。仅供本人测试时，无需邀请知识库成员。</p>
+      <div class="tour tour-extended" id="create" data-finish="../developers/agent-api.html?v=2#api-example" data-cta="验证调用">
+        <section class="tour-step" id="agent-new">
+          <h3>新建助手</h3>
+          <p>打开<strong>应用 → 智能助手 → 我的助手</strong>，点击右上角的「新建智能助手」。如果团队已有合适的助手，可以直接<a href="assistant-conversations.html?v=2">从助手广场使用</a>。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-new.webp" target="_blank" rel="noopener" aria-label="放大截图，我的助手页签中的新建智能助手按钮">
+            <img src="../assets/tutorials/agent-new.webp" width="1712" height="388" data-focus="0.835,0.227" alt="我的助手页签中的新建智能助手按钮" decoding="async">
+          </a>
+        </section>
+        <section class="tour-step" id="agent-basic">
+          <h3>基本信息</h3>
+          <p>名称填<strong>差旅报销助手</strong>，描述填「核对差旅报销凭证，查询申请时限。」欢迎语可写「我可以帮你查阅《团队差旅报销制度》，核对报销凭证和提交时限。」</p>
+          <a class="tour-image" href="../assets/tutorials/agent-basic.webp" target="_blank" rel="noopener" aria-label="放大截图，智能助手名称、描述和欢迎语的填写示例">
+            <img src="../assets/tutorials/agent-basic.webp" width="1528" height="1006" data-focus="0.500,0.401" alt="智能助手名称、描述和欢迎语的填写示例" loading="lazy" decoding="async">
+          </a>
+          <p class="tour-note">欢迎语在打开对话时展示给用户。需要模型遵守的规则写在下一步的系统提示词中。</p>
+        </section>
+        <section class="tour-step" id="agent-prompt">
+          <h3>提示词</h3>
+          <p>点击「提示词」，把下面的内容填入<strong>系统提示词</strong>。换成其他业务时，请同时修改助手职责、资料范围和查不到依据时的处理方式。</p>
+          <div class="tour-prompt"><span>你是差旅报销助手。只依据提供的制度资料回答。
+先给出结论，再列出需要的凭证和提交时限。
+资料没有说明的内容，请明确说「现有制度未说明」，建议向财务人员确认。不要编造金额、日期或条款。</span></div>
+          <a class="tour-image" href="../assets/tutorials/agent-prompt.webp" target="_blank" rel="noopener" aria-label="放大截图，填写系统提示词，明确依据、回答格式和资料缺失时的处理方式">
+            <img src="../assets/tutorials/agent-prompt.webp" width="1528" height="652" data-focus="0.500,0.646" alt="填写系统提示词，明确依据、回答格式和资料缺失时的处理方式" loading="lazy" decoding="async">
+          </a>
+        </section>
+        <section class="tour-step" id="agent-knowledge">
+          <h3>技能与知识</h3>
+          <p>在「技能与知识」选择<strong>团队差旅报销制度</strong>，确认已显示可用的重排模型。本例技能留空。要复用固定的操作方法，可选择最多 5 个<a href="skills.html?v=2">已启用的技能</a>。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-knowledge.webp" target="_blank" rel="noopener" aria-label="放大截图，选择团队差旅报销制度并核对重排模型和最大召回片段数">
+            <img src="../assets/tutorials/agent-knowledge.webp" width="1528" height="1140" data-focus="0.500,0.470" alt="选择团队差旅报销制度并核对重排模型和最大召回片段数" loading="lazy" decoding="async">
+          </a>
+          <p class="tour-note">最大召回片段数先保留 8。可设为 1 至 15，表示所有知识库合并重排后用于回答的片段总数。找不到资料时，先用<a href="../intro/knowledge.html?v=2#kb-query">检索测试</a>核对原文。</p>
+        </section>
+        <section class="tour-step" id="agent-model">
+          <h3>模型参数</h3>
+          <p>在「模型与调用」选择<strong>日常助手</strong>或其他已启用的对话模型。示例中温度为 0.7，最大输出为 2,048 Token。确认没有校验提示后，点击页面右上角的<strong>保存</strong>。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-model.webp" target="_blank" rel="noopener" aria-label="放大截图，对话模型、温度、最大输出 Token 和选填的 API 应用">
+            <img src="../assets/tutorials/agent-model.webp" width="1528" height="816" data-focus="0.500,0.364" alt="对话模型、温度、最大输出 Token 和选填的 API 应用" loading="lazy" decoding="async">
+          </a>
+          <p class="tour-note">温度影响回答的随机性。最大输出限制单次回复长度，不能超过所选模型的上限。本人使用或申请上架时，API 应用可以留空。</p>
+        </section>
+        <section class="tour-step" id="agent-debug">
+          <h3>调试启用</h3>
+          <p>保存后，在编辑页的<strong>配置调试</strong>里发送下面的问题。修改配置后要再次保存，才能测试新内容。</p>
+          <div class="tour-prompt"><span>差旅报销需要哪些凭证？出差后多久内要提交？</span></div>
+          <a class="tour-image" href="../assets/tutorials/agent-debug.webp" target="_blank" rel="noopener" aria-label="放大截图，核对配置调试的回答后点击启用">
+            <img src="../assets/tutorials/agent-debug.webp" width="1986" height="1222" data-focus="0.936,0.094" alt="核对配置调试的回答后点击启用" loading="lazy" decoding="async">
+          </a>
+          <ol>
+            <li><strong>核对有依据的回答。</strong>应提到差旅审批单、交通票据、住宿发票，以及出差结束后 10 个工作日的时限。展开来源，核对「差旅报销制度.pdf」中的住宿明细要求。</li>
+            <li><strong>再问一个资料没写的问题。</strong>例如「住宿费每晚最多报销多少钱？」示例没有规定金额上限，助手应回答「现有制度未说明」，并建议向财务人员确认。</li>
+            <li><strong>启用并验证本人会话。</strong>两项均符合预期后点「启用」。回到「我的助手」，从卡片的「更多操作 → 使用」开启正式对话。先问「差旅报销需要哪些凭证？」，再问「那要在几天内提交？」检查助手能否接续上文，再从历史记录重新打开会话。</li>
+          </ol>
+          <p class="tour-note">仅供本人使用时，到这里就完成了。需要共享时再选<a href="#agent-publish">团队上架</a>或<a href="#agent-api">API 接入</a>。</p>
+        </section>
+        <section class="tour-step" id="agent-publish">
+          <h3>团队上架</h3>
+          <p>在「我的助手 → 更多操作」选择<strong>申请上架</strong>。本例建议可见范围选「财务部」，申请理由可写「供财务部同事核对差旅报销凭证和提交时限，便于统一答复」。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-publish.webp" target="_blank" rel="noopener" aria-label="放大截图，填写上架理由，确认建议可见范围和知识库检索授权">
+            <img src="../assets/tutorials/agent-publish.webp" width="960" height="956" data-focus="0.500,0.711" alt="填写上架理由，确认建议可见范围和知识库检索授权" loading="lazy" decoding="async">
+          </a>
+          <p>绑定的知识库须归申请人所有、采用库级资料权限，且申请人有检索权限。核对允许检索的库，再确认允许指定范围内的用户通过助手检索。勾选「允许展示来源」会展示命中文档名和引用片段。完整原文和下载仍需知识库授权。</p>
+          <details class="tour-detail">
+            <summary>审批人如何处理申请</summary>
+            <p>有「上架审批」权限的人员从智能助手页顶部进入「上架审批」。同时拥有申请权限时，从「上架管理」进入。展开申请，核对提示词、知识库和来源展示设置，确认最终的「广场可见范围」后点「批准上架」。不符合要求时填写意见后驳回。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-review.webp" target="_blank" rel="noopener" aria-label="放大截图，审批人确认广场可见范围并批准上架">
+            <img src="../assets/tutorials/agent-review.webp" width="1280" height="1414" data-focus="0.231,0.924" alt="审批人确认广场可见范围并批准上架" loading="lazy" decoding="async">
+          </a>
+          </details>
+          <p><strong>请成员验收。</strong>让范围内有助手使用权限的同事从<a href="assistant-conversations.html?v=2">助手广场</a>打开该助手，提同一个问题。如已允许展示来源，再核对文档名和片段。请范围外的成员确认广场中看不到该助手。</p>
+        </section>
+        <section class="tour-step" id="agent-api">
+          <h3>API 接入</h3>
+          <p>向业务系统开放调用时，无需先上架。确认助手已启用，在「模型与调用 → API 应用」中选择本人名下已启用的应用，例如「差旅问答服务」。也可以点加号新建应用，再点<strong>保存</strong>。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-bind.webp" target="_blank" rel="noopener" aria-label="放大截图，在模型与调用中绑定自己的 API 应用">
+            <img src="../assets/tutorials/agent-bind.webp" width="1528" height="816" data-focus="0.465,0.872" alt="在模型与调用中绑定自己的 API 应用" loading="lazy" decoding="async">
+          </a>
+          <p>打开右上角的<strong>API 说明</strong>，复制调用端点 <code>/v1/agents/{agent_id}/chat/completions</code> 的完整地址。在「应用访问密钥」确认名称和额度后点「创建密钥」。快捷签发只授权当前助手，密钥长期有效。</p>
+          <a class="tour-image" href="../assets/tutorials/agent-api.webp" target="_blank" rel="noopener" aria-label="放大截图，在 API 说明中为差旅报销助手创建专用密钥">
+            <img src="../assets/tutorials/agent-api.webp" width="1488" height="446" data-focus="0.910,0.673" alt="在 API 说明中为差旅报销助手创建专用密钥" loading="lazy" decoding="async">
+          </a>
+          <p>明文只显示一次，请保存在服务端。需要有效期或组合授权时，到<a href="../developers/index.html?v=2">开发接入 → 访问密钥</a>选择「智能体调用」并指定该助手。只授予「模型调用」的密钥无法调用助手。</p>
+          <p id="api-example"><a href="../developers/agent-api.html?v=2#api-example"><strong>复制 Python 示例，验证首次调用和续聊 →</strong></a> 两次请求应返回同一个会话编号和两段回复。再到对应应用的调用记录核对结果。</p>
+        </section>
+      </div>
+      <section class="tour-follow" id="help">
+        <h2>遇到问题</h2>
+        <details class="tour-detail"><summary>找不到新建、调试或启用按钮</summary>
+          <p>先进入「我的助手」，确认是本人创建的配置。请管理员核对「新增助手配置」「编辑助手配置」「草稿调试」「启停助手」和「使用」权限。申请上架和审批分别授权。<a href="../operations/module-permissions.html?v=2">查看用户、部门与角色</a></p>
+        </details>
+        <details class="tour-detail"><summary>助手答错了，或者没有显示来源</summary>
+          <p>先用同一个问题在知识库检索。没有命中时，检查<a href="../intro/knowledge.html?v=2#kb-troubleshooting">资料处理、切片和重排模型</a>。如果检索正确，核对助手绑定的库和提示词，保存后重试。只有广场内容不一致时，核对已审批的版本和来源展示设置。</p>
+        </details>
+        <details class="tour-detail"><summary>同事看不到助手，或仍在使用旧配置</summary>
+          <p>在「我的上架申请」或「上架申请」查看审批结果。若被驳回，按意见修改后重新申请。若已批准，确认助手已启用，再核对审批人确定的部门范围和成员的使用权限。</p>
+        </details>
+        <details class="tour-detail"><summary>无法签发密钥或调用失败</summary>
+          <p>确认应用已启用并绑定当前助手。签发需有开发接入的「签发 Key」和助手使用权限，调用还需「API 调用」权限。检查密钥的应用归属、有效期、助手授权和可用额度。若启用了积分计费，请管理员确认对话、向量和重排模型的<a href="../operations/credits.html?v=2">费率和可用积分</a>。遇到 429 时先核对限流提示和服务商配额。</p>
+        </details>
+      </section>
+      <section id="maintain">
+        <h2>修改和停用</h2>
+        <p>修改前留存原提示词和参数。已启用助手保存后，本人下次使用和 API 调用会采用新配置，请新建会话复验。广场仍使用已批准的配置。要更新广场内容，从「更多操作 → 申请更新」重新提交审批。</p>
+        <p>只停止团队共享时选「下架广场」。只关闭外部调用时撤销对应密钥。若密钥还授权了其他服务，请先迁移这些调用。需要暂停所有新调用时停用助手，重新启用前检查广场范围和仍有效的密钥。</p>
+      </section>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../intro/knowledge.html?v=2">← 搭建与维护知识库</a>
+        <a rel="next" href="../guide/skills.html?v=2">安装与发布技能 →</a>
+      </nav>
+    </main>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#agent-new">新建助手</a>
+        <a href="#agent-basic">基本信息</a>
+        <a href="#agent-prompt">提示词</a>
+        <a href="#agent-knowledge">技能与知识</a>
+        <a href="#agent-model">模型参数</a>
+        <a href="#agent-debug">调试启用</a>
+        <a href="#agent-publish">团队上架</a>
+        <a href="#agent-api">API 接入</a>
+        <a href="#help">遇到问题</a>
+        <a href="#maintain">修改和停用</a>
+      </nav>
+    </aside>
+  </div>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+  <script src="../assets/tutorial.js?v=2" defer></script>
+</body>
+</html>

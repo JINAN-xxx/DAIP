@@ -4,41 +4,149 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>局域网与 HTTPS · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
-  <header><div class="bar">
-    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
-    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2" aria-current="true">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-  </div></header>
+    </div>
+  </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="admin-console.html">后台管理与审计</a><a href="module-permissions.html">模块与操作权限</a><a href="deployment.html">部署与升级参考</a><a href="lan-access.html" aria-current="page">局域网与 HTTPS</a><a href="workspace-sandbox.html">工作空间执行环境</a><a href="development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="admin-console.html">后台管理与审计</a><a href="module-permissions.html">模块与操作权限</a><a href="deployment.html">部署与升级参考</a><a href="lan-access.html" aria-current="page">局域网与 HTTPS</a><a href="workspace-sandbox.html">工作空间执行环境</a><a href="development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group" open><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2" aria-current="page">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
     <main class="docs-article">
-      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>平台管理与运维</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#ops">部署运维</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
       <h1>局域网与 HTTPS</h1>
-      <p>其他电脑通过服务器的局域网 IP 和网页端口访问，例如 <code>http://&lt;服务器局域网 IP&gt;:19080</code>。页面、API、流式响应和下载使用同一入口；浏览器中的 <code>localhost</code> 指访问设备本身。</p>
-<p>HTTP 局域网地址与本机回环地址的浏览器权限不同。当前前端统一使用：</p>
-<ul>
-<li><code>frontend/src/shared/requestId.ts</code>：优先使用浏览器 UUID 接口，不可用时由 <code>crypto.getRandomValues</code> 生成 UUID。重试沿用业务流程冻结的原请求编号。</li>
-<li><code>frontend/src/shared/clipboard.ts</code>：优先使用现代剪贴板接口，不可用或被拒绝时使用选中文本复制，并恢复原来的焦点和选区。失败时保留手动复制提示。</li>
-<li><code>frontend/src/shared/markdownClipboard.ts</code>：补充 Markdown 代码块在 HTTP 地址下的复制。</li>
-<li>ESLint 禁止业务组件直接调用上述受限浏览器接口，避免新功能只在本机地址下可用。</li>
-</ul>
-<p>登录 Cookie、资源权限和服务端来源检查继续生效。浏览器密码保存能力仍由安全上下文和浏览器自身控制；平台不通过本地存储保存账号密码来替代它。</p>
-<p>源码模式的入口由 <code>dev.sh</code>、<code>deploy/core/compose.source.yaml</code> 和本机可选的 <code>deploy/core/.source/compose.lan.yaml</code> 组成。入口监听地址、Windows/WSL 转发与防火墙共同决定其他设备能否连接。浏览器能力兼容性通过，不等于已经从另一台物理设备验证网络入口。</p>
-<p>局域网回归使用显式的 <code>PLATFORM_BROWSER_URL</code>。测试剪贴板时，<code>PLATFORM_CLIPBOARD_READER_URL</code> 可指向同一测试服务器的回环或 HTTPS 页面，仅用于读取测试结果，不给被测 HTTP 页面注入剪贴板接口。浏览器测试中的 API 夹具与真实后端链路测试分别记录。</p>
-
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="deployment.html">← 部署与升级参考</a>
-        <a href="workspace-sandbox.html">工作空间执行环境 →</a>
+      <p class="lead">让其他电脑通过同一个地址登录、上传资料、接收流式回复并下载文件。请先在服务器上确认<a href="deployment.html?v=2#服务验收">平台已就绪</a>，然后准备一台真实的客户端电脑做验收。</p>
+      <h2 id="局域网与-https">确定浏览器入口</h2>
+      <p>假设服务器局域网地址为 <code>192.168.10.20</code>，网页端口为 <code>19080</code>。另一台电脑应打开 <code>http://192.168.10.20:19080</code>。客户端地址栏里的 <code>127.0.0.1</code> 和 <code>localhost</code> 都指向客户端自己。</p>
+      <p>在实例原有的环境文件中修改下列项。以下为受控内网临时 HTTP 测试示例，请换成实际地址。HTTP 不加密登录和业务数据，正式使用请配置 HTTPS。</p>
+      <pre><code class="language-dotenv">CORE_WEB_BIND=0.0.0.0
+CORE_WEB_PORT=19080
+CORE_WEB_ALLOWED_HOST=192.168.10.20
+CORE_ALLOWED_ORIGINS=["http://192.168.10.20:19080"]
+CORE_COOKIE_SECURE=false
+</code></pre>
+      <ul>
+        <li><code>CORE_WEB_BIND</code> 决定监听的网卡。新实例初始化为 <code>0.0.0.0</code>，即所有可用网卡。按需只绑定指定网卡，并用防火墙限制允许访问的网段。</li>
+        <li><code>CORE_WEB_ALLOWED_HOST</code> 可选，填一个固定 IP 或域名，不带协议、路径和端口。设置后只接受该主机名及其带网页端口的形式。用本机回环地址测试也要带正确的 Host。</li>
+        <li><code>CORE_ALLOWED_ORIGINS</code> 使用 JSON 数组，填浏览器实际访问的协议、主机和非默认端口。若将网页端口改为 80，HTTP 来源写成 <code>http://192.168.10.20</code>。修改来源不会自动放行其他 Host。</li>
+      </ul>
+      <p>修改配置后，沿用原来的项目名、环境文件、镜像来源和服务组合重新创建相关服务。标准 HTTP 镜像部署可执行以下命令。使用 HTTPS 组合的实例请直接使用下节的组合命令。</p>
+      <pre><code class="language-bash">./deploy.sh config --quiet
+./deploy.sh up
+./deploy.sh ps
+</code></pre>
+      <h2 id="启用-https">选择 HTTPS 入口</h2>
+      <p>内网可使用由内部 DNS 解析的域名，例如 <code>ai.example.com</code>。服务器证书要覆盖实际访问的域名或 IP，服务器保存证书链和私钥。一般的 HTTPS 访问只要求客户端信任签发机构。使用内部 CA 时，为电脑和调用程序的信任库安装对应 CA 证书，服务器私钥始终留在服务端。</p>
+      <h3 id="反向代理">方式一 · 使用现有反向代理</h3>
+      <p>由可信代理处理 TLS，将网页、<code>/api</code>、<code>/v1</code>、下载和流式响应转发到同一个 Web 服务。保留与配置相符的 Host，关闭流式响应缓冲，给长连接留出足够的读取时间。将平台 HTTP 端口限制在代理可访问的范围。</p>
+      <p>例如对外使用 <code>https://ai.example.com</code> 时，把 <code>CORE_WEB_ALLOWED_HOST</code> 设为 <code>ai.example.com</code>，<code>CORE_ALLOWED_ORIGINS</code> 设为 <code>["https://ai.example.com"]</code>，<code>CORE_COOKIE_SECURE</code> 设为 <code>true</code>。按原配置组合更新 Web 和 API 后，从代理地址重新登录。</p>
+      <h3 id="内置-nginx">方式二 · 使用平台自带的 Nginx</h3>
+      <p>需要 Docker Compose 2.24.4 或更新版本。在环境文件中设置服务器证书链和私钥的绝对路径。下面沿用网页端口 19080，外部客户端也要带上该端口。</p>
+      <pre><code class="language-dotenv">CORE_WEB_PORT=19080
+CORE_WEB_ALLOWED_HOST=ai.example.com
+CORE_ALLOWED_ORIGINS=["https://ai.example.com:19080"]
+CORE_COOKIE_SECURE=true
+CORE_TLS_CERT_FILE=/etc/daip/tls/fullchain.pem
+CORE_TLS_KEY_FILE=/etc/daip/tls/privkey.pem
+</code></pre>
+      <p>在仓库根目录构建 Web 镜像并启用 HTTPS 组合。下面以新项目的默认环境文件为例。老实例直接运行 Compose 前请显式确认 <code>CORE_COMPOSE_PROJECT</code> 是原项目名，详见<a href="deployment.html?v=2#容器名称与既有数据">容器名称与既有数据</a>。</p>
+      <pre><code class="language-bash">./deploy.sh build web
+export CORE_ENV_FILE=&quot;$PWD/deploy/core/.env.core&quot;
+COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file &quot;$CORE_ENV_FILE&quot; \
+  -f compose.yaml -f deploy/core/compose.https.yaml up -d --wait
+</code></pre>
+      <p>该组合将原网页端口映射到容器的 TLS 端口，同时启用安全 Cookie。以后升级也要保留 <code>deploy/core/compose.https.yaml</code>。使用阿里云镜像时，构建命令加 <code>--acr</code>，Compose 命令在基础文件后、HTTPS 文件前加入 <code>-f compose.acr.yaml</code>。启用工作空间时还应保留 <code>COMPOSE_PROFILES=workspace</code>。</p>
+      <p>此例浏览器入口为 <code>https://ai.example.com:19080</code>。推理 API、资源 API 和 MCP 客户端同步更新服务地址，沿用已有路径和有效密钥。数据库、Redis、向量服务和沙盒管理端口保持内部访问。</p>
+      <h2 id="跨设备验收">在另一台电脑验收</h2>
+      <ol>
+        <li>用 Chrome 或 Edge 打开配置好的地址。检查域名、端口和证书，使用普通成员账号登录并刷新页面，确认会话仍有效。</li>
+        <li>按<a href="../intro/quick-start.html?v=2">第一次对话与附件</a>上传示例记录，发送整理要求。观察回复能否逐步出现，刷新后能否从历史记录找到结果。</li>
+        <li>点击回复的复制按钮，把内容粘贴到文本编辑器核对。有分享权限时再复制分享链接，检查它使用的是其他设备可访问的地址。只用演示资料测试分享。</li>
+        <li>从历史消息打开并下载本人附件，核对文件名与内容。若启用了工作空间，再用<a href="../guide/workspace-agent.html?v=2">两份报表</a>验证成果下载。</li>
+      </ol>
+      <h2 id="网络排障">按现象排查</h2>
+      <table>
+<thead><tr><th>现象</th><th>优先检查</th></tr></thead>
+<tbody>
+      <tr><td>本机正常，其他电脑超时</td><td>核对服务器 IP、网卡绑定、网页端口、路由和防火墙。在 Windows 上运行 WSL 时，还要核对网络模式和入站转发。只放行需要的网页端口。</td></tr>
+      <tr><td>HTTP 421 或提示来源不受信任</td><td>421 核对网页 Host 和反向代理转发值。写入时提示来源不受信任，核对浏览器的完整来源和 API 使用的允许来源列表。</td></tr>
+      <tr><td>证书告警或登录后立刻退出</td><td>核对证书有效期、名称、链和客户端信任库。启用安全 Cookie 后必须用 HTTPS 进入。切换地址后重新登录。</td></tr>
+      <tr><td>页面能开，复制或流式输出异常</td><td>内网 HTTP 可能限制剪贴板，按页面提示手动复制并优先切换到 HTTPS。若回复一次性出现，检查反向代理的缓冲和读取超时。</td></tr>
+</tbody>
+      </table>
+      <p>源码实例的网络配置由 <code>dev.sh</code>、<code>deploy/core/compose.source.yaml</code> 和可选的 <code>deploy/core/.source/compose.lan.yaml</code> 共同决定。浏览器兼容性测试与跨设备网络验收分开进行，开发测试见<a href="development.html?v=2">源码开发与验证</a>。</p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../operations/deployment.html?v=2">← 安装、升级与恢复</a>
+        <a rel="next" href="../operations/workspace-sandbox.html?v=2">工作空间执行环境 →</a>
       </nav>
     </main>
-    <aside class="toc"></aside>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#局域网与-https">确定浏览器入口</a>
+        <a href="#启用-https">选择 HTTPS 入口</a>
+        <a href="#跨设备验收">在另一台电脑验收</a>
+        <a href="#网络排障">按现象排查</a>
+      </nav>
+    </aside>
   </div>
-  <script src="../assets/docs-nav.js" defer></script>
-</body></html>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+</body>
+</html>

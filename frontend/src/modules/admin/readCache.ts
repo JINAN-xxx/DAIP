@@ -76,7 +76,7 @@ export function createAdminReadCache(owner: string, lifetime = 15000) {
       const copy = cloneReadValue(value)
       if (origin.revision !== revision) copy.capturedAt = 0
       collections.delete(key)
-      collections.set(key, copy as CollectionSnapshot<unknown>)
+      collections.set(key, copy)
       limit(collections)
     },
     getResource<T>(key: string): ResourceSnapshot<T> | undefined {

@@ -127,17 +127,24 @@ def test_exception_message_redacts_encoded_share_referer() -> None:
     assert FAKE_SHARE_TOKEN not in record.getMessage()
 
 
-def test_serve_cli_passes_redacting_log_config(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('args', [['serve'], ['serve', '--reload']])
+def test_serve_cli_configures_http_and_redacted_logs(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> None:
     import daip.cli.main as cli
 
     observed: list[dict[str, object]] = []
 
-    def serve(application: object, *, host: str, port: int, proxy_headers: bool, log_config: dict[str, object]) -> None:
+    def serve(application: object, *, timeout_keep_alive: int, log_config: dict[str, object], **kwargs: object) -> None:
+        from daip.api.main import HTTP_KEEP_ALIVE_SECONDS
+
+        assert timeout_keep_alive == HTTP_KEEP_ALIVE_SECONDS
+        assert timeout_keep_alive > httpx.Limits().keepalive_expiry
+        assert kwargs['proxy_headers'] is False
+        assert kwargs.get('reload', False) == ('--reload' in args)
         observed.append(log_config)
 
     monkeypatch.setattr(cli, 'Settings', object)
     monkeypatch.setattr('daip.api.main.create_app', lambda settings: logging_probe_app)
     monkeypatch.setattr('uvicorn.run', serve)
-    assert cli.main(['serve']) == 0
+    assert cli.main(args) == 0
     assert observed[0]['disable_existing_loggers'] is False
     assert 'share_tokens' in observed[0]['filters']

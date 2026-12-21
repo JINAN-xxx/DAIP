@@ -51,14 +51,8 @@ import { copyMarkdownCode } from '../../../shared/markdownClipboard.ts'
 import { computed, ref, useId } from 'vue'
 import { KnowledgeSources, formatKnowledgeCitations } from '../../knowledge/public.ts'
 import type { KnowledgeHit } from '../../knowledge/public.ts'
-import { MarkdownRender } from 'markstream-vue'
+import { ChatMarkdownRender as MarkdownRender } from '../../../shared/markdownRender.ts'
 import { RightOutlined } from '@ant-design/icons-vue'
-import { enableKatex, enableMermaid } from 'markstream-vue'
-import 'markstream-vue/index.css'
-import 'katex/dist/katex.min.css'
-
-enableMermaid()
-enableKatex()
 
 const props = withDefaults(
   defineProps<{

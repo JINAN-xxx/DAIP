@@ -19,7 +19,7 @@ SUCCESS_STATUSES = ('succeeded', 'completed')
 
 
 def _skill_snapshots(frozen: object, loaded: set[str]) -> list[WorkSkillSnapshot]:
-    snapshots = []
+    snapshots: list[WorkSkillSnapshot] = []
     if not isinstance(frozen, list):
         return snapshots
     for item in frozen:

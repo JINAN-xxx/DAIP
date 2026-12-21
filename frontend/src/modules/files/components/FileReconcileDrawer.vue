@@ -56,8 +56,8 @@ const issues = ref<ReconcileIssue[]>([]),
   current = ref<ReconcileIssue | null>(null),
   status = ref<ReconcileIssue['status']>('open')
 const stats = ref<Awaited<ReturnType<typeof getReconcileStats>> | null>(null)
-const form = reactive({ action: 'ignore' as Action, reason: '' })
 type Action = 'ignore' | 'quarantine' | 'repair'
+const form = reactive<{ action: Action; reason: string }>({ action: 'ignore', reason: '' })
 const actionDetails: Record<Action, { label: string; effect: string; icon: Component }> = {
   ignore: {
     label: '忽略异常',

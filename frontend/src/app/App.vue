@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { ConfigProvider as AConfigProvider, Drawer as ADrawer, Spin as ASpin } from 'ant-design-vue'
-import zhCN from 'ant-design-vue/es/locale/zh_CN'
+import { Drawer as ADrawer, Spin as ASpin } from 'ant-design-vue'
 import { onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 import { identity, logout } from '../modules/identity/public.ts'
 import { ChatWorkspaceProvider } from '../modules/chat/public.ts'
 import { WorkWorkspaceProvider } from '../modules/work/public.ts'
-import { lightTheme } from '../shared/theme.ts'
 import { errorMessage } from '../shared/http.ts'
 import { feedback } from '../shared/feedback.ts'
 import PlatformSidebar from './components/PlatformSidebar.vue'
@@ -60,57 +58,54 @@ async function signOut(): Promise<void> {
 }
 </script>
 <template>
-  <AConfigProvider :theme="lightTheme" :locale="zhCN">
-    <RouterView v-if="route.meta.public" />
-    <ChatWorkspaceProvider v-else-if="identity" :key="identity.id">
-      <WorkWorkspaceProvider>
-        <div class="platform-shell" :class="{ 'is-collapsed': collapsed }">
-          <div v-show="!isMobile" class="platform-shell__sidebar">
-            <PlatformSidebar
-              :collapsed="collapsed"
-              show-collapse-control
-              :leaving="leaving"
-              @logout="signOut"
-              @toggle-collapse="collapsed = !collapsed"
-            />
-          </div>
-          <div class="platform-shell__main">
-            <PlatformTopbar
-              ref="topbar"
-              :title="route.meta.title || '工作台'"
-              :mobile="isMobile"
-              :leaving="leaving"
-              @toggle-sidebar="mobileOpen = true"
-              @logout="signOut"
-            />
-            <main class="platform-page" :class="{ 'is-conversation': conversationLayout }">
-              <AiResourceShell v-if="route.meta.resourceLayout" inset>
-                <RouterView :key="routeViewKey" />
-              </AiResourceShell>
-              <RouterView v-else :key="routeViewKey" />
-            </main>
-          </div>
-          <ADrawer
-            :open="isMobile && mobileOpen"
-            placement="left"
-            :width="drawerWidth"
-            :closable="false"
-            root-class-name="platform-mobile-drawer"
-            aria-label="主导航"
-            @close="mobileOpen = false"
-            @after-open-change="afterDrawerChange"
-            ><PlatformSidebar
-              :collapsed="false"
-              :leaving="leaving"
-              @logout="signOut"
-              @navigate="mobileOpen = false"
-          /></ADrawer>
-          <AssistantFloat :conversation="conversationLayout" :suspended="isMobile && mobileOpen" />
+  <ChatWorkspaceProvider v-if="identity" :key="identity.id">
+    <WorkWorkspaceProvider>
+      <div class="platform-shell" :class="{ 'is-collapsed': collapsed }">
+        <div v-show="!isMobile" class="platform-shell__sidebar">
+          <PlatformSidebar
+            :collapsed="collapsed"
+            show-collapse-control
+            :leaving="leaving"
+            @logout="signOut"
+            @toggle-collapse="collapsed = !collapsed"
+          />
         </div>
-      </WorkWorkspaceProvider>
-    </ChatWorkspaceProvider>
-    <ASpin v-else class="page-spinner" tip="正在连接工作空间" />
-  </AConfigProvider>
+        <div class="platform-shell__main">
+          <PlatformTopbar
+            ref="topbar"
+            :title="route.meta.title || '工作台'"
+            :mobile="isMobile"
+            :leaving="leaving"
+            @toggle-sidebar="mobileOpen = true"
+            @logout="signOut"
+          />
+          <main class="platform-page" :class="{ 'is-conversation': conversationLayout }">
+            <AiResourceShell v-if="route.meta.resourceLayout" inset>
+              <RouterView :key="routeViewKey" />
+            </AiResourceShell>
+            <RouterView v-else :key="routeViewKey" />
+          </main>
+        </div>
+        <ADrawer
+          :open="isMobile && mobileOpen"
+          placement="left"
+          :width="drawerWidth"
+          :closable="false"
+          root-class-name="platform-mobile-drawer"
+          aria-label="主导航"
+          @close="mobileOpen = false"
+          @after-open-change="afterDrawerChange"
+          ><PlatformSidebar
+            :collapsed="false"
+            :leaving="leaving"
+            @logout="signOut"
+            @navigate="mobileOpen = false"
+        /></ADrawer>
+        <AssistantFloat :conversation="conversationLayout" :suspended="isMobile && mobileOpen" />
+      </div>
+    </WorkWorkspaceProvider>
+  </ChatWorkspaceProvider>
+  <ASpin v-else class="page-spinner" tip="正在连接工作空间" />
 </template>
 <style scoped lang="scss">
 .platform-shell {

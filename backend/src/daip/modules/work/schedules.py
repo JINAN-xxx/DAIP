@@ -88,9 +88,10 @@ class WorkScheduleStore:
         return [self.info(row) for row in rows]
 
     async def existing(self, session: AsyncSession, schedule_id: UUID, owner_id: UUID) -> WorkSchedule | None:
-        return await session.scalar(
+        rows = await session.scalars(
             select(WorkSchedule).where(WorkSchedule.id == schedule_id, WorkSchedule.owner_id == owner_id)
         )
+        return rows.one_or_none()
 
     async def require(
         self, session: AsyncSession, schedule_id: UUID, owner_id: UUID, *, lock: bool = False
@@ -127,13 +128,14 @@ class WorkScheduleStore:
         return self.info(row)
 
     async def due(self, session: AsyncSession, now: datetime) -> WorkSchedule | None:
-        return await session.scalar(
+        rows = await session.scalars(
             select(WorkSchedule)
             .where(WorkSchedule.available_at <= now, WorkSchedule.deleted_at.is_(None))
             .order_by(WorkSchedule.available_at, WorkSchedule.id)
             .limit(1)
             .with_for_update(skip_locked=True)
         )
+        return rows.one_or_none()
 
     @staticmethod
     def record(

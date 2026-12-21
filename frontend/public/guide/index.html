@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f8f7ff">
   <link rel="icon" href="assets/daip-symbol.png">
   <title>DAIP · 项目介绍</title>
-  <link rel="stylesheet" href="assets/typography.css">
+  <link rel="stylesheet" href="assets/typography.css?v=2">
   <style>
     :root {
       color-scheme: light;
@@ -247,17 +247,22 @@
   .header-inner { grid-template-columns: minmax(0, 1fr) auto; }
   .platform-shortcut { grid-area: 1 / 2; padding: 6px 10px; font-size: 13px; }
 }
+    @media (max-width: 760px) {
+      .header-nav { gap: clamp(8px, 3vw, 20px); }
+      .header-nav a { font-size: 12px; }
+    }
   </style>
-  <link rel="stylesheet" href="assets/home-motion.css">
+  <link rel="stylesheet" href="assets/home-motion.css?v=2">
 </head>
 <body>
   <header class="site-header">
     <div class="wrap header-inner">
       <a href="#intro" aria-label="DAIP 首页"><img class="wordmark" src="assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
       <nav class="header-nav" aria-label="主导航">
-        <a href="intro/">项目介绍</a>
-      <a href="developers/">开发接入</a>
-      <a href="mechanisms/">机制详解</a>
+        <a href="intro/index.html?v=2">使用指南</a>
+        <a href="developers/index.html?v=2">开发接入</a>
+        <a href="operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="mechanisms/index.html?v=2">技术参考</a>
       </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
     </div>
@@ -270,7 +275,7 @@
           <h1 id="page-title">团队自己的<br><span>AI 应用平台</span></h1>
           <p>在同一个平台接入模型、管理知识库和发布智能助手。支持私有化部署，也可通过 API 接入现有业务系统。</p>
           <div class="hero-actions">
-            <a class="button primary" href="intro/quick-start.html">快速开始 <span aria-hidden="true">→</span></a>
+            <a class="button primary" href="intro/quick-start.html?v=2">快速开始 <span aria-hidden="true">→</span></a>
             <a class="button" href="#product">查看产品界面</a>
             <a class="button" href="downloads/DAIP-MAMA-2.0.24-next-x64-Setup.exe" download hidden>下载 DAIP MAMA（Windows x64）</a>
           </div>
@@ -298,19 +303,19 @@
     </section>
 
     <section class="wrap entry-paths" id="docs" aria-labelledby="paths-title">
-      <div class="paths-heading"><h2 id="paths-title">从你要做的事开始</h2><a class="text-link" href="intro/index.html#directory">查看全部文档 <span aria-hidden="true">→</span></a></div>
+      <div class="paths-heading"><h2 id="paths-title">从你要做的事开始</h2><a class="text-link" href="intro/index.html?v=2">按任务查看指南 <span aria-hidden="true">→</span></a></div>
       <div class="doc-grid">
-        <a class="doc-card" href="intro/quick-start.html">
-          <h3>发起第一次对话</h3><p>选一个模型，发送问题或添加附件。</p><span class="arrow" aria-hidden="true">→</span>
+        <a class="doc-card" href="intro/quick-start.html?v=2">
+          <h3>发起第一次对话</h3><p>下载示例会议记录，跟图整理待办表。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
-        <a class="doc-card" href="intro/knowledge.html">
-          <h3>搭建知识问答</h3><p>从上传制度文件到验证答案引用。</p><span class="arrow" aria-hidden="true">→</span>
+        <a class="doc-card" href="intro/knowledge.html?v=2">
+          <h3>搭建知识问答</h3><p>上传示例制度，验证检索并核对原文。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
-        <a class="doc-card" href="developers/model-api.html">
-          <h3>调用模型 API</h3><p>用应用密钥找到模型并发送请求。</p><span class="arrow" aria-hidden="true">→</span>
+        <a class="doc-card" href="developers/index.html?v=2">
+          <h3>接入业务系统</h3><p>先创建应用，再选择模型、智能体或资源授权。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
-        <a class="doc-card" href="mechanisms/">
-          <h3>理解运行机制</h3><p>查看任务、知识库、权限和用量如何协作。</p><span class="arrow" aria-hidden="true">→</span>
+        <a class="doc-card" href="operations/deployment.html?v=2">
+          <h3>部署与验收</h3><p>启动平台，检查服务状态并验证成员可用。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
       </div>
     </section>
@@ -348,7 +353,7 @@
               </div>
               <figcaption class="tour-caption">
                 <span>工作空间 · 门店周会纪要</span>
-                <a href="guide/workspace-agent.html">了解工作空间 <span aria-hidden="true">→</span></a>
+                <a href="guide/workspace-agent.html?v=2">了解工作空间 <span aria-hidden="true">→</span></a>
               </figcaption>
             </figure>
           </div>
@@ -359,7 +364,7 @@
               </div>
               <figcaption class="tour-caption">
                 <span>制度助手 · 知识来源</span>
-                <a href="intro/knowledge.html">搭建知识问答 <span aria-hidden="true">→</span></a>
+                <a href="intro/knowledge.html?v=2">搭建知识问答 <span aria-hidden="true">→</span></a>
               </figcaption>
             </figure>
           </div>
@@ -370,7 +375,7 @@
               </div>
               <figcaption class="tour-caption">
                 <span>智能助手 · 助手管理</span>
-                <a href="guide/assistant-conversations.html">了解智能助手 <span aria-hidden="true">→</span></a>
+                <a href="guide/agent-configuration.html?v=2">创建与配置智能体 <span aria-hidden="true">→</span></a>
               </figcaption>
             </figure>
           </div>
@@ -381,7 +386,7 @@
               </div>
               <figcaption class="tour-caption">
                 <span>工作台 · 调用与用量</span>
-                <a href="guide/workbench.html">了解运行总览 <span aria-hidden="true">→</span></a>
+                <a href="guide/workbench.html?v=2">了解运行总览 <span aria-hidden="true">→</span></a>
               </figcaption>
             </figure>
           </div>
@@ -396,7 +401,7 @@
             <h2 id="provider-title">接入常用模型服务</h2>
             <p class="section-intro">通过 OpenAI 兼容接口统一配置模型，也可以接入团队自己的模型服务。</p>
           </div>
-          <a class="text-link" href="intro/models.html">查看模型配置 <span aria-hidden="true">→</span></a>
+          <a class="text-link" href="intro/models.html?v=2">查看模型配置 <span aria-hidden="true">→</span></a>
         </div>
         <div class="provider-marquee">
           <div class="provider-lane">
@@ -467,7 +472,7 @@
         <div class="architecture-diagram">
           <img src="assets/system-architecture.webp" alt="DAIP 系统架构，包含用户与应用入口、API、独立 Worker、知识检索与存储" width="2048" height="1100" loading="lazy">
         </div>
-        <a class="text-link" href="mechanisms/runtime.html">了解请求与运行 <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="mechanisms/index.html?v=2#admission">了解请求与运行 <span aria-hidden="true">→</span></a>
       </div>
     </section>
 
@@ -476,12 +481,12 @@
   <footer class="wrap footer-inner">
     <a href="#intro" aria-label="返回 DAIP 页首"><img class="wordmark" src="assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
     <nav class="footer-nav" aria-label="项目资源">
-      <a href="operations/deployment.html">部署与升级</a>
-      <a href="versions/">文档版本 1.0</a>
+      <a href="operations/deployment.html?v=2">部署与升级</a>
+      <a href="versions/index.html?v=2">文档版本 1.0</a>
 
 
     </nav>
   </footer>
-  <script src="assets/home-motion.js" defer></script>
+  <script src="assets/home-motion.js?v=2" defer></script>
 </body>
 </html>

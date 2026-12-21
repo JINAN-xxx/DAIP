@@ -8,14 +8,7 @@ import {
   getResourceCandidates,
   unbindResource
 } from '../api/index.ts'
-import type {
-  Application,
-  BoundResource,
-  ResourceAccess,
-  ResourceAction,
-  ResourceCandidate,
-  ResourceKind
-} from '../api/index.ts'
+import type { Application, BoundResource, ResourceAccess, ResourceCandidate } from '../api/index.ts'
 
 export function useResourceAccess(
   application: () => Application,
@@ -40,10 +33,10 @@ export function useResourceAccess(
   const bindingOpen = ref(false),
     quotaOpen = ref(false),
     editing = ref(false)
-  const form = reactive({
-    kind: 'file' as ResourceKind,
+  const form = reactive<Pick<BoundResource, 'kind' | 'resourceId' | 'actions'>>({
+    kind: 'file',
     resourceId: '',
-    actions: [] as ResourceAction[]
+    actions: []
   })
   const quota = reactive({ fileLimit: 0, byteLimit: 0 })
   const selected = computed(() =>

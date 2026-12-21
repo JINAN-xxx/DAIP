@@ -32,7 +32,13 @@ const localAvailable = ref<boolean | null>(null)
 const cloudAvailable = ref<boolean | null>(null)
 const localKey = ref(''),
   cloudKey = ref('')
-const form = reactive({
+type ParsingForm = Omit<
+  Awaited<ReturnType<typeof getDocumentParsingSettings>>,
+  'timeoutSeconds'
+> & {
+  timeoutSeconds: number | null
+}
+const form = reactive<ParsingForm>({
   version: 1,
   localUrl: '',
   hasLocalKey: false,
@@ -40,7 +46,7 @@ const form = reactive({
   cloudUrl: '',
   hasCloudKey: false,
   tier: 'standard',
-  timeoutSeconds: 900 as number | null,
+  timeoutSeconds: 900,
   queueTimeoutSeconds: 120
 })
 const stateLabel = computed(() =>

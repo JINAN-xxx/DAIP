@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Alert as AAlert, Button as AButton } from 'ant-design-vue'
 import {
@@ -40,7 +40,7 @@ import {
   localTime,
   activityText
 } from '../presentation.ts'
-import WorkbenchTrend from '../components/WorkbenchTrend.vue'
+const WorkbenchTrend = defineAsyncComponent(() => import('../components/WorkbenchTrend.vue'))
 
 const data = ref<WorkbenchOverview | null>(null),
   loading = ref(false),

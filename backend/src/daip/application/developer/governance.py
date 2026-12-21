@@ -1,6 +1,6 @@
 """Read-only platform diagnostics for a development application."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from http import HTTPStatus
@@ -206,7 +206,7 @@ class ApplicationGovernanceService:
     def _authorization_total(
         selected: set[UUID],
         available: set[UUID],
-        metadata: dict[UUID, tuple[str | None, str | None]],
+        metadata: Mapping[UUID, tuple[str | None, str | None]],
         actions: dict[UUID, set[str]] | None = None,
     ) -> AuthorizationTotal:
         items = []

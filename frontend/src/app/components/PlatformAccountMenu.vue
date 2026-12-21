@@ -32,7 +32,7 @@ function resolveGuideUrl(configuredUrl: string | undefined) {
       // A malformed deployment setting should leave the default entry usable.
     }
   }
-  return '/guide/'
+  return '/guide/intro/index.html?v=2'
 }
 
 const guideUrl = resolveGuideUrl(import.meta.env.VITE_GUIDE_URL)

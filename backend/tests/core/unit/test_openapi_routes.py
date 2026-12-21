@@ -113,8 +113,7 @@ def test_knowledge_download_documents_binary_file_with_original_media_type(platf
         'get'
     ]
     response = operation['responses']['200']
-    assert 'application/json' not in response['content']
-    assert response['content']['application/octet-stream']['schema']['format'] == 'binary'
+    assert response['content'] == {'*/*': {'schema': {'type': 'string', 'format': 'binary'}}}
     assert 'Content-Disposition' in response['headers']
     assert 'MIME' in operation['description'] or 'Content-Type' in operation['description']
 

@@ -107,7 +107,7 @@ export interface GraphJob {
 function choice<const T extends readonly string[]>(value: unknown, allowed: T): T[number] {
   const result = string(value)
   if (!allowed.includes(result)) throw new Error('图谱返回了未知状态')
-  return result as T[number]
+  return result
 }
 function config(value: unknown): GraphConfig {
   const d = object(value)

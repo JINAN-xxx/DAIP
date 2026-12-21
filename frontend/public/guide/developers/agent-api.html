@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>调用智能体 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="stylesheet" href="../assets/tutorial.css?v=2">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2" aria-current="true">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group" open><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2" aria-current="page">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
+    </aside>
+    <main class="docs-article walkthrough">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#developer">开发接入</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <h1>调用智能体</h1>
+      <p class="lead">让业务系统向「差旅报销助手」连续提问两次。第二次只提交追问，平台用会话编号找到上一轮。外部调用无需先把助手上架到广场。</p>
+      <h2 id="bind">绑定应用，取得专用密钥</h2>
+      <p>确认助手和本人名下的应用均已启用。按照<a href="../guide/agent-configuration.html?v=2#agent-api">助手配置中的 API 接入步骤</a>绑定应用并保存，然后在「API 说明」复制完整调用端点，生成只允许调用此助手的密钥。通用密钥需在<a href="index.html?v=2#dev-keys">访问密钥</a>勾选「智能体调用」并选中此助手。</p>
+      <p>助手内部使用的模型和检索由平台复核，费用及用量计入调用密钥和所属账户。仅调用该助手时，无需另给密钥授予直接调用模型或检索知识库的能力。</p>
+      <h2 id="api-example">用 Python 验证首次调用和续聊</h2>
+      <p>将代码保存为 <code>agent_demo.py</code>，在可信终端执行 <code>python3 agent_demo.py</code>。粘贴完整端点 <code>https://你的平台地址/v1/agents/{agent_id}/chat/completions</code>，核对地址后输入密钥。示例只使用 Python 标准库，会发起两轮真实请求，可能产生费用。</p>
+      <div class="tour-prompt tour-code"><span>import getpass
+import json
+import uuid
+from http.client import HTTPConnection, HTTPSConnection
+from urllib.parse import urlsplit
+
+url = urlsplit(input("粘贴本平台的助手调用端点：").strip())
+if not url.hostname or url.scheme not in ("http", "https") or url.username or url.password:
+    raise SystemExit("请使用 API 说明中的完整调用端点")
+if not (url.path.startswith("/v1/agents/") and url.path.endswith("/chat/completions")):
+    raise SystemExit("请使用 API 说明中的完整调用端点")
+key = getpass.getpass("输入此助手的应用密钥：").strip()
+headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+client = HTTPSConnection if url.scheme == "https" else HTTPConnection
+cid = None
+for question in ["差旅报销需要哪些凭证？", "出差结束后多久内要提交？"]:
+    body = {"user": "travel-demo-01", "message": question,
+            "client_request_id": str(uuid.uuid4()), "stream": False}
+    if cid:
+        body["conversation_id"] = cid
+    print("请求编号", body["client_request_id"])
+    while True:
+        conn = client(url.hostname, url.port, timeout=90)
+        try:
+            conn.request("POST", url.path, json.dumps(body), headers)
+            response = conn.getresponse()
+            raw = response.read()
+            print("HTTP", response.status, "请求追踪", response.getheader("X-Request-ID"))
+        finally:
+            conn.close()
+        if response.status == 504 and input("等待超时，原样重试？[y/N] ") == "y":
+            continue
+        if response.status != 200:
+            raise SystemExit(f"HTTP {response.status}，请按请求编号核对记录")
+        result = json.loads(raw)
+        if cid and cid != result["conversation_id"]:
+            raise SystemExit("续聊返回了不同的会话编号")
+        cid = result["conversation_id"]
+        print("会话编号", cid)
+        print(result["choices"][0]["message"]["content"])
+        break</span></div>
+      <h2 id="verify">核对两轮结果</h2>
+      <p>应看到两次 HTTP 200、同一个会话编号、两个不同的请求编号和两段回答。如果使用了<a href="../intro/knowledge.html?v=2">差旅制度示例</a>，第二次应能核对「10 个工作日」的申请时限。进入应用的「调用记录」，检查涉及的模型和检索用量。</p>
+      <ul>
+        <li>首轮提供经业务系统验证的稳定用户标识 <code>user</code>、本轮 <code>message</code> 和新的 UUID <code>client_request_id</code>，省略 <code>conversation_id</code>。</li>
+        <li>续聊使用相同的应用、助手和 <code>user</code>，传入上次返回的 <code>conversation_id</code>。每个新回合换一个 UUID。也可改用请求头 <code>Idempotency-Key</code> 传入 UUID，同时提供时二者必须相同。</li>
+        <li>同一次提交的结果未知时，沿用原密钥、原请求体和原编号，避免重复调用。每次 HTTP 请求的追踪号 <code>X-Request-ID</code> 用于诊断，与回合 UUID 分开保存。</li>
+      </ul>
+      <h2 id="async">流式响应与知识准备</h2>
+      <p>普通请求默认在同一次连接返回完整 JSON。设置 <code>stream: true</code> 可接收 SSE。需要准备进度或末尾用量帧时，分别开启 <code>stream_options.include_progress</code> 或 <code>stream_options.include_usage</code>。</p>
+      <p>绑定知识库时，默认等待知识准备最多 30 秒。收到 HTTP 504 可原样重试。已开启流式进度时，检查流内的 <code>knowledge_preparation_wait_timeout</code>。仅在需要后台回执时发送 <code>Prefer: respond-async</code>。若返回 HTTP 202，用同一把密钥查询返回的 <code>polling_url</code>，等 <code>run.status</code> 为 <code>completed</code> 时读取 <code>run.text</code>。</p>
+      <h2 id="status">断线或调用失败</h2>
+      <p>用原密钥请求 <code>GET /v1/agents/{agent_id}/requests/{client_request_id}?user=...</code> 查询回合。<code>phase</code> 区分知识准备和生成。查看或删除完整 API 会话历史另需授予相应的会话能力。网页历史中不会自动出现 API 会话。</p>
+      <p>找不到助手时核对应用绑定、启用状态和密钥授权。知识准备失败时，检查资料权限、索引和向量及重排模型的可用性。继续查看<a href="application-governance.html?v=2">请求诊断与限流</a>。</p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../developers/model-api.html?v=2">← 调用模型</a>
+        <a rel="next" href="../developers/resources.html?v=2">调用资源 API →</a>
+      </nav>
+    </main>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#bind">绑定应用，取得专用密钥</a>
+        <a href="#api-example">用 Python 验证首次调用和续聊</a>
+        <a href="#verify">核对两轮结果</a>
+        <a href="#async">流式响应与知识准备</a>
+        <a href="#status">断线或调用失败</a>
+      </nav>
+    </aside>
+  </div>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+  <script src="../assets/tutorial.js?v=2" defer></script>
+</body>
+</html>

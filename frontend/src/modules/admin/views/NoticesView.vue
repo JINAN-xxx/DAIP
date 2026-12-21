@@ -32,11 +32,11 @@ const open = ref(false),
   editing = ref<Notice | null>(null),
   preview = ref<Notice | null>(null),
   formError = ref('')
-const form = reactive({
+const form = reactive<NoticePayload>({
   title: '',
   content: '',
-  kind: 'notice' as Notice['kind'],
-  status: 'draft' as Notice['status'],
+  kind: 'notice',
+  status: 'draft',
   remark: ''
 })
 function edit(row: Notice | null = null): void {

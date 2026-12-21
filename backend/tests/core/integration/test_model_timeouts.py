@@ -132,6 +132,42 @@ async def test_silence_is_classified_and_an_existing_run_is_not_retried(
     assert provider.calls == 1 and provider.closed
 
 
+@pytest.mark.parametrize('settings', [TIMEOUTS], indirect=True)
+async def test_slow_first_projection_does_not_hide_the_next_model_delta(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    model_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writing = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def blocked_projection(*_args: object, **_kwargs: object) -> bool:
+        writing.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    provider = install(app, monkeypatch, 'idle')
+
+    async def stream(_messages: tuple[ModelMessage, ...]) -> AsyncIterator[ModelDelta]:
+        yield ModelDelta(reasoning='正在分析。')
+        await writing.wait()
+        yield ModelDelta(text='写入期间到达的正文')
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(provider, 'stream', stream)
+    monkeypatch.setattr(app.state.container.runs, 'project', blocked_projection)
+    _, run = await admit(admin, model_id)
+    await asyncio.wait_for(execute_run(app.state.container, UUID(run['id'])), timeout=5)
+    result = (await admin.get(f'/api/runs/{run["id"]}')).raise_for_status().json()
+    assert writing.is_set() and stopped.is_set()
+    assert result['error']['code'] == 'model_idle_timeout'
+    assert result['text'] == '写入期间到达的正文'
+    assert result['reasoning'] == '正在分析。'
+
+
 @pytest.mark.parametrize('settings', [{**TIMEOUTS, 'provider_total_timeout_seconds': 1}], indirect=True)
 async def test_total_budget_interrupts_a_live_stream_and_preserves_partial_content(
     admin: httpx.AsyncClient,

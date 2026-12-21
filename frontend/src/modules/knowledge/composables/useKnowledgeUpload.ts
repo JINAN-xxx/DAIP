@@ -63,7 +63,7 @@ export function useKnowledgeUpload({
       uncertain.value ||
       uploadItems.value.length > 0
   )
-  const uploadChunks = reactive({ size: 1000 as number | null, overlap: 200 as number | null })
+  const uploadChunks = reactive<Pick<UploadDraft, 'size' | 'overlap'>>({ size: 1000, overlap: 200 })
   const writeScope = new RequestScope()
   let uploadKey = '',
     storageKey = '',

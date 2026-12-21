@@ -19,6 +19,10 @@ from daip.bootstrap.container import Container
 from daip.bootstrap.settings import Settings
 from daip.infrastructure.worker_heartbeat import worker_heartbeat_age
 
+# Leave headroom for clients that reuse HTTP/1.1 connections for five seconds.
+# An in-flight request or SSE response does not use this idle timeout.
+HTTP_KEEP_ALIVE_SECONDS = 15
+
 
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager

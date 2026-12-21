@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>发布与调用 MCP 工具 · DAIP</title>
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
+  <link rel="stylesheet" href="../assets/tutorial.css?v=2">
+  <link rel="icon" href="../assets/daip-symbol.png">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2" aria-current="true">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
+      <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group" open><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2" aria-current="page">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group"><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
+    </aside>
+    <main class="docs-article walkthrough">
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#developer">开发接入</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <h1>发布与调用 MCP 工具</h1>
+      <p class="lead">让业务系统通过 DAIP 的 <code>/v1/mcp</code> 调用一个已授权工具。平台负责认证、发现和转发，实际查询由原来的 MCP 服务执行。</p>
+      <h2 id="prepare">确认上游工具</h2>
+      <p>先<a href="../guide/mcp.html?v=2">接入服务、测试并同步</a>，确认服务已启用。下面用名为 <code>get_weather</code>、接受字符串参数 <code>city</code> 的只读天气工具演示。请换成已接入且获准使用的工具。</p>
+      <p>发布人员需要「MCP → 向开发应用发布工具」和「开发接入 → 配置权限」。签发及调用另需「签发 Key」「API 调用」和「使用已授权工具」。上游 Bearer Token 只保存在服务配置里，业务系统使用平台签发的应用密钥。</p>
+      <h2 id="mcp-对外出口">发布到指定应用</h2>
+      <ol>
+        <li>在「开发接入」打开<a href="index.html?v=2#dev-create">本人已启用的应用</a>，进入「MCP 工具」，点击「发布工具」。</li>
+        <li>选择「上游工具」，核对「发布名称」。名称允许 1–120 个英文字母、数字、点、下划线或连字符。客户端使用的是这里填写的名称。</li>
+        <li>确认工具只读取数据后，勾选「我已确认此工具仅执行只读操作」并发布。检查列表中显示「已发布」，复制当前应用页面的网关地址。</li>
+      </ol>
+      <p>上游声明 <code>readOnlyHint: false</code> 时禁止发布。上游未声明时，授权人员应先核实工具行为再决定是否确认。旧记录无法区分这两种情况时，先重新同步并复核已有发布。</p>
+      <h2 id="key">签发限定工具的密钥</h2>
+      <p>进入同一应用的「访问密钥 → 创建密钥」，勾选「MCP 工具调用」，在「可调用的 MCP 工具」中选择刚才的发布记录。设置资源每分钟请求数、并发数和过期时间，创建后将密钥保存在服务端。</p>
+      <h2 id="call">从客户端发现和调用</h2>
+      <p>客户端选择 Streamable HTTP，地址填写平台入口加 <code>/v1/mcp</code>，请求头使用 <code>Authorization: Bearer &lt;平台应用密钥&gt;</code>。在可信终端执行 <code>python3 -m pip install langchain-mcp-adapters</code>，把下方示例保存为 <code>mcp_demo.py</code>，运行 <code>python3 mcp_demo.py</code>。核对网关地址后输入密钥，生产环境使用 HTTPS。</p>
+      <div class="tour-prompt tour-code"><span>import asyncio
+import getpass
+from urllib.parse import urlsplit
+from langchain_mcp_adapters.client import MultiServerMCPClient
+
+async def main():
+    endpoint = input("粘贴本平台 MCP 网关地址：").strip()
+    url = urlsplit(endpoint)
+    if url.scheme not in ("http", "https") or not url.hostname or url.path != "/v1/mcp":
+        raise SystemExit("请从应用的 MCP 工具页复制完整网关地址")
+    key = getpass.getpass("应用访问密钥：").strip()
+    client = MultiServerMCPClient({
+        "daip": {
+            "transport": "streamable_http",
+            "url": endpoint,
+            "headers": {"Authorization": "Bearer " + key},
+        }
+    })
+    tools = await client.get_tools()
+    print("获准使用的工具", [tool.name for tool in tools])
+    weather = next((tool for tool in tools if tool.name == "get_weather"), None)
+    if weather is None:
+        raise SystemExit("请核对工具发布名称和密钥授权")
+    print(await weather.ainvoke({"city": "北京"}))
+
+asyncio.run(main())</span></div>
+      <p>自建客户端先通过 <code>initialize</code> 协商协议版本，后续用 <code>MCP-Protocol-Version</code> 携带协商结果。通过 <code>tools/list</code> 读取已授权工具，按其 <code>inputSchema</code> 构造参数，再用 <code>tools/call</code> 调用。HTTP 200 仍需检查 JSON-RPC 的 <code>error</code> 和结果里的 <code>isError</code>。</p>
+      <h2 id="verify">验收并处理变更</h2>
+      <p>核对返回列表包含授权的发布名称，执行后能读到天气结果。请有审计权限的人员打开「MCP → 服务管理 → 详情 → 最近调用」核对时间、状态和耗时。</p>
+      <p>停用上游服务会暂停调用。撤回发布或重新同步服务后，旧发布无法继续使用。请检查上游状态，按需撤回失效发布、重新发布，再为新记录签发密钥。资源请求频率和工具并发超限时，按<a href="application-governance.html?v=2#limits">限流说明</a>处理。</p>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../developers/resources.html?v=2">← 调用资源 API</a>
+        <a rel="next" href="../developers/application-governance.html?v=2">监控、限流与密钥轮换 →</a>
+      </nav>
+    </main>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#prepare">确认上游工具</a>
+        <a href="#mcp-对外出口">发布到指定应用</a>
+        <a href="#key">签发限定工具的密钥</a>
+        <a href="#call">从客户端发现和调用</a>
+        <a href="#verify">验收并处理变更</a>
+      </nav>
+    </aside>
+  </div>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+  <script src="../assets/tutorial.js?v=2" defer></script>
+</body>
+</html>

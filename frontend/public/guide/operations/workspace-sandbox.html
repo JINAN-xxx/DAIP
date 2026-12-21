@@ -4,36 +4,138 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>工作空间执行环境 · DAIP</title>
-  <link rel="stylesheet" href="../mechanisms/style.css">
+  <link rel="stylesheet" href="../mechanisms/style.css?v=2">
   <link rel="icon" href="../assets/daip-symbol.png">
 </head>
 <body>
-  <header><div class="bar">
-    <a href="../index.html" aria-label="DAIP 首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
-    <nav aria-label="主导航"><a href="../intro/index.html">项目介绍</a><a href="../developers/index.html">开发接入</a><a href="../mechanisms/index.html">机制详解</a></nav>
+  <header>
+    <div class="bar">
+      <a href="../intro/index.html?v=2" aria-label="使用指南首页"><img class="logo" src="../assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
+      <nav aria-label="主导航">
+        <a href="../intro/index.html?v=2">使用指南</a>
+        <a href="../developers/index.html?v=2">开发接入</a>
+        <a href="../operations/module-permissions.html?v=2" aria-current="true">管理与运维</a>
+        <a href="../mechanisms/index.html?v=2">技术参考</a>
+      </nav>
       <a class="platform-shortcut" href="/" target="_blank" rel="noopener noreferrer">进入平台</a>
-  </div></header>
+    </div>
+  </header>
   <div class="layout">
     <aside class="sidebar">
-      <div class="desktop-menu"><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="admin-console.html">后台管理与审计</a><a href="module-permissions.html">模块与操作权限</a><a href="deployment.html">部署与升级参考</a><a href="lan-access.html">局域网与 HTTPS</a><a href="workspace-sandbox.html" aria-current="page">工作空间执行环境</a><a href="development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></div>
-      <details class="mobile-menu"><summary>文档目录</summary><nav aria-label="文档目录"><div class="nav-group"><p class="nav-title">项目介绍</p><a href="../intro/index.html">认识 DAIP</a><a href="../intro/quick-start.html">快速开始</a><a href="../intro/models.html">接入模型</a><a href="../intro/knowledge.html">搭建知识问答</a><a href="../intro/scenarios.html">典型使用场景</a><a href="../guide/workbench.html">工作台与运行总览</a><a href="../guide/usage.html">平台使用指南</a><a href="../guide/model-trials.html">模型试用</a></div><div class="nav-group"><p class="nav-title">智能助手与工作空间</p><a href="../guide/assistant-conversations.html">使用智能助手</a><a href="../guide/assistant-attachments.html">助手会话附件</a><a href="../guide/skills.html">技能包与上架审批</a><a href="../guide/workspace-agent.html">工作空间任务</a><a href="../guide/mcp.html">MCP 工具集成</a><a href="../guide/knowledge-sharing.html">知识库共享与维护</a><a href="../guide/knowledge-retrieval.html">知识库检索与调试</a></div><div class="nav-group"><p class="nav-title">开发接入</p><a href="../developers/index.html">开发接入概览</a><a href="../developers/model-api.html">调用模型 API</a><a href="../developers/model-inference.html">模型 API 参考</a><a href="../developers/resources.html">调用资源 API</a><a href="../developers/resources-v1.html">资源 API 参考</a><a href="../developers/developer-keys.html">访问密钥与资源授权</a><a href="../developers/application-governance.html">应用治理与限速</a><a href="../developers/model-provider-usage.html">模型用量返回</a></div><div class="nav-group"><p class="nav-title">机制详解</p><a href="../mechanisms/index.html">机制阅读路径</a><a href="../mechanisms/architecture.html">架构与模块边界</a><a href="../mechanisms/runtime.html">请求与运行</a><a href="../mechanisms/execution-admission.html">模型调用准入</a><a href="../mechanisms/knowledge.html">知识库与来源</a><a href="../mechanisms/document-parsing.html">文档解析与索引</a><a href="../mechanisms/workspace.html">工作空间与沙盒</a><a href="../mechanisms/memory.html">会话上下文</a><a href="../mechanisms/context-memory.html">上下文预算与摘要</a><a href="../mechanisms/permissions.html">权限与用量</a><a href="../mechanisms/model-timeouts.html">模型执行时限</a><a href="../mechanisms/billing.html">计量与账务</a><a href="../mechanisms/file-boundaries.html">文件权限与生命周期</a></div><div class="nav-group"><p class="nav-title">平台管理与运维</p><a href="admin-console.html">后台管理与审计</a><a href="module-permissions.html">模块与操作权限</a><a href="deployment.html">部署与升级参考</a><a href="lan-access.html">局域网与 HTTPS</a><a href="workspace-sandbox.html" aria-current="page">工作空间执行环境</a><a href="development.html">源码开发与验证</a></div><div class="nav-group"><p class="nav-title">文档与版本</p><a href="../versions/index.html">版本变更记录</a><a href="../versions/1.0.0.html">1.0 版本说明</a></div></nav></details>
+      <details class="doc-menu" open>
+        <summary>文档目录</summary>
+        <nav aria-label="文档目录">
+          <a href="../intro/index.html?v=2">平台使用指南</a>
+          <details class="nav-group"><summary>日常使用</summary>
+            <a href="../intro/quick-start.html?v=2">第一次对话与附件</a>
+            <a href="../guide/assistant-conversations.html?v=2">使用智能助手</a>
+            <a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>
+            <a href="../guide/workbench.html?v=2">工作台与个人用量</a>
+          </details>
+          <details class="nav-group"><summary>配置团队资源</summary>
+            <a href="../intro/models.html?v=2">接入与验证模型</a>
+            <a href="../intro/knowledge.html?v=2">搭建与维护知识库</a>
+            <a href="../guide/agent-configuration.html?v=2">创建与发布智能助手</a>
+            <a href="../guide/skills.html?v=2">安装与发布技能</a>
+            <a href="../guide/mcp.html?v=2">接入与维护 MCP 服务</a>
+          </details>
+          <details class="nav-group"><summary>开发接入</summary>
+            <a href="../developers/index.html?v=2">创建应用与授权</a>
+            <a href="../developers/model-api.html?v=2">调用模型</a>
+            <a href="../developers/agent-api.html?v=2">调用智能体</a>
+            <a href="../developers/resources.html?v=2">调用资源 API</a>
+            <a href="../developers/mcp.html?v=2">发布与调用 MCP 工具</a>
+            <a href="../developers/application-governance.html?v=2">监控、限流与密钥轮换</a>
+          </details>
+          <details class="nav-group"><summary>平台管理</summary>
+            <a href="../operations/module-permissions.html?v=2">用户、部门与角色</a>
+            <a href="../operations/credits.html?v=2">用量与积分管理</a>
+            <a href="../operations/admin-console.html?v=2">应用治理、存储与审计</a>
+          </details>
+          <details class="nav-group" open><summary>部署运维</summary>
+            <a href="../operations/deployment.html?v=2">安装、升级与恢复</a>
+            <a href="../operations/lan-access.html?v=2">局域网与 HTTPS</a>
+            <a href="../operations/workspace-sandbox.html?v=2" aria-current="page">工作空间执行环境</a>
+          </details>
+          <details class="nav-group"><summary>技术参考</summary>
+            <a href="../mechanisms/index.html?v=2">架构、执行与超时</a>
+            <a href="../mechanisms/memory.html?v=2">会话记忆与摘要</a>
+            <a href="../mechanisms/file-boundaries.html?v=2">知识、文件与执行隔离</a>
+            <a href="../developers/model-inference.html?v=2">模型接口参考</a>
+            <a href="../developers/model-provider-usage.html?v=2">厂商计量与结算归属</a>
+            <a href="../operations/development.html?v=2">源码开发与验证</a>
+            <a href="../versions/index.html?v=2">版本记录</a>
+          </details>
+        </nav>
+      </details>
     </aside>
     <main class="docs-article">
-      <div class="breadcrumb"><a href="../index.html">DAIP</a><span aria-hidden="true">/</span><span>平台管理与运维</span><a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#ops">部署运维</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
       <h1>工作空间执行环境</h1>
-      <p>沙盒为工作空间提供隔离的文件处理环境。具备相应权限后，任务可以生成表格、文档等成果文件。</p>
-<h2 id="什么时候需要沙盒">什么时候需要沙盒</h2>
-<p>用工作空间提问或阅读可用资料时，可先从普通任务开始。需要执行 Python、运行命令或制作文件时，管理员需要启用沙盒并给账号开放代码执行权限。</p>
-<h2 id="使用与确认">使用与确认</h2>
-<p>部署完成后，可以用一份小文件发起测试任务。确认执行记录能看到处理步骤，生成文件可从「资料与成果」下载。启用命令、镜像和故障排查见部署参考。</p>
-<p><a href="./deployment.html">部署与升级参考</a> · <a href="../guide/workspace-agent.html">工作空间任务</a></p>
-
-      <nav class="page-nav" aria-label="文章之间切换">
-        <a href="lan-access.html">← 局域网与 HTTPS</a>
-        <a href="development.html">源码开发与验证 →</a>
+      <p class="lead">需要把两份销售报表处理成可下载的差异清单时，先在服务器启用 OpenSandbox，再给实际执行任务的成员授予文件处理权限。最后用同一份示例数据核验结果。</p>
+      <h2 id="什么时候需要沙盒">确认任务与运行条件</h2>
+      <p>普通问答和阅读可用资料可以直接开始。运行 Python、Shell 或生成办公文件需要沙盒。智能助手执行绑定技能包里的脚本也使用沙盒，但有单独的执行权限和并发上限。</p>
+      <ul>
+        <li>准备已安装 Docker 的 Linux 主机，确认内核允许创建用户命名空间，Docker 默认网桥可用。隔离检查未通过时平台会拒绝执行，任务代码不会转到宿主机运行。</li>
+        <li>只有管理服务挂载 Docker socket。管理服务使用主机网络，绑定 Docker 默认网桥的网关地址，默认端口 19192。API 和 Worker 通过认证 HTTP 访问，不需要向局域网发布管理或执行端口。</li>
+        <li>确认执行环境的出站策略符合团队要求。任务容器通过出口服务访问外部网络。使用内部域名时，将 <code>CORE_SANDBOX_DNS_SERVERS</code> 设为容器能访问的 DNS，尤其要检查 WSL 下的解析。</li>
+      </ul>
+      <h2 id="工作空间文件执行">配置与启动</h2>
+      <p>使用原实例受保护的环境文件，通常为 <code>deploy/core/.env.core</code>。新实例由 <code>./deploy.sh init</code> 生成独立的 <code>CORE_SANDBOX_API_KEY</code>。已有实例只补缺少的值，保留现有密钥。不要复用模型、数据库或对象存储凭据。</p>
+      <pre><code class="language-dotenv">CORE_SANDBOX_URL=http://host.docker.internal:19192
+CORE_SANDBOX_MANAGER_PORT=19192
+CORE_SANDBOX_MANAGER_IMAGE=daip-sandbox-manager:1.2.1
+CORE_SANDBOX_RUNTIME_IMAGE=daip-workspace-runtime:0.2.0
+CORE_SANDBOX_EXECD_IMAGE=opensandbox/execd:release-1.2.1
+CORE_SANDBOX_EGRESS_IMAGE=opensandbox/egress:release-1.2.1
+</code></pre>
+      <p>管理镜像负责创建和回收沙盒，运行镜像提供 Python、Node.js、表格和文档处理工具。确认 Docker 可以取得配套的 execd 和 egress 镜像。修改管理端口时，同步修改 <code>CORE_SANDBOX_URL</code> 中的端口。</p>
+      <p>在仓库根目录执行。下列示例使用标准镜像部署。自定义环境文件、阿里云镜像或 HTTPS 实例请保留<a href="deployment.html?v=2#容器名称与既有数据">原项目和部署选项</a>。</p>
+      <pre><code class="language-bash">COMPOSE_PROFILES=workspace ./deploy.sh build sandbox-manager sandbox-runtime
+COMPOSE_PROFILES=workspace ./deploy.sh up
+</code></pre>
+      <pre><code class="language-bash">COMPOSE_PROFILES=workspace ./deploy.sh ps --all
+COMPOSE_PROFILES=workspace ./deploy.sh logs --tail 100 sandbox-manager worker
+</code></pre>
+      <p><code>sandbox-manager</code> 应保持健康。<code>sandbox-runtime</code> 服务仅用于准备运行镜像，正常退出码为 0，实际任务容器按需创建。源码模式完成镜像构建后使用 <code>COMPOSE_PROFILES=workspace ./dev.sh up</code>。</p>
+      <p>使用固定镜像摘要的实例还要核对 <code>CORE_SANDBOX_RUNTIME_REFERENCE</code>。重建镜像后先验证，再更新该引用并让 API 和 Worker 读取同一配置。使用 <code>--acr</code> 时，仍需确认运行镜像所需的 Node.js 基础镜像和软件包源可访问。</p>
+      <h2 id="分配执行权限">分配权限与容量</h2>
+      <ol>
+        <li>在<strong>后台管理 → 角色权限</strong>选择目标成员的角色，开启「工作空间」，按任务需要勾选「查看」「新增」「使用」「编辑」和「文件处理与代码执行」。保存后回到用户的「有效权限」核对。</li>
+        <li>如果使用智能助手执行技能脚本，另行核对「智能助手 → 执行技能脚本」。只有普通对话需求时无需授予执行代码的权限。</li>
+        <li>确认工作空间有可用模型。启用了积分计费时，还要核对模型价格与成员余额。</li>
+      </ol>
+      <p>工作空间沙盒和智能助手技能脚本沙盒分别由 <code>CORE_SANDBOX_MAX_CONCURRENT</code> 与 <code>CORE_ASSISTANT_SANDBOX_MAX_CONCURRENT</code> 控制，默认各 4 个名额。工作任务还受 Worker 数量和每个 Worker 的 <code>CORE_WORKER_WORKSPACE_SLOTS</code> 限制。整轮任务时限 <code>CORE_SANDBOX_RUN_SECONDS</code> 默认为 600 秒。</p>
+      <h2 id="使用与确认">用两份月报验收</h2>
+      <ol>
+        <li>下载<a href="../assets/tutorials/10月销售报表.csv" download>10 月销售报表</a>和<a href="../assets/tutorials/11月销售报表.csv" download>11 月销售报表</a>。请获授权的成员进入「工作空间」，点击「添加附件」，一次选中两个 CSV 文件。</li>
+        <li>看到两张附件卡片后，发送「对比 10 月和 11 月的销售报表，按区域汇总变化，导出差异清单。」在执行记录中检查文件读取、处理和成果生成情况。</li>
+        <li>从回复下方的成果卡片或「资料与成果」下载清单。打开文件核对华东增加 6,000 元、华北减少 2,000 元、华西持平。总额应从 91,000 元增至 95,000 元。</li>
+        <li>刷新后从「工作记录」重新打开该任务，确认成果仍可下载。运维人员检查任务结束后的 Worker 和管理服务日志，确认没有持续的清理错误，相关临时容器及出口侧车已回收。</li>
+      </ol>
+      <p>输入资料只读，脚本在独立的非 root 环境中执行。成果和跨轮快照由文件服务写入业务 MinIO。临时卷只用于执行现场，不能代替业务备份。截图步骤见<a href="../guide/workspace-agent.html?v=2">工作空间与文件成果</a>。</p>
+      <h2 id="执行排障">未生成文件或清理未完成</h2>
+      <ul>
+        <li>只有文字回复时，先确认要求包含导出文件，检查成员执行权限和沙盒健康，再查执行记录中的具体错误。文件格式预览失败时，先核对原始成果是否可下载。</li>
+        <li>任务排队时，分别核对 Worker 工作槽、沙盒名额及运行镜像。启动失败时检查管理端口、认证配置、镜像可用性及内核隔离支持。不要关闭隔离保护来绕过失败。</li>
+        <li>任务取消或失败后也要等待回收。主容器消失后，平台还会检查出口侧车和运行卷。若长时间无法确认，保留任务编号并核查管理服务日志，不要直接清理其他实例的卷。</li>
+      </ul>
+      <nav class="page-nav" aria-label="本章翻页">
+        <a rel="prev" href="../operations/lan-access.html?v=2">← 局域网与 HTTPS</a>
+        <a rel="home" href="../intro/index.html?v=2">返回任务导航 ↑</a>
       </nav>
     </main>
-    <aside class="toc"><nav aria-label="本页目录"><strong>本页目录</strong><a href="#%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E9%9C%80%E8%A6%81%E6%B2%99%E7%9B%92">什么时候需要沙盒</a><a href="#%E4%BD%BF%E7%94%A8%E4%B8%8E%E7%A1%AE%E8%AE%A4">使用与确认</a></nav></aside>
+    <aside class="toc">
+      <nav aria-label="本页目录">
+        <strong>本页目录</strong>
+        <a href="#什么时候需要沙盒">确认任务与运行条件</a>
+        <a href="#工作空间文件执行">配置与启动</a>
+        <a href="#分配执行权限">分配权限与容量</a>
+        <a href="#使用与确认">用两份月报验收</a>
+        <a href="#执行排障">未生成文件或清理未完成</a>
+      </nav>
+    </aside>
   </div>
-  <script src="../assets/docs-nav.js" defer></script>
-</body></html>
+  <script src="../assets/docs-nav.js?v=2" defer></script>
+</body>
+</html>

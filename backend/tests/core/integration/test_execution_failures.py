@@ -1,3 +1,4 @@
+import asyncio
 from traceback import format_exception
 from uuid import UUID
 
@@ -7,7 +8,9 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from daip.application.execution.executor import InferenceProgress
 from daip.modules.chat.orm import Conversation
+from daip.modules.models.public import ModelDelta
 from daip.runtime.contracts import ClaimedRun
 from daip.shared.errors import AppError
 from daip.worker.execution import execute_run
@@ -113,6 +116,8 @@ async def test_database_failure_after_provider_preserves_unknown_usage_without_r
 ) -> None:
     await enable_free_billing(admin)
     container = app.state.container
+    # Hold the stream after its first delta so no usage has arrived when projection fails.
+    (await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'reasoning-silent'})).raise_for_status()
     _, run = await admit(admin, model_id)
 
     async def fail_projection(*_args: object, **_kwargs: object) -> None:
@@ -131,6 +136,39 @@ async def test_database_failure_after_provider_preserves_unknown_usage_without_r
     assert 'private-parameter' not in caplog.text
 
 
+async def test_projection_failure_preserves_usage_already_received_without_retry(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    model_id: str,
+    provider: ProviderServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    container = app.state.container
+    _, run = await admit(admin, model_id)
+    received = asyncio.Event()
+    append = InferenceProgress.append
+
+    def record_usage(progress: InferenceProgress, chunk: ModelDelta, **options: bool) -> None:
+        append(progress, chunk, **options)
+        if progress.input_tokens is not None and progress.output_tokens is not None:
+            received.set()
+
+    async def fail_after_usage(*_args: object, **_kwargs: object) -> None:
+        await received.wait()
+        raise database_error('40P01')
+
+    monkeypatch.setattr(InferenceProgress, 'append', record_usage)
+    monkeypatch.setattr(container.runs, 'project', fail_after_usage)
+    await asyncio.wait_for(execute_run(container, UUID(run['id'])), timeout=5)
+    snapshot = (await admin.get(f'/api/runs/{run["id"]}')).raise_for_status().json()
+    assert snapshot['status'] == 'failed' and snapshot['error']['code'] == 'execution_conflict'
+    assert snapshot['usage'] == {'status': 'known', 'input_tokens': 8, 'output_tokens': 2}
+    assert snapshot['text'] == '你好'
+    usage = (await admin.get('/api/usage')).raise_for_status().json()
+    assert usage['used_tokens'] == 10 and usage['reserved_tokens'] == 0
+    assert len(provider.requests) == 1
+
+
 async def test_application_failure_after_provider_does_not_recommend_repeating_the_call(
     admin: httpx.AsyncClient,
     app: FastAPI,
@@ -139,6 +177,8 @@ async def test_application_failure_after_provider_does_not_recommend_repeating_t
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     container = app.state.container
+    # Hold the stream after its first delta so no usage has arrived when projection fails.
+    (await admin.patch(f'/api/models/{model_id}', json={'upstream_model': 'reasoning-silent'})).raise_for_status()
     _, run = await admit(admin, model_id)
 
     async def fail_projection(*_args: object, **_kwargs: object) -> None:

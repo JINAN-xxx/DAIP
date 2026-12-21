@@ -124,8 +124,7 @@ import {
   Switch as ASwitch
 } from 'ant-design-vue'
 import { DeleteOutlined, EllipsisOutlined, UploadOutlined } from '@ant-design/icons-vue'
-import { MarkdownRender } from 'markstream-vue'
-import 'markstream-vue/index.css'
+import { MarkdownRender } from '../../../shared/markdownRender.ts'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import type { MenuAction } from '../../../shared/components/WorkspaceMoreMenu.vue'
 import type { Skill } from '../api/index.ts'
