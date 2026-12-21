@@ -18,6 +18,65 @@
 
 已受理的 Run 保存实际输入、模型绑定、技能修订、来源和费用事实。更新配置不能改写正在执行的请求。知识准备期间依赖变化会要求重新发送。停用后不接纳新正式调用，排队调用在执行前复核启用状态与权限。
 
+## 通过对话使用时间和技能脚本
+
+业务系统发送自然语言问题。助手根据问题和技能说明决定是否调用工具，执行与结果回传都由平台完成。请求体沿用 `user`、`message`、回合 UUID 和可选的 `conversation_id`，调用方无需提交脚本路径、工具定义、参数或工具结果。
+
+- `get_current_time` 读取系统时钟，返回带 `+08:00` 的时间和 `Asia/Shanghai`。例如发送“现在是北京时间几点？”即可。每轮最多查询一次，查询本身无需技能和沙盒。
+- `run_skill_script` 需要支持工具调用的模型、可用的助手沙盒，以及应用所属账号的「技能 → 使用」和「智能助手 → 执行技能脚本」权限。仅能运行本轮助手已绑定并通过校验的技能版本中的 Python、Shell 和 Node.js 脚本，每轮最多调用 4 次。缺少脚本执行权限时，助手仍可使用有权读取的技能说明。
+- 密钥需要 `agents:invoke` 和当前助手的对象授权。脚本调用使用助手的沙盒名额。生成回答的各次模型调用归入原应用、原密钥及所属账号，共用本轮的一个并发名额和一次请求额度。平台按各次模型实际用量结算，Token、积分和金额限制按配置生效。
+
+### 调用与返回示例
+
+以下示例假定助手已绑定能生成报告的技能。将 `ORIGIN` 设为部署地址，`AGENT_ID` 设为助手 ID，并在接入方服务端设置 `API_KEY`。每轮生成一个新的 `REQUEST_ID`，重试沿用原值。
+
+```bash
+END_USER=customer-123
+REQUEST_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')
+curl --fail-with-body "$ORIGIN/v1/agents/$AGENT_ID/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Idempotency-Key: $REQUEST_ID" \
+  -H 'Content-Type: application/json' \
+  --data '{"user":"customer-123","message":"请查询当前北京时间，按已绑定的报告技能生成文件。","stream":false}'
+```
+
+```json
+{
+  "id": "chatcmpl-11111111111141118111111111111111",
+  "object": "chat.completion",
+  "created": 1797501600,
+  "model": "00000000-0000-4000-8000-000000000001",
+  "conversation_id": "00000000-0000-4000-8000-000000000003",
+  "choices": [{"index": 0, "message": {"role": "assistant", "content": "已按北京时间生成报告。"}, "finish_reason": "stop"}],
+  "skill_execution": "completed",
+  "output_files": [{"file_id": "00000000-0000-4000-8000-000000000002", "original_filename": "report.txt", "mime": "text/plain", "size": 9}],
+  "usage": {"prompt_tokens": 51, "completion_tokens": 9, "total_tokens": 60}
+}
+```
+
+读取 `choices[0].message.content` 获取最终回答。调用脚本时，`skill_execution` 表示最近一次脚本的状态。生成并登记文件时，`output_files` 列出文件编号、原始文件名、MIME 类型和字节数。仅查询时间时读取回答正文即可。回合查询的回答正文位于 `run.text`，顶层提供 `usage`、`skill_execution` 和 `output_files`。异步知识准备回执只提供精简运行信息，获取文件时请查询原回合。
+
+用同一把密钥和该回合的 `user`、`REQUEST_ID` 下载文件。将 `FILE_ID` 设为响应中的 `output_files[].file_id`。
+
+```bash
+curl --fail-with-body --get "$ORIGIN/v1/agents/$AGENT_ID/requests/$REQUEST_ID/files/$FILE_ID/download" \
+  -H "Authorization: Bearer $API_KEY" \
+  --data-urlencode "user=$END_USER" --output report.txt
+```
+
+下载成功返回二进制内容，单段 Range 请求成功返回 206，范围无效返回 416。原回合、密钥、用户或文件归属不匹配，或会话已删除时，文件不可下载。
+
+### 异常处理
+
+| 返回 | 建议处理 |
+| --- | --- |
+| 200 且 `skill_execution=failed` | 助手已回复，最近一次脚本执行失败。读取回答中的原因，核对技能包、输入和沙盒可用性。 |
+| 400 / 422 | 检查请求格式、稳定 UUID 和模型上下文。客户端传入 `tools`、`tool_choice` 等额外参数会被拒绝。 |
+| 401 / 403 / 404 | 核对密钥有效性、账号权限、应用绑定、助手启用状态、技能可用性和用户归属。 |
+| 409 | 核对同一请求的内容是否一致，以及会话中是否有进行中的回合。 |
+| 429 | 检查请求频率、并发、Token 和预算。按响应里的 Retry-After 等待，并查询原回合。 |
+| 502 / 503 / 504 或流中返回 `error` | 第一步查询原回合状态。确认已失败或取消，再使用新编号。脚本可能已经执行，请先核对业务结果。 |
+
 ## 回合查询与停止
 
 | 方法 | 路径 | Key 能力 |
@@ -45,8 +104,8 @@
 }
 ```
 
-- `include_progress: true` 通过 SSE 的 `event: progress` 发送知识准备和生成状态。事件的 JSON 包含 `phase`、`status`，知识准备事件另含 `step`。需要知识准备时会提前开始 SSE，准备等待超时通过流内错误 `knowledge_preparation_wait_timeout` 发送。显式传入 `Prefer: respond-async` 时，知识准备仍优先返回 202。
-- `include_usage: true` 在成功结束的 `[DONE]` 之前发送 `choices: []` 的独立用量帧。`usage` 含 `prompt_tokens`、`completion_tokens` 和 `total_tokens`。用量取自本轮主回答，供应商未确认的字段为 `null`。客户端读取正文时可按 `choices` 是否为空区分。
+- `include_progress: true` 通过 SSE 的 `event: progress` 发送知识准备和生成状态。事件的 JSON 包含 `phase`、`status`，知识准备事件另含 `step`。生成阶段可能附带 `skill_execution`，表示等待沙盒（`waiting_sandbox`）、执行中（`running`）、完成（`completed`）或失败（`failed`）。快速步骤可能合并。流式正文从 `choices[0].delta.content` 拼接，脚本状态和成果文件在有 `finish_reason` 的结束帧顶层读取。需要知识准备时会提前开始 SSE，准备等待超时通过流内错误 `knowledge_preparation_wait_timeout` 发送。显式传入 `Prefer: respond-async` 时，知识准备仍优先返回 202。
+- `include_usage: true` 在成功结束的 `[DONE]` 之前发送 `choices: []` 的独立用量帧。`usage` 含 `prompt_tokens`、`completion_tokens` 和 `total_tokens`。用量合计首次推理和工具调用后的各次推理，检索及摘要单独记账。供应商未确认的字段为 `null`。客户端读取正文时可按 `choices` 是否为空区分。
 
 ## 会话与记忆
 
@@ -54,7 +113,7 @@
 
 网页正式会话和外部 API 会话共用持续 checkpoint 与自动摘要，保存完整业务问答。系统按模型输入容量整理较早历史并保留近期原文，摘要和主回答各自记录模型用量。API 会话按应用、助手和 `user` 隔离。配置调试仍按每次提交的消息运行。
 
-知识检索使用已有持久准备链，检索原文只作为本轮参考资料，不累积进用户问题。历史回答与摘要涉及的知识来源也会复核权限；资料被撤权或移出配置后，请新建会话。技能提供冻结指令，上传脚本不会自动执行。
+知识检索使用已有持久准备链，检索原文只作为本轮参考资料，不累积进用户问题。历史回答与摘要涉及的知识来源也会复核权限；资料被撤权或移出配置后，请新建会话。平台按受理时的技能版本提供说明，授权脚本由模型按需调用。
 
 网页端在刷新、断线或关闭页面后可继续观察原 Run。相同请求标识返回原结果，内容变化返回冲突。同一会话只接受一个在途主回复。
 

@@ -4,13 +4,14 @@ from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPBearer
 
 from daip.api.common.auth import bearer
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency
+from daip.api.common.file_content import file_content_response
 from daip.api.inference.errors import error_payload
 from daip.api.inference.responses import (
     AgentCompletionResponse,
@@ -20,12 +21,21 @@ from daip.api.inference.responses import (
     AgentRequestStatus,
 )
 from daip.api.inference.schemas import AgentRequestCancel
-from daip.api.inference.streaming import LifecycleStream, cancel, chat_frames, chat_response, frame
+from daip.api.inference.streaming import (
+    LifecycleStream,
+    agent_tool_result,
+    cancel,
+    chat_frames,
+    chat_response,
+    frame,
+    known_usage,
+)
 from daip.modules.agents.public import AgentPublicRequest, AssistantApiHistory, AssistantConversationInfo
 from daip.modules.developer.public import DeveloperIdentity
 from daip.modules.knowledge.public import PREPARATION_TERMINAL, PreparationInfo
 from daip.runtime.contracts import RunSnapshot
 from daip.shared.errors import AppError
+from daip.shared.principal import Principal
 
 router = APIRouter(prefix='/v1/agents', tags=['public agents'], dependencies=[Depends(HTTPBearer(auto_error=False))])
 PREPARATION_WAIT_SECONDS = 30
@@ -239,7 +249,8 @@ async def agent_resource_identity(
 @router.get(
     '/{agent_id}/requests/{client_request_id}',
     summary='查询智能体回合',
-    description='使用发起回合的原密钥和相同的 user 查询。完成时可读取回答正文。',
+    response_model_exclude_unset=True,
+    description='使用原密钥和相同的 user 查询。完成后从 run.text 读取正文，从顶层 usage 和 output_files 读取用量及成果文件。',
     openapi_extra={'x-required-scopes': ['agents:invoke']},
 )
 async def api_request_status(
@@ -256,6 +267,7 @@ async def api_request_status(
 @router.post(
     '/{agent_id}/requests/{client_request_id}/cancel',
     summary='停止智能体回合',
+    response_model_exclude_unset=True,
     description='使用发起回合的原密钥和相同的 user 停止。cancel_requested 表示正在停止。',
     openapi_extra={'x-required-scopes': ['agents:invoke']},
 )
@@ -285,6 +297,11 @@ async def request_status(
     state = current.result
     run = state.run if isinstance(state, PreparationInfo) else state
     response.headers['Cache-Control'] = 'no-store'
+    fields = agent_tool_result(run) if run else {}
+    if stopping:
+        fields.pop('output_files', None)
+    if run:
+        fields['usage'] = known_usage(run)
     return AgentRequestStatus(
         client_request_id=client_request_id,
         conversation_id=current.conversation_id,
@@ -301,7 +318,49 @@ async def request_status(
             else None
         ),
         error=run.error if run else state.error,
+        **fields,
     )
+
+
+@router.get(
+    '/{agent_id}/requests/{client_request_id}/files/{file_id}/download',
+    summary='下载智能助手本轮生成的文件',
+    description='使用原密钥和相同的 user，传入调用时的 UUID 与 output_files 中的 file_id。支持单段 Range。',
+    response_class=Response,
+    responses={
+        200: {
+            'description': '成果文件',
+            'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}},
+        },
+        206: {
+            'description': '指定的文件片段',
+            'content': {'application/octet-stream': {'schema': {'type': 'string', 'format': 'binary'}}},
+        },
+        416: {'description': '请求的文件范围无效。'},
+    },
+    openapi_extra={
+        'x-required-scopes': ['agents:invoke'],
+        'parameters': [
+            {
+                'name': 'Range',
+                'in': 'header',
+                'description': '可选的单个字节范围，例如 bytes=0-1023。',
+                'schema': {'type': 'string'},
+            }
+        ],
+    },
+)
+async def download_agent_output(
+    agent_id: UUID,
+    client_request_id: UUID,
+    file_id: Annotated[UUID, Path(description='本轮 output_files 中的 file_id。')],
+    user: AssistantApiUser,
+    request: Request,
+    container: ContainerDependency,
+) -> Response:
+    identity = await agent_resource_identity(request, container, user, 'agents:invoke')
+    info, content = await container.agent_runs.public_output_file(identity, agent_id, user, client_request_id, file_id)
+    return await file_content_response(request, container, Principal(identity.owner_id, '', False), info, content)
 
 
 @router.get(

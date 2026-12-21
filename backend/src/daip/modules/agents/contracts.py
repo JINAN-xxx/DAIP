@@ -225,8 +225,12 @@ class PreviewRequest(AgentInput):
 
 class AgentStreamOptions(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    include_progress: bool = Field(default=False, strict=True, description='开启 progress 事件，报告知识准备与生成状态')
-    include_usage: bool = Field(default=False, strict=True, description='在成功结束前发送已确认的 Token 用量')
+    include_progress: bool = Field(
+        default=False, strict=True, description='开启 progress 事件，报告知识准备、生成和沙盒执行进度'
+    )
+    include_usage: bool = Field(
+        default=False, strict=True, description='在成功结束前发送包含工具后续推理的合计 Token 用量'
+    )
 
 
 class AgentPublicRequest(BaseModel):

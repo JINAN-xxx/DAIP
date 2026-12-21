@@ -150,6 +150,16 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
         responses['200'].setdefault('content', {})['text/event-stream'] = {'schema': {'type': 'string'}}
     if path in {'/v1/chat/completions', '/v1/responses', '/v1/embeddings', '/v1/rerank'}:
         statuses += (504,)
+    if path.endswith('/files/{file_id}/download') and path.startswith('/v1/agents/'):
+        for file_status in ('200', '206'):
+            responses[file_status]['headers'] = {
+                'Content-Disposition': header('文件名，使用 UTF-8 编码。'),
+                'Accept-Ranges': header('bytes'),
+                'Content-Length': header('本次返回的字节数。'),
+                'ETag': header('文件内容 SHA-256。'),
+            }
+        responses['206']['headers']['Content-Range'] = header('文件片段的范围和文件总长。')
+        responses['416']['headers'] = {'Content-Range': header('bytes */总长')}
     if path == '/v1/responses':
         operation['description'] = (
             'OpenAI Responses 单次调用。多轮对话通过 input 回传历史消息和工具结果。'
@@ -168,12 +178,27 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
         )
     if path.startswith('/v1/agents/') and path.endswith('/chat/completions'):
         statuses += (422, 504)
-        descriptions[422] = '请求缺少稳定编号、Idempotency-Key 格式无效或触发上下文限制。'
+        descriptions.update(
+            {
+                400: '请求字段无效或模型不支持所需参数。工具由平台提供，客户端只提交对话字段。',
+                403: '密钥或账号缺少调用权限。',
+                404: '助手不可用、应用绑定或会话归属不匹配，或绑定的技能已失效。',
+                409: '同一编号的请求不一致、会话正在回复或回合已取消。',
+                422: '请求缺少稳定编号、Idempotency-Key 格式无效或触发上下文限制。',
+                429: '请求、并发、Token 或预算超限，工具后的模型调用也会校验额度。',
+                502: '模型调用未完成。脚本错误可由模型解释时，成功响应中 skill_execution 为 failed。',
+            }
+        )
         descriptions[504] = '知识准备或模型执行超时，或等待模型结果超时。'
         operation['description'] = (
             operation.get('description', '')
             + '\n提交 user 和本轮 message，必须提供 Idempotency-Key 或 client_request_id（UUID）。'
             '首轮省略 conversation_id，续聊使用响应中的 conversation_id 及相同的 user。'
+            '\n助手按需调用 get_current_time 获取北京时间，或由 run_skill_script 在沙盒执行绑定的技能脚本。'
+            '使用支持工具调用的模型。脚本还要求应用所属账号拥有技能使用和智能助手执行技能脚本权限。'
+            '无需提交 tools 或回传工具结果。最终回答见 choices[0].message.content，流式正文见 delta.content。'
+            '脚本状态 skill_execution 和生成的 output_files 随 JSON 或 SSE 结束帧返回，文件通过原回合下载。'
+            'usage 合计本轮首次推理及工具后续推理。摘要和检索用量单独记录。\n'
             '默认等待知识准备最多 30 秒，准备完成后在同一次请求中返回 JSON 或流式 SSE。'
             '默认等待超时返回 HTTP 504。stream_options.include_progress=true 时提前打开 SSE，'
             '通过 progress 事件报告阶段，等待超时通过流内错误返回。'

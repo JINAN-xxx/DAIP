@@ -319,12 +319,23 @@ class AssistantAgentService:
             raise AppError('execution_lost', '助手执行权已失效', 409)
         await self.runs.lock_execution(session, claim.resource_id, child.parent_attempt_id, allow_cancel=False)
         parent = await self.runs.projection(session, claim.resource_id)
-        kinds = {'agent_chat'} if claim.resource_type == 'assistant_skill_model' else {'agent_chat', 'agent_preview'}
+        kinds = {'agent_chat', 'agent_invocation'}
+        if claim.resource_type == 'assistant_tool_model':
+            kinds.add('agent_preview')
         if parent.resource_type not in kinds:
             raise AppError('execution_lost', '助手执行权已失效', 409)
         payload = await self.runs.resource_payload(session, parent.id, parent.resource_type, parent.resource_id)
         principal = await self.identity.principal_for_user(session, claim.owner_id)
-        require_execution_capabilities(principal, parent.resource_type)
+        if parent.resource_type == 'agent_invocation':
+            if 'skills' in child.required_modules:
+                require_capability(principal, 'skills', 'use')
+            if 'knowledge' in child.required_modules:
+                require_capability(principal, 'knowledge', 'query')
+            await self.knowledge.keys.authorize_run(
+                session, parent.id, scope='agents:invoke', agent_id=parent.resource_id
+            )
+        else:
+            require_execution_capabilities(principal, parent.resource_type)
         await self._guard(
             session,
             parent.id,
@@ -406,13 +417,13 @@ class AssistantAgentService:
         if claim.resource_type == 'agent_chat':
             conversation_id = claim.resource_id
         if (
-            claim.resource_type in {'agent_chat', 'agent_preview'}
+            claim.resource_type in {'agent_chat', 'agent_preview', 'agent_invocation'}
             and self.model_executor is not None
             and callable(getattr(provider, 'stream_agent', None))
         ):
             script = (
-                await self._script_tool(claim, request)
-                if claim.resource_type == 'agent_chat' and frozen.skills.revisions
+                await self._script_tool(claim, request, conversation_id)
+                if conversation_id is not None and frozen.skills.revisions
                 else None
             )
             provider = AssistantToolProvider(
@@ -434,7 +445,9 @@ class AssistantAgentService:
         ) as agent:
             yield agent
 
-    async def _script_tool(self, claim: ClaimedRun, request: ModelRequest) -> tuple[ToolReply, str] | None:
+    async def _script_tool(
+        self, claim: ClaimedRun, request: ModelRequest, conversation_id: UUID
+    ) -> tuple[ToolReply, str] | None:
         scripts = self.scripts
         if scripts is None or self.model_executor is None or request.execution_deadline is None:
             return None
@@ -444,12 +457,14 @@ class AssistantAgentService:
             if not has_capability(principal, 'agents', 'execute_skill'):
                 return None
             frozen = await self.store.snapshot(session, claim.id)
-            conversation = await self.store.authorize(session, principal, claim.resource_id, api=False)
+            conversation = await self.store.authorize(
+                session, principal, conversation_id, api=claim.resource_type == 'agent_invocation'
+            )
             current = await self.store.current(
                 session, principal, frozen.agent_id, plaza=conversation.plaza, load_skills=False
             )
             owner_id = current.skill_owner_id
-            attachments = await self.store.turn_attachments(session, claim.resource_id, claim.id)
+            attachments = await self.store.turn_attachments(session, conversation_id, claim.id)
             available = []
             for skill in frozen.skills.revisions:
                 package = await scripts.skills.frozen_package(session, owner_id, skill)
@@ -464,6 +479,11 @@ class AssistantAgentService:
                 current_user = await self.identity.principal_for_user(session, claim.owner_id)
                 require_capability(current_user, 'agents', 'execute_skill')
                 await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
+                if claim.resource_type == 'agent_invocation':
+                    require_capability(current_user, 'skills', 'use')
+                    await self.knowledge.keys.authorize_run(
+                        session, claim.id, scope='agents:invoke', agent_id=claim.resource_id
+                    )
 
         async def stage(status: str) -> None:
             async with self.database.sessions.begin() as session:
@@ -495,6 +515,7 @@ class AssistantAgentService:
                     frozen.skills,
                     attachments,
                     arguments,
+                    conversation_id=conversation_id,
                     deadline=deadline,
                     guard=guard,
                     stage=stage,
@@ -559,11 +580,13 @@ class AssistantAgentService:
                     snapshot.reasoning,
                     result={**(snapshot.result or {}), 'used_time_tool': True},
                 )
+            key_id = await self._invocation_key(session, parent)
             child = await self.admission.reserve(
                 session,
                 identity=AdmissionIdentity(
                     owner_id=parent.owner_id,
                     billing_owner_id=parent.billing_owner_id or parent.owner_id,
+                    key_id=key_id,
                 ),
                 resource_type='assistant_skill_model' if uses_script else 'assistant_tool_model',
                 resource_id=parent.id,
@@ -574,12 +597,13 @@ class AssistantAgentService:
                     messages=(),
                     agent_messages=messages,
                     tools=tools,
+                    required_modules=request.required_modules,
                     parent_run_id=parent.id,
                     parent_attempt_id=parent.attempt_id,
                     execution_deadline=request.execution_deadline,
                 ),
                 input_token_estimate=estimate,
-                usage_source='agent_chat',
+                usage_source='agent_invocation' if key_id else 'agent_chat',
                 count_request=False,
             )
         try:
@@ -602,6 +626,15 @@ class AssistantAgentService:
                 if release:
                     await self.usage.settle(session, child.id, rejected_before_execution=True)
             raise
+
+    async def _invocation_key(self, session: AsyncSession, parent: ClaimedRun) -> UUID | None:
+        if parent.resource_type != 'agent_invocation':
+            return None
+        await self.knowledge.keys.authorize_run(session, parent.id, scope='agents:invoke', agent_id=parent.resource_id)
+        origin = await self.usage_facts.invocation_identity(session, parent.id)
+        if origin is None or origin.key_id is None or origin.user_id != parent.owner_id:
+            raise AppError('invocation_unavailable', '助手调用授权已失效', 401)
+        return origin.key_id
 
     async def summarize(self, parent: ClaimedRun, request: ModelRequest, messages: tuple[ModelMessage, ...]) -> str:
         child_id: UUID | None = None
@@ -636,17 +669,7 @@ class AssistantAgentService:
                         )
                     principal = await self.identity.principal_for_user(session, parent.owner_id)
                     require_execution_capabilities(principal, 'agent_summary')
-                    key_id = None
-                    if parent.resource_type == 'agent_invocation':
-                        await self.knowledge.keys.authorize_run(
-                            session,
-                            parent.id,
-                            scope='agents:invoke',
-                            agent_id=parent.resource_id,
-                        )
-                        origin = await self.usage_facts.invocation_identity(session, parent.id)
-                        assert origin is not None and origin.key_id is not None
-                        key_id = origin.key_id
+                    key_id = await self._invocation_key(session, parent)
                     child = await self.admission.reserve(
                         session,
                         identity=AdmissionIdentity(

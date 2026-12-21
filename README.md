@@ -109,7 +109,7 @@ curl "$ORIGIN/v1/chat/completions" \
   -d "{\"model\":\"$MODEL_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"你好\"}],\"stream\":false}"
 ~~~
 
-智能体调用使用 `POST /v1/agents/{agent_id}/chat/completions`，提交 `user` 和 `message`，通过 `client_request_id` 或 `Idempotency-Key` 传入本轮 UUID。首轮创建会话，续聊沿用返回的 `conversation_id`。默认一次请求返回 JSON 或 SSE。知识准备等待超过 30 秒返回 `504`，可沿用原请求体、UUID 和密钥重试。显式发送 `Prefer: respond-async` 可在知识准备阶段收到 `202`，并通过精简回执的 `polling_url` 查询状态和回答。[智能体会话与重试规则](docs/api/assistant-conversations.md)
+智能体调用使用 `POST /v1/agents/{agent_id}/chat/completions`，提交 `user` 和 `message`，通过 `client_request_id` 或 `Idempotency-Key` 传入本轮 UUID。首轮创建会话，续聊沿用返回的 `conversation_id`。助手可以按需查询北京时间或执行已授权的绑定技能脚本，工具后续推理计入本轮 `usage`。生成的文件可凭原密钥、用户和请求编号下载。默认一次请求返回 JSON 或 SSE。知识准备等待超过 30 秒返回 `504`，可沿用原请求体、UUID 和密钥重试。显式发送 `Prefer: respond-async` 可在知识准备阶段收到 `202`，并通过精简回执的 `polling_url` 查询状态和回答。[智能体会话与重试规则](docs/api/assistant-conversations.md)
 
 推理并发达到密钥上限时，接口返回 `429` 和 `Retry-After: 1`。每分钟请求数或 Token 超限时，重试等待时间按下一计数窗口计算。[密钥与限流规则](docs/api/developer-keys.md)
 

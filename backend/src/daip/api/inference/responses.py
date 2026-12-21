@@ -39,17 +39,45 @@ class CompletionChoice(BaseModel):
     finish_reason: str = Field(description='结束原因，例如 stop、length 或 tool_calls')
 
 
-class CompletionResponse(BaseModel):
+class _CompletionEnvelope(BaseModel):
     id: str = Field(description='平台运行对应的 chatcmpl 标识')
     object: Literal['chat.completion']
     created: int = Field(description='受理时间，Unix 秒')
     model: str = Field(description='平台模型 UUID')
-    choices: list[CompletionChoice] = Field(description='回复候选；包含序号、回复正文和结束原因')
     usage: TokenUsage = Field(description='供应商确认的 Token 用量；未知字段为 null')
 
 
-class AgentCompletionResponse(CompletionResponse):
+class CompletionResponse(_CompletionEnvelope):
+    choices: list[CompletionChoice] = Field(description='回复候选；包含序号、回复正文和结束原因')
+
+
+class AgentReplyMessage(BaseModel):
+    role: Literal['assistant']
+    content: str = Field(description='助手整理工具结果后返回的回答正文。')
+    reasoning_content: str | None = Field(default=None, description='供应商提供时返回的推理文本。')
+
+
+class AgentReplyChoice(BaseModel):
+    index: int
+    message: AgentReplyMessage = Field(description='助手回复。工具由平台执行。')
+    finish_reason: Literal['stop', 'length'] = Field(description='正常结束为 stop，达到输出上限为 length。')
+
+
+class AgentOutputFile(BaseModel):
+    file_id: UUID = Field(description='该回合生成的文件 ID，使用原密钥、user 和请求编号下载。')
+    original_filename: str = Field(description='技能生成的文件名。')
+    mime: str
+    size: int
+
+
+class AgentCompletionResponse(_CompletionEnvelope):
+    choices: list[AgentReplyChoice] = Field(description='回答内容和结束原因。')
     conversation_id: UUID = Field(description='续聊时提交的会话标识')
+    usage: TokenUsage = Field(description='本轮首次推理与工具调用后所有模型回复的合计用量。')
+    skill_execution: Literal['completed', 'failed'] | None = Field(
+        default=None, description='最近一次技能脚本执行状态，未调用时省略。'
+    )
+    output_files: list[AgentOutputFile] = Field(default_factory=list, description='本轮生成的成果文件，有文件时返回。')
 
 
 class AgentPreparationRun(BaseModel):
@@ -80,6 +108,11 @@ class AgentRequestStatus(BaseModel):
     phase: Literal['knowledge_preparation', 'generation']
     run: AgentPreparationRun | None
     error: RunError | None
+    usage: TokenUsage | None = Field(default=None, description='本轮首次推理与工具后续推理合计用量。')
+    skill_execution: str | None = Field(
+        default=None, description='最近一次脚本的状态，例如 waiting_sandbox、running、completed 或 failed。'
+    )
+    output_files: list[AgentOutputFile] = Field(default_factory=list, description='回答完成后可下载的成果文件。')
 
 
 class EmbeddingItem(BaseModel):

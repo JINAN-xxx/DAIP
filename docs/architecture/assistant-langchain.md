@@ -39,7 +39,7 @@ flowchart TD
 
 create_agent 内部使用 LangGraph 运行时，直接使用其官方 checkpointer；当前没有手写 StateGraph 的业务需要。每次 Run 创建独立模型桥接和 Middleware 实例，不共享请求内的 started、usage 或执行标识。
 
-首版 tools=[]。SKILL 包的主文件作为冻结指令使用，脚本执行仍需独立沙箱与单独授权的工具设计。
+网页正式对话与外部 API 共用 AssistantToolProvider。模型可调用 get_current_time 读取北京时间，有权限时通过 run_skill_script 在助手沙盒中执行已绑定版本的脚本。配置调试只提供时间工具。脚本成果按实际会话 ID 绑定文件引用，API 下载同时校验原密钥、助手、用户及回合归属。
 
 | 路径（相对 backend/src/daip） | 职责 |
 | --- | --- |
@@ -62,7 +62,7 @@ create_agent 内部使用 LangGraph 运行时，直接使用其官方 checkpoint
 
 助手与普通对话共用 SummaryPolicy：默认依据有效输入预算计算约 70% 触发摘要、20% 保留近期原文，受模型窗口、输出预留、系统前缀与当前问题约束。窗口未知使用保守配置，不从模型名称猜容量。现有实例的会话摘要预算配置同时用于助手。
 
-SummarizationMiddleware 决定摘要前缀与保留消息，平台只提供有准入和账本的摘要端口。主回答一次模型调用；摘要使用独立 agent_summary 子 Run。没有隐式重试、自动 replay 或模型溢出后的再次付费调用。
+SummarizationMiddleware 决定摘要前缀与保留消息，平台只提供有准入和账本的摘要端口。工具结果返回模型时，平台创建 assistant_skill_model 或 assistant_tool_model 子 Run。API 复核原密钥与应用授权，子调用共用父回合的并发名额，逐次核算用量后汇总至回合。摘要使用独立 agent_summary 子 Run。没有隐式重试、自动 replay 或模型溢出后的再次付费调用。
 
 容量检查覆盖完整有效 checkpoint、当轮前缀、当前问题与输出预留。增量输入不代表只预占当前问题的费用；实际供应商仍会接收完整有效上下文。
 

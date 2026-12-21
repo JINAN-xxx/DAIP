@@ -104,6 +104,7 @@ class AssistantSkillScripts:
         attachments: list[AttachmentSummary],
         request: ScriptRequest,
         *,
+        conversation_id: UUID,
         deadline: datetime,
         guard: Callable[[], Awaitable[None]],
         stage: Stage,
@@ -133,12 +134,14 @@ class AssistantSkillScripts:
         attempted_create = False
         try:
             await guard()
-            inputs += await self._inputs(claim, principal, attachments)
+            inputs += await self._inputs(conversation_id, principal, attachments)
             await stage('running')
             attempted_create = True
             sandbox = await self.sandbox.create(claim.id, claim.attempt_id, inputs=inputs)
             async with self.database.sessions.begin() as session:
                 await self.slots.bind_sandbox(session, lease.id, claim.attempt_id, sandbox.id)
+            # Provisioning may outlive the key or the caller's script grant.
+            await guard()
             outcome = await sandbox.execute(script)
             if outcome.exit_code:
                 message = '技能脚本执行超时' if outcome.timed_out else '技能脚本执行失败'
@@ -146,7 +149,8 @@ class AssistantSkillScripts:
             outputs = tuple(
                 item for item in await sandbox.collect_outputs() if item.validation.get('valid') and item.content
             )
-            artifacts = await self._publish(claim, principal, outputs) if outputs else []
+            await guard()
+            artifacts = await self._publish(claim, conversation_id, principal, outputs) if outputs else []
             return storage_text(outcome.stdout)[:6000], artifacts
         finally:
             if sandbox is not None:
@@ -169,13 +173,13 @@ class AssistantSkillScripts:
                     await self.slots.close_sandbox(session, lease.id, claim.attempt_id)
 
     async def _inputs(
-        self, claim: ClaimedRun, principal: Principal, attachments: list[AttachmentSummary]
+        self, conversation_id: UUID, principal: Principal, attachments: list[AttachmentSummary]
     ) -> tuple[SandboxInput, ...]:
         files = []
         for index, attachment in enumerate(attachments, start=1):
             async with self.database.sessions() as session:
                 await self.files.references.require_scoped_attachment(
-                    session, principal, attachment.file_id, resource_type='agent_chat', resource_id=claim.resource_id
+                    session, principal, attachment.file_id, resource_type='agent_chat', resource_id=conversation_id
                 )
                 ticket = await self.files.read_ticket(session, principal, attachment.file_id)
             content = await self.files.read_content(ticket)
@@ -184,7 +188,7 @@ class AssistantSkillScripts:
         return tuple(files)
 
     async def _publish(
-        self, claim: ClaimedRun, principal: Principal, outputs: tuple[SandboxFile, ...]
+        self, claim: ClaimedRun, conversation_id: UUID, principal: Principal, outputs: tuple[SandboxFile, ...]
     ) -> list[AttachmentSummary]:
         keys = []
         try:
@@ -219,7 +223,7 @@ class AssistantSkillScripts:
                     PreparedAttachment(summary=summary, version=info.version, acl_version=info.acl_version)
                 )
             await self.files.references.attach(
-                session, principal, tuple(attachments), resource_type='agent_chat', resource_id=claim.resource_id
+                session, principal, tuple(attachments), resource_type='agent_chat', resource_id=conversation_id
             )
             snapshot = await self.runs.projection(session, claim.id)
             details = snapshot.result or {}

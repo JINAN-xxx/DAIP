@@ -154,6 +154,11 @@ export FILE_PATH='./notes.txt'
             504。
           </p>
           <p class="api-doc-description">
+            智能助手可按需查询北京时间，或在沙盒执行已授权的绑定技能。直接发送问题即可。 从
+            <code>output_files</code> 取得文件编号，使用原密钥、请求编号和
+            <code>user</code> 下载成果。工具后的模型调用计入本轮 <code>usage</code>。
+          </p>
+          <p class="api-doc-description">
             发送 Prefer: respond-async 可在需要知识准备时收到 202。使用同一 Key 按 polling_url
             轮询。run.status 为 completed 时从 run.text 读取完整回答。需要标准 JSON 或 SSE
             时，移除该请求头并重发原请求。
@@ -165,7 +170,7 @@ export FILE_PATH='./notes.txt'
           </p>
           <p class="api-doc-description">
             <code>stream_options.include_progress</code> 开启 <code>progress</code> 事件，
-            报告知识准备及生成状态。提前开始 SSE 后，准备等待超时会通过流内错误返回。
+            报告知识准备、生成和沙盒执行状态。提前开始 SSE 后，准备等待超时会通过流内错误返回。
             <code>stream_options.include_usage</code> 在 <code>[DONE]</code> 前发送已确认的 Token
             用量， 该帧的 <code>choices</code> 为空，供应商未确认的用量字段为 <code>null</code>。
           </p>
@@ -239,6 +244,14 @@ export FILE_PATH='./notes.txt'
             </div>
             <pre>{{ renderCode(item.curlExample) }}</pre>
           </div>
+          <details
+            v-for="example in item.responseExamples"
+            :key="example.status + example.format"
+            class="api-doc-example"
+          >
+            <summary>{{ example.status }} 返回示例 · {{ example.format }}</summary>
+            <pre>{{ example.text }}</pre>
+          </details>
           <h3 class="api-doc-subtitle">响应状态与头</h3>
           <pre>{{ item.responses }}</pre>
         </section>
@@ -365,6 +378,11 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped lang="scss">
+.api-doc-example > summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  padding: 6px 0;
+}
 .api-docs-page {
   display: flex;
   height: 100%;

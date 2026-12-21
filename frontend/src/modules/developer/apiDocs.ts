@@ -19,6 +19,7 @@ export interface ApiDocument {
   responseFields: { status: string; fields: ApiField[] }[]
   curlExample: string
   requestExample: string
+  responseExamples: { status: string; format: string; text: string }[]
   responses: string
 }
 const typeLabels: Record<string, string> = {
@@ -125,6 +126,16 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
       const content = request.content ? object(request.content) : {}
       const media = Object.values(content)[0],
         body = media ? object(media) : {}
+      const responseExamples = Object.entries(responses).flatMap(([status, value]) => {
+        const response = object(value)
+        if (!response.content) return []
+        return Object.entries(object(response.content)).flatMap(([format, media]) => {
+          const example = object(media).example
+          if (example === undefined) return []
+          const text = typeof example === 'string' ? example : JSON.stringify(example, null, 2)
+          return [{ status, format, text }]
+        })
+      })
       const responseFields = Object.entries(responses)
         .filter(([status]) => status.startsWith('2'))
         .map(([status, value]) => {
@@ -166,6 +177,7 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
             : '',
         fields: [...parameters, ...fields(body.schema)],
         responseFields,
+        responseExamples,
         requestExample: body.example ? JSON.stringify(body.example, null, 2) : '',
         curlExample: sample.source,
         responses: Object.entries(responses)
