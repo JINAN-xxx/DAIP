@@ -4,11 +4,11 @@
 
 本期不提供知识库检索工具，也不读取助手绑定的知识库。任务使用用户明确加入的文件、所选技能、本任务已登记的成果，以及已配置的公开网页搜索。工作空间接口属于登录 Cookie 控制台 `/api/work`，尚未提供 Bearer Key 的工作空间资源 API。
 
-任务页使用与“对话体验”一致的消息和输入区域。输入框左下方提供“添加附件”和“技能”，技能面板按“预置技能”“我的技能”分组，支持搜索和最多 5 项多选；已选技能在输入框上方显示为可移除标签，已有任务的选择会自动保存。右侧可切换下一轮使用的模型。执行过程在助手消息内折叠展示，文件处理、代码执行和已配置的搜索工具由 Agent 按需调用。右上角“资料与成果”打开文件抽屉，保留上传、预览、下载和历史版本入口，已有成果也可从回复下方直接打开。
+任务页使用与“对话体验”一致的消息和输入区域。输入框左下方提供“添加附件”和“技能”，技能面板按“平台技能”“我的技能”分组，支持搜索和最多 5 项多选；已选技能在输入框上方显示为可移除标签，已有任务的选择会自动保存。右侧可切换下一轮使用的模型。执行过程在助手消息内折叠展示，文件处理、代码执行和已配置的搜索工具由 Agent 按需调用。右上角“资料与成果”打开文件抽屉，保留上传、预览、下载和历史版本入口，已有成果也可从回复下方直接打开。
 
 ## 权限与资源边界
 
-所有操作都需要 `platform:work:enabled` 和查看权限；使用、创建、编辑、删除分别检查 `platform:work:use/create/update/delete`。文件处理另需 `platform:work:execute_code`，勾选模块或授予“使用”不会自动授予代码执行。选择技能还需要 `platform:skills:use`。
+所有操作都需要 `platform:work:enabled` 和查看权限；使用、创建、编辑、删除分别检查 `platform:work:use/create/update/delete`。执行代码和生成文件另需 `platform:work:execute_code`，勾选模块或授予“使用”不会自动授予代码执行。选择技能还需要 `platform:skills:use`。
 
 每个任务属于创建人，超级管理员也不能凭管理身份读取他人的任务内容。文件仍通过公共文件服务验证当前归属、ACL、状态和 SHA-256。模型目录管理与凭据管理权限不因使用工作空间而开放。
 
@@ -34,6 +34,19 @@
 在工作空间工具栏打开「自动化任务」。计划可设为每天或每周指定一天执行，采用北京时间。每次触发创建一条独立的工作任务，使用计划指定的模型、指令和技能。运行记录显示执行状态并链接到对应任务。
 
 定时任务和手动任务各自提交到工作空间执行队列。Worker 有空位时开始处理。同一任务按轮次串行执行。服务恢复后，每个计划补跑一条已到期的待执行任务，之后按下一次计划时间运行。每次提交复核创建者当前的工作空间、模型及技能权限。计划支持暂停、编辑、立即运行和删除。
+
+在手动任务中提出定期执行的要求时，具有新增权限的用户可以收到一份计划草稿。点击「打开计划」核对内容并保存后才会生效。自动化任务运行时不会再生成新的计划草稿。
+
+| 方法与路径 | 参数与用途 | 工作空间权限 |
+| --- | --- | --- |
+| `GET /api/work/schedules` | 列出本人计划 | 查看 |
+| `POST /api/work/schedules` | 完整计划配置和 `client_request_id`，创建后返回 201 | 新增、使用 |
+| `PATCH /api/work/schedules/{schedule_id}` | 完整计划配置、`expected_version` 和 `enabled` | 编辑，启用或改动配置时另需使用 |
+| `DELETE /api/work/schedules/{schedule_id}` | 查询参数 `expected_version`，删除后返回 204 | 删除 |
+| `GET /api/work/schedules/{schedule_id}/runs` | 通过 `offset` 分页查询运行记录 | 查看 |
+| `POST /api/work/schedules/{schedule_id}/runs` | 传入 `client_request_id` 立即执行，受理后返回 202 | 使用，创建新任务另需新增 |
+
+计划配置包含 `title`、`goal`、`model_id`、北京时间 `time`（24 小时制 `HH:MM`），可选 `skill_slugs` 和 `weekday`。省略 `weekday` 或设为 `null` 表示每天执行，0 至 6 分别对应周一至周日。请求编号使用 UUID，同一次操作重试时复用原编号。
 
 ## 资料与成果
 
@@ -61,11 +74,15 @@
 | `GET /api/work/tasks/{task_id}/runs/{run_id}/events` | 查看权限；SSE `snapshot` 事件及心跳，直到终态 |
 | `POST /api/work/tasks/{task_id}/runs/{run_id}/cancel` | Agent 任务所有者有查看权限即可停止已有运行；旧版任务要求使用权限。持久记录取消意图并通知子调用与沙盒 |
 
-创建时填写目标的首轮请求可复用任务的 `create_client_request_id`，`message` 与目标一致，避免重复写入首条消息。网络响应未知时使用原请求编号和相同内容确认，不另建请求。编号相同但内容不同返回 `idempotency_conflict`。
+创建时填写目标的首轮请求可复用创建任务时的 `client_request_id`，`message` 与目标一致，避免重复写入首条消息。网络响应未知时使用原请求编号和相同内容确认，不另建请求。编号相同但内容不同返回 `idempotency_conflict`。
 
-继续失败、暂停或取消的任务使用 `resume=true`、空 `message` 和新的请求编号，从可信检查点和工作快照继续，保留原用户消息及已确认的工具结果；补充信息或修改要求使用正常新消息。每个用户同时最多一个活动工作空间运行，平台沙盒并发默认最多两个。默认每轮最多 16 次模型调用、24 次工具调用和 600 秒，时限随部署的沙盒配置确定。超预算进入可继续的暂停状态，不无限自动运行。
+继续失败、暂停或取消的任务使用 `resume=true`、空 `message` 和新的请求编号，从可信检查点和工作快照继续，保留原用户消息及已确认的工具结果；补充信息或修改要求使用正常新消息。
 
-`execution_state` 包含 `idle/queued/running/waiting_input/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
+同一任务的各轮串行执行。工作空间和智能助手分别有 4 个默认沙盒名额，按需使用。等待沙盒时仍占用当前 Worker 的执行位。实际任务并发还受 Worker 数量和每个 Worker 的工作空间执行位限制。详见[沙盒隔离与容量](../deployment/workspace-sandbox.md#隔离与容量)。
+
+工作空间每轮默认最多调用模型 16 次、调用工具 24 次，时限默认为 600 秒，可随部署调整。超出预算后任务暂停，用户可以选择继续。
+
+`execution_state` 包含 `idle/queued/running/waiting_sandbox/waiting_input/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
 
 消息的 `skill_snapshots` 保存本轮所选技能的名称、标识和固定修订。成功执行 `load_skill` 后，该轮对应快照的 `loaded` 为 `true`。助手消息的 `web_sources` 来自本轮已确认的网页搜索结果，按链接去重。
 
@@ -91,6 +108,7 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 | `read_document` | 按可用上下文预算读取全文或分页，支持长段落、长表格的段内续读，返回真实文件来源 |
 | `read_sheet` | 有界分页读取表格，返回真实文件来源 |
 | `load_skill` | 加载本任务已选技能固定修订的说明、文件清单和沙盒路径 |
+| `draft_work_schedule` | 生成待用户确认的计划草稿，仅在允许生成计划的任务中向具备新增权限的用户提供 |
 | `get_current_time` | 查询平台当前时间，返回工作空间时区和 ISO 8601 时间 |
 | `load_tools` | 按当前权限加载需要的工具组，加载结果写入执行记录与检查点 |
 | `write_todos`、`request_input`、`read_history` | 更新计划、请求必要信息、核对执行记录 |
