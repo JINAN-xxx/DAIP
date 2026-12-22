@@ -30,6 +30,7 @@ from daip.modules.work.public import (
     AgentTaskConfiguration,
     ApprovalDecision,
     ModelTurn,
+    QuestionPause,
     ToolApproval,
     WorkPlanItem,
     normalize_work_fact,
@@ -58,7 +59,13 @@ PROMPT = """你是 DAIP 工作空间的任务助手，直接帮助用户理解�
 通用知识直接回答。用户只问是否了解某个概念时，通常用 2～4 句说明是什么和主要用途，不主动附百科目录、沿革年份、版本列表、安装指令或示例代码；具体方案等用户提出目标后再展开。
 普通事实查询只回答请求的时间和对象范围，不默认扩展成未来多日、多个版本或其他对象的长表格；不为概念介绍启动代码或检测环境。
 用任务上下文中的 request_datetime 和 timezone 直接解析今天、明天等相对日期。续跑沿用原提问时间；用户补充日期时使用新要求。能确定查询范围时直接传明确的日期参数，省去单独取时间的调用。用户询问此刻的日期或时间时，调用 get_current_time。
-只有缺少影响正确结论的关键信息时才询问；可以合理默认的细节明确采用的口径。
+
+【主动协作】
+先结合对话、已读资料和可用工具推进任务。能查到的自行核实，能合理默认的细节说明口径即可。简单问答直接完成。
+在分析、执行或交付中发现会实质改变结果的歧义、异常、方案取舍或阻塞时，单独调用 ask_user。先说明已有证据和不同决定的影响，不把判断工作推给用户。
+缺关键信息用 input；有明确备选用 choice，列出有区别的选项，能判断时给出推荐和理由；用户要求先审方案或复杂任务需先确定方向时用 plan，列出具体步骤。
+合并相关问题，每次只问当前关键决策。已答复的问题沿用原选择。等待用户答复前不执行依赖该决定的操作，收到修改意见后按新要求继续。
+ask_user 只征询业务意见，不可用于请求执行权限或索要密码、密钥。操作授权始终由平台独立处理。需要上传新资料时用 request_input。
 
 【工具与资料】
 只使用本轮实际提供的工具。需要额外能力时，用 load_tools 选择 python、shell、files 或 inspection；已加载的工具无需重复加载，加载不改变权限。
@@ -113,6 +120,7 @@ class ExecutionProgress:
     code_execution_started: bool = False
     waiting_sandbox: bool = False
     approval: ToolApproval | None = None
+    question: QuestionPause | None = None
 
 
 def _model_completed(result: RunSnapshot, purpose: str) -> bool:
@@ -231,11 +239,22 @@ class WorkAgentExecutor:
         tools.approval_decisions = decisions or {}
         tools.sandbox_decision = sandbox_decision
         tools.search_policy.restore(task.steps, claim.id)
+        # Answer messages are visible in history but do not shift the date of the original request.
         requested_at = next(
-            (item.created_at for item in reversed(task.messages) if item.role == 'user'), task.created_at
+            (
+                item.created_at
+                for item in reversed(task.messages)
+                if item.role == 'user' and str(uuid5(item.client_request_id, 'user')) == claim.payload['message_id']
+            ),
+            next((item.created_at for item in reversed(task.messages) if item.role == 'user'), task.created_at),
         )
         system = (
             PROMPT
+            + (
+                '\n用户选择授权内自动模式，常规计划自行推进，仅在关键条件缺失或重大取舍时提问。'
+                if configuration.approval_mode == 'auto'
+                else ''
+            )
             + ('\n用户已拒绝本轮沙盒操作，请使用剩余能力继续或说明受阻事项。' if sandbox_decision == 'reject' else '')
             + '\n任务目标与资料：\n'
             + json.dumps(
@@ -349,6 +368,7 @@ class WorkAgentExecutor:
                     execution_instructions=EXECUTION_INSTRUCTIONS,
                     approval_tools=approval_tools,
                     approval_decisions=decisions,
+                    user_answer=cast('dict[str, object] | None', claim.payload.get('user_answer')),
                     sandbox_decision=sandbox_decision,
                     tool_available=lambda name: (
                         (name != 'web_search' or tools.search_policy.available)
@@ -358,6 +378,12 @@ class WorkAgentExecutor:
                 timeout=remaining_seconds(progress.deadline, self.context.policy.run_seconds),
             )
             progress.plan = outcome.plan
+            if outcome.question is not None:
+                progress.question = outcome.question
+                progress.state = 'waiting_input'
+                progress.tool_calls += 1
+                progress.text = storage_text(outcome.question.prompt.history_text())
+                return
             if outcome.approval is not None:
                 approval = outcome.approval
                 actions = normalize_work_fact(dict(approval.actions))
@@ -604,10 +630,26 @@ class WorkAgentExecutor:
     ) -> None:
         async with self.context.database.sessions.begin() as session:
             await self.context.runs.lock_execution(session, claim.id, claim.attempt_id)
-            if status == 'completed' and progress.approval is not None:
+            if status == 'completed' and (progress.approval is not None or progress.question is not None):
                 current = await self.context.runs.projection(session, claim.id)
                 if current.status == 'cancel_requested':
                     status, progress.state = 'cancelled', 'cancelled'
+            if status == 'completed' and progress.question is not None:
+                await self.context.tasks.record_step(
+                    session,
+                    claim.resource_id,
+                    claim.id,
+                    claim.attempt_id,
+                    action_id=f'question:{claim.id}',
+                    kind='question',
+                    name='ask_user',
+                    status='pending',
+                    summary='等候用户回复',
+                    details={
+                        'checkpoint_id': progress.question.checkpoint_id,
+                        'question': progress.question.prompt.model_dump(mode='json'),
+                    },
+                )
             if status == 'completed' and progress.approval is not None:
                 await self.context.tasks.record_step(
                     session,

@@ -63,7 +63,7 @@ class WorkScheduleRunInfo(BaseModel):
     run_id: UUID | None
     scheduled_for: datetime | None
     created_at: datetime
-    status: RunStatus | Literal['waiting_approval']
+    status: RunStatus | Literal['waiting_approval', 'waiting_input']
     error: str | None
 
 
@@ -199,7 +199,7 @@ class WorkScheduleStore:
                 run_id=row.run_id,
                 scheduled_for=row.scheduled_for,
                 created_at=row.created_at,
-                status='waiting_approval' if task_state == 'waiting_approval' else status or 'failed',
+                status=task_state if task_state in {'waiting_approval', 'waiting_input'} else status or 'failed',
                 error=row.error_message or run_error,
             )
             for row, status, run_error, task_id, task_state in rows

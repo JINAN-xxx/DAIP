@@ -1,14 +1,22 @@
 import { computed, reactive, ref } from 'vue'
 import { createRequestId } from '../../../shared/requestId.ts'
 import { errorMessage, isAborted, isDefiniteRejection, RequestScope } from '../../../shared/http.ts'
+import type { ContextTicket } from '../../../shared/http.ts'
 import type { RunSnapshot } from '../../../shared/stream.ts'
 import * as api from '../api/index.ts'
-import type { UpdateWorkBody, WorkApprovalResponse, WorkSummary, WorkTask } from '../api/index.ts'
+import type {
+  UpdateWorkBody,
+  WorkAnswer,
+  WorkApprovalResponse,
+  WorkSummary,
+  WorkTask
+} from '../api/index.ts'
 import {
   emptyWorkDraft,
   MAX_WORK_FILE_BYTES,
   nextCreateIntent,
   nextWorkIntent,
+  pendingQuestion,
   pendingWorkInputs
 } from '../presentation.ts'
 import type { CreateIntent, WorkDraft, WorkIntent } from '../presentation.ts'
@@ -30,6 +38,7 @@ export interface WorkTurnInput {
   skillSlugs?: string[]
   resume?: boolean
   approval?: WorkApprovalResponse
+  answer?: WorkAnswer
 }
 export interface WorkUpload {
   id: string
@@ -253,6 +262,32 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
         message.clientRequestId !== intent.clientRequestId
     )
   }
+  async function refreshQuestion(
+    taskId: string,
+    stepId: string,
+    context: ContextTicket
+  ): Promise<void> {
+    try {
+      // Updating in place keeps the draft for the same question. WorkTaskPage clears it
+      // only when the question id changes.
+      const updated = await tasks.refreshTask(taskId, context)
+      if (!updated || !context.isCurrent()) return
+      if (pendingQuestion(updated)?.id === stepId) {
+        observation.runError.value = '任务已更新，已保留本次回复，请核对后重新提交'
+        return
+      }
+      observation.runError.value = ''
+      if (updated.currentRunId) {
+        admitting.value = false
+        await observation.restore(updated, context)
+      }
+    } catch (error) {
+      if (context.isCurrent() && !isAborted(error)) {
+        observation.runError.value = errorMessage(error)
+        observation.disconnected.value = true
+      }
+    }
+  }
   async function runMessage(input: WorkTurnInput, retry = false): Promise<boolean> {
     const task = tasks.currentTask.value
     if (
@@ -261,6 +296,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       !options.canRun(task) ||
       task.status !== 'active' ||
       (task.executionState === 'waiting_approval' && !input.approval) ||
+      (pendingQuestion(task) && !input.answer) ||
       runLocked.value ||
       observation.disconnected.value ||
       (!retry && (taskLocks.has(task.taskId) || retryKind.value === 'uncertain'))
@@ -289,6 +325,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
             fileIds: turn.fileIds ?? [],
             ...(turn.skillSlugs === undefined ? {} : { skillSlugs: turn.skillSlugs }),
             resume: turn.resume ?? false,
+            ...(turn.answer ? { answer: turn.answer } : {}),
             ...(turn.approval ? { approval: turn.approval } : {})
           },
           createRequestId
@@ -311,6 +348,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
           file_ids: intent.fileIds,
           ...(intent.skillSlugs === undefined ? {} : { skill_slugs: intent.skillSlugs }),
           resume: intent.resume,
+          ...(intent.answer ? { answer: intent.answer } : {}),
           ...(intent.approval ? { approval: intent.approval } : {})
         },
         context.signal
@@ -328,15 +366,29 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       if (context.isCurrent() && !isAborted(reason)) {
         observation.runError.value = errorMessage(reason)
         if (intents.has(task.taskId)) {
-          const definite = !confirming && isDefiniteRejection(reason)
-          if (definite) {
+          // The API checks the original request id before reporting an outdated step or version.
+          // A conflict can therefore settle an uncertain reply without submitting a new one.
+          const rejected = isDefiniteRejection(reason)
+          const stale =
+            rejected &&
+            reason.status === 409 &&
+            [
+              'work_version_conflict',
+              'work_approval_stale',
+              'work_question_stale',
+              'work_approval_required'
+            ].includes(reason.code)
+          if (rejected && (!confirming || stale)) {
             const waitingForSlot = retryingInitial && reason.code === 'work_busy'
             retryKind.value = waitingForSlot ? 'unstarted' : ''
             if (!waitingForSlot) intents.delete(task.taskId)
             taskLocks.delete(task.taskId)
             discardPending(task, intent)
-            if (['work_version_conflict', 'work_approval_stale'].includes(reason.code))
+            if (stale && intent.answer) {
+              await refreshQuestion(task.taskId, intent.answer.step_id, context)
+            } else if (stale) {
               void options.reloadTask(task.taskId)
+            }
           } else {
             retryKind.value = 'uncertain'
             const pending = task.messages.find(
@@ -373,6 +425,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
           message: pending.message,
           fileIds: pending.fileIds,
           resume: pending.resume,
+          ...(pending.answer ? { answer: pending.answer } : {}),
           ...(pending.approval ? { approval: pending.approval } : {})
         },
         true
@@ -395,6 +448,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
       task.mode !== 'agent' ||
       !options.canEdit(task) ||
       task.executionState === 'waiting_approval' ||
+      pendingQuestion(task) ||
       submissionBlocked.value
     )
       return false
@@ -433,6 +487,7 @@ export function useWorkTurnCommands(options: WorkTurnCommandsOptions) {
     return task?.mode === 'agent' &&
       task.status === 'active' &&
       task.executionState !== 'waiting_approval' &&
+      !pendingQuestion(task) &&
       options.canRun(task) &&
       !submissionBlocked.value
       ? task

@@ -17,6 +17,7 @@ from daip.modules.files.public import FileInfo
 from daip.modules.work.agent_contracts import (
     AgentTaskConfiguration,
     AgentTurn,
+    AnswerWorkQuestion,
     CreateAgentTask,
     DecideWorkApproval,
     ExecutionState,
@@ -25,6 +26,7 @@ from daip.modules.work.agent_contracts import (
     WorkArtifactInfo,
     WorkInputInfo,
     WorkPlanItem,
+    WorkQuestion,
     WorkSandboxInfo,
     WorkStepInfo,
     WorkWorkspaceState,
@@ -236,18 +238,37 @@ class WorkAgentStore:
         row.workspace_files = []
         row.checkpoint_cleanup_after = None
 
-    async def pending_approval(self, session: AsyncSession, principal: Principal, task_id: UUID) -> WorkStep | None:
+    async def pending_interaction(self, session: AsyncSession, principal: Principal, task_id: UUID) -> WorkStep | None:
         task = await self._task(session, principal, task_id, lock=True)
-        if task.execution_state != 'waiting_approval':
+        if task.execution_state not in {'waiting_approval', 'waiting_input'}:
             return None
+        kind = 'approval' if task.execution_state == 'waiting_approval' else 'question'
         row = await session.scalar(
-            select(WorkStep).where(
-                WorkStep.task_id == task_id, WorkStep.kind == 'approval', WorkStep.status == 'pending'
-            )
+            select(WorkStep).where(WorkStep.task_id == task_id, WorkStep.kind == kind, WorkStep.status == 'pending')
         )
-        if row is None:
+        # File upload requests and legacy request_input runs have no question checkpoint.
+        if row is None and kind == 'approval':
             raise AppError('work_approval_unavailable', '待确认操作记录不可用', 409)
         return row
+
+    async def answer_question(
+        self, session: AsyncSession, principal: Principal, task_id: UUID, answer: AnswerWorkQuestion, run_id: UUID
+    ) -> None:
+        step = await self.pending_interaction(session, principal, task_id)
+        if step is None or step.kind != 'question' or step.id != answer.step_id:
+            raise AppError('work_question_stale', '该问题已处理，请刷新任务', 409)
+        if not answer.matches(WorkQuestion.model_validate(step.details['question'])):
+            raise AppError('work_answer_invalid', '请按当前问题选择或填写回复', 422)
+        now = utcnow()
+        step.status = 'completed'
+        step.summary = '用户已回复'
+        step.result = {
+            'answer': answer.model_dump(mode='json', exclude={'step_id'}),
+            'actor_id': str(principal.id),
+            'decided_at': now.isoformat(),
+            'resume_run_id': str(run_id),
+        }
+        step.updated_at = now
 
     async def decide_approval(
         self,
@@ -257,8 +278,8 @@ class WorkAgentStore:
         decision: DecideWorkApproval,
         run_id: UUID,
     ) -> None:
-        step = await self.pending_approval(session, principal, task_id)
-        if step is None or step.id != decision.step_id:
+        step = await self.pending_interaction(session, principal, task_id)
+        if step is None or step.kind != 'approval' or step.id != decision.step_id:
             raise AppError('work_approval_stale', '该操作已处理，请刷新任务', 409)
         actions = step.details.get('actions')
         if not isinstance(actions, dict) or set(decision.decisions) != set(actions):
@@ -358,7 +379,7 @@ class WorkAgentStore:
         row = await self._task(session, principal, task_id)
         row = await self.work.editable(session, principal, task_id, body.expected_version, allow_completed=True)
         changes = body.model_fields_set - {'expected_version'}
-        if row.execution_state == 'waiting_approval' and changes - {'title'}:
+        if changes - {'title'} and await self.pending_interaction(session, principal, task_id) is not None:
             raise AppError('work_approval_required', '请先处理待确认的操作', 409)
         configuration = dict(row.configuration)
         for key in changes:
@@ -474,10 +495,12 @@ class WorkAgentStore:
         task = await self.work.editable(session, principal, task_id, body.expected_version)
         if run.resource_id != task_id or run.resource_type != 'work_agent':
             raise AppError('invalid_work_run', '运行不属于当前任务', 409)
-        if task.execution_state == 'waiting_approval' and body.approval is None:
-            raise AppError('work_approval_required', '请先处理待确认的操作', 409)
-        if body.approval is not None:
+        if body.answer is not None:
+            await self.answer_question(session, principal, task_id, body.answer, run.id)
+        elif body.approval is not None:
             await self.decide_approval(session, principal, task_id, body.approval, run.id)
+        elif await self.pending_interaction(session, principal, task_id) is not None:
+            raise AppError('work_approval_required', '请先处理待确认的问题或操作', 409)
         elif body.resume and task.execution_state not in {'paused', 'failed', 'cancelled', 'waiting_input'}:
             raise AppError('work_not_paused', '当前任务没有可继续的执行', 409)
         last = await session.scalar(select(func.max(WorkMessage.sequence)).where(WorkMessage.task_id == task_id)) or 0
@@ -492,7 +515,7 @@ class WorkAgentStore:
             if last != 1 or initial.content != body.message or body.resume:
                 raise AppError('idempotency_conflict', '首轮目标已过期或内容不同', 409)
             initial.run_id = run.id
-        elif not body.resume:
+        elif not body.resume or body.answer is not None:
             last += 1
             session.add(
                 WorkMessage(
@@ -500,7 +523,7 @@ class WorkAgentStore:
                     client_request_id=body.client_request_id,
                     sequence=last,
                     role='user',
-                    content=body.message,
+                    content=body.answer.display() if body.answer else body.message,
                     run_id=run.id,
                 )
             )
@@ -642,11 +665,10 @@ class WorkAgentStore:
             .with_for_update()
         )
         for step in unfinished:
-            if (
-                step.kind == 'approval'
-                and step.status == 'pending'
-                and (run.result or {}).get('execution_state') == 'waiting_approval'
-            ):
+            if step.status == 'pending' and (step.kind, (run.result or {}).get('execution_state')) in {
+                ('approval', 'waiting_approval'),
+                ('question', 'waiting_input'),
+            }:
                 continue
             step.status = 'cancelled' if snapshot.status == 'cancelled' or step.status == 'pending' else 'unknown'
             step.summary = '运行已停止' if step.status == 'cancelled' else '执行结果尚未确认，请检查后继续'

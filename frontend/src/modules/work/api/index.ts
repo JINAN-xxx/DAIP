@@ -34,6 +34,22 @@ export interface WorkMember {
 }
 export type WorkApprovalMode = 'confirm' | 'auto'
 export type WorkApprovalDecision = 'approve' | 'reject'
+export interface WorkAnswer {
+  step_id: string
+  choices?: string[]
+  text?: string
+  confirm_plan?: boolean
+}
+export interface WorkQuestion {
+  id: string
+  kind: 'input' | 'choice' | 'plan'
+  question: string
+  reason: string
+  options: string[]
+  steps: string[]
+  recommended: string
+  multiple: boolean
+}
 export interface WorkApprovalResponse {
   step_id: string
   scope?: 'action' | 'sandbox_turn'
@@ -446,6 +462,7 @@ export const admitTurn = (
     skill_slugs?: string[]
     resume: boolean
     approval?: WorkApprovalResponse
+    answer?: WorkAnswer
   },
   signal: AbortSignal
 ) =>

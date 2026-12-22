@@ -12,6 +12,7 @@ WORK_CORE_TOOLS = frozenset(
         'read_document',
         'read_sheet',
         'load_skill',
+        'ask_user',
         'request_input',
         'write_todos',
         'web_search',

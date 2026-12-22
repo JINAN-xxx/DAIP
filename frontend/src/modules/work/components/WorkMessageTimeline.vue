@@ -52,6 +52,9 @@ function messageInputs(message: WorkMessage): WorkInput[] {
   return (message.inputFileIds ?? []).flatMap((id) => inputsById.value.get(id) ?? [])
 }
 const linkPrefix = `#work-artifact-${useId().replace(/[^a-z0-9_-]/gi, '')}-`
+const pendingQuestionRun = computed(
+  () => props.steps.find((step) => step.kind === 'question' && step.status === 'pending')?.runId
+)
 const byRun = computed(() => artifactsByRun(props.artifacts))
 const availableFiles = computed(() => {
   const runs = new Set<string>(),
@@ -80,7 +83,9 @@ function followArtifact(event: MouseEvent, message: WorkMessage): void {
 const root = ref<HTMLElement | null>(null)
 const lastAssistant = computed(() => {
   for (let index = props.messages.length - 1; index >= 0; index--) {
-    if (props.messages[index]?.role === 'assistant') return index
+    // A local placeholder has no run yet. Keep the previous steps on their own reply.
+    const message = props.messages[index]
+    if (message?.role === 'assistant' && message.runId) return index
   }
   return -1
 })
@@ -150,6 +155,14 @@ watch(
             }}</span>
           </div>
           <AiMessage
+            v-if="
+              (!pendingQuestionRun || message.runId !== pendingQuestionRun) &&
+              (message.content ||
+                message.reasoningContent ||
+                message.knowledgeSources.length ||
+                !showProgress ||
+                index !== lastAssistant)
+            "
             :content="
               formatArtifactLinks(
                 message.content,
@@ -202,6 +215,12 @@ watch(
           </span>
         </div>
         <MessageActions
+          v-if="
+            message.role === 'user' ||
+            (message.content &&
+              (!pendingQuestionRun || message.runId !== pendingQuestionRun) &&
+              !['pending', 'running', 'cancel_requested'].includes(message.runStatus))
+          "
           :content="
             message.role === 'assistant'
               ? formatKnowledgeCitations(message.content, message.knowledgeSources)

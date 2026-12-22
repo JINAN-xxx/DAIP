@@ -197,7 +197,7 @@ class WorkAgentService:
         key = await self.context.files.storage.put(content)
         async with self.context.objects.registration(key) as session:
             principal = await self.current(session, principal)
-            if await self.context.tasks.pending_approval(session, principal, task_id) is not None:
+            if await self.context.tasks.pending_interaction(session, principal, task_id) is not None:
                 raise AppError('work_approval_required', '请先处理待确认的操作', 409)
             if request_id is not None:
                 previous = await self.context.tasks.uploaded_input(session, principal, task_id, request_id)
@@ -222,7 +222,7 @@ class WorkAgentService:
     ) -> TaskDetail:
         async with self.context.database.sessions.begin() as session:
             principal = await self.current(session, principal, 'update')
-            if await self.context.tasks.pending_approval(session, principal, task_id) is not None:
+            if await self.context.tasks.pending_interaction(session, principal, task_id) is not None:
                 raise AppError('work_approval_required', '请先处理待确认的操作', 409)
             task = await self.context.tasks.detach_input(session, principal, task_id, file_id, expected_version)
             await self.context.files.references.release_resources(
@@ -277,6 +277,8 @@ class WorkAgentService:
         data = body.model_dump(mode='json')
         if body.skill_slugs is None:
             data.pop('skill_slugs')
+        if body.answer is None:
+            data.pop('answer')
         if body.approval is None:
             data.pop('approval')
         elif body.approval.scope == 'action':
@@ -290,12 +292,16 @@ class WorkAgentService:
             if existing.resource_type != 'work_agent' or existing.resource_id != task_id:
                 raise AppError('idempotency_conflict', '请求编号已用于其他操作', 409)
             return existing
-        pending = await self.context.tasks.pending_approval(session, principal, task_id)
-        if body.approval is not None:
-            if pending is None or pending.id != body.approval.step_id:
-                raise AppError('work_approval_stale', '该操作已处理，请刷新任务', 409)
+        pending = await self.context.tasks.pending_interaction(session, principal, task_id)
+        response = body.answer or body.approval
+        if response is not None:
+            expected_kind = 'question' if body.answer is not None else 'approval'
+            if pending is None or pending.kind != expected_kind or pending.id != response.step_id:
+                raise AppError('work_approval_stale', '该问题或操作已处理，请刷新任务', 409)
             task = await self.context.tasks.detail(session, principal, task_id)
-            return await self._resume_approval(session, principal, task, body, intent, pending.run_id, pending.details)
+            return await self._resume_interaction(
+                session, principal, task, body, intent, pending.run_id, pending.details
+            )
         if pending is not None:
             raise AppError('work_approval_required', '请先处理待确认的操作', 409)
         task = await self.context.tasks.detail(session, principal, task_id)
@@ -378,7 +384,7 @@ class WorkAgentService:
         await self.context.tasks.admit(session, principal, task_id, accepted, run, intent)
         return run
 
-    async def _resume_approval(
+    async def _resume_interaction(
         self,
         session: AsyncSession,
         principal: Principal,
@@ -388,13 +394,14 @@ class WorkAgentService:
         source_run_id: UUID,
         details: dict[str, object],
     ) -> RunSnapshot:
-        assert body.approval is not None
         if task.version != body.expected_version or task.status != 'active':
             raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)
         original = await self.context.runs.resource_payload(session, source_run_id, 'work_agent', task.id)
         configuration = AgentTaskConfiguration.model_validate(original['configuration'])
-        if any(value == 'approve' for value in body.approval.decisions.values()):
+        approving = body.approval is not None and 'approve' in body.approval.decisions.values()
+        if body.answer is not None or approving:
             await self.validate_configuration(session, principal, configuration, skill_selection(original))
+        if approving:
             require_capability(principal, 'work', 'execute_code')
         run = await self.context.runs.create(
             session,
@@ -410,9 +417,10 @@ class WorkAgentService:
                 'message': '',
                 'reseed_message': None,
                 'resume': True,
-                'approval_decisions': body.approval.decisions,
+                'user_answer': body.answer.model_dump(mode='json', exclude={'step_id'}) if body.answer else None,
+                'approval_decisions': body.approval.decisions if body.approval else None,
                 'sandbox_decision': next(iter(body.approval.decisions.values()))
-                if body.approval.scope == 'sandbox_turn'
+                if body.approval and body.approval.scope == 'sandbox_turn'
                 else original.get('sandbox_decision'),
             },
         )

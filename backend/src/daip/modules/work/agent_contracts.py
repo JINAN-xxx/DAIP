@@ -11,6 +11,7 @@ from daip.modules.work.facts import visible_work_text
 
 MAX_PLAN_DISPLAY_CHARS = 2000
 MAX_APPROVAL_ACTIONS = 100
+MIN_QUESTION_CHOICES = 2
 
 ExecutionState = Literal[
     'idle',
@@ -105,6 +106,81 @@ class DecideWorkApproval(Input):
         return self
 
 
+class WorkQuestion(Input):
+    """A model may ask for input or a decision, never for permission to use a tool."""
+
+    question: str = Field(min_length=1, max_length=500)
+    kind: Literal['input', 'choice', 'plan'] = 'input'
+    options: list[Annotated[str, Field(min_length=1, max_length=160)]] = Field(default_factory=list, max_length=6)
+    multiple: bool = Field(default=False, strict=True)
+    recommended: str = Field(default='', max_length=160, description='推荐项原文，仅用于 choice')
+    reason: str = Field(default='', max_length=500, description='已有依据、决策影响和推荐理由')
+    steps: list[Annotated[str, Field(min_length=1, max_length=240)]] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode='after')
+    def check_question(self) -> 'WorkQuestion':
+        self.question = safe_text(self.question).strip()
+        self.reason = safe_text(self.reason).strip()
+        self.recommended = safe_text(self.recommended).strip()
+        self.options = [safe_text(v).strip() for v in self.options]
+        self.steps = [safe_text(v).strip() for v in self.steps]
+        if not self.question or '' in self.options or '' in self.steps:
+            raise ValueError('问题、选项和步骤不能为空')
+        if self.kind == 'choice':
+            if len(set(self.options)) != len(self.options) or len(self.options) < MIN_QUESTION_CHOICES:
+                raise ValueError('请提供至少两个不同选项')
+            if self.recommended and (self.recommended not in self.options or not self.reason):
+                raise ValueError('推荐项须来自选项并说明理由')
+        elif self.options or self.multiple or self.recommended:
+            raise ValueError('仅选择题可以指定选项')
+        if (self.kind == 'plan') != bool(self.steps):
+            raise ValueError('请仅为计划确认提供具体步骤')
+        return self
+
+    def history_text(self) -> str:
+        # Preserve what was offered once the interactive card has left the composer.
+        parts = [self.question]
+        if self.reason:
+            parts.append(self.reason)
+        if self.options:
+            parts.append('可选方案：' + '、'.join(self.options))
+        if self.steps:
+            parts.append('\n'.join(f'{i}. {step}' for i, step in enumerate(self.steps, 1)))
+        return '\n\n'.join(parts)
+
+
+class AnswerWorkQuestion(Input):
+    step_id: UUID
+    text: str = Field(default='', max_length=4000)
+    choices: list[Annotated[str, Field(min_length=1, max_length=160)]] = Field(default_factory=list, max_length=6)
+    confirm_plan: bool = Field(default=False, strict=True)
+
+    @model_validator(mode='after')
+    def check_answer(self) -> 'AnswerWorkQuestion':
+        self.text = safe_text(self.text).strip()
+        if not (self.text or self.choices or self.confirm_plan):
+            raise ValueError('请填写回复或选择方案')
+        if self.confirm_plan and (self.text or self.choices):
+            raise ValueError('修改计划时不能同时确认原计划')
+        if len(set(self.choices)) != len(self.choices):
+            raise ValueError('选项不能重复')
+        for choice in self.choices:
+            safe_text(choice)
+        return self
+
+    def matches(self, question: WorkQuestion) -> bool:
+        return (
+            (not self.confirm_plan or question.kind == 'plan')
+            and (question.multiple or len(self.choices) <= 1)
+            and set(self.choices).issubset(question.options)
+        )
+
+    def display(self) -> str:
+        if self.confirm_plan:
+            return '按此计划继续'
+        return ' · '.join(item for item in [*self.choices, self.text] if item)
+
+
 class AgentTurn(Input):
     client_request_id: UUID
     expected_version: Version
@@ -114,6 +190,7 @@ class AgentTurn(Input):
     skill_slugs: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=5)
 
     approval: DecideWorkApproval | None = None
+    answer: AnswerWorkQuestion | None = None
 
     @model_validator(mode='after')
     def valid_turn(self) -> 'AgentTurn':
@@ -123,6 +200,8 @@ class AgentTurn(Input):
                 raise ValueError('继续执行时沿用原有技能')
             if len(self.skill_slugs) != len(set(self.skill_slugs)):
                 raise ValueError('技能不能重复')
+        if self.answer is not None and (not self.resume or self.file_ids or self.approval is not None):
+            raise ValueError('回答问题时须沿用原任务且不能同时授权操作')
         if self.approval is not None and (not self.resume or self.file_ids):
             raise ValueError('确认操作时须沿用原任务资料和配置')
         if self.resume and self.message:

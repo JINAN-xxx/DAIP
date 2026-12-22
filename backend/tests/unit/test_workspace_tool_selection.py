@@ -36,6 +36,7 @@ def test_initial_tool_schemas_are_smaller_and_groups_expose_only_their_own_actio
         'read_document',
         'read_sheet',
         'load_skill',
+        'ask_user',
         'request_input',
         'write_todos',
         'web_search',

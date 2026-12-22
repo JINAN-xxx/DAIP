@@ -49,10 +49,12 @@ from daip.modules.work.public import (
     CheckpointWriter,
     ModelInvoker,
     ProgressWriter,
+    QuestionPause,
     ToolApproval,
     ToolAvailability,
     ToolContextWriter,
     ToolInvoker,
+    WorkQuestion,
     valid_work_summary,
 )
 from daip.shared.errors import AppError
@@ -250,6 +252,22 @@ class _ExecutionContext:
     sandbox_decision: ApprovalDecision | None = None
 
 
+def _answered_question(messages: Sequence[BaseMessage], arguments: Mapping[str, Any]) -> bool:
+    """Only a successful reply in this turn counts. Mixed or malformed requests can be retried."""
+    answered: set[str] = set()
+    for previous in reversed(messages):
+        if isinstance(previous, HumanMessage):
+            break
+        if isinstance(previous, ToolMessage) and previous.name == 'ask_user' and previous.status == 'success':
+            answered.add(previous.tool_call_id)
+        if isinstance(previous, AIMessage) and any(
+            item['name'] == 'ask_user' and item['id'] in answered and item['args'] == arguments
+            for item in previous.tool_calls
+        ):
+            return True
+    return False
+
+
 class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
     def __init__(self, context: _ExecutionContext) -> None:
         super().__init__()
@@ -329,6 +347,20 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
     async def aafter_model(self, state: WorkspaceState, runtime: Any) -> dict[str, Any] | None:
         last = state['messages'][-1]
         if isinstance(last, AIMessage) and last.tool_calls:
+            if len(last.tool_calls) > 1 and any(call['name'] == 'ask_user' for call in last.tool_calls):
+                # No sibling tool can take effect before a decision in the same batch.
+                return {
+                    'messages': [
+                        ToolMessage(
+                            content='本批工具均未执行。先完成独立的信息收集，需要用户决策时单独调用 ask_user。',
+                            tool_call_id=call['id'],
+                            name=call['name'],
+                            status='error',
+                        )
+                        for call in last.tool_calls
+                    ],
+                    'jump_to': 'model',
+                }
             active = self._active_names(state)
             actions = {
                 _action_key(last.id, call): {'name': call['name'], 'arguments': call['args']}
@@ -361,7 +393,7 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         return {
             'messages': [RemoveMessage(id=last.id)],
             'reviewed': True,
-            'review_note': '交付前核对一次原始要求和任务清单：未完成且仍可执行的项目继续完成；真实工具失败不可宣称成功。缺信息时调用 request_input；受阻时说明未完成项。',
+            'review_note': '交付前核对一次原始要求和任务清单：未完成且仍可执行的项目继续完成；真实工具失败不可宣称成功。需要用户决策时单独调用 ask_user；受阻时说明未完成项。',
             'jump_to': 'model',
         }
 
@@ -424,6 +456,8 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         try:
             if self.context.available_tools and call['name'] not in self._active_names(request.state) and not legacy:
                 raise AppError('work_tool_not_loaded', '请先使用 load_tools 加载需要的工具组，再调用该工具', 409)
+            if call['name'] == 'ask_user' and _answered_question(request.state['messages'][:-1], call['args']):
+                raise AppError('work_question_repeated', '已提出相同问题，请沿用用户答复或说明阻塞。', 409)
             result = await handler(request)
             if call['name'] == 'write_todos' and isinstance(result, Command):
                 await self.context.invoke(call['name'], call['args'], key)
@@ -455,6 +489,14 @@ def _tool(context: _ExecutionContext, name: str, description: str, fields: dict[
         return await context.invoke(name, dict(arguments), ACTIVE_ACTION.get())
 
     return StructuredTool.from_function(coroutine=invoke, name=name, description=description, args_schema=schema)
+
+
+async def _ask_user(**arguments: Any) -> dict[str, object]:
+    question = WorkQuestion.model_validate(arguments)
+    answer = interrupt({'ask_user': question.model_dump(mode='json')})
+    if not isinstance(answer, dict):
+        raise AppError('work_answer_invalid', '未收到有效的用户回答', 409)
+    return {'success': True, 'data': {'question': question.question, 'answer': answer}}
 
 
 def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: bool = False) -> list[StructuredTool]:
@@ -535,10 +577,19 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
             '加载本任务已选技能的说明、文件目录和沙盒路径；需要执行时通过 run_python 或 execute 调用包内脚本。',
             {'name': (str, Field(min_length=1))},
         ),
+        StructuredTool.from_function(
+            coroutine=_ask_user,
+            name='ask_user',
+            description=(
+                '仅在关键决策处暂停并等候用户回答。单独调用。input 补充信息，choice 提供 2～6 个选项，'
+                'plan 用 steps 展示待确认计划。能判断时给出推荐及理由。回答不授予工具权限。'
+            ),
+            args_schema=WorkQuestion,
+        ),
         _tool(
             context,
             'request_input',
-            '记录影响任务结果、必须由用户补充的信息。',
+            '仅在必须由用户另行上传文件时提示缺少的资料。需要文字回答或决策请用 ask_user。',
             {'question': (str, Field(min_length=1, max_length=2000))},
         ),
         _tool(
@@ -727,6 +778,26 @@ async def _restore_summary_history(
     )
 
 
+def _graph_input(
+    initial: dict[str, Any] | None,
+    saved: 'StateSnapshot',
+    approval_decisions: dict[str, ApprovalDecision] | None,
+    user_answer: dict[str, object] | None,
+) -> dict[str, Any] | Command[Any] | None:
+    graph_input: dict[str, Any] | Command[Any] | None = initial
+    if approval_decisions is not None or user_answer is not None:
+        pending = saved.interrupts[0].value if len(saved.interrupts) == 1 else None
+        if (
+            initial is not None
+            or not isinstance(pending, dict)
+            or ('ask_user' in pending) != (user_answer is not None)
+            or (approval_decisions is not None and user_answer is not None)
+        ):
+            raise AppError('work_approval_stale', '待处理的执行位置已失效，请刷新任务', 409)
+        graph_input = Command(resume=user_answer if user_answer is not None else True)
+    return graph_input
+
+
 class WorkspaceKernel:
     def __init__(self, database_url: str) -> None:
         self.checkpoints = CheckpointStore(database_url, 'work_checkpoints')
@@ -754,6 +825,7 @@ class WorkspaceKernel:
         tool_available: ToolAvailability | None = None,
         approval_tools: frozenset[str] = frozenset(),
         approval_decisions: dict[str, ApprovalDecision] | None = None,
+        user_answer: dict[str, object] | None = None,
         sandbox_decision: ApprovalDecision | None = None,
     ) -> AgentKernelOutcome:
         planning = TodoListMiddleware(
@@ -764,7 +836,12 @@ class WorkspaceKernel:
         )
         context.execution_instructions = execution_instructions
         context.tool_available = tool_available
-        context.approval_tools = approval_tools
+        # A question can interrupt a turn whose sandbox decision was already applied.
+        context.approval_tools = (
+            approval_tools - WORK_SANDBOX_APPROVAL_TOOLS
+            if user_answer is not None and sandbox_decision is not None
+            else approval_tools
+        )
         context.approval_decisions = approval_decisions
         context.sandbox_decision = sandbox_decision
         tools = _tools(context, code_enabled, web_search_enabled)
@@ -837,11 +914,7 @@ class WorkspaceKernel:
                     'reviewed': False,
                     'review_note': '',
                 }
-            if approval_decisions is not None and (initial is not None or not saved.interrupts):
-                raise AppError('work_approval_stale', '待确认的执行位置已失效，请重新提交任务', 409)
-            graph_input: dict[str, Any] | Command[Any] | None = (
-                Command(resume=True) if approval_decisions is not None else initial
-            )
+            graph_input = _graph_input(initial, saved, approval_decisions, user_answer)
             latest_id = checkpoint_id
             latest_config = config
             interrupted = False
@@ -873,11 +946,16 @@ class WorkspaceKernel:
                         await write_checkpoint(latest_id)
             final = await graph.aget_state(latest_config) if interrupted else None
             approval = None
+            question = None
             if final is not None:
                 actions = final.interrupts[0].value if len(final.interrupts) == 1 else None
                 if not isinstance(actions, dict) or not actions:
                     raise AppError('work_approval_unavailable', '无法保存待确认操作', 409)
-                approval = ToolApproval(self.checkpoints.result_checkpoint_id(final.config), actions)
+                interrupted_at = self.checkpoints.result_checkpoint_id(final.config)
+                if 'ask_user' in actions:
+                    question = QuestionPause(interrupted_at, WorkQuestion.model_validate(actions['ask_user']))
+                else:
+                    approval = ToolApproval(interrupted_at, actions)
             messages = latest.get('messages', [])
             text = _text(messages[-1]) if messages else ''
             return AgentKernelOutcome(
@@ -886,4 +964,5 @@ class WorkspaceKernel:
                 bool(latest.get('awaiting_input')),
                 tuple(cast('dict[str, object]', item) for item in latest.get('todos', [])),
                 approval,
+                question,
             )

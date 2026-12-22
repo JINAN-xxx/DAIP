@@ -76,17 +76,44 @@
 
 创建时填写目标的首轮请求可复用创建任务时的 `client_request_id`，`message` 与目标一致，避免重复写入首条消息。网络响应未知时使用原请求编号和相同内容确认，不另建请求。编号相同但内容不同返回 `idempotency_conflict`。
 
-继续失败、暂停或取消的任务使用 `resume=true`、空 `message` 和新的请求编号，从可信检查点和工作快照继续，保留原用户消息及已确认的工具结果；补充信息或修改要求使用正常新消息。
+继续失败、暂停或取消的任务使用 `resume=true`、空 `message` 和新的请求编号，从可信检查点和工作快照继续，保留原用户消息及已确认的工具结果。任务正在等待交互时，使用下述步骤编号回复。没有待处理卡片时，补充资料或修改要求使用正常新消息。
 
 同一任务的各轮串行执行。工作空间和智能助手分别有 4 个默认沙盒名额，按需使用。等待沙盒时仍占用当前 Worker 的执行位。实际任务并发还受 Worker 数量和每个 Worker 的工作空间执行位限制。详见[沙盒隔离与容量](../deployment/workspace-sandbox.md#隔离与容量)。
 
 工作空间每轮默认最多调用模型 16 次、调用工具 24 次，时限默认为 600 秒，可随部署调整。超出预算后任务暂停，用户可以选择继续。
 
-`execution_state` 包含 `idle/queued/running/waiting_sandbox/waiting_input/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
+`execution_state` 包含 `idle/queued/running/waiting_sandbox/waiting_input/waiting_approval/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
 
 消息的 `skill_snapshots` 保存本轮所选技能的名称、标识和固定修订。成功执行 `load_skill` 后，该轮对应快照的 `loaded` 为 `true`。助手消息的 `web_sources` 来自本轮已确认的网页搜索结果，按链接去重。
 
 结果尚未确认的工具步骤标为 `unknown`，不自动重放可能已执行的写入；应先核对记录和已登记成果，再补充处理要求。取消会回收任务环境，但不会把已开始且未报告用量的模型调用计为零。
+
+## 用户决策和操作授权
+
+工作空间通过 LangChain 工具 `ask_user` 请求用户补充信息、做单选或多选、确认计划或提出修改意见。模型先核对可用资料，只有会改变结果的关键决策才需要打断用户。单独调用该工具，避免在用户回答前执行依赖该决策的其他操作。需要用户上传文件时仍使用 `request_input`。
+
+任务进入 `waiting_input` 后，在任务详情的 `steps` 中查找 `kind=question` 且 `status=pending` 的步骤。读取 `details.question` 中的 `kind`、`question`、`reason`、`options`、`multiple`、`recommended` 和 `steps`。若只有文件补充提示，没有待回答步骤，则上传资料后正常发送消息。
+
+沿用 `POST /api/work/tasks/{task_id}/runs`。以下示例为选中方案并附加说明。请使用当前任务的实际版本号、问题步骤编号和新的请求编号。
+
+```json
+{
+  "client_request_id": "1232d745-ee9f-44f7-920b-f4117630897e",
+  "expected_version": 4,
+  "resume": true,
+  "answer": {
+    "step_id": "673638cf-aee4-487c-b2f9-b3135f8e9576",
+    "choices": ["仅比较完整日期"],
+    "text": "请注明缺失日期"
+  }
+}
+```
+
+- `input` 用 `text` 回答。对于 `choice`，可以选择 `choices` 中的一项或多项，也可以直接用 `text` 提出其他方案。多选要求问题中的 `multiple=true`。
+- `plan` 使用 `confirm_plan=true` 采纳原计划，或单独使用 `text` 提交修改意见。计划确认不会授予代码执行权限。
+- 回答时保持消息和附件为空，沿用原任务的模型、技能及资料。接受后返回新的运行，LangGraph 通过 PostgreSQL 检查点恢复原工具调用。等待答复期间释放执行位和沙盒。刷新页面后可继续处理。
+- `waiting_approval` 表示平台要求单独授权。使用 `approval` 提交原操作决定，不能与 `answer` 混用。按需确认模式对执行命令、运行 Python 和写入沙盒文件进行确认。授权内自动模式允许自动写入沙盒文件，执行代码仍需确认。同一轮的沙盒决定持续到该轮结束。
+- 请求格式或选项不匹配返回 422。版本、待处理步骤或类型已变化时返回 409，重新读取任务详情。网络中断重试应保持请求编号和请求体一致。
 
 ## 共享执行架构与工具协议
 
@@ -111,7 +138,8 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 | `draft_work_schedule` | 生成待用户确认的计划草稿，仅在允许生成计划的任务中向具备新增权限的用户提供 |
 | `get_current_time` | 查询平台当前时间，返回工作空间时区和 ISO 8601 时间 |
 | `load_tools` | 按当前权限加载需要的工具组，加载结果写入执行记录与检查点 |
-| `write_todos`、`request_input`、`read_history` | 更新计划、请求必要信息、核对执行记录 |
+| `ask_user` | 请求补充信息、选择方案或确认计划，等待用户回复后续跑 |
+| `write_todos`、`request_input`、`read_history` | 更新计划、提示上传必要资料、核对执行记录 |
 | `run_python`、`execute` | 在隔离环境执行代码与命令，按需声明 Python 索引依赖 |
 | `write_file`、`read_file`、`list_files` | 操作任务工作目录 |
 | `publish_outputs` | 检查并登记正式成果与预览 |
@@ -128,7 +156,7 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 
 ## 按需工具加载
 
-工作空间默认向模型提供 `get_current_time`、`list_inputs`、`read_document`、`read_sheet`、`load_skill`、`request_input`、`write_todos` 和 `load_tools`；已配置并受理了联网搜索能力的任务再提供 `web_search`。文件结构检查、完整历史和沙盒操作按需加载，无需用户按钮或额外模块开关。
+工作空间默认向模型提供 `get_current_time`、`list_inputs`、`read_document`、`read_sheet`、`load_skill`、`ask_user`、`request_input`、`write_todos` 和 `load_tools`；已配置并受理了联网搜索能力的任务再提供 `web_search`。文件结构检查、完整历史和沙盒操作按需加载，无需用户按钮或额外模块开关。
 
 `get_current_time` 无需传参，返回 `current_datetime` 和 `timezone`，使用工作空间的 `Asia/Shanghai` 时区。续跑时，「今天」「明天」等相对日期以原请求时间为准。
 

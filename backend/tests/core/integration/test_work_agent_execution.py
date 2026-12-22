@@ -878,3 +878,198 @@ async def test_sandbox_turn_approval_covers_later_calls_and_expires(
     assert second['execution_state'] == 'waiting_approval', second
     assert len([item for item in second['steps'] if item['kind'] == 'approval']) == 2
     assert executed == (['run_python', 'execute', 'run_python'] if decision == 'approve' else [])
+
+
+@pytest.mark.parametrize(
+    ('question', 'answer', 'expected'),
+    [
+        ({'question': '按什么口径统计？'}, {'text': '以回款为准'}, '以回款为准'),
+        (
+            {
+                'kind': 'choice',
+                'question': '如何处理缺失值？',
+                'options': ['排除', '插值'],
+                'recommended': '排除',
+                'reason': '缺少三天数据',
+            },
+            {'choices': ['排除'], 'text': '注明原因'},
+            '排除 · 注明原因',
+        ),
+        (
+            {'kind': 'choice', 'question': '分析哪些指标？', 'multiple': True, 'options': ['销量', '毛利', '增幅']},
+            {'choices': ['销量', '毛利']},
+            '销量 · 毛利',
+        ),
+        (
+            {'kind': 'plan', 'question': '是否采用此计划？', 'steps': ['核对', '汇总']},
+            {'confirm_plan': True},
+            '按此计划继续',
+        ),
+    ],
+)
+async def test_ask_user_pauses_and_resumes_exact_tool_call(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    question: dict,
+    answer: dict,
+    expected: str,
+) -> None:
+    def respond(body: dict) -> dict:
+        replies = [m for m in body['messages'] if m.get('tool_call_id') == 'ask-1']
+        if not replies:
+            assert 'ask_user' in {tool['function']['name'] for tool in body['tools']}
+            return WorkspaceProvider.tool('ask_user', question, 'ask-1')
+        assert len(replies) == 1
+        value = json.loads(replies[0]['content'])['data']
+        assert value['question'] == question['question']
+        assert value['answer'].items() >= answer.items()
+        return {'role': 'assistant', 'content': '已按回复处理'}
+
+    model = await workspace_model(admin, workspace_provider, 'workspace-ask')
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    workspace_provider.requests.clear()
+    created = await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})
+    path = '/api/work/tasks/' + created.json()['id']
+    await turn(admin, created.json(), '整理这份月报')
+    await consume(app)
+    paused = (await admin.get(path)).json()
+    assert paused['execution_state'] == 'waiting_input', paused
+    assert not paused['current_run_id'] and len(workspace_provider.requests) == 1
+    step = next(item for item in paused['steps'] if item['kind'] == 'question')
+    assert step['status'] == 'pending' and step['details']['question']['question'] == question['question']
+    base = {'expected_version': paused['version'], 'resume': True, 'client_request_id': str(uuid4())}
+    assert (await admin.post(path + '/runs', json=base)).status_code == 409
+    invalid = {**base, 'answer': {'step_id': step['id'], 'choices': ['不存在']}}
+    assert (await admin.post(path + '/runs', json=invalid)).status_code == 422
+    body = {**base, 'answer': {'step_id': step['id'], **answer}}
+    response = await admin.post(path + '/runs', json=body)
+    assert response.status_code == 202, response.text
+    assert (await admin.post(path + '/runs', json=body)).json()['id'] == response.json()['id']
+    assert (await admin.post(path + '/runs', json={**body, 'client_request_id': str(uuid4())})).status_code == 409
+    await consume(app)
+    final = (await admin.get(path)).json()
+    assert final['execution_state'] == 'completed', final
+    goal, prompt, reply, result = [m['content'] for m in final['messages']]
+    assert (goal, reply, result) == ('整理这份月报', expected, '已按回复处理')
+    assert prompt.startswith(question['question'])
+    assert all(value in prompt for value in [*question.get('steps', []), *question.get('options', [])])
+    assert (
+        len(
+            {
+                json.JSONDecoder().raw_decode(request['messages'][0]['content'].split('任务目标与资料：\n')[1])[0][
+                    'request_datetime'
+                ]
+                for request in workspace_provider.requests
+            }
+        )
+        == 1
+    )
+    assert len(workspace_provider.requests) == 2
+    assert await leases_for(app) == []
+
+
+async def test_ask_user_keeps_sandbox_permission_separate(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-question-scope')
+    executed = []
+    dispatch = WorkspaceTools._dispatch
+
+    async def observe(work: WorkspaceTools, name: str, arguments: dict[str, object]) -> dict:
+        if name == 'run_python':
+            executed.append(arguments['code'])
+            return {'success': True, 'data': {}}
+        return await dispatch(work, name, arguments)
+
+    def respond(body: dict) -> dict:
+        outputs = {m['tool_call_id'] for m in body['messages'] if m['role'] == 'tool'}
+        if 'plan' not in outputs:
+            return WorkspaceProvider.tool(
+                'ask_user', {'kind': 'plan', 'question': '分两次统计？', 'steps': ['核对', '统计']}, 'plan'
+            )
+        if 'load' not in outputs:
+            return WorkspaceProvider.tool('load_tools', {'groups': ['python']}, 'load')
+        if 'check' not in outputs:
+            return WorkspaceProvider.tool('run_python', {'code': 'print(1)'}, 'check')
+        if 'confirm' not in outputs:
+            return WorkspaceProvider.tool('ask_user', {'question': '发现缺失值，按什么口径统计？'}, 'confirm')
+        if 'compute' not in outputs:
+            return WorkspaceProvider.tool('run_python', {'code': 'print(2)'}, 'compute')
+        return {'role': 'assistant', 'content': '已完成统计'}
+
+    monkeypatch.setattr(WorkspaceTools, '_dispatch', observe)
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    created = (await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})).json()
+    path = '/api/work/tasks/' + created['id']
+    await turn(admin, created, '统计销售额，先给我看计划')
+    for index, kind in enumerate(('question', 'approval', 'question')):
+        await consume(app)
+        current = (await admin.get(path)).json()
+        pending = [s for s in current['steps'] if s['status'] == 'pending']
+        assert len(pending) == 1 and pending[0]['kind'] == kind, current['execution_state']
+        step = pending[0]
+        reply = {'client_request_id': str(uuid4()), 'expected_version': current['version'], 'resume': True}
+        if kind == 'question':
+            reply['answer'] = {
+                'step_id': step['id'],
+                **({'confirm_plan': True} if index == 0 else {'text': '排除缺失值'}),
+            }
+        else:
+            assert not executed
+            invalid = await admin.post(
+                path + '/runs', json={**reply, 'answer': {'step_id': step['id'], 'text': '同意'}}
+            )
+            assert invalid.status_code == 409
+            reply['approval'] = {
+                'step_id': step['id'],
+                'decisions': dict.fromkeys(step['details']['actions'], 'approve'),
+                'scope': 'sandbox_turn',
+            }
+        accepted = await admin.post(path + '/runs', json=reply)
+        assert accepted.status_code == 202, accepted.text
+    await consume(app)
+    finished = (await admin.get(path)).json()
+    assert finished['execution_state'] == 'completed', finished
+    assert executed == ['print(1)', 'print(2)']
+
+
+async def test_ask_user_repeated_or_parallel_question_does_not_run_sibling(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-question-guard')
+
+    def respond(body: dict) -> dict:
+        outputs = {m['tool_call_id'] for m in body['messages'] if m['role'] == 'tool'}
+        args = {'question': '按哪个月份统计？'}
+        if 'mixed' not in outputs:
+            ask = WorkspaceProvider.tool('ask_user', args, 'mixed')
+            clock = WorkspaceProvider.tool('get_current_time', {}, 'clock')
+            return {**ask, 'tool_calls': ask['tool_calls'] + clock['tool_calls']}
+        if 'single' not in outputs:
+            return WorkspaceProvider.tool('ask_user', args, 'single')
+        if 'duplicate' not in outputs:
+            return WorkspaceProvider.tool('ask_user', args, 'duplicate')
+        return {'role': 'assistant', 'content': '采用十一月数据'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    created = (await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})).json()
+    path = '/api/work/tasks/' + created['id']
+    await turn(admin, created, '统计销售额')
+    await consume(app)
+    current = (await admin.get(path)).json()
+    assert current['execution_state'] == 'waiting_input', current
+    assert not any(s['name'] == 'get_current_time' for s in current['steps'])
+    step = next(s for s in current['steps'] if s['kind'] == 'question')
+    reply = {
+        'client_request_id': str(uuid4()),
+        'expected_version': current['version'],
+        'resume': True,
+        'answer': {'step_id': step['id'], 'text': '十一月'},
+    }
+    assert (await admin.post(path + '/runs', json=reply)).status_code == 202
+    await consume(app)
+    finished = (await admin.get(path)).json()
+    assert finished['execution_state'] == 'completed', finished
+    assert len([s for s in finished['steps'] if s['kind'] == 'question']) == 1

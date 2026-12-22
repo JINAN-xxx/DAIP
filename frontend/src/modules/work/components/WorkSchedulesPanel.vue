@@ -83,6 +83,7 @@ const statusLabels: Record<string, string> = {
   running: '执行中',
   completed: '已完成',
   waiting_approval: '待确认操作',
+  waiting_input: '待回复',
   failed: '失败',
   cancelled: '已停止',
   interrupted: '已暂停',
