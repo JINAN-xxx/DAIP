@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 from cryptography.fernet import Fernet
@@ -5,6 +7,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 
 from daip.api.common.openapi import install_openapi
+from daip.api.inference.responses import AgentCompletionResponse
 from daip.api.main import create_app
 from daip.bootstrap.settings import Settings
 
@@ -140,6 +143,28 @@ def test_knowledge_agent_example_preserves_request_uuid_and_documents_continuati
     assert '"include_progress": true' in example and '"include_usage": true' in example
     body = operation['requestBody']['content']['application/json']['example']
     assert body['stream'] is True and body['stream_options'] == {'include_progress': True, 'include_usage': True}
+
+
+def test_agent_tool_results_and_download_examples(platform_app: FastAPI) -> None:
+    schema = platform_app.openapi()
+    paths = schema['paths']
+    chat = paths['/v1/agents/{agent_id}/chat/completions']['post']
+    assert 'get_current_time' in chat['description'] and 'run_skill_script' in chat['description']
+    media = chat['responses']['200']['content']
+    reply = AgentCompletionResponse.model_validate(media['application/json']['example'])
+    assert reply.output_files and reply.skill_execution == 'completed'
+    frames = [
+        json.loads(line[6:])
+        for line in media['text/event-stream']['example'].splitlines()
+        if line.startswith('data: {')
+    ]
+    assert frames[-2]['output_files'] == media['application/json']['example']['output_files']
+    assert frames[-1]['usage']['total_tokens'] == reply.usage.total_tokens
+    endpoint = paths['/v1/agents/{agent_id}/requests/{client_request_id}/files/{file_id}/download']['get']
+    assert endpoint['x-required-scopes'] == ['agents:invoke']
+    assert 'application/octet-stream' in endpoint['responses']['200']['content']
+    sample = endpoint['x-codeSamples'][0]['source']
+    assert all(field in sample for field in ('REQUEST_ID', 'FILE_ID', 'END_USER', '--output'))
 
 
 def test_model_inference_routes_document_gateway_timeout(platform_app: FastAPI) -> None:

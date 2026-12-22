@@ -211,7 +211,7 @@ COMPOSE_DISABLE_ENV_FILE=1 docker compose --env-file "$CORE_ENV_FILE" \
 
 说明站由 `frontend/public/guide/` 随 Web 镜像构建发布。拉取新代码后，使用实例现有的 Compose 组合重新构建并启动 `web`。此前整站挂载到 `/usr/share/nginx/html/guide` 的实例，移除该条挂载后即可使用镜像里的说明站。
 
-需要提供 Windows 客户端下载时，把安装包 `DAIP-MAMA-2.0.24-next-x64-Setup.exe` 放到服务器的 `/srv/daip-downloads/`，并为 Web 服务追加只读挂载。上传完成后，首页会显示下载按钮。
+需要提供 Windows 客户端下载时，把安装包 `DAIP-MAMA-v1.0.exe` 放到服务器的 `/srv/daip-downloads/`，并为 Web 服务追加只读挂载。上传完成后，首页会显示下载按钮。
 
 ```yaml
 services:

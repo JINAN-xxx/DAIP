@@ -4,17 +4,21 @@ import asyncio
 import json
 import os
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import select
 
 from daip.application.work.tools import WorkspaceTools
 from daip.infrastructure.sandbox import SandboxCommandResult
 from daip.infrastructure.sandbox.adapters.opensandbox import OpenSandboxSession
+from daip.modules.agents.orm import AssistantConversation
+from daip.modules.billing.orm import Invocation
+from daip.modules.files.orm import FileRecord, FileReference
 from daip.runtime.contracts import RunSnapshot
 from daip.worker.execution import execute_run
 from tests.core.integration.test_assistant_attachments import send, upload
@@ -146,6 +150,7 @@ async def test_assistant_runs_bound_script_and_returns_owned_artifact(  # noqa: 
     script_calls = (3 if extension == 'mjs' else 1) + int(reasoning_only)
     assert turn['usage'] == {'input_tokens': 17 * model_calls, 'output_tokens': 3 * model_calls, 'status': 'known'}
     assert len(workspace_provider.requests) == model_calls
+    assert 'skill_results' not in turn['result']
     file = turn['result']['output_files'][0]
     download = await admin.get(f'{path}/attachments/{file["file_id"]}/download')
     assert download.status_code == 200 and download.content == b'result=42'
@@ -426,3 +431,158 @@ async def test_cancel_running_assistant_script_reclaims_real_sandbox(
         if not running.done():
             running.cancel()
         await asyncio.gather(running, return_exceptions=True)
+
+
+async def preview_draft(client: httpx.AsyncClient, model: str) -> str:
+    created = await client.post(
+        '/api/agents', json={'name': '调试草稿', 'model_id': model, 'max_tokens': 32, 'skill_slugs': [SLUG]}
+    )
+    assert created.status_code == 201 and created.json()['status'] == 'disabled', created.text
+    return f'/api/agents/{created.json()["id"]}/preview'
+
+
+async def run_preview(client: httpx.AsyncClient, app: FastAPI, path: str) -> dict:
+    body = {'messages': [{'role': 'user', 'content': '运行脚本生成报告'}], 'client_request_id': str(uuid4())}
+    accepted = await client.post(path, json=body)
+    assert accepted.status_code == 202, accepted.text
+    identifier = accepted.json()['id']
+    await execute_run(app.state.container, UUID(identifier))
+    snapshot = await client.get(f'/api/runs/{identifier}')
+    assert snapshot.status_code == 200 and snapshot.json()['status'] == 'completed', snapshot.text
+    replay = await client.post(path, json=body)
+    assert replay.status_code == 202 and replay.json()['id'] == identifier
+    await execute_run(app.state.container, UUID(identifier))
+    return snapshot.json()
+
+
+@pytest.mark.skipif(not all(os.getenv(key) for key in SANDBOX_VARIABLES), reason='Real OpenSandbox opt-in is required')
+async def test_draft_preview_executes_bound_script_and_scopes_output(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'assistant-preview')
+    workspace_provider.requests.clear()
+
+    def respond(body: dict) -> dict[str, object]:
+        outputs = [item for item in body['messages'] if item['role'] == 'tool']
+        if not outputs:
+            assert {tool['function']['name'] for tool in body['tools']} == {'get_current_time', 'run_skill_script'}
+            return WorkspaceProvider.tool('run_skill_script', {'skill': SLUG, 'script': 'scripts/report.py'}, 'script')
+        result = json.loads(outputs[-1]['content'])
+        assert result['output'].strip() == 'report created' and result['files'] == ['report.txt']
+        return {'role': 'assistant', 'content': '调试已完成。'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    permissions = grants('platform:agents', 'debug', 'create', 'execute_skill') | grants(
+        'platform:skills', 'use', 'create'
+    )
+    async with account(admin, app, *permissions) as (member, role, _):
+        await install_package(member)
+        path = await preview_draft(member, model)
+        run = await run_preview(member, app, path)
+        assert run['resource_type'] == 'agent_preview' and run['text'] == '调试已完成。'
+        assert run['usage'] == {'input_tokens': 34, 'output_tokens': 6, 'status': 'known'}
+        assert run['result']['skill_execution'] == 'completed'
+        [record] = run['result']['skill_results']
+        assert record['skill'] == SLUG and record['script'] == 'scripts/report.py'
+        assert record['status'] == 'completed' and record['output'].strip() == 'report created'
+        [file] = run['result']['output_files']
+        url = f'{path}/{run["id"]}/files/{file["file_id"]}/download'
+        response = await member.get(url)
+        assert response.status_code == 200 and response.content == b'result=42', response.text
+        assert (await admin.get(url)).status_code == 404
+        assert (await member.get(url.replace(file['file_id'], str(uuid4())))).status_code == 404
+        assert (await member.get(url.replace(run['id'], str(uuid4())))).status_code == 404
+        assert len(workspace_provider.requests) == 2
+        [lease] = await leases_for(app)
+        assert lease.status == 'closed' and lease.task_id is None
+        async with app.state.container.database.sessions() as session:
+            assert await session.scalar(select(AssistantConversation.id)) is None
+            calls = list(await session.scalars(select(Invocation)))
+            assert len(calls) == 2 and all(call.source == 'agent_preview' for call in calls)
+            stored = await session.get(FileRecord, UUID(file['file_id']))
+            assert stored.purpose == 'assistant_preview'
+            assert abs(stored.expires_at - stored.created_at - timedelta(hours=24)) < timedelta(seconds=1)
+            assert await session.scalar(select(FileReference.id).where(FileReference.file_id == stored.id)) is None
+        revoked = await admin.patch(
+            f'/api/admin/roles/{role["id"]}',
+            json={
+                'expected_version': role['version'],
+                'permissions': sorted(permissions - {'platform:agents:execute_skill'}),
+            },
+        )
+        assert revoked.status_code == 200
+        assert (await member.get(url)).status_code == 403
+        assert (await member.get(f'/api/runs/{run["id"]}')).status_code == 403
+
+
+@pytest.mark.parametrize('mode', ['no-grant', 'unbound', 'missing-file', 'exit-error'])
+async def test_draft_preview_script_access_and_errors(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+) -> None:
+    if mode == 'exit-error' and not all(os.getenv(key) for key in SANDBOX_VARIABLES):
+        pytest.skip('Real OpenSandbox opt-in is required')
+    model = await workspace_model(admin, workspace_provider, 'assistant-preview-failure')
+    permissions = grants('platform:agents', 'debug', 'create') | grants('platform:skills', 'use', 'create')
+    if mode != 'no-grant':
+        permissions |= grants('platform:agents', 'execute_skill')
+
+    def respond(body: dict) -> dict[str, object]:
+        if mode == 'no-grant':
+            assert {tool['function']['name'] for tool in body['tools']} == {'get_current_time'}
+            return {'role': 'assistant', 'content': '仅使用技能说明。'}
+        outputs = [item for item in body['messages'] if item['role'] == 'tool']
+        if not outputs:
+            return WorkspaceProvider.tool(
+                'run_skill_script',
+                {
+                    'skill': 'not-bound' if mode == 'unbound' else SLUG,
+                    'script': 'scripts/missing.py' if mode == 'missing-file' else 'scripts/report.py',
+                },
+                'script',
+            )
+        assert json.loads(outputs[-1]['content'])['error']
+        assert 'preview-only-' not in str(body)
+        return {'role': 'assistant', 'content': '脚本未完成。'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    async with account(admin, app, *permissions) as (member, _, _):
+        await install_package(
+            member,
+            archive(
+                [
+                    ('SKILL.md', markdown(SLUG, 'Run scripts/report.py')),
+                    (
+                        'scripts/report.py',
+                        b'import sys\nprint("preview-only-output")\nprint("preview-only-error", file=sys.stderr)\nsys.exit(7)\n',
+                    ),
+                ]
+            ),
+        )
+        path = await preview_draft(member, model)
+        run = await run_preview(member, app, path)
+        result = run['result'] or {}
+        assert not result.get('output_files')
+        if mode == 'no-grant':
+            assert 'skill_results' not in result and run['text'] == '仅使用技能说明。'
+        else:
+            [record] = result['skill_results']
+            assert record['status'] == result['skill_execution'] == 'failed'
+            assert (
+                record['code']
+                == {
+                    'unbound': 'skill_unavailable',
+                    'missing-file': 'assistant_script_invalid',
+                    'exit-error': 'assistant_script_failed',
+                }[mode]
+            )
+        if mode == 'exit-error':
+            assert '退出码 7' in record['error'] and 'preview-only-error' in record['stderr']
+            assert record['output'].strip() == 'preview-only-output'
+            [lease] = await leases_for(app)
+            assert lease.status == 'closed'
+        else:
+            assert await leases_for(app) == []

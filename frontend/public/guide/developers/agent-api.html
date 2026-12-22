@@ -127,8 +127,12 @@ for question in ["差旅报销需要哪些凭证？", "出差结束后多久内�
         <li>续聊使用相同的应用、助手和 <code>user</code>，传入上次返回的 <code>conversation_id</code>。每个新回合换一个 UUID。也可改用请求头 <code>Idempotency-Key</code> 传入 UUID，同时提供时二者必须相同。</li>
         <li>同一次提交的结果未知时，沿用原密钥、原请求体和原编号，避免重复调用。每次 HTTP 请求的追踪号 <code>X-Request-ID</code> 用于诊断，与回合 UUID 分开保存。</li>
       </ul>
+      <h2 id="tools">让助手调用工具</h2>
+      <p>直接提问“现在是北京时间几点？”即可让助手按需读取系统时间。使用支持工具调用的模型，绑定带脚本的技能后，还可以发送“请按当前时间生成报告”。应用所属账号须拥有技能使用和智能助手执行技能脚本权限，部署环境须启用助手沙盒。平台自动执行工具并将结果交给模型整理。</p>
+      <p>从 <code>choices[0].message.content</code> 读取回答。<code>usage</code> 合计本轮首次推理和工具后的模型调用。执行脚本时，<code>skill_execution</code> 表示最近一次脚本状态。若为 <code>failed</code>，请阅读回答中的失败原因。</p>
+      <p>生成文件时，从 <code>output_files</code> 取得 <code>file_id</code>，用原密钥、原请求编号和相同的 <code>user</code> 下载。进入「开发接入 → API 说明 → 推理 API → 智能体调用」可查看返回示例和文件下载命令。</p>
       <h2 id="async">流式响应与知识准备</h2>
-      <p>普通请求默认在同一次连接返回完整 JSON。设置 <code>stream: true</code> 可接收 SSE。需要准备进度或末尾用量帧时，分别开启 <code>stream_options.include_progress</code> 或 <code>stream_options.include_usage</code>。</p>
+      <p>普通请求默认在同一次连接返回完整 JSON。设置 <code>stream: true</code> 可接收 SSE。流式正文见 <code>choices[0].delta.content</code>，在带 <code>finish_reason</code> 的结束帧读取脚本状态和文件。需要准备进度、脚本状态变化或末尾用量帧时，分别开启 <code>stream_options.include_progress</code> 或 <code>stream_options.include_usage</code>。</p>
       <p>绑定知识库时，默认等待知识准备最多 30 秒。收到 HTTP 504 可原样重试。已开启流式进度时，检查流内的 <code>knowledge_preparation_wait_timeout</code>。仅在需要后台回执时发送 <code>Prefer: respond-async</code>。若返回 HTTP 202，用同一把密钥查询返回的 <code>polling_url</code>，等 <code>run.status</code> 为 <code>completed</code> 时读取 <code>run.text</code>。</p>
       <h2 id="status">断线或调用失败</h2>
       <p>用原密钥请求 <code>GET /v1/agents/{agent_id}/requests/{client_request_id}?user=...</code> 查询回合。<code>phase</code> 区分知识准备和生成。查看或删除完整 API 会话历史另需授予相应的会话能力。网页历史中不会自动出现 API 会话。</p>
@@ -144,6 +148,7 @@ for question in ["差旅报销需要哪些凭证？", "出差结束后多久内�
         <a href="#bind">绑定应用，取得专用密钥</a>
         <a href="#api-example">用 Python 验证首次调用和续聊</a>
         <a href="#verify">核对两轮结果</a>
+        <a href="#tools">让助手调用工具</a>
         <a href="#async">流式响应与知识准备</a>
         <a href="#status">断线或调用失败</a>
       </nav>

@@ -39,7 +39,8 @@
         <p class="api-contract">
           使用已授权此智能体的应用 Bearer 密钥。首轮提交 user、本轮 message 和
           client_request_id，续聊带上返回的 conversation_id 并沿用同一个 user。stream 为 true 时返回
-          SSE。
+          SSE。助手可按需查询北京时间和执行已授权的绑定技能，工具后的模型用量合并至
+          usage。生成文件时，从 output_files 读取文件编号，在「API 说明」查看下载示例。
         </p>
         <template v-if="knowledgeIds.length">
           <p class="api-contract">

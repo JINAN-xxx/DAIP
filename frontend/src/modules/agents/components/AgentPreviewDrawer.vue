@@ -51,6 +51,9 @@
     <div class="preview-version">
       <RobotOutlined /><span>{{ agent ? '已保存草稿' : '保存后可开始调试' }}</span
       ><span v-if="disabled && agent" class="preview-save-hint">保存后调试</span>
+      <span v-else-if="agent?.skillSlugs.length && !canUseCapability('agents', 'execute_skill')">
+        未获脚本执行权限，仅使用技能说明
+      </span>
     </div>
     <div
       ref="historyRef"
@@ -83,6 +86,12 @@
             :reasoning-content="item.reasoning ?? ''"
             :sources="item.sources ?? []"
             :loading="sending && index === messages.length - 1"
+          />
+          <PreviewSkillResults
+            v-if="agent && item.runId && item.result"
+            :agent-id="agent.agentId"
+            :run-id="item.runId"
+            :result="item.result"
           />
           <div v-if="item.status === 'cancelled'" class="message-meta">已停止</div>
         </div>
@@ -134,6 +143,8 @@ import { ClearOutlined, CloseOutlined, MessageOutlined, RobotOutlined } from '@a
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
 import { AiMessage } from '../../chat/public.ts'
+import { canUseCapability } from '../../identity/public.ts'
+import PreviewSkillResults from './PreviewSkillResults.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { acceptSnapshot, isTerminal } from '../../../shared/stream.ts'
 import type { RunSnapshot } from '../../../shared/stream.ts'
@@ -166,6 +177,8 @@ interface Message extends PreviewMessage {
   reasoning?: string
   status?: string
   sources?: KnowledgeHit[]
+  runId?: string
+  result?: RunSnapshot['result']
 }
 const welcomeMessage = computed(() => props.agent?.welcomeMessage.trim() ?? '')
 const messages = ref<Message[]>([]),
@@ -191,6 +204,19 @@ async function scroll(): Promise<void> {
   await nextTick()
   historyRef.value?.scrollTo({ top: historyRef.value.scrollHeight, behavior: 'smooth' })
 }
+function previewPhase(run: RunSnapshot): string {
+  switch (run.result?.skill_execution) {
+    case 'waiting_sandbox':
+      return '等待执行环境'
+    case 'running':
+      return '技能脚本执行中'
+    case 'completed':
+    case 'failed':
+      return '正在整理执行结果'
+  }
+  if (run.reasoning && !run.text) return '正在思考'
+  return run.status === 'pending' ? '正在等待模型输出' : '正在生成回答'
+}
 function project(run: RunSnapshot): void {
   if (
     currentRun.value &&
@@ -203,13 +229,10 @@ function project(run: RunSnapshot): void {
     assistant.content = run.text
     assistant.reasoning = run.reasoning ?? ''
     assistant.status = run.status
+    assistant.runId = run.id
+    assistant.result = run.result
   }
-  phase.value =
-    run.reasoning && !run.text
-      ? '正在思考'
-      : run.status === 'pending'
-        ? '正在等待模型输出'
-        : '正在生成回答'
+  phase.value = previewPhase(run)
   if (isTerminal(run)) {
     completion.value = run
     if (run.error) error.value = run.error.message
