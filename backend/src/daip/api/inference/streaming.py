@@ -15,6 +15,7 @@ from starlette.types import Receive, Scope, Send
 
 from daip.api.common.run_polling import RunPollInterval
 from daip.api.inference.errors import error_payload
+from daip.api.inference.responses import AgentOutputFile
 from daip.api.inference.schemas import ChatStreamOptions
 from daip.application.execution.timeouts import MODEL_TIMEOUT_CODES
 from daip.bootstrap.container import Container
@@ -97,6 +98,18 @@ def usage_details(run: RunSnapshot) -> dict[str, object]:
         )
         if type(value := details.get(field)) is int
     }
+
+
+def agent_tool_result(run: RunSnapshot) -> dict[str, object]:
+    if run.resource_type != 'agent_invocation' or not run.result:
+        return {}
+    fields: dict[str, object] = {}
+    if status := run.result.get('skill_execution'):
+        fields['skill_execution'] = status
+    outputs = run.result.get('output_files')
+    if run.status == 'completed' and isinstance(outputs, list) and outputs:
+        fields['output_files'] = [AgentOutputFile.model_validate(item).model_dump(mode='json') for item in outputs]
+    return fields
 
 
 def response_usage(run: RunSnapshot) -> dict[str, object] | None:
@@ -282,16 +295,16 @@ async def chat_frames(  # noqa: PLR0912 - stream text, tool deltas, usage and te
     sent = ''
     sent_reasoning = ''
     sent_calls: list[dict[str, object]] = []
-    last_status = None
+    last_progress = None
     try:
         async for snapshot in snapshots(container, request, run.id, owner_id, token, scope=scope):
-            if (
-                isinstance(stream_options, AgentStreamOptions)
-                and stream_options.include_progress
-                and snapshot.status != last_status
-            ):
-                yield frame({'phase': 'generation', 'status': snapshot.status}, event='progress')
-                last_status = snapshot.status
+            if isinstance(stream_options, AgentStreamOptions) and stream_options.include_progress:
+                progress: dict[str, object] = {'phase': 'generation', 'status': snapshot.status}
+                if stage := (snapshot.result or {}).get('skill_execution'):
+                    progress['skill_execution'] = stage
+                if progress != last_progress:
+                    yield frame(progress, event='progress')
+                    last_progress = progress
             if snapshot.reasoning != sent_reasoning:
                 if not snapshot.reasoning.startswith(sent_reasoning):
                     raise AppError('provider_unavailable', 'Model request did not complete', 502)
@@ -310,7 +323,10 @@ async def chat_frames(  # noqa: PLR0912 - stream text, tool deltas, usage and te
             if len(calls) >= len(sent_calls):
                 sent_calls = calls
             if snapshot.status == 'completed':
-                final = chunk({}, 'tool_calls' if calls else snapshot.finish_reason or 'stop')
+                final = {
+                    **chunk({}, 'tool_calls' if calls else snapshot.finish_reason or 'stop'),
+                    **agent_tool_result(snapshot),
+                }
                 if (logprobs := wire_logprobs(snapshot)) is not None:
                     choices = final['choices']
                     assert isinstance(choices, list)
@@ -377,5 +393,6 @@ async def chat_response(
                 }
             ],
             'usage': known_usage(result),
+            **agent_tool_result(result),
         }
     )

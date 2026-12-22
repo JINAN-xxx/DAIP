@@ -151,7 +151,7 @@ class FileService:
             source_file_id=source_file_id,
             parser_version=parser_version,
             storage_status='normal',
-            expires_at=utcnow() + timedelta(hours=24) if purpose == 'chat_attachment' else None,
+            expires_at=utcnow() + timedelta(hours=24) if purpose in {'chat_attachment', 'assistant_preview'} else None,
         )
         session.add(row)
         await session.flush()

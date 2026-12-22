@@ -5,6 +5,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from functools import partial
 from pathlib import PurePosixPath
 from typing import Protocol
 from uuid import UUID, uuid5
@@ -23,9 +24,10 @@ from daip.modules.agents.public import (
     AssistantConversations,
     AssistantConversationValue,
     AssistantExecutionSpec,
+    AssistantRunValue,
 )
 from daip.modules.billing.public import UsageFactsPort, UsageService, lock_billing_admission
-from daip.modules.files.public import PreparedAttachment
+from daip.modules.files.public import AttachmentSummary, PreparedAttachment
 from daip.modules.identity.public import IdentityService
 from daip.modules.knowledge.public import Hit
 from daip.modules.models.public import (
@@ -47,6 +49,7 @@ from daip.shared.agent import AgentSettings
 from daip.shared.errors import AppError
 from daip.shared.platform_permissions import has_capability, require_capability, require_execution_capabilities
 from daip.shared.principal import Principal
+from daip.shared.text import storage_text
 
 logger = logging.getLogger(__name__)
 MAX_MEMORY_SOURCE_REFS = 4096
@@ -319,12 +322,27 @@ class AssistantAgentService:
             raise AppError('execution_lost', '助手执行权已失效', 409)
         await self.runs.lock_execution(session, claim.resource_id, child.parent_attempt_id, allow_cancel=False)
         parent = await self.runs.projection(session, claim.resource_id)
-        kinds = {'agent_chat'} if claim.resource_type == 'assistant_skill_model' else {'agent_chat', 'agent_preview'}
-        if parent.resource_type not in kinds:
+        if parent.resource_type not in {'agent_chat', 'agent_invocation', 'agent_preview'}:
             raise AppError('execution_lost', '助手执行权已失效', 409)
         payload = await self.runs.resource_payload(session, parent.id, parent.resource_type, parent.resource_id)
         principal = await self.identity.principal_for_user(session, claim.owner_id)
-        require_execution_capabilities(principal, parent.resource_type)
+        if parent.resource_type == 'agent_invocation':
+            if 'skills' in child.required_modules:
+                require_capability(principal, 'skills', 'use')
+            if 'knowledge' in child.required_modules:
+                require_capability(principal, 'knowledge', 'query')
+            await self.knowledge.keys.authorize_run(
+                session, parent.id, scope='agents:invoke', agent_id=parent.resource_id
+            )
+        elif parent.resource_type == 'agent_preview':
+            require_execution_capabilities(
+                principal,
+                parent.resource_type,
+                skills='skills' in child.required_modules,
+                knowledge='knowledge' in child.required_modules,
+            )
+        else:
+            require_execution_capabilities(principal, parent.resource_type)
         await self._guard(
             session,
             parent.id,
@@ -406,13 +424,13 @@ class AssistantAgentService:
         if claim.resource_type == 'agent_chat':
             conversation_id = claim.resource_id
         if (
-            claim.resource_type in {'agent_chat', 'agent_preview'}
+            claim.resource_type in {'agent_chat', 'agent_preview', 'agent_invocation'}
             and self.model_executor is not None
             and callable(getattr(provider, 'stream_agent', None))
         ):
             script = (
-                await self._script_tool(claim, request)
-                if claim.resource_type == 'agent_chat' and frozen.skills.revisions
+                await self._script_tool(claim, request, conversation_id, frozen)
+                if frozen.skills.revisions and (conversation_id is not None or claim.resource_type == 'agent_preview')
                 else None
             )
             provider = AssistantToolProvider(
@@ -434,22 +452,70 @@ class AssistantAgentService:
         ) as agent:
             yield agent
 
-    async def _script_tool(self, claim: ClaimedRun, request: ModelRequest) -> tuple[ToolReply, str] | None:
+    async def _guard_script(self, claim: ClaimedRun, request: ModelRequest) -> None:
+        await self.guard(claim)
+        async with self.database.sessions.begin() as session:
+            current_user = await self.identity.principal_for_user(session, claim.owner_id)
+            require_capability(current_user, 'agents', 'execute_skill')
+            if claim.resource_type == 'agent_preview':
+                require_execution_capabilities(
+                    current_user, 'agent_preview', skills=True, knowledge='knowledge' in request.required_modules
+                )
+            await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
+            if claim.resource_type == 'agent_invocation':
+                require_capability(current_user, 'skills', 'use')
+                await self.knowledge.keys.authorize_run(
+                    session, claim.id, scope='agents:invoke', agent_id=claim.resource_id
+                )
+
+    async def _script_stage(self, claim: ClaimedRun, status: str, record: dict[str, object] | None = None) -> None:
+        async with self.database.sessions.begin() as session:
+            await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
+            snapshot = await self.runs.projection(session, claim.id)
+            result: dict[str, object] = {**(snapshot.result or {}), 'skill_execution': status}
+            if claim.resource_type == 'agent_preview' and record is not None:
+                previous = result.get('skill_results', [])
+                if not isinstance(previous, list):
+                    raise AppError('assistant_script_result_invalid', '技能调试记录无效', 409)
+                result['skill_results'] = [*previous, {**record, 'status': status}]
+            if not await self.runs.project(
+                session,
+                claim.id,
+                claim.attempt_id,
+                snapshot.text,
+                snapshot.reasoning,
+                result=result,
+            ):
+                raise AppError('execution_lost', '助手执行权已失效', 409)
+
+    async def _script_tool(
+        self, claim: ClaimedRun, request: ModelRequest, conversation_id: UUID | None, frozen: AssistantRunValue
+    ) -> tuple[ToolReply, str] | None:
         scripts = self.scripts
         if scripts is None or self.model_executor is None or request.execution_deadline is None:
             return None
         deadline = request.execution_deadline
+        preview = claim.resource_type == 'agent_preview'
         async with self.database.sessions() as session:
             principal = await self.identity.principal_for_user(session, claim.owner_id)
             if not has_capability(principal, 'agents', 'execute_skill'):
                 return None
-            frozen = await self.store.snapshot(session, claim.id)
-            conversation = await self.store.authorize(session, principal, claim.resource_id, api=False)
-            current = await self.store.current(
-                session, principal, frozen.agent_id, plaza=conversation.plaza, load_skills=False
-            )
-            owner_id = current.skill_owner_id
-            attachments = await self.store.turn_attachments(session, claim.resource_id, claim.id)
+            if preview:
+                # A saved draft has a frozen skill selection but no conversation or published version.
+                if frozen.agent_id != claim.resource_id or frozen.owner_id != principal.id:
+                    raise AppError('agent_not_found', '智能助手不存在', 404)
+                owner_id = principal.id
+                attachments: list[AttachmentSummary] = []
+            else:
+                assert conversation_id is not None
+                conversation = await self.store.authorize(
+                    session, principal, conversation_id, api=claim.resource_type == 'agent_invocation'
+                )
+                current = await self.store.current(
+                    session, principal, frozen.agent_id, plaza=conversation.plaza, load_skills=False
+                )
+                owner_id = current.skill_owner_id
+                attachments = await self.store.turn_attachments(session, conversation_id, claim.id)
             available = []
             for skill in frozen.skills.revisions:
                 package = await scripts.skills.frozen_package(session, owner_id, skill)
@@ -458,34 +524,16 @@ class AssistantAgentService:
         if not available:
             return None
 
-        async def guard() -> None:
-            await self.guard(claim)
-            async with self.database.sessions.begin() as session:
-                current_user = await self.identity.principal_for_user(session, claim.owner_id)
-                require_capability(current_user, 'agents', 'execute_skill')
-                await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
-
-        async def stage(status: str) -> None:
-            async with self.database.sessions.begin() as session:
-                await self.runs.lock_execution(session, claim.id, claim.attempt_id, allow_cancel=False)
-                snapshot = await self.runs.projection(session, claim.id)
-                if not await self.runs.project(
-                    session,
-                    claim.id,
-                    claim.attempt_id,
-                    snapshot.text,
-                    snapshot.reasoning,
-                    result={
-                        **(snapshot.result or {}),
-                        'skill_execution': status,
-                    },
-                ):
-                    raise AppError('execution_lost', '助手执行权已失效', 409)
+        guard = partial(self._guard_script, claim, request)
+        stage = partial(self._script_stage, claim)
 
         async def invoke(call: ModelToolCall) -> dict[str, object]:
             await guard()
+            record: dict[str, object] = {}
             try:
                 arguments = ScriptRequest.parse(call.arguments)
+                if preview:
+                    record = {'skill': storage_text(arguments.skill), 'script': storage_text(arguments.script)}
                 if arguments.skill not in available:
                     raise AppError('skill_unavailable', '所选技能没有可执行的脚本', 422)
                 stdout, files = await scripts.execute(
@@ -495,6 +543,7 @@ class AssistantAgentService:
                     frozen.skills,
                     attachments,
                     arguments,
+                    conversation_id=conversation_id,
                     deadline=deadline,
                     guard=guard,
                     stage=stage,
@@ -502,9 +551,12 @@ class AssistantAgentService:
             except AppError as error:
                 if error.status_code not in {409, 422, 503} or error.code in {'execution_lost', 'work_execution_lost'}:
                     raise
-                await stage('failed')
+                record.update(code=error.code, error=storage_text(error.message))
+                if preview and error.code == 'assistant_script_failed' and error.details:
+                    record.update({k: v for k, v in error.details.items() if k in {'output', 'stderr'} and v})
+                await stage('failed', record)
                 return {'error': error.message}
-            await stage('completed')
+            await stage('completed', {**record, 'output': stdout})
             return {'output': stdout, 'files': [item.original_filename for item in files]}
 
         context = (
@@ -559,11 +611,13 @@ class AssistantAgentService:
                     snapshot.reasoning,
                     result={**(snapshot.result or {}), 'used_time_tool': True},
                 )
+            key_id = await self._invocation_key(session, parent)
             child = await self.admission.reserve(
                 session,
                 identity=AdmissionIdentity(
                     owner_id=parent.owner_id,
                     billing_owner_id=parent.billing_owner_id or parent.owner_id,
+                    key_id=key_id,
                 ),
                 resource_type='assistant_skill_model' if uses_script else 'assistant_tool_model',
                 resource_id=parent.id,
@@ -574,12 +628,13 @@ class AssistantAgentService:
                     messages=(),
                     agent_messages=messages,
                     tools=tools,
+                    required_modules=request.required_modules,
                     parent_run_id=parent.id,
                     parent_attempt_id=parent.attempt_id,
                     execution_deadline=request.execution_deadline,
                 ),
                 input_token_estimate=estimate,
-                usage_source='agent_chat',
+                usage_source=parent.resource_type,
                 count_request=False,
             )
         try:
@@ -602,6 +657,15 @@ class AssistantAgentService:
                 if release:
                     await self.usage.settle(session, child.id, rejected_before_execution=True)
             raise
+
+    async def _invocation_key(self, session: AsyncSession, parent: ClaimedRun) -> UUID | None:
+        if parent.resource_type != 'agent_invocation':
+            return None
+        await self.knowledge.keys.authorize_run(session, parent.id, scope='agents:invoke', agent_id=parent.resource_id)
+        origin = await self.usage_facts.invocation_identity(session, parent.id)
+        if origin is None or origin.key_id is None or origin.user_id != parent.owner_id:
+            raise AppError('invocation_unavailable', '助手调用授权已失效', 401)
+        return origin.key_id
 
     async def summarize(self, parent: ClaimedRun, request: ModelRequest, messages: tuple[ModelMessage, ...]) -> str:
         child_id: UUID | None = None
@@ -636,17 +700,7 @@ class AssistantAgentService:
                         )
                     principal = await self.identity.principal_for_user(session, parent.owner_id)
                     require_execution_capabilities(principal, 'agent_summary')
-                    key_id = None
-                    if parent.resource_type == 'agent_invocation':
-                        await self.knowledge.keys.authorize_run(
-                            session,
-                            parent.id,
-                            scope='agents:invoke',
-                            agent_id=parent.resource_id,
-                        )
-                        origin = await self.usage_facts.invocation_identity(session, parent.id)
-                        assert origin is not None and origin.key_id is not None
-                        key_id = origin.key_id
+                    key_id = await self._invocation_key(session, parent)
                     child = await self.admission.reserve(
                         session,
                         identity=AdmissionIdentity(

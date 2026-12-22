@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.application.agents.management import AgentManagementService, owner
 from daip.application.execution.admission import AdmissionIdentity, RunAdmission
+from daip.application.execution.content_access import require_preview_script_access
 from daip.application.knowledge.preparation import PreparationStart
 from daip.modules.agents.public import (
     AgentConfig,
@@ -23,6 +24,7 @@ from daip.modules.agents.public import (
 )
 from daip.modules.billing.public import lock_billing_admission
 from daip.modules.developer.public import DeveloperIdentity, KeyService
+from daip.modules.files.public import FileInfo
 from daip.modules.identity.public import IdentityService
 from daip.modules.knowledge.public import PreparationInfo, PreparedKnowledge, RetrievalState
 from daip.modules.knowledge.public import fingerprint as dependency_fingerprint
@@ -114,6 +116,7 @@ class AgentRunService:
         agent = await self._agents.get(session, principal, agent_id)
         existing = await self._runs.existing_request(session, principal.id, body.client_request_id, fingerprint)
         if existing is not None:
+            require_preview_script_access(principal, existing)
             return existing
         return await self._admit(
             session,
@@ -237,6 +240,64 @@ class AgentRunService:
             await self.knowledge.require_run_bases(session, run.id, agent_id)
         return PublicAgentRound(conversation_id, run)
 
+    @staticmethod
+    def _require_output_file(run: RunSnapshot, file_id: UUID) -> None:
+        outputs = (run.result or {}).get('output_files')
+        if not isinstance(outputs, list) or not any(
+            isinstance(item, dict) and item.get('file_id') == str(file_id) for item in outputs
+        ):
+            raise AppError('file_not_found', '当前回合没有此成果文件', 404)
+
+    async def preview_output_file(
+        self, principal: Principal, agent_id: UUID, run_id: UUID, file_id: UUID
+    ) -> tuple[FileInfo, bytes]:
+        assert self.execution is not None
+        files = self.execution.attachments.files
+
+        async def require_preview(session: AsyncSession) -> None:
+            current = await self.identity.principal_for_user(session, principal.id)
+            require_capability(current, 'agents', 'debug')
+            require_capability(current, 'agents', 'execute_skill')
+            require_capability(current, 'skills', 'use')
+            await self._agents.get(session, current, agent_id)
+            run = await self._runs.snapshot(session, run_id, current.id)
+            if run.resource_type != 'agent_preview' or run.resource_id != agent_id:
+                raise AppError('run_not_found', '调试记录不存在', 404)
+            self._require_output_file(run, file_id)
+
+        async with self.execution.database.sessions() as session:
+            await require_preview(session)
+            ticket = await files.read_ticket(session, principal, file_id)
+        content = await files.read_content(ticket)
+        async with self.execution.database.sessions() as session:
+            await require_preview(session)
+            info = await files.require(session, principal, file_id, active=True)
+            return info, content
+
+    async def public_output_file(
+        self, identity: DeveloperIdentity, agent_id: UUID, user: str, client_request_id: UUID, file_id: UUID
+    ) -> tuple[FileInfo, bytes]:
+        assert self.execution is not None
+        files = self.execution.attachments.files
+        principal = Principal(identity.owner_id, '', False)
+
+        async def require_output(session: AsyncSession) -> FileInfo:
+            current = await self.public_round(identity, agent_id, user, client_request_id)
+            run = current.result.run if isinstance(current.result, PreparationInfo) else current.result
+            if run is None or run.status != 'completed':
+                raise AppError('file_not_found', '当前回合没有此成果文件', 404)
+            self._require_output_file(run, file_id)
+            return await files.references.require_scoped_attachment(
+                session, principal, file_id, resource_type='agent_chat', resource_id=current.conversation_id
+            )
+
+        async with self.execution.database.sessions() as session:
+            await require_output(session)
+            ticket = await files.read_ticket(session, principal, file_id)
+        content = await files.read_content(ticket)
+        async with self.execution.database.sessions() as session:
+            return await require_output(session), content
+
     async def _history_principal(
         self,
         session: AsyncSession,
@@ -308,6 +369,10 @@ class AgentRunService:
             await self._api_turn(session, value)
             await self.conversations.change(
                 session, principal, conversation_id, expected_version, remove=True, api_owner=api_owner
+            )
+            assert self.execution is not None
+            await self.execution.attachments.files.references.release_resources(
+                session, resource_type='agent_chat', resource_ids=(conversation_id,), actor_id=principal.id
             )
 
     async def _admit(
@@ -495,6 +560,8 @@ class AgentRunService:
             if existing:
                 if identity:
                     await prep.authorize_public_run(session, identity, agent_id, existing.id)
+                else:
+                    require_preview_script_access(principal, existing)
                 return existing
             intent = await prep.store.existing(session, namespace, request_id, value)
             if intent:

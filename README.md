@@ -158,6 +158,7 @@ curl --fail http://127.0.0.1:19080/health/ready
 - **首轮请求**需要提交稳定的用户标识 `user` 和本轮问题 `message`，通过 `client_request_id` 或 `Idempotency-Key` 传入本轮 UUID。省略 `conversation_id`，平台会创建会话。
 - **续聊时**沿用相同的 `user` 和服务端返回的 `conversation_id`，每个新回合使用新的 UUID。平台管理会话历史和摘要。
 - **同步调用**默认在同一次请求中返回 JSON，设置 `stream: true` 可接收 SSE。知识准备等待超过 30 秒时，尚未开始响应的请求返回 HTTP 504，已开启进度流的请求通过 SSE 返回错误。重试同一回合时沿用原密钥、原请求体和原 UUID。
+- **内置工具**可按需查询北京时间或执行已授权的技能脚本。本轮 `usage` 汇总首次推理和工具调用后的推理用量。下载生成的文件时，请使用原密钥、原 `user` 和本轮请求编号。[工具调用与文件下载](docs/api/assistant-conversations.md#通过对话使用时间和技能脚本)
 - **异步查询**需显式发送 `Prefer: respond-async`。若需知识准备，按 HTTP 202 回执中的 `polling_url` 使用原密钥查询状态和回答。
 
 [智能体会话与重试规则](docs/api/assistant-conversations.md) · [流式进度与用量](docs/api/assistant-conversations.md#流式进度与用量)

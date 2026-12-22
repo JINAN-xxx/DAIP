@@ -17,6 +17,10 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
+# Each assistant tool follow-up and summary uses its parent request's concurrency slot.
+ASSISTANT_CHILDREN = ('agent_summary', 'assistant_skill_model', 'assistant_tool_model')
+
+
 class UsageFactsService:
     async def key_usage(
         self,
@@ -27,9 +31,8 @@ class UsageFactsService:
         currency: str,
         admitting_run_id: UUID | None = None,
     ) -> KeyUsageFacts:
-        # A summary shares the slot of its public assistant request. Count that
-        # slot until both runs drain, including when the parent stops first.
-        slot = case((Run.resource_type == 'agent_summary', Run.resource_id), else_=Run.id)
+        # Keep the slot occupied until every child drains, even if the parent stops first.
+        slot = case((Run.resource_type.in_(ASSISTANT_CHILDREN), Run.resource_id), else_=Run.id)
         active_query = (
             select(func.count(slot.distinct()))
             .select_from(Invocation)
@@ -39,7 +42,7 @@ class UsageFactsService:
         if admitting_run_id is not None:
             parent = (
                 select(Run.resource_id)
-                .where(Run.id == admitting_run_id, Run.resource_type == 'agent_summary')
+                .where(Run.id == admitting_run_id, Run.resource_type.in_(ASSISTANT_CHILDREN))
                 .correlate(None)
                 .scalar_subquery()
             )

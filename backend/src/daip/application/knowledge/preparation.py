@@ -8,6 +8,7 @@ from uuid import UUID, uuid5
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.application.execution.admission import RunAdmission
+from daip.application.execution.content_access import require_preview_script_access
 from daip.application.execution.lifecycle import RunLifecycle
 from daip.application.knowledge.retrieval_execution import RetrievalExecution, rerank_batches, rerank_binding
 from daip.infrastructure.database import Database
@@ -569,6 +570,7 @@ class KnowledgePreparation:
                     session, owner, UUID(str(hit['knowledge_base_id'])), UUID(str(hit['document_id']))
                 )
         run = await self.runs.projection(session, row.main_run_id) if row.main_run_id else None
+        require_preview_script_access(principal, run)
         result = self.store.info(row, run)
         if state.resource_type == 'agent_chat' and state.dependencies.get('plaza_version') is not None:
             result.hits = []
@@ -655,6 +657,7 @@ class KnowledgePreparation:
             ),
         )
         result = await self._cancel_authorized(session, intent_id, '知识准备已取消')
+        require_preview_script_access(principal, result.run)
         result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
         return result
 

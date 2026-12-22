@@ -94,9 +94,9 @@ description: 从会议记录提取任务、负责人和截止日期。
       <h2 id="在任务中使用技能">试用并核对结果</h2>
       <p>打开<a href="../intro/quick-start.html?v=2">对话体验</a>，选择「技能 → 会议待办整理」，添加<a href="../assets/tutorials/项目周会记录.txt" download>示例周会记录</a>，发送「请按所选技能整理本次会议」。结果应有三行任务，最后一行的负责人和截止日期均为「待确认」。</p>
       <p>如果找不到技能，检查个人技能是否已启用、账号是否有技能使用权限。解析失败时，先检查文件名、元数据前后的 <code>---</code> 分隔行和必填字段，再检查 ZIP 层级。</p>
-      <p>对话体验、助手调试和对外智能体 API 可以使用技能说明，无法运行技能包脚本。执行脚本需要可用的<a href="../operations/workspace-sandbox.html?v=2">沙盒环境</a>和对应的操作权限。以下两项权限分别授予。</p>
+      <p>对话体验使用技能包中的文字说明。执行脚本需要可用的<a href="../operations/workspace-sandbox.html?v=2">沙盒环境</a>和对应的操作权限。以下两项权限分别授予。</p>
       <ul>
-        <li>在<a href="assistant-conversations.html?v=2">智能助手的网页正式对话</a>中，使用已绑定该技能的助手。确认模型支持工具调用，账号有「智能助手 → 执行技能脚本」权限。每轮最多调用 4 次脚本。</li>
+        <li>在<a href="agent-configuration.html?v=2#agent-debug">配置调试</a>、<a href="assistant-conversations.html?v=2">助手正式对话</a>或<a href="../developers/agent-api.html?v=2">智能体 API</a>中，助手可按需执行绑定的技能脚本。确认模型支持工具调用，账号有「智能助手 → 执行技能脚本」权限。API 按应用所属账号核对权限。每轮最多调用 4 次脚本。</li>
         <li>在<a href="workspace-agent.html?v=2">工作空间</a>选择技能并发送任务。执行脚本需要「工作空间 → 文件处理与代码执行」权限。</li>
       </ul>
       <h2 id="提交上架申请">让团队使用技能</h2>

@@ -27,7 +27,7 @@ EXAMPLE_BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ('rerank', 'rerank'): {'model': MODEL, 'query': '问题', 'documents': ['候选文本']},
     ('agents', 'chat'): {
         'user': 'customer-123',
-        'message': '你好',
+        'message': '请查询当前北京时间，按已绑定的报告技能生成文件。',
         'stream': True,
         'stream_options': {'include_progress': True, 'include_usage': True},
     },
@@ -38,6 +38,11 @@ EXAMPLE_BODIES: dict[tuple[str, str], dict[str, Any]] = {
 
 ASSISTANT_QUERY_ARGS = {
     'api_request_status': ('  --get', '  --data-urlencode "user=$END_USER"'),
+    'download_agent_output': (
+        '  --get',
+        '  --data-urlencode "user=$END_USER"',
+        '  --output "${OUTPUT_PATH:-report.txt}"',
+    ),
     'list_api_conversations': ('  --get', '  --data-urlencode "user=$END_USER"'),
     'api_conversation_history': ('  --get', '  --data-urlencode "user=$END_USER"'),
     'delete_api_conversation': (
@@ -96,6 +101,44 @@ TITLES = {
 }
 
 
+def _assistant_response_examples(operation: dict[str, Any]) -> None:
+    response = operation['responses']['200']['content']
+    common = {
+        'id': 'chatcmpl-11111111111141118111111111111111',
+        'created': 1797501600,
+        'model': MODEL,
+        'conversation_id': '00000000-0000-4000-8000-000000000003',
+    }
+    output = {
+        'skill_execution': 'completed',
+        'output_files': [{'file_id': FILE, 'original_filename': 'report.txt', 'mime': 'text/plain', 'size': 9}],
+    }
+    message = {'role': 'assistant', 'content': '已按北京时间生成报告。'}
+    usage = {'prompt_tokens': 51, 'completion_tokens': 9, 'total_tokens': 60}
+    response['application/json']['example'] = {
+        **common,
+        'object': 'chat.completion',
+        'choices': [{'index': 0, 'message': message, 'finish_reason': 'stop'}],
+        **output,
+        'usage': usage,
+    }
+    chunk = {**common, 'object': 'chat.completion.chunk'}
+
+    def event(**fields: object) -> str:
+        return 'data: ' + json.dumps({**chunk, **fields}, ensure_ascii=False)
+
+    response['text/event-stream']['example'] = '\n\n'.join(
+        [
+            event(choices=[{'index': 0, 'delta': {'role': 'assistant'}, 'finish_reason': None}]),
+            'event: progress\ndata: {"phase":"generation","status":"running","skill_execution":"running"}',
+            event(choices=[{'index': 0, 'delta': {'content': message['content']}, 'finish_reason': None}]),
+            event(choices=[{'index': 0, 'delta': {}, 'finish_reason': 'stop'}], **output),
+            event(choices=[], usage=usage),
+            'data: [DONE]\n\n',
+        ]
+    )
+
+
 def _agent_request_example(sample: str) -> str:
     sample = (
         '# 同一请求及续调复用 REQUEST_ID；新问题须生成新 UUID。\n'
@@ -140,6 +183,7 @@ def add_examples(document: dict[str, Any], routes: list[RouteContext]) -> None:
             parameters = operation.get('parameters', [])
             if key == ('agents', 'chat'):
                 lines.append('  -H "Idempotency-Key: $REQUEST_ID"')
+                _assistant_response_examples(operation)
             lines.extend(ASSISTANT_QUERY_ARGS.get(key[1], ()))
             if any(p['name'] == 'If-Match' for p in parameters):
                 lines.append('  -H "If-Match: $ETAG"')
