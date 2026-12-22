@@ -13,6 +13,7 @@ from daip.application.work.execution import ExecutionProgress
 from daip.application.work.snapshots import frozen_skills
 from daip.application.work.tools import EMPTY_SHA256, WorkspaceTools
 from daip.infrastructure.sandbox import SandboxCommandResult, SandboxFile, SandboxInput
+from daip.modules.models.public import ModelToolCall
 from daip.modules.skills.public import SkillRevisionValue, SkillSelection
 from daip.runtime.contracts import ClaimedRun
 from daip.shared.errors import AppError
@@ -332,7 +333,9 @@ async def test_empty_formal_output_is_rejected_while_valid_output_is_preserved()
     tools = make_tools()
     empty = SandboxFile('outputs/empty.txt', b'', EMPTY_SHA256, 'text/plain', {'valid': False})
     valid = SandboxFile('outputs/report.txt', b'valid report', 'hash', 'text/plain', {'valid': True})
-    artifact = SimpleNamespace(validation={'valid': True}, model_dump=MagicMock(return_value={'name': 'report.txt'}))
+    artifact = SimpleNamespace(
+        name='report.txt', validation={'valid': True}, model_dump=MagicMock(return_value={'name': 'report.txt'})
+    )
     sandbox = SimpleNamespace(collect_outputs=AsyncMock(return_value=(empty, valid)))
     with (
         patch.object(tools, '_sandbox', AsyncMock(return_value=sandbox)),
@@ -489,7 +492,9 @@ async def test_successful_publication_after_repair_clears_only_publication_failu
     tools = make_tools()
     empty = SandboxFile('outputs/report.txt', b'', EMPTY_SHA256, 'text/plain', {'valid': False})
     fixed = SandboxFile('outputs/report.txt', b'fixed', 'hash', 'text/plain', {'valid': True})
-    artifact = SimpleNamespace(validation={'valid': True}, model_dump=MagicMock(return_value={'name': 'report.txt'}))
+    artifact = SimpleNamespace(
+        name='report.txt', validation={'valid': True}, model_dump=MagicMock(return_value={'name': 'report.txt'})
+    )
     sandbox = SimpleNamespace(
         collect_outputs=AsyncMock(side_effect=[(empty,), (fixed,)]),
         write_file=AsyncMock(),
@@ -514,7 +519,9 @@ async def test_successful_publication_after_repair_clears_only_publication_failu
 async def test_valid_publication_does_not_hide_an_unresolved_command_failure() -> None:
     tools = make_tools()
     valid = SandboxFile('outputs/report.txt', b'old valid output', 'hash', 'text/plain', {'valid': True})
-    artifact = SimpleNamespace(validation={'valid': True}, model_dump=MagicMock(return_value={'name': 'report.txt'}))
+    artifact = SimpleNamespace(
+        name='report.txt', validation={'valid': True}, model_dump=MagicMock(return_value={'name': 'report.txt'})
+    )
     tools.session = SimpleNamespace(
         execute=AsyncMock(return_value=SandboxCommandResult(1, '', 'incomplete')),
         collect_outputs=AsyncMock(return_value=(valid,)),
@@ -718,3 +725,24 @@ async def test_first_dependency_failure_returns_compact_result_and_records_origi
     assert len(shown['error']['message']) < 200
     recorded = tools.context.tasks.record_step.call_args.kwargs['result']
     assert recorded['error']['message'] == message
+
+
+def test_parallel_read_budget_is_shared_and_source_survives_a_large_preview() -> None:
+    tools = make_tools()
+    first, second = uuid4(), uuid4()
+    calls = tuple(
+        ModelToolCall(id=str(i), name='read_sheet', arguments='{"file_id":"' + str(i) + '"}') for i in (first, second)
+    )
+    tools.progress.tool_result_tokens = 1600
+    tools.prepare_reads(calls)
+    assert tools._read_share == 800
+    for i in (first, second):
+        value = tools._shown(
+            'read_sheet', {'success': True, 'data': {'rows': ['内容' * 8000]}, 'source': ['file:' + str(i)]}, str(i)
+        )
+        assert value['source'] == ['file:' + str(i)] and value['data']['full_message_id'] == str(i)
+    assert tools.progress.tool_result_tokens > 0
+    tools.prepare_reads((calls[0], calls[0].model_copy(update={'id': 'another'})))
+    assert tools._read_share is None
+    tools.prepare_reads((calls[0], ModelToolCall(id='write', name='write_file')))
+    assert tools._read_share is None

@@ -51,6 +51,7 @@ import { formatFileSize } from '../../files/public.ts'
 import WorkMessageTimeline from './WorkMessageTimeline.vue'
 import type { ScheduleDraft } from '../api/schedules.ts'
 import WorkExecutionPanel from './WorkExecutionPanel.vue'
+import WorkPauseSummary from './WorkPauseSummary.vue'
 import WorkFilesPanel from './WorkFilesPanel.vue'
 import WorkUploadList from './WorkUploadList.vue'
 import WorkArtifactPreview from './WorkArtifactPreview.vue'
@@ -202,6 +203,9 @@ const stateLabel = computed(() =>
       : props.task.status === 'completed'
         ? '已结束'
         : workExecutionLabel[props.task.executionState]
+)
+const paused = computed(
+  () => isAgent.value && props.task.executionState === 'paused' && props.task.status === 'active'
 )
 const latestRunId = computed(
   () =>
@@ -463,7 +467,7 @@ async function removeInput(file: WorkInput): Promise<void> {
           @confirm="emit('retry')"
         />
         <AAlert
-          v-else-if="runError"
+          v-else-if="runError && (!paused || canRecover || !retryKind || retryKind === 'unstarted')"
           class="work-task-notice"
           :type="retryKind === 'unstarted' || task.executionState === 'paused' ? 'info' : 'error'"
           show-icon
@@ -491,6 +495,7 @@ async function removeInput(file: WorkInput): Promise<void> {
           :can-save-schedules="canRun && canUseCapability('work', 'create')"
           :legacy="!isAgent"
           :show-progress="showProgress"
+          :paused="paused"
           @preview="previewArtifact = $event"
           @open-input="filesOpen = true"
           @save-schedule="emit('save-schedule', $event)"
@@ -502,6 +507,16 @@ async function removeInput(file: WorkInput): Promise<void> {
               :state="task.executionState"
               :busy="stoppable"
           /></template>
+          <template #pause>
+            <WorkPauseSummary
+              :task="task"
+              :steps="runSteps"
+              :can-run="canRun"
+              :disabled="locked || canRecover || mutating || !!uploads.length"
+              @preview="previewArtifact = $event"
+              @resume="emit('retry')"
+            />
+          </template>
         </WorkMessageTimeline>
         <AAlert
           v-if="waitingInteraction && (!showComposer || (!currentApproval && !question) || !canRun)"
@@ -532,7 +547,7 @@ async function removeInput(file: WorkInput): Promise<void> {
           :stop-disabled="stopDisabled"
           stop-label="停止"
           :submit-disabled="!canSend"
-          :submit-label="task.executionState === 'paused' && !message.trim() ? '继续执行' : '发送'"
+          :submit-label="paused && !message.trim() ? '继续任务' : '发送'"
           @keydown="keydown"
           @select-skill="skillsOpen = true"
           @add-attachment="chooseFiles"

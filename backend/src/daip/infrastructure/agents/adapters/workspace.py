@@ -100,7 +100,11 @@ def _recover_toolsets(messages: Sequence[BaseMessage]) -> frozenset[str]:
     """Recover groups reset by earlier versions from successful checkpoint tool results."""
     groups: set[str] = set()
     for message in messages:
-        if not isinstance(message, ToolMessage) or message.name != 'load_tools' or message.status != 'success':
+        if (
+            not isinstance(message, ToolMessage)
+            or message.name not in {'load_tools', 'load_skill'}
+            or message.status != 'success'
+        ):
             continue
         try:
             envelope = json.loads(_text(message))
@@ -130,9 +134,27 @@ def _text(message: BaseMessage) -> str:
     return ''.join(block if isinstance(block, str) else str(block.get('text', '')) for block in message.content)
 
 
+def _tool_text(message: ToolMessage) -> str:
+    # Older work checkpoints also embedded SKILL.md in the tool response.
+    text = _text(message)
+    if message.name != 'load_skill' or 'instructions' not in text:
+        return text
+    try:
+        envelope = json.loads(text)
+    except ValueError:
+        return text
+    data = envelope.get('data') if isinstance(envelope, dict) else None
+    if not isinstance(data, dict):
+        return text
+    data.pop('instructions', None)
+    if isinstance(data.get('preview'), str):
+        data['preview'] = data['preview'].partition('"instructions":')[0]
+    return json.dumps(envelope, ensure_ascii=False)
+
+
 def _wire(message: BaseMessage) -> AgentModelMessage:
     if isinstance(message, ToolMessage):
-        return AgentModelMessage(role='tool', content=_text(message), tool_call_id=message.tool_call_id)
+        return AgentModelMessage(role='tool', content=_tool_text(message), tool_call_id=message.tool_call_id)
     if isinstance(message, AIMessage):
         return AgentModelMessage(
             role='assistant',
@@ -228,7 +250,10 @@ class _WorkspaceModel(BaseChatModel):
             tool_calls=[
                 {'id': call.id, 'name': call.name, 'args': json.loads(call.arguments)} for call in result.tool_calls
             ],
-            additional_kwargs={'reasoning_content': result.reasoning} if result.reasoning else {},
+            additional_kwargs={
+                **({'reasoning_content': result.reasoning} if result.reasoning else {}),
+                **({'budget_closing': True} if result.closing else {}),
+            },
         )
         return ChatResult(generations=[ChatGeneration(message=response)])
 
@@ -300,9 +325,11 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         names = state.get('loaded_skills', [])
         instructions = (
             '\n\n'.join(
-                self.context.skill_texts[name]
-                for name in names
-                if isinstance(name, str) and name in self.context.skill_texts
+                dict.fromkeys(
+                    self.context.skill_texts[name]
+                    for name in names
+                    if isinstance(name, str) and name in self.context.skill_texts
+                )
             )
             if isinstance(names, list)
             else ''
@@ -383,6 +410,7 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         if (
             state.get('reviewed')
             or state.get('awaiting_input')
+            or last.additional_kwargs.get('budget_closing')
             or not any(item.get('status') != 'completed' for item in state.get('todos', []))
         ):
             return None
@@ -404,18 +432,22 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
             envelope = None
         if isinstance(envelope, dict) and envelope.get('success') is False:
             result = result.model_copy(update={'status': 'error'})
-        if call['name'] == 'load_tools' and result.status != 'error':
-            data = envelope.get('data') if isinstance(envelope, dict) else None
-            groups = data.get('loaded_toolsets') if isinstance(data, dict) else None
-            if (
-                not isinstance(groups, list)
-                or not groups
-                or any(not isinstance(group, str) or group not in self.context.allowed_toolsets for group in groups)
-            ):
-                raise AppError('work_toolset_invalid', '工具加载结果无效，未开放额外工具', 502)
-            return Command(update={'messages': [result], 'loaded_toolsets': dict.fromkeys(groups, True)})
-        if call['name'] == 'load_skill' and result.status != 'error':
-            return Command(update={'messages': [result], 'loaded_skills': [str(call['args'].get('name', ''))]})
+        if call['name'] in {'load_tools', 'load_skill'} and result.status != 'error':
+            update: dict[str, Any] = {'messages': [result]}
+            if call['name'] == 'load_skill':
+                update['loaded_skills'] = [str(call['args']['name'])]
+            if call['name'] == 'load_tools' or call['args'].get('groups'):
+                data = envelope.get('data') if isinstance(envelope, dict) else None
+                groups = data.get('loaded_toolsets') if isinstance(data, dict) else None
+                if (
+                    not isinstance(groups, list)
+                    or not groups
+                    or any(not isinstance(group, str) or group not in self.context.allowed_toolsets for group in groups)
+                    or set(groups) != set(call['args']['groups'])
+                ):
+                    raise AppError('work_toolset_invalid', '工具加载结果无效，未开放额外工具', 502)
+                update['loaded_toolsets'] = dict.fromkeys(groups, True)
+            return Command(update=update)
         if call['name'] == 'request_input' and result.status != 'error':
             return Command(update={'messages': [result], 'awaiting_input': True})
         if legacy:
@@ -502,6 +534,9 @@ async def _ask_user(**arguments: Any) -> dict[str, object]:
 def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: bool = False) -> list[StructuredTool]:
     context.allowed_toolsets = frozenset(WORK_TOOLSETS) if code_enabled else frozenset({'inspection'})
     required_id = (str, Field(min_length=1, description='当前任务中的文件编号'))
+    group_type = (
+        list[Literal['inspection', 'python', 'shell', 'files']] if code_enabled else list[Literal['inspection']]
+    )
     values = [
         _tool(
             context,
@@ -513,14 +548,7 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
             context,
             'load_tools',
             '按任务加载工具组：inspection 检查文件结构或完整历史；python 计算、制图和生成文件；shell 命令行程序；files 编辑沙盒文本和发布成果。加载不改变权限，不会启动沙盒。',
-            {
-                'groups': (
-                    list[Literal['inspection', 'python', 'shell', 'files']]
-                    if code_enabled
-                    else list[Literal['inspection']],
-                    Field(min_length=1, max_length=4),
-                )
-            },
+            {'groups': (group_type, Field(min_length=1, max_length=4))},
         ),
         _tool(
             context,
@@ -574,8 +602,11 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
         _tool(
             context,
             'load_skill',
-            '加载本任务已选技能的说明、文件目录和沙盒路径；需要执行时通过 run_python 或 execute 调用包内脚本。',
-            {'name': (str, Field(min_length=1))},
+            '加载已选技能。已知所需工具时在 groups 一并指定，运行脚本选 shell，直接执行 Python 选 python。已加载的组直接复用。',
+            {
+                'name': (str, Field(min_length=1)),
+                'groups': (group_type, Field(default_factory=list, max_length=4)),
+            },
         ),
         StructuredTool.from_function(
             coroutine=_ask_user,

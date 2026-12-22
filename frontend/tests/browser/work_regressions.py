@@ -662,6 +662,65 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(progress.get_by_text('等待 1.4 秒',exact=True)).to_have_count(2)
         await expect(progress.get_by_text('1.4 秒',exact=True)).to_have_count(2)
 
+    async def test_flow_can_filter_problems_and_restore_all_steps(self):
+        original = {'client_request_id':'flow-request', 'message':'查询天气'}
+        self.task.update(execution_state='completed', messages=[
+            self.message('user',original), self.message('assistant',original,self.run)])
+        events = [
+            ('model', 'agent', 'succeeded', None),
+            ('tool', 'web_search', 'failed', {'error': {'message':'搜索服务暂时不可用'}}),
+            ('model', 'agent', 'succeeded', None),
+            ('tool', 'web_search', 'succeeded', {'data':{'query':'贵阳天气','results':[{},{}]}}),
+            ('model', 'agent', 'succeeded', None),
+        ]
+        self.task['steps'] = [
+            {'id':str(i),'action_id':str(i),'run_id':'work-run','kind':kind,'name':name,
+             'status':status,'summary':'','details':{},'result':result,
+             'created_at':STAMP,'updated_at':'2026-11-17T12:00:01.400Z'}
+            for i,(kind,name,status,result) in enumerate(events)
+        ]
+        await self.open_task()
+        panel = self.page.get_by_role('region', name='任务进度')
+        await expect(panel.get_by_text('1 项异常')).to_be_visible()
+        await expect(panel.get_by_text('2 次工具调用')).to_be_visible()
+        await panel.get_by_text('执行记录',exact=True).click()
+        await expect(panel.get_by_text('贵阳天气 · 2 条结果')).to_be_visible()
+        await expect(panel.get_by_text('整理搜索结果',exact=True)).to_be_visible()
+        await panel.get_by_role('button',name='只看异常').click()
+        await expect(panel.locator('.work-progress__steps li')).to_have_count(1)
+        await expect(panel.get_by_text('搜索服务暂时不可用')).to_be_visible()
+        await self.page.set_viewport_size({'width':320, 'height':700})
+        title = panel.locator('.work-progress__heading')
+        self.assertTrue(await title.evaluate('(el)=>el.scrollWidth <= el.clientWidth + 1'))
+        await expect(self.page.get_by_role('button', name='小助手', exact=True)).to_be_hidden()
+        await panel.get_by_role('button',name='查看全部步骤').click()
+        await expect(panel.locator('.work-progress__steps li')).to_have_count(5)
+        await self.page.set_viewport_size({'width':360, 'height':740})
+        self.assertFalse(await panel.evaluate('(el)=>el.scrollWidth > el.clientWidth + 1'))
+        await panel.locator('.work-progress__toggle').click()
+        await expect(self.page.get_by_role('button', name='小助手', exact=True)).to_be_visible()
+
+    async def test_flow_user_decision_and_plan_remain_distinct(self):
+        original = {'client_request_id':'decision', 'message':'分析销售变化'}
+        self.task.update(execution_state='completed', messages=[
+            self.message('user',original), self.message('assistant',original,self.run)],
+            plan=[{'content':'核对销售明细','status':'completed'}])
+        self.task['steps'] = [
+            {'id':'dialog','action_id':'dialog','run_id':'work-run','kind':'question',
+             'name':'ask_user','status':'completed','summary':'用户已回复',
+             'details':{'question':{'question':'按哪个地区汇总？','reason':'数据包含多个省份'}},
+             'result':{'answer':{'choices':['贵州','云南'],'text':'分别统计'}},
+             'created_at':STAMP,'updated_at':'2026-11-17T12:00:07.000Z'}
+        ]
+        await self.open_task()
+        panel = self.page.get_by_role('region', name='任务进度')
+        await panel.get_by_text('执行记录',exact=True).click()
+        await expect(panel.get_by_text('你的回复 · 贵州、云南 · 分别统计',exact=False)).to_be_visible()
+        await expect(panel.get_by_text('等待 7.0 秒',exact=True)).to_be_visible()
+        await panel.locator('.work-progress__plan summary').click()
+        await expect(panel.get_by_text('核对销售明细',exact=True)).to_be_visible()
+        await expect(panel.get_by_role('button', name='只看异常')).to_have_count(0)
+
     async def test_execution_log_uses_actual_result_and_hides_internal_snapshot_fields(self):
         self.task['steps']=[{'id':'step-1','run_id':'work-run','action_id':'a','kind':'tool','name':'run_python','status':'succeeded','summary':'已经核对记录数','details':{'arguments_fingerprint':'hidden-fingerprint','arguments':{'code':'print(42)'}},'result':{'success':True,'data':{'stdout':'真实计算结果 42','stderr':''},'_workspace_files':[{'file_id':'hidden-snapshot'}]},'created_at':STAMP,'updated_at':STAMP}]
         body = {'client_request_id': 'original', 'message': '请核对资料'}
@@ -1196,6 +1255,43 @@ class WorkUIRegressions(DeveloperBoundary):
         self.assertEqual(self.runs[0]['message'], '')
         self.assertNotEqual(self.runs[0]['client_request_id'], original['client_request_id'])
         self.assertEqual([item['content'] for item in self.task['messages'] if item['role'] == 'user'], [original['message']])
+
+    async def test_pause_summary_has_reason_progress_latest_valid_file_and_resume(self):
+        self.run.update(status='interrupted', text='', error={
+            'code':'work_budget_exhausted', 'message':'本轮模型调用预算已用完，可以继续任务'})
+        self.task.update(execution_state='paused',
+                         plan=[{'content':f'核对台账{n}', 'status':'completed' if n<=3 else 'pending'}
+                               for n in range(1,6)])
+        body={'client_request_id':'paused-original','message':'核对 5 份台账'}
+        self.task['messages']=[self.message('user',body),self.message('assistant',body,self.run)]
+        self.task['artifacts']=[self.artifact('summary','汇总表.csv',2),self.artifact('old','汇总表.csv',1),
+                                {**self.artifact('invalid','损坏文件.csv',1),'validation':{'valid':False}},
+                                {**self.artifact('unrelated','另一轮文件.csv',1),'run_id':'previous'}]
+        await self.open_task()
+        card = self.page.get_by_role('region',name='任务暂停摘要')
+        await expect(card.get_by_text('已完成 3 项，剩余 2 项')).to_be_visible()
+        await expect(card.get_by_text('核对台账4', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('本轮模型调用预算已用完，可以继续任务',exact=True)).to_have_count(1)
+        await expect(card.get_by_role('button',name='汇总表.csv')).to_have_count(1)
+        await expect(card.get_by_text('损坏文件.csv')).to_have_count(0)
+        await expect(card.get_by_text('另一轮文件.csv')).to_have_count(0)
+        await self.page.reload()
+        await self.page.set_viewport_size({'width':390,'height':844})
+        await expect(card).to_be_visible()
+        await card.get_by_role('button', name='汇总表.csv').click()
+        preview = self.page.locator('.work-artifact-preview')
+        await expect(preview).to_be_visible()
+        async with self.page.expect_download() as pending:
+            await preview.get_by_role('button',name='下载',exact=True).click()
+        self.assertEqual((await pending.value).suggested_filename,'汇总表.csv')
+        await self.page.keyboard.press('Escape')
+        await expect(preview).to_be_hidden()
+        self.run.update(status='completed',error=None,text='已核对 5 份台账')
+        await card.get_by_role('button', name='继续执行').click()
+        await expect(card).to_be_hidden()
+        self.assertEqual(len(self.runs),1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['message'],'')
 
     async def test_budget_pause_has_accessible_continue_without_duplicate_user_question(self):
         self.run.update(status='interrupted',error={'code':'work_budget_exhausted','message':'本轮预算已用完'})

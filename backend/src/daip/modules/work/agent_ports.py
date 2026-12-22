@@ -15,6 +15,7 @@ class ModelTurn:
     content: str
     tool_calls: tuple[ModelToolCall, ...] = ()
     reasoning: str = ''
+    closing: bool = False
 
 
 @dataclass(frozen=True)

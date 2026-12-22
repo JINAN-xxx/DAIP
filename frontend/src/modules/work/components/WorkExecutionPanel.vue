@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import {
-  CheckCircleOutlined,
+  BulbOutlined,
+  CheckCircleFilled,
   ClockCircleOutlined,
+  CodeOutlined,
+  CommentOutlined,
+  ExclamationCircleFilled,
+  FileTextOutlined,
+  FilterOutlined,
+  GlobalOutlined,
+  HistoryOutlined,
   LoadingOutlined,
+  OrderedListOutlined,
   RightOutlined,
-  ExclamationCircleOutlined,
-  HistoryOutlined
+  SafetyCertificateOutlined,
+  ThunderboltOutlined,
+  ToolOutlined
 } from '@ant-design/icons-vue'
 import type { WorkExecutionState, WorkPlanItem, WorkStep } from '../api/index.ts'
 import { workExecutionLabel } from '../presentation.ts'
@@ -18,6 +28,10 @@ const props = defineProps<{
   busy: boolean
 }>()
 const expanded = ref(false)
+const onlyIssues = ref(false)
+const list = ref<HTMLOListElement | null>(null)
+const toolsUsed = computed(() => props.steps.filter((step) => step.kind === 'tool').length)
+const issueCount = computed(() => props.steps.filter(isIssue).length)
 const recordsId = useId()
 const hasRecords = computed(() => props.steps.length > 0 || props.plan.length > 0)
 const completed = computed(() => props.plan.filter((item) => item.status === 'completed').length)
@@ -46,7 +60,7 @@ const names: Record<string, string> = {
   read_sheet: '读取表格',
   load_skill: '准备所需技能',
   run_python: '处理文件与数据',
-  execute: '运行处理步骤',
+  execute: '运行沙盒命令',
   write_file: '整理文件内容',
   read_file: '读取工作文件',
   list_files: '查看工作文件',
@@ -59,14 +73,35 @@ const names: Record<string, string> = {
   summary: '整理任务上下文',
   web_search: '搜索公开网页'
 }
-function name(step: WorkStep): string {
-  if (
-    step.kind === 'tool' &&
-    step.summary &&
-    !['failed', 'unknown', 'cancelled'].includes(step.status)
-  ) {
-    return step.summary
+function isIssue(step: WorkStep) {
+  return step.status === 'failed' || step.status === 'unknown'
+}
+function icon(step: WorkStep) {
+  if (step.kind === 'question') return CommentOutlined
+  if (step.kind === 'approval') return SafetyCertificateOutlined
+  if (step.name === 'summary' || step.name === 'read_history') return HistoryOutlined
+  if (step.kind === 'model') return BulbOutlined
+  if (step.name === 'web_search') return GlobalOutlined
+  if (step.name === 'get_current_time') return ClockCircleOutlined
+  if (step.name === 'execute' || step.name === 'run_python') return CodeOutlined
+  if (step.name === 'load_skill') return ThunderboltOutlined
+  if (step.name === 'write_todos' || step.name === 'draft_work_schedule') return OrderedListOutlined
+  if (step.name === 'load_tools') return ToolOutlined
+  return FileTextOutlined
+}
+function stepTitle(step: WorkStep, index: number) {
+  if (step.kind === 'model' && step.name === 'agent') {
+    const previous = props.steps[index - 1]
+    if (previous && isIssue(previous)) return '分析异常原因'
+    if (previous?.kind === 'question') return '结合你的回复继续分析'
+    if (previous?.name === 'web_search') return '整理搜索结果'
+    if (previous?.name === 'read_document' || previous?.name === 'read_sheet') return '分析资料内容'
+    if (previous?.name === 'run_python' || previous?.name === 'execute') return '核对执行结果'
+    if (previous && index === props.steps.length - 1 && props.state === 'completed')
+      return '组织答复'
   }
+  if (step.kind === 'tool' && step.summary && !isIssue(step) && step.status !== 'cancelled')
+    return step.summary
   return names[step.name] ?? (step.kind === 'model' ? '分析与规划' : '处理任务步骤')
 }
 const waiting = computed(() =>
@@ -75,12 +110,17 @@ const waiting = computed(() =>
 const progress = computed(() => {
   if (waiting.value) return workExecutionLabel[props.state]
   if (currentStep.value) {
-    const action = name(currentStep.value)
+    const action = stepTitle(currentStep.value, props.steps.indexOf(currentStep.value))
     return /^(正在|等待|即将)/.test(action) ? action : '正在' + action
   }
   if (props.busy) return props.state === 'queued' ? '正在排队' : '正在处理任务'
   return ['completed', 'idle'].includes(props.state) ? '执行记录' : workExecutionLabel[props.state]
 })
+function status(step: WorkStep) {
+  if (step.status === 'pending' && step.kind === 'question') return '待回复'
+  if (step.status === 'pending' && step.kind === 'approval') return '待确认'
+  return labels[step.status] ?? '已记录'
+}
 function duration(step: WorkStep) {
   if (['pending', 'running'].includes(step.status)) return ''
   const ms = Date.parse(step.updatedAt) - Date.parse(step.createdAt)
@@ -89,8 +129,8 @@ function duration(step: WorkStep) {
   const elapsed = ms < 100 ? '少于 0.1 秒' : (ms / 1000).toFixed(1) + ' 秒'
   return wait ? '等待 ' + elapsed : elapsed
 }
-function note(step: WorkStep, result: string) {
-  if (!step.summary || step.summary === name(step) || result.includes(step.summary)) return ''
+function note(step: WorkStep, title: string, result: string) {
+  if (!step.summary || step.summary === title || result.includes(step.summary)) return ''
   if (
     step.kind === 'model' &&
     ['分析与规划', '整理历史', '组织答复', '模型调用完成', '模型调用未完成'].includes(step.summary)
@@ -104,10 +144,21 @@ function record(value: unknown): Record<string, unknown> | null {
     ? (value as Record<string, unknown>)
     : null
 }
-function detail(step: WorkStep): string {
+function describe(step: WorkStep): string {
+  const data = record(step.result?.data)
+  const args = record(step.details.arguments)
   if (step.kind === 'question') {
     const question = record(step.details.question)
-    return [question?.question, question?.reason].filter(Boolean).join('\n')
+    const answer = record(step.result?.answer)
+    const selected = Array.isArray(answer?.choices)
+      ? answer.choices.filter((item) => typeof item === 'string').join('、')
+      : ''
+    const reply = answer?.confirm_plan
+      ? '已确认计划'
+      : [selected, answer?.text].filter(Boolean).join(' · ')
+    return [question?.question, question?.reason, reply && '你的回复 · ' + reply]
+      .filter(Boolean)
+      .join('\n')
   }
   const review = record(step.result?.decisions)
   if (review && step.kind === 'approval') {
@@ -115,30 +166,33 @@ function detail(step: WorkStep): string {
     const approved = choices.filter((choice) => choice === 'approve').length
     if (step.result?.scope === 'sandbox_turn')
       return approved ? '已授权本轮沙盒操作' : '已拒绝本轮沙盒操作'
-    return `允许 ${approved} 项，拒绝 ${choices.length - approved} 项`
+    return '允许 ' + approved + ' 项，拒绝 ' + (choices.length - approved) + ' 项'
   }
+  if (step.name === 'get_current_time' && typeof data?.current_datetime === 'string')
+    return data.current_datetime
+  if (step.name === 'web_search') {
+    const query = data?.query ?? args?.query
+    const count = Array.isArray(data?.results) ? data.results.length + ' 条结果' : ''
+    return [typeof query === 'string' ? query : '', count].filter(Boolean).join(' · ')
+  }
+  if (step.name === 'list_inputs' && Array.isArray(data?.inputs))
+    return data.inputs.length + ' 份资料'
+  if (step.name === 'publish_outputs' && Array.isArray(data?.artifacts))
+    return '已保存 ' + data.artifacts.length + ' 份成果'
+  if (step.name === 'read_sheet' && typeof data?.sheet === 'string') return data.sheet
+  return ''
+}
+function detail(step: WorkStep): string {
   const data = record(step.result?.data),
     error = record(step.result?.error),
     snapshot = record(step.result?.snapshot)
-  const currentTime =
-    step.name === 'get_current_time' && typeof data?.current_datetime === 'string'
-      ? data.current_datetime
-      : ''
-  const query =
-    step.name === 'web_search' && typeof data?.query === 'string' ? `查询：${data.query}` : ''
-  const results =
-    step.name === 'web_search' && Array.isArray(data?.results)
-      ? `返回 ${data.results.length} 个搜索结果`
-      : ''
   const snapshotError =
     snapshot?.status === 'failed' && typeof error?.message === 'string'
       ? `工作现场保存失败：${error.message}`
       : error?.message
   const exit =
-    snapshot?.status === 'failed' && typeof data?.exit_code === 'number'
-      ? `命令退出码：${data.exit_code}`
-      : ''
-  return [currentTime, query, results, exit, snapshotError, data?.stdout, data?.stderr]
+    isIssue(step) && typeof data?.exit_code === 'number' ? `命令退出码：${data.exit_code}` : ''
+  return [exit, snapshotError, data?.stdout, data?.stderr]
     .filter((value): value is string => typeof value === 'string' && !!value)
     .join('\n')
     .slice(0, 12000)
@@ -154,100 +208,144 @@ function code(step: WorkStep): string {
   return typeof value === 'string' ? value.slice(0, 40000) : ''
 }
 const rows = computed(() =>
-  props.steps.map((step) => {
-    const output = detail(step)
-    return {
-      step,
-      title: name(step),
-      note: note(step, output),
-      output,
-      snippet: code(step),
-      elapsed: duration(step)
+  props.steps
+    .map((step, index) => {
+      const output = detail(step)
+      const title = stepTitle(step, index)
+      const context = describe(step)
+      const description = [context, note(step, title, output)].filter(Boolean).join('\n')
+      return {
+        step,
+        title,
+        description,
+        output,
+        snippet: code(step),
+        elapsed: duration(step),
+        issue: isIssue(step),
+        done: step.status === 'completed' || step.status === 'succeeded'
+      }
+    })
+    .filter((row) => !onlyIssues.value || row.issue)
+)
+
+watch(issueCount, (count) => {
+  if (!count) onlyIssues.value = false
+})
+watch(
+  [expanded, onlyIssues, () => props.steps.length, () => currentStep.value?.id],
+  async ([open, filtered], [wasOpen, wasFiltered]) => {
+    if (!open) {
+      onlyIssues.value = false
+      return
     }
-  })
+    const el = list.value
+    const follow = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 32
+    await nextTick()
+    if (!list.value) return
+    if (filtered || wasFiltered) list.value.scrollTop = 0
+    else if ((props.busy || waiting.value) && (!wasOpen || follow))
+      list.value.scrollTop = list.value.scrollHeight
+  }
 )
 </script>
+
 <template>
-  <section v-if="busy || hasRecords" class="work-progress" aria-label="任务进度">
-    <button
-      class="work-progress__toggle"
-      type="button"
-      :disabled="!hasRecords"
-      :aria-expanded="hasRecords ? expanded : undefined"
-      :aria-controls="hasRecords ? recordsId : undefined"
-      @click="expanded = !expanded"
-    >
-      <HistoryOutlined v-if="expanded" />
-      <ClockCircleOutlined v-else-if="waiting" class="is-waiting" />
-      <LoadingOutlined v-else-if="busy" class="is-running" spin />
-      <ExclamationCircleOutlined v-else-if="state === 'failed'" class="is-error" />
-      <CheckCircleOutlined v-else-if="state === 'completed'" class="is-done" />
-      <HistoryOutlined v-else />
-      <span class="work-progress__heading">{{ expanded ? '执行记录' : progress }}</span>
-      <span v-if="steps.length" class="work-progress__count">{{ steps.length }} 步</span>
-      <span v-if="plan.length" class="work-progress__count"
-        >计划 {{ completed }}/{{ plan.length }}</span
+  <section
+    v-if="busy || hasRecords"
+    class="work-progress"
+    :class="{ 'is-open': expanded }"
+    aria-label="任务进度"
+  >
+    <div class="work-progress__bar">
+      <button
+        class="work-progress__toggle"
+        type="button"
+        :disabled="!hasRecords"
+        :aria-expanded="hasRecords ? expanded : undefined"
+        :aria-controls="hasRecords ? recordsId : undefined"
+        @click="expanded = !expanded"
       >
-      <RightOutlined v-if="hasRecords" class="work-progress__arrow" aria-hidden="true" />
-    </button>
+        <span class="work-progress__icon" aria-hidden="true">
+          <ClockCircleOutlined v-if="waiting" class="is-waiting" />
+          <LoadingOutlined v-else-if="busy" spin />
+          <ExclamationCircleFilled v-else-if="state === 'failed'" class="is-error" />
+          <HistoryOutlined v-else />
+        </span>
+        <span class="work-progress__heading">{{ expanded ? '执行记录' : progress }}</span>
+        <span v-if="steps.length" class="work-progress__count">{{ steps.length }} 步</span>
+        <span v-if="toolsUsed && !busy" class="work-progress__tools"
+          >{{ toolsUsed }} 次工具调用</span
+        >
+        <span v-if="plan.length && !expanded" class="work-progress__count work-progress__plan-count"
+          >计划 {{ completed }}/{{ plan.length }}</span
+        >
+        <span v-if="issueCount" class="work-progress__issues">{{ issueCount }} 项异常</span>
+        <RightOutlined v-if="hasRecords" class="work-progress__arrow" aria-hidden="true" />
+      </button>
+      <button
+        v-if="expanded && issueCount && issueCount < steps.length"
+        type="button"
+        class="work-progress__filter"
+        :aria-pressed="onlyIssues"
+        @click="onlyIssues = !onlyIssues"
+      >
+        <FilterOutlined aria-hidden="true" />{{ onlyIssues ? '查看全部步骤' : '只看异常' }}
+      </button>
+    </div>
     <div v-if="hasRecords" :id="recordsId" :hidden="!expanded">
       <template v-if="expanded">
-        <ol v-if="plan.length" class="work-progress__plan" aria-label="任务计划">
-          <li v-for="(item, index) in plan" :key="index">
-            <CheckCircleOutlined v-if="item.status === 'completed'" class="is-done" />
-            <LoadingOutlined
-              v-else-if="item.status === 'in_progress' && busy && !waiting"
-              class="is-running"
-              spin
-            />
-            <ClockCircleOutlined v-else />
-            <span>{{ item.content }}</span>
-          </li>
-        </ol>
-        <ol v-if="steps.length" class="work-progress__steps" aria-label="执行步骤">
-          <li
-            v-for="{ step, title, note: description, output, snippet, elapsed } in rows"
-            :key="step.id"
-          >
-            <span class="work-progress__marker" aria-hidden="true">
-              <CheckCircleOutlined
-                v-if="['completed', 'succeeded'].includes(step.status)"
-                class="is-done"
-              />
-              <ExclamationCircleOutlined
-                v-else-if="['failed', 'unknown'].includes(step.status)"
-                class="is-error"
-              />
+        <details v-if="plan.length" class="work-progress__plan" :open="busy">
+          <summary>
+            <OrderedListOutlined aria-hidden="true" />任务计划
+            <span class="work-progress__track" aria-hidden="true">
+              <span :style="{ width: (completed / plan.length) * 100 + '%' }" />
+            </span>
+            {{ completed }} / {{ plan.length }}
+            <RightOutlined class="work-progress__arrow" aria-hidden="true" />
+          </summary>
+          <ol>
+            <li v-for="(item, index) in plan" :key="index">
+              <CheckCircleFilled v-if="item.status === 'completed'" class="is-done" />
               <LoadingOutlined
-                v-else-if="step.status === 'running' && busy"
-                class="is-running"
+                v-else-if="item.status === 'in_progress' && busy && !waiting"
+                class="is-active"
                 spin
               />
               <ClockCircleOutlined v-else />
+              <span>{{ item.content }}</span>
+            </li>
+          </ol>
+        </details>
+        <ol v-if="steps.length" ref="list" class="work-progress__steps" aria-label="执行步骤">
+          <li
+            v-for="row in rows"
+            :key="row.step.id"
+            :class="{ 'is-problem': row.issue, 'is-current': row.step.id === currentStep?.id }"
+          >
+            <span class="work-progress__marker" aria-hidden="true">
+              <component :is="icon(row.step)" />
             </span>
-            <div>
+            <div class="work-progress__body">
               <div class="work-progress__row">
-                <strong>{{ title }}</strong>
-                <code v-if="step.kind === 'tool'">{{ step.name }}</code>
-                <span
-                  class="work-progress__state"
-                  :class="{ 'is-error': ['failed', 'unknown'].includes(step.status) }"
-                >
-                  {{
-                    step.status === 'pending' && ['question', 'approval'].includes(step.kind)
-                      ? step.kind === 'question'
-                        ? '待回复'
-                        : '待确认'
-                      : (labels[step.status] ?? '已记录')
-                  }}
+                <strong>{{ row.title }}</strong>
+                <span class="work-progress__state">
+                  <CheckCircleFilled v-if="row.done" class="is-done" aria-label="已完成" />
+                  <template v-else>
+                    <LoadingOutlined v-if="row.step.status === 'running' && busy" spin />
+                    <ExclamationCircleFilled v-else-if="row.issue" />
+                    {{ status(row.step) }}
+                  </template>
                 </span>
-                <span v-if="elapsed" class="work-progress__elapsed">{{ elapsed }}</span>
+                <span v-if="row.elapsed" class="work-progress__elapsed">{{ row.elapsed }}</span>
               </div>
-              <p v-if="description">{{ description }}</p>
-              <pre v-if="output">{{ output }}</pre>
-              <details v-if="snippet" class="work-progress__code">
-                <summary>查看处理代码</summary>
-                <pre>{{ snippet }}</pre>
+              <p v-if="row.description">{{ row.description }}</p>
+              <pre v-if="row.output">{{ row.output }}</pre>
+              <details v-if="row.snippet" class="work-progress__code">
+                <summary>
+                  <RightOutlined aria-hidden="true" /><span>查看处理代码</span
+                  ><code>{{ row.step.name }}</code>
+                </summary>
+                <pre>{{ row.snippet }}</pre>
               </details>
             </div>
           </li>
@@ -259,150 +357,329 @@ const rows = computed(() =>
 
 <style scoped>
 .work-progress {
-  width: 100%;
-  margin-bottom: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 12px;
+  border: 1px solid var(--gray-150);
+  border-radius: 18px;
+  background: var(--gray-25);
   color: var(--color-text-secondary);
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.6;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
-.work-progress__toggle {
-  display: inline-flex;
-  max-width: 100%;
+.work-progress.is-open {
+  width: min(100%, 720px);
+  border-color: var(--gray-200);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg-container);
+}
+.work-progress button,
+.work-progress summary {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 7px;
-  margin-left: -7px;
   border: 0;
-  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
+  text-align: left;
+  list-style: none;
   cursor: pointer;
+}
+.work-progress summary::-webkit-details-marker {
+  display: none;
+}
+.work-progress__bar {
+  display: flex;
+  align-items: center;
+  border-radius: inherit;
+}
+.is-open .work-progress__bar {
+  background: var(--gray-25);
+  border-radius: 0;
+  border-bottom: 1px solid var(--gray-150);
+}
+.work-progress .work-progress__toggle {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 5px 11px 5px 7px;
+  border-radius: inherit;
+  white-space: nowrap;
+}
+.work-progress__toggle:enabled:hover {
+  background: var(--gray-50);
 }
 .work-progress__toggle:disabled {
   cursor: default;
 }
-.work-progress__toggle:enabled:hover {
-  background: var(--gray-50);
+.is-open .work-progress__toggle {
+  padding: 10px 15px;
+  border-radius: 0;
+}
+.work-progress__icon,
+.work-progress__marker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--main-700);
+  font-size: 15px;
+}
+.work-progress__icon {
+  width: 22px;
+  height: 22px;
 }
 .work-progress__heading {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text);
   font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
 }
 .work-progress__count,
+.work-progress__tools,
 .work-progress__elapsed,
-.work-progress__state {
+.work-progress__state,
+.work-progress__issues {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
+  gap: 5px;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
   color: var(--color-text-tertiary);
 }
 .work-progress__count::before,
-.work-progress__elapsed::before {
+.work-progress__tools::before {
   content: '';
-  margin-right: 8px;
   width: 3px;
   height: 3px;
+  margin-right: 3px;
   border-radius: 50%;
   background: var(--gray-400);
 }
-.work-progress__arrow {
-  font-size: 10px;
-  transition: transform 0.15s ease;
+.work-progress__issues {
+  color: var(--color-warning-900);
+  background: var(--color-warning-50);
+  border-radius: 6px;
+  padding: 1px 6px;
 }
-.work-progress__toggle[aria-expanded='true'] .work-progress__arrow {
+.work-progress__arrow {
+  margin-left: auto;
+  color: var(--gray-600);
+  font-size: 10px;
+}
+.is-open .work-progress__toggle .work-progress__arrow,
+.work-progress__plan[open] .work-progress__arrow,
+.work-progress__code[open] > summary > .anticon {
   transform: rotate(90deg);
 }
 .work-progress .is-error {
   color: var(--color-error-700);
 }
-.work-progress .is-running {
-  color: var(--main-color);
-}
 .work-progress .is-done {
   color: var(--color-success-700);
+  font-size: 13px;
 }
 .work-progress .is-waiting {
   color: var(--color-warning-900);
 }
+.work-progress .is-active {
+  color: var(--main-700);
+}
 .work-progress ol {
-  margin: 0;
-  padding: 7px 0 0;
   list-style: none;
+  margin: 0;
+}
+.work-progress__plan {
+  padding: 9px 17px;
+  border-bottom: 1px solid var(--gray-150);
+}
+.work-progress__plan ol {
+  display: grid;
+  gap: 6px;
+  max-height: min(23dvh, 165px);
+  overflow: auto;
+  margin-top: 9px;
+  padding: 0;
 }
 .work-progress__plan li {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding-bottom: 6px;
+  gap: 9px;
+}
+.work-progress__plan .work-progress__arrow {
+  margin-left: 4px;
+}
+.work-progress__track {
+  flex: 0 1 90px;
+  height: 4px;
+  margin-left: auto;
+  border-radius: 4px;
+  background: var(--gray-150);
+  overflow: hidden;
+}
+.work-progress__track > span {
+  display: block;
+  height: 100%;
+  background: var(--main-600);
+}
+.work-progress .work-progress__filter {
+  width: fit-content;
+  margin-right: 10px;
+  flex-shrink: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.work-progress__bar:has(.work-progress__filter) .work-progress__arrow {
+  margin-left: 2px;
+}
+.work-progress__filter:hover,
+.work-progress__filter[aria-pressed='true'] {
+  color: var(--main-700);
+  background: var(--main-50);
 }
 .work-progress__steps {
-  max-height: min(36dvh, 340px);
+  max-height: min(42dvh, 390px);
   overflow: auto;
   scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 13px 18px 13px 15px;
 }
 .work-progress__steps li {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 10px;
-}
-.work-progress__steps li > div {
-  padding: 0 6px 14px 0;
-}
-.work-progress__marker {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 11px;
   position: relative;
-  text-align: center;
 }
-.work-progress__steps li:not(:last-child) .work-progress__marker::after {
+.work-progress__steps li:not(:last-child) {
+  padding-bottom: 14px;
+}
+.work-progress__steps li:not(:last-child)::before {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 22px;
-  bottom: 0;
+  top: 32px;
+  bottom: 4px;
+  left: 14px;
   border-left: 1px solid var(--gray-200);
+}
+.work-progress__marker {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: var(--gray-700);
+  background: var(--gray-50);
+}
+.is-current .work-progress__marker {
+  background: var(--main-50);
+  color: var(--main-700);
+}
+.is-current .work-progress__state {
+  color: var(--main-700);
+}
+.is-problem .work-progress__marker {
+  background: var(--color-error-50);
+  color: var(--color-error-700);
+}
+.is-problem .work-progress__state {
+  color: var(--color-error-700);
 }
 .work-progress__row {
   display: flex;
   align-items: center;
-  gap: 3px 9px;
   flex-wrap: wrap;
+  gap: 3px 8px;
+  min-height: 28px;
 }
 .work-progress__row strong {
-  color: var(--color-text);
   font-weight: 500;
+  font-size: 14px;
+  color: var(--color-text);
 }
-.work-progress__row code {
-  color: var(--color-text-tertiary);
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--gray-50);
-  font: 11px/1.6 var(--workspace-font-mono);
+.work-progress__state {
+  margin-left: auto;
 }
 .work-progress__steps p {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   white-space: pre-wrap;
 }
 .work-progress__steps pre {
   margin: 6px 0 0;
-  padding: 8px 10px;
-  border-radius: 8px;
+  max-height: 155px;
+  overflow: auto;
+  padding: 9px 12px;
+  border-radius: 9px;
   background: var(--gray-50);
+  color: var(--gray-800);
   font: 12px/1.7 var(--workspace-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.is-problem .work-progress__body > pre {
+  background: var(--color-error-50);
+  color: var(--color-error-700);
+}
 .work-progress__code summary {
   width: fit-content;
-  margin-top: 5px;
-  cursor: pointer;
-  color: var(--main-700);
+  margin-top: 4px;
   font-size: 12px;
+}
+.work-progress__code summary:hover {
+  color: var(--main-700);
+}
+.work-progress__code summary > .anticon {
+  font-size: 10px;
+}
+.work-progress__code code {
+  font: 11px var(--workspace-font-mono);
+  color: var(--color-text-tertiary);
+}
+@media (max-width: 1120px) {
+  :global(body:has(.work-progress.is-open) .assistant-float__launcher[aria-expanded='false']) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 640px) {
+  .work-progress .work-progress__filter {
+    padding-inline: 3px;
+    gap: 4px;
+  }
+  .is-open .work-progress__toggle {
+    padding-inline: 8px;
+  }
+  .work-progress__tools {
+    display: none;
+  }
+  .work-progress__steps {
+    padding: 12px 10px;
+  }
+  .work-progress .work-progress__toggle {
+    gap: 6px;
+  }
+  .work-progress__steps li {
+    gap: 8px;
+  }
+}
+@media (max-width: 400px) {
+  .work-progress__filter .anticon,
+  .work-progress__bar:has(.work-progress__issues) .work-progress__plan-count {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .work-progress__bar:has(.work-progress__filter) .work-progress__issues,
+  .work-progress__bar:has(.work-progress__filter) .work-progress__icon {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .work-progress__arrow,
+  .work-progress__code summary > .anticon {
+    transition: transform 0.18s ease;
+  }
 }
 </style>
