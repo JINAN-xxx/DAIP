@@ -455,6 +455,77 @@ class AgentsUIRegressions(DeveloperBoundary):
         await expect(drawer.locator('.api-endpoint')).to_contain_text('/v1/agents/agent-1/chat/completions')
         self.assertEqual(self.posts, [])
 
+    async def test_preview_shows_script_results_download_and_clears_details(self):
+        self.run.update(status='completed', revision=3, text='报告已生成', result={
+            'skill_execution': 'completed',
+            'skill_results': [
+                {'skill': 'report', 'script': 'scripts/check.py', 'status': 'failed',
+                 'error': '技能脚本执行失败（退出码 7）', 'stderr': '<b>缺少参数</b>'},
+                {'skill': 'report', 'script': 'scripts/report.py', 'status': 'completed',
+                 'output': 'report created'},
+            ],
+            'output_files': [{'file_id': 'file-1', 'original_filename': 'report.txt',
+                              'mime': 'text/plain', 'size': 9}],
+        })
+        await self.page.route('**/api/agents/agent-1/preview/preview-run/files/file-1/download',
+                              lambda route: route.fulfill(body='result=42', content_type='text/plain'))
+        await self.open_agents()
+        await self.open_agent_editor()
+        preview = self.page.locator('.agent-preview-panel')
+        message = preview.get_by_role('textbox', name='调试消息', exact=True)
+        await message.fill('生成报告')
+        await message.press('Enter')
+        results = preview.locator('.preview-script')
+        await expect(results).to_have_count(2)
+        await expect(results.first).to_contain_text('脚本执行失败')
+        await expect(results.first.get_by_text('技能脚本执行失败（退出码 7）')).to_be_visible()
+        await expect(results.first.locator('pre')).to_have_text('<b>缺少参数</b>')
+        await expect(results.first.locator('b')).to_have_count(0)
+        await expect(results.last).to_contain_text('scripts/report.py')
+        await results.last.locator('summary').click()
+        await expect(results.last.locator('pre')).to_have_text('report created')
+        async with self.page.expect_download() as pending:
+            await preview.get_by_role('button', name='下载 report.txt').click()
+        download = await pending.value
+        self.assertEqual(download.suggested_filename, 'report.txt')
+        self.assertEqual((await download.path()).read_bytes(), b'result=42')
+        self.run.update(id='preview-next', result=None, text='下一轮回答')
+        await message.fill('继续')
+        await message.press('Enter')
+        await expect(preview.get_by_text('下一轮回答', exact=True)).to_be_visible()
+        self.assertEqual(self.previews[-1]['messages'], [
+            {'role': 'user', 'content': '生成报告'}, {'role': 'assistant', 'content': '报告已生成'},
+            {'role': 'user', 'content': '继续'},
+        ])
+        await expect(results).to_have_count(2)
+        await preview.get_by_role('button', name='清空对话').click()
+        await expect(results).to_have_count(0)
+        await expect(preview.locator('.artifact-card')).to_have_count(0)
+
+    async def test_preview_explains_missing_script_grant(self):
+        self.agent.update(skill_slugs=['report'])
+        permissions = granted_permissions('platform:agents:debug', 'platform:skills:use')
+        await self.page.route('**/api/auth/me', lambda route: route.fulfill(json={
+            'id': 'user-1', 'username': 'editor', 'is_admin': False, 'permissions': permissions,
+        }))
+        await self.open_agents()
+        await self.choose_agent_action('调试')
+        drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
+        await expect(drawer.get_by_text('未获脚本执行权限，仅使用技能说明')).to_be_visible()
+
+    async def test_preview_shows_sandbox_wait_and_running_before_answer(self):
+        self.run.update(result={'skill_execution': 'waiting_sandbox'})
+        await self.open_agents()
+        await self.choose_agent_action('调试')
+        drawer = self.page.locator('.ant-drawer-open .ant-drawer-content')
+        await drawer.get_by_role('textbox', name='调试消息', exact=True).fill('执行脚本')
+        await drawer.get_by_role('button', name='发送', exact=True).click()
+        await expect(drawer.locator('.preview-pending')).to_contain_text('等待执行环境')
+        self.run.update(projection_seq=2, result={'skill_execution': 'running'})
+        await expect(drawer.locator('.preview-pending')).to_contain_text('技能脚本执行中')
+        await drawer.get_by_role('button', name='停止生成', exact=True).click()
+        await expect(drawer.get_by_text('已停止', exact=True)).to_be_visible()
+
     async def test_preview_keeps_caller_history_after_latest_configuration_save(self):
         self.run.update(status='completed', revision=3, text='完整回答')
         await self.open_agents()
@@ -727,6 +798,8 @@ class AgentsUIRegressions(DeveloperBoundary):
             await drawer.get_by_role('button', name='撤销密钥', exact=True).click()
             await expect(dialog).to_contain_text('旧客户端')
             modal = dialog.locator('.ant-modal')
+            # Wait for the opening zoom to finish before measuring the centered dialog.
+            await expect(dialog.locator(':focus')).to_have_count(1)
             await expect(modal).to_have_css('transform', 'none')
             bounds = await modal.bounding_box()
             self.assertGreaterEqual(bounds['x'], 15)

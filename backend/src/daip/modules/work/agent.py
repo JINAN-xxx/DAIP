@@ -787,7 +787,7 @@ class WorkAgentStore:
         )
         if (
             run is None
-            or run.resource_type not in {'agent_chat', 'agent_invocation'}
+            or run.resource_type not in {'agent_chat', 'agent_invocation', 'agent_preview'}
             or run.attempt_id != attempt_id
             or run.status != 'running'
             or run.lease_until is None

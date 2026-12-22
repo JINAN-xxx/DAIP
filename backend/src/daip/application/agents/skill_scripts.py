@@ -31,6 +31,8 @@ SCRIPT_TYPES = {
 MAX_SCRIPT_ARGS = 32
 MAX_SCRIPT_ARG_BYTES = 2048
 MAX_SCRIPT_CALLS = 4
+MAX_SCRIPT_OUTPUT = 6000
+MAX_PREVIEW_STDERR = 1500
 
 Stage = Callable[[str], Awaitable[None]]
 
@@ -104,7 +106,7 @@ class AssistantSkillScripts:
         attachments: list[AttachmentSummary],
         request: ScriptRequest,
         *,
-        conversation_id: UUID,
+        conversation_id: UUID | None,
         deadline: datetime,
         guard: Callable[[], Awaitable[None]],
         stage: Stage,
@@ -134,7 +136,8 @@ class AssistantSkillScripts:
         attempted_create = False
         try:
             await guard()
-            inputs += await self._inputs(conversation_id, principal, attachments)
+            if conversation_id is not None:
+                inputs += await self._inputs(conversation_id, principal, attachments)
             await stage('running')
             attempted_create = True
             sandbox = await self.sandbox.create(claim.id, claim.attempt_id, inputs=inputs)
@@ -143,15 +146,23 @@ class AssistantSkillScripts:
             # Provisioning may outlive the key or the caller's script grant.
             await guard()
             outcome = await sandbox.execute(script)
-            if outcome.exit_code:
+            if outcome.timed_out or outcome.exit_code:
                 message = '技能脚本执行超时' if outcome.timed_out else '技能脚本执行失败'
-                raise AppError('assistant_script_failed', f'{message}（退出码 {outcome.exit_code}）', 422)
+                details: dict[str, object] | None = None
+                if claim.resource_type == 'agent_preview':
+                    details = {
+                        'stderr': storage_text(outcome.stderr.strip())[-MAX_PREVIEW_STDERR:],
+                        'output': storage_text(outcome.stdout)[:MAX_SCRIPT_OUTPUT],
+                    }
+                raise AppError(
+                    'assistant_script_failed', f'{message}（退出码 {outcome.exit_code}）', 422, details=details
+                )
             outputs = tuple(
                 item for item in await sandbox.collect_outputs() if item.validation.get('valid') and item.content
             )
             await guard()
             artifacts = await self._publish(claim, conversation_id, principal, outputs) if outputs else []
-            return storage_text(outcome.stdout)[:6000], artifacts
+            return storage_text(outcome.stdout)[:MAX_SCRIPT_OUTPUT], artifacts
         finally:
             if sandbox is not None:
                 error = None
@@ -188,7 +199,7 @@ class AssistantSkillScripts:
         return tuple(files)
 
     async def _publish(
-        self, claim: ClaimedRun, conversation_id: UUID, principal: Principal, outputs: tuple[SandboxFile, ...]
+        self, claim: ClaimedRun, conversation_id: UUID | None, principal: Principal, outputs: tuple[SandboxFile, ...]
     ) -> list[AttachmentSummary]:
         keys = []
         try:
@@ -209,7 +220,7 @@ class AssistantSkillScripts:
                     filename=PurePosixPath(item.path).name,
                     content=item.content,
                     storage_key=key,
-                    purpose='assistant_artifact',
+                    purpose='assistant_preview' if conversation_id is None else 'assistant_artifact',
                 )
                 summary = AttachmentSummary(
                     file_id=info.id,
@@ -222,9 +233,11 @@ class AssistantSkillScripts:
                 attachments.append(
                     PreparedAttachment(summary=summary, version=info.version, acl_version=info.acl_version)
                 )
-            await self.files.references.attach(
-                session, principal, tuple(attachments), resource_type='agent_chat', resource_id=conversation_id
-            )
+            # Preview files are scoped by the owning Run's output list and expire with no permanent reference.
+            if conversation_id is not None:
+                await self.files.references.attach(
+                    session, principal, tuple(attachments), resource_type='agent_chat', resource_id=conversation_id
+                )
             snapshot = await self.runs.projection(session, claim.id)
             details = snapshot.result or {}
             existing = details.get('output_files', [])

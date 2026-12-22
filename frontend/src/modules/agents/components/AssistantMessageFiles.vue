@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { downloadAssistantAttachment } from '../api/conversations.ts'
+import { downloadAssistantAttachment, downloadPreviewOutput } from '../api/conversations.ts'
 import type { AssistantAttachment } from '../api/conversations.ts'
 import { identity } from '../../identity/public.ts'
 import { attachmentFile, attachmentPreview } from '../../../shared/messageFiles.ts'
@@ -11,6 +11,7 @@ import AttachmentParseWarnings from '../../../shared/components/AttachmentParseW
 const props = defineProps<{
   agentId: string
   conversationId: string | null
+  previewRunId?: string
   files: AssistantAttachment[]
   disabled?: boolean
 }>()
@@ -19,11 +20,13 @@ const items = computed(() => props.files.map(attachmentFile))
 const selected = computed(() => items.value.find((file) => file.id === selectedId.value) ?? null)
 const accessKey = computed(() => {
   const owner = identity.value?.id
-  return !props.disabled && props.conversationId && owner
-    ? `${owner}:${props.agentId}:${props.conversationId}`
-    : null
+  if (props.disabled || !owner) return null
+  const scope = props.previewRunId ? `preview:${props.previewRunId}` : props.conversationId
+  return scope ? `${owner}:${props.agentId}:${scope}` : null
 })
 function readFile(id: string, signal: AbortSignal): Promise<Blob> {
+  if (accessKey.value && props.previewRunId)
+    return downloadPreviewOutput(props.agentId, props.previewRunId, id, signal)
   if (!accessKey.value || !props.conversationId) throw new Error('当前会话附件不可用')
   return downloadAssistantAttachment(props.agentId, props.conversationId, id, signal)
 }

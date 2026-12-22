@@ -220,6 +220,19 @@ export const uploadAssistantAttachment = (
       decode: parseManagedFile
     }
   )
+export const downloadPreviewOutput = async (
+  agentId: string,
+  runId: string,
+  fileId: string,
+  signal: AbortSignal
+) =>
+  (
+    await http.open(
+      `/agents/${encodeURIComponent(agentId)}/preview/${encodeURIComponent(runId)}/files/${encodeURIComponent(fileId)}/download`,
+      { signal }
+    )
+  ).blob()
+
 export const downloadAssistantAttachment = async (
   agentId: string,
   conversationId: string,

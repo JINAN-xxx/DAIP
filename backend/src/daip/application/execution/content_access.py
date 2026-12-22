@@ -17,6 +17,13 @@ if TYPE_CHECKING:
     from daip.application.knowledge.preparation import KnowledgePreparation
 
 
+def require_preview_script_access(principal: Principal, run: RunSnapshot | None) -> None:
+    if run is not None and run.resource_type == 'agent_preview' and (run.result or {}).get('skill_execution'):
+        require_capability(principal, 'agents', 'debug')
+        require_capability(principal, 'agents', 'execute_skill')
+        require_capability(principal, 'skills', 'use')
+
+
 class RunContentAccess:
     def __init__(
         self, agents: AgentService, work: WorkService, graph: 'GraphRuns', knowledge: 'KnowledgePreparation'
@@ -46,6 +53,7 @@ class RunContentAccess:
 
     async def authorize_read(self, session: AsyncSession, principal: Principal, value: RunSnapshot) -> None:
         await self.require_personal(session, principal, value.resource_type, value.resource_id)
+        require_preview_script_access(principal, value)
         if value.resource_type in {'public', 'agent_invocation'}:
             require_capability(principal, 'developer', 'read')
         elif value.resource_type == 'connection_test':

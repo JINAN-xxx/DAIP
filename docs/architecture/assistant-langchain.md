@@ -39,7 +39,9 @@ flowchart TD
 
 create_agent 内部使用 LangGraph 运行时，直接使用其官方 checkpointer；当前没有手写 StateGraph 的业务需要。每次 Run 创建独立模型桥接和 Middleware 实例，不共享请求内的 started、usage 或执行标识。
 
-网页正式对话与外部 API 共用 AssistantToolProvider。模型可调用 get_current_time 读取北京时间，有权限时通过 run_skill_script 在助手沙盒中执行已绑定版本的脚本。配置调试只提供时间工具。脚本成果按实际会话 ID 绑定文件引用，API 下载同时校验原密钥、助手、用户及回合归属。
+配置调试、网页正式对话与外部 API 共用 AssistantToolProvider。模型可调用 get_current_time 读取北京时间，有权限时通过 run_skill_script 在助手沙盒中执行本轮绑定的脚本。正式会话按会话 ID 绑定成果文件，API 下载同时校验原密钥、助手、用户及回合归属。
+
+配置调试使用本人已保存的草稿，无需启用。每轮按受理时的技能版本运行，复核草稿调试、技能使用与执行技能脚本权限。调试与正式对话共用助手沙盒并发额度。调试结果按调用顺序写入该轮的 `result.skill_results`，失败时仅向调试人展示标准错误摘要。成果文件按调试运行编号关联，默认 24 小时后过期。调试不会创建正式会话或写入正式会话记忆。
 
 | 路径（相对 backend/src/daip） | 职责 |
 | --- | --- |

@@ -1,10 +1,11 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 
 from daip.api.common.contracts import EmptyRequest
 from daip.api.common.dependencies import ContainerDependency, PrincipalDependency, SessionDependency
+from daip.api.common.file_content import file_content_response
 from daip.api.common.platform_access import console_access
 from daip.modules.agents.public import (
     AgentConfig,
@@ -316,6 +317,20 @@ async def remove(
 ) -> AgentInfo:
     async with session.begin():
         return await container.agent_management.remove(session, principal, agent_id)
+
+
+@router.get('/{agent_id}/preview/{run_id}/files/{file_id}/download')
+@console_access('agents:debug', 'agents:execute_skill', 'skills:use')
+async def preview_output(
+    agent_id: UUID,
+    run_id: UUID,
+    file_id: UUID,
+    request: Request,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+) -> Response:
+    info, content = await container.agent_runs.preview_output_file(principal, agent_id, run_id, file_id)
+    return await file_content_response(request, container, principal, info, content)
 
 
 @router.post('/{agent_id}/preview', status_code=202)
