@@ -78,6 +78,11 @@ client = docker.from_env()
 bridge_config = client.networks.get('bridge').attrs['IPAM']['Config']
 gateway = bridge_config[0]['Gateway']
 bridge_subnets = [ipaddress.ip_network(entry['Subnet']) for entry in bridge_config if entry.get('Subnet')]
+blocked_networks = [
+    ipaddress.ip_network(value.strip(), strict=False)
+    for value in os.environ.get('ZHIHENG_SANDBOX_BLOCKED_NETWORKS', '').split(',')
+    if value.strip()
+]
 client.close()
 port = int(os.environ.get('ZHIHENG_SANDBOX_MANAGER_PORT', '19192'))
 EXEC_PORTS = '44772, 18080'
@@ -96,6 +101,9 @@ def start_guarded_egress(self: Any, *args: Any, **kwargs: Any) -> Any:
         rules.append(
             f'{family} daddr {subnet} ct direction original tcp dport {{ {control_ports} }} reject with tcp reset'
         )
+    for network in blocked_networks:
+        family = 'ip' if isinstance(network, ipaddress.IPv4Network) else 'ip6'
+        rules.append(f'{family} daddr {network} ct direction original reject')
     policy = (
         'table inet daip_sandbox_control {\n'
         ' chain output {\n'

@@ -1,0 +1,35 @@
+services:
+  migrator:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    depends_on:
+      file-objects-init:
+        condition: service_completed_successfully
+      milvus:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api:
+    depends_on:
+      file-objects-init:
+        condition: service_completed_successfully
+      milvus:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      worker:
+        condition: service_healthy

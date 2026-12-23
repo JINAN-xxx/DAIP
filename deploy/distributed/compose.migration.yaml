@@ -1,0 +1,6 @@
+name: ${CORE_COMPOSE_PROJECT:?Set the migration Compose project name}
+
+services:
+  migrator:
+    environment:
+      ZHIHENG_MILVUS_URI: ${CORE_MILVUS_URI:-http://${CORE_DATA_HOST:?Set the private data node IPv4 address}:19530}

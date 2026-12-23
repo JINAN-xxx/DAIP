@@ -1,0 +1,5 @@
+services:
+  migrator:
+    extends:
+      file: compose.backend.yaml
+      service: migrator

@@ -15,7 +15,7 @@ Usage: ./deploy.sh [--env-file NEW_CORE_FILE] [--acr] COMMAND [COMPOSE_ARGS...]
   up         Start the new platform in the background and wait for health
   down       Stop the new platform; keep persistent volumes
   config     Validate/render the new Compose configuration (contains secrets)
-  ps|logs|exec|run|pull|stop|start|restart
+  ps|logs|exec|run|pull|push|stop|start|restart
              Forward to the isolated new Compose project
 
 The default configuration is deploy/core/.env.core. Root .env is never loaded.
@@ -126,7 +126,7 @@ PY
     fi
     exec python3 "$CORE_ROOT/tools/init_redis.py" "$CORE_CONFIG"
     ;;
-  build|up|down|config|ps|logs|exec|run|pull|stop|start|restart)
+  build|up|down|config|ps|logs|exec|run|pull|push|stop|start|restart)
     ;;
   *)
     usage >&2

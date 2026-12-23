@@ -1,0 +1,164 @@
+services:
+  vector-etcd:
+    image: ${CORE_ETCD_IMAGE:-quay.io/coreos/etcd:v3.5.25}
+    stop_grace_period: 30s
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: '1000'
+      ETCD_QUOTA_BACKEND_BYTES: '4294967296'
+      ETCD_SNAPSHOT_COUNT: '50000'
+    command: [etcd, -advertise-client-urls=http://vector-etcd:2379, -listen-client-urls, 'http://0.0.0.0:2379', --data-dir, /etcd]
+    volumes:
+      - vector-etcd-data:/etcd
+    healthcheck:
+      test: [CMD, etcdctl, endpoint, health]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+    restart: unless-stopped
+
+  vector-objects:
+    image: ${CORE_VECTOR_MINIO_IMAGE:-milvusdb/minio:RELEASE.2024-12-18T13-15-44Z}
+    stop_grace_period: 30s
+    environment:
+      MINIO_ROOT_USER: ${CORE_VECTOR_ACCESS_KEY:?Create independent CORE_VECTOR_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${CORE_VECTOR_SECRET_KEY:?Create independent CORE_VECTOR_SECRET_KEY}
+    command: [minio, server, /minio_data, --console-address, ':9001']
+    volumes:
+      - vector-objects-data:/minio_data
+    healthcheck:
+      test: [CMD, mc, ready, local]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+    restart: unless-stopped
+
+  file-objects:
+    image: ${CORE_FILES_MINIO_IMAGE:-milvusdb/minio:RELEASE.2024-12-18T13-15-44Z}
+    stop_grace_period: 30s
+    environment:
+      MINIO_ROOT_USER: ${CORE_FILES_ROOT_USER:?Run ./deploy.sh init-minio for independent business storage credentials}
+      MINIO_ROOT_PASSWORD: ${CORE_FILES_ROOT_PASSWORD:?Run ./deploy.sh init-minio for independent business storage credentials}
+      MINIO_SITE_REGION: ${CORE_FILES_S3_REGION:-us-east-1}
+    command: [minio, server, /data, --console-address, ':9001']
+    volumes:
+      - file-objects-data:/data
+    ports:
+      - '${CORE_FILES_CONSOLE_BIND:-127.0.0.1}:${CORE_FILES_CONSOLE_PORT:-19001}:9001'
+    healthcheck:
+      test: [CMD, mc, ready, local]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+    restart: unless-stopped
+
+  file-objects-init:
+    image: ${CORE_FILES_MINIO_IMAGE:-milvusdb/minio:RELEASE.2024-12-18T13-15-44Z}
+    entrypoint: [sh, /bootstrap/init-file-objects.sh]
+    environment:
+      MINIO_ROOT_USER: ${CORE_FILES_ROOT_USER:?Run ./deploy.sh init-minio}
+      MINIO_ROOT_PASSWORD: ${CORE_FILES_ROOT_PASSWORD:?Run ./deploy.sh init-minio}
+      MINIO_APP_ACCESS_KEY: ${CORE_FILES_ACCESS_KEY:?Run ./deploy.sh init-minio}
+      MINIO_APP_SECRET_KEY: ${CORE_FILES_SECRET_KEY:?Run ./deploy.sh init-minio}
+      MINIO_BUCKET: ${CORE_FILES_BUCKET:-zhiheng-files}
+      MINIO_REGION: ${CORE_FILES_S3_REGION:-us-east-1}
+    volumes:
+      - ./init-file-objects.sh:/bootstrap/init-file-objects.sh:ro
+    depends_on:
+      file-objects:
+        condition: service_healthy
+    restart: 'no'
+
+  milvus:
+    image: ${CORE_MILVUS_IMAGE:-milvusdb/milvus:v2.6.25}
+    stop_grace_period: 60s
+    command: [milvus, run, standalone]
+    security_opt: [seccomp:unconfined]
+    environment:
+      ETCD_ENDPOINTS: vector-etcd:2379
+      MINIO_ADDRESS: vector-objects:9000
+      MINIO_ACCESS_KEY_ID: ${CORE_VECTOR_ACCESS_KEY:?Create independent CORE_VECTOR_ACCESS_KEY}
+      MINIO_SECRET_ACCESS_KEY: ${CORE_VECTOR_SECRET_KEY:?Create independent CORE_VECTOR_SECRET_KEY}
+      MQ_TYPE: woodpecker
+    volumes:
+      - milvus-data:/var/lib/milvus
+    depends_on:
+      vector-etcd:
+        condition: service_healthy
+      vector-objects:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:9091/healthz]
+      interval: 5s
+      timeout: 3s
+      start_period: 90s
+      retries: 36
+    restart: unless-stopped
+
+  postgres:
+    image: ${CORE_POSTGRES_IMAGE:-postgres:16-alpine}
+    command: [postgres, -c, hba_file=/etc/postgresql/daip-pg_hba.conf]
+    configs:
+      - source: postgres-auth
+        target: /etc/postgresql/daip-pg_hba.conf
+    environment:
+      POSTGRES_DB: ${CORE_DB_NAME:-zhiheng_core}
+      POSTGRES_USER: ${CORE_DB_USER:-zhiheng_core}
+      POSTGRES_PASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in the new core env file}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1
+          -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -q -c 'SELECT 1' >/dev/null
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: ${CORE_REDIS_IMAGE:-redis:7-alpine}
+    environment:
+      REDIS_PASSWORD: ${CORE_REDIS_PASSWORD:?Run ./deploy.sh init-redis}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$${REDIS_PASSWORD}" in
+          ''|*[!A-Za-z0-9_-]*) echo 'CORE_REDIS_PASSWORD must be URL-safe' >&2; exit 1 ;;
+        esac
+        umask 077
+        config_dir="$$(mktemp -d /run/redis/config.XXXXXX)"
+        printf 'appendonly yes\nrequirepass %s\n' "$${REDIS_PASSWORD}" > "$$config_dir/redis.conf"
+        chown -R redis:redis "$$config_dir"
+        exec docker-entrypoint.sh redis-server "$$config_dir/redis.conf"
+    tmpfs:
+      - /run/redis
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$${REDIS_PASSWORD}" redis-cli --raw PING | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+configs:
+  postgres-auth:
+    content: |
+      # TYPE  DATABASE     USER  ADDRESS       METHOD
+      local   all          all                scram-sha-256
+      host    all          all   all          scram-sha-256
+      local   replication  all               scram-sha-256
+      host    replication  all   127.0.0.1/32 scram-sha-256
+      host    replication  all   ::1/128      scram-sha-256
+
+volumes:
+  vector-etcd-data:
+  vector-objects-data:
+  file-objects-data:
+  milvus-data:
+  postgres-data:
+  redis-data:

@@ -1,0 +1,37 @@
+# Deploy on the trusted load balancer (replace addresses, DNS name and certificates).
+# Shared links may contain bearer tokens. Record status and timing without raw URLs.
+log_format daip_ingress '$remote_addr "$request_method" $status $body_bytes_sent '
+                        '$upstream_addr $upstream_status $request_time';
+
+upstream daip_applications {
+    least_conn;
+    server 10.20.0.12:19080 max_fails=2 fail_timeout=10s;
+    server 10.20.0.13:19080 max_fails=2 fail_timeout=10s;
+    keepalive 32;
+}
+
+server {
+    listen 443 ssl;
+    server_name daip.example.com;
+    ssl_certificate /etc/nginx/tls/daip.crt;
+    ssl_certificate_key /etc/nginx/tls/daip.key;
+    client_max_body_size 32m;
+    access_log /var/log/nginx/access.log daip_ingress;
+    # The access record above contains upstream failures without exposing request URIs.
+    error_log /dev/null crit;
+
+    location / {
+        proxy_pass http://daip_applications;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        # Replace the client's supplied values; the application ingress trusts this peer.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 660s;
+        proxy_connect_timeout 3s;
+        gzip off;
+    }
+}

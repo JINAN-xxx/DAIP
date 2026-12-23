@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.core.example
+!.env.node.example
 *.pem
 *.key
 *.p12

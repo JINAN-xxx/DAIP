@@ -1,0 +1,16 @@
+name: ${CORE_COMPOSE_PROJECT:?Set the data node Compose project name}
+
+# The data node has a dedicated private address and ingress ACLs for the app/worker nodes.
+services:
+  postgres:
+    ports:
+      - "${CORE_DATA_HOST:?Set the private data node IPv4 address}:5432:5432"
+  redis:
+    ports:
+      - "${CORE_DATA_HOST:?Set the private data node IPv4 address}:6379:6379"
+  milvus:
+    ports:
+      - "${CORE_DATA_HOST:?Set the private data node IPv4 address}:19530:19530"
+  file-objects:
+    ports:
+      - "${CORE_DATA_HOST:?Set the private data node IPv4 address}:9000:9000"
