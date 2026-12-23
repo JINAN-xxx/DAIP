@@ -145,7 +145,7 @@ async def test_user_create_does_not_delete_reset_or_assign_roles(admin: httpx.As
     role = (await admin.post('/api/admin/roles', json={'name': 'Empty assignment'})).json()
     async with member(app) as client:
         created = await client.post(
-            '/api/admin/users', json={'username': 'created_' + uuid4().hex[:8], 'password': 'platform-test-password'}
+            '/api/admin/users', json={'username': 'created_' + uuid4().hex[:8], 'password': 'Quartz7!RiverTide'}
         )
         assert created.status_code == 201, created.text
         target = '/api/admin/users/' + created.json()['id']
@@ -155,14 +155,14 @@ async def test_user_create_does_not_delete_reset_or_assign_roles(admin: httpx.As
             )
         ).status_code == 403
         assert (
-            await client.post(target + '/password', json={'password': 'another-test-password', 'expected_version': 1})
+            await client.post(target + '/password', json={'password': 'Jasper8!VelvetSky', 'expected_version': 1})
         ).status_code == 403
         assert (
             await client.post(
                 '/api/admin/users',
                 json={
                     'username': 'withrole_' + uuid4().hex[:8],
-                    'password': 'platform-test-password',
+                    'password': 'Quartz7!RiverTide',
                     'role_ids': [role['id']],
                 },
             )

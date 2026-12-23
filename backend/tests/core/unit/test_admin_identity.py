@@ -51,7 +51,7 @@ async def context() -> AsyncIterator[tuple[AsyncSession, object, object, Princip
     identity = public.IdentityService()
     admin = public.IdentityAdminService(identity)
     async with factory() as session:
-        principal = await identity.create_user(session, username='root', password='a-long-test-password', is_admin=True)
+        principal = await identity.create_user(session, username='root', password='Cedar9@VelvetHill', is_admin=True)
         await session.commit()
         yield session, identity, admin, principal
     await engine.dispose()
@@ -77,11 +77,11 @@ async def test_roles_apply_to_existing_sessions_and_disabled_roles_stop_authoriz
         'users',
         {
             'username': 'reader',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'role_ids': [role['id']],
         },
     )
-    principal, token = await identity.login(session, username='reader', password='a-long-test-password')
+    principal, token = await identity.login(session, username='reader', password='Cedar9@VelvetHill')
     assert principal.permissions == USER_READ
     await admin.update(session, root, 'roles', role['id'], {'is_active': False}, expected_version=1)
     current = await identity.authenticate(session, token)
@@ -99,11 +99,11 @@ async def test_users_are_versioned_and_deleted_without_destroying_identity(
         'users',
         {
             'username': 'member',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'display_name': '成员',
         },
     )
-    _, token = await identity.login(session, username='member', password='a-long-test-password')
+    _, token = await identity.login(session, username='member', password='Cedar9@VelvetHill')
     updated = await admin.update(session, root, 'users', user['id'], {'display_name': '新成员'}, expected_version=1)
     assert updated['version'] == 2
     with pytest.raises(AppError) as stale:
@@ -150,7 +150,7 @@ async def test_non_admin_cannot_grant_higher_permissions_or_manage_super_admin(
         'users',
         {
             'username': 'manager',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'role_ids': [role['id']],
         },
     )
@@ -176,7 +176,7 @@ async def test_non_admin_cannot_grant_higher_permissions_or_manage_super_admin(
             'users',
             {
                 'username': 'superuser',
-                'password': 'a-long-test-password',
+                'password': 'Cedar9@VelvetHill',
                 'is_admin': True,
             },
         )
@@ -200,7 +200,7 @@ async def test_department_cycles_and_occupied_resources_are_protected(
         'users',
         {
             'username': 'employee',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'department_id': child['id'],
         },
     )
@@ -214,20 +214,20 @@ async def test_password_reset_revokes_sessions_and_dto_never_contains_password(
     context: tuple[AsyncSession, Any, Any, Principal],
 ) -> None:
     session, identity, admin, root = context
-    user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'a-long-test-password'})
-    _, token = await identity.login(session, username='member', password='a-long-test-password')
-    result = await admin.reset_password(session, root, user['id'], 'a-new-test-password', expected_version=1)
+    user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'Cedar9@VelvetHill'})
+    _, token = await identity.login(session, username='member', password='Cedar9@VelvetHill')
+    result = await admin.reset_password(session, root, user['id'], 'Inkstone6#CloudBay', expected_version=1)
     assert 'password' not in str(result) and 'hash' not in str(result)
     with pytest.raises(AppError):
         await identity.authenticate(session, token)
-    await identity.login(session, username='member', password='a-new-test-password')
+    await identity.login(session, username='member', password='Inkstone6#CloudBay')
 
 
 async def test_sessions_expose_only_public_ids_and_current_session_cannot_be_kicked(
     context: tuple[AsyncSession, Any, Any, Principal],
 ) -> None:
     session, identity, admin, root = context
-    _, token = await identity.login(session, username='root', password='a-long-test-password')
+    _, token = await identity.login(session, username='root', password='Cedar9@VelvetHill')
     listing = await admin.list_sessions(session, root, current_token=token)
     current = listing['items'][0]
     assert current['is_current'] is True
@@ -235,7 +235,7 @@ async def test_sessions_expose_only_public_ids_and_current_session_cannot_be_kic
     assert token not in str(listing) and identity._hash_token(token) not in str(listing)
     with pytest.raises(AppError):
         await admin.revoke_session(session, root, current['session_id'], current_token=token, expected_version=1)
-    _, other_token = await identity.login(session, username='root', password='a-long-test-password')
+    _, other_token = await identity.login(session, username='root', password='Cedar9@VelvetHill')
     other = next(
         row for row in (await admin.list_sessions(session, root, current_token=token))['items'] if not row['is_current']
     )
@@ -294,9 +294,9 @@ async def test_ai_role_grants_and_revocations_refresh_existing_sessions(
         session,
         root,
         'users',
-        {'username': 'ai-operator', 'password': 'a-long-test-password', 'role_ids': [role['id']]},
+        {'username': 'ai-operator', 'password': 'Cedar9@VelvetHill', 'role_ids': [role['id']]},
     )
-    before, token = await identity.login(session, username='ai-operator', password='a-long-test-password')
+    before, token = await identity.login(session, username='ai-operator', password='Cedar9@VelvetHill')
     assert before.permissions == frozenset()
     await admin.update(
         session, root, 'roles', role['id'], {'permissions': sorted(AI_PERMISSION_CODES)}, expected_version=1
@@ -326,7 +326,7 @@ async def test_delegated_ai_grants_require_held_permissions_and_cannot_elevate_s
         session,
         root,
         'users',
-        {'username': 'ai-manager', 'password': 'a-long-test-password', 'role_ids': [manager_role['id']]},
+        {'username': 'ai-manager', 'password': 'Cedar9@VelvetHill', 'role_ids': [manager_role['id']]},
     )
     manager = await identity.principal_for_user(session, user['id'])
     granted = await admin.create(
@@ -422,7 +422,7 @@ async def test_password_reset_cannot_take_over_more_powerful_regular_user(
         'users',
         {
             'username': 'auditor',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'role_ids': [role['id']],
         },
     )
@@ -442,7 +442,7 @@ async def test_principal_refresh_does_not_trust_cached_enabled_user(
     context: tuple[AsyncSession, Any, Any, Principal],
 ) -> None:
     session, identity, admin, root = context
-    user = await admin.create(session, root, 'users', {'username': 'cached', 'password': 'a-long-test-password'})
+    user = await admin.create(session, root, 'users', {'username': 'cached', 'password': 'Cedar9@VelvetHill'})
     cached_row = await session.get(IdentityUser, user['id'])
     await session.execute(
         update(IdentityUser)
@@ -464,9 +464,9 @@ async def test_profile_update_with_unchanged_admin_flag_preserves_session(
     if is_admin:
         identifier, username = root.id, root.username
     else:
-        user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'a-long-test-password'})
+        user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'Cedar9@VelvetHill'})
         identifier, username = user['id'], user['username']
-    _, token = await identity.login(session, username=username, password='a-long-test-password')
+    _, token = await identity.login(session, username=username, password='Cedar9@VelvetHill')
     updated = await admin.update(
         session,
         root,
@@ -499,11 +499,11 @@ async def test_actual_admin_flag_change_or_deactivation_revokes_session(
         'users',
         {
             'username': 'member',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'is_admin': mutation == 'demote',
         },
     )
-    _, token = await identity.login(session, username='member', password='a-long-test-password')
+    _, token = await identity.login(session, username='member', password='Cedar9@VelvetHill')
     fields = {'is_active': False} if mutation == 'disable' else {'is_admin': mutation == 'promote'}
     await admin.update(session, root, 'users', user['id'], fields, expected_version=1)
     assert (
@@ -534,7 +534,7 @@ async def test_user_updates_can_retain_existing_inactive_assignments(
         'users',
         {
             'username': 'member',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             **assignments,
         },
     )
@@ -579,12 +579,12 @@ async def test_new_assignments_to_inactive_resources_are_rejected(
                 'users',
                 {
                     'username': 'new-member',
-                    'password': 'a-long-test-password',
+                    'password': 'Cedar9@VelvetHill',
                     **assignment,
                 },
             )
     else:
-        user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'a-long-test-password'})
+        user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'Cedar9@VelvetHill'})
         with pytest.raises(AppError) as invalid:
             await admin.update(session, root, 'users', user['id'], assignment, expected_version=1)
     assert invalid.value.code in {'inactive_department', 'inactive_assignment'}
@@ -610,7 +610,7 @@ async def test_retaining_inactive_role_cannot_bypass_operator_permission_scope(
         'users',
         {
             'username': 'auditor',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'role_ids': [role['id']],
         },
     )

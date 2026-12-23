@@ -63,7 +63,7 @@ async def test_generation_controls_reach_provider_quota_history_and_regeneration
     denied = await admin.post(endpoint, json={'client_request_id': str(uuid4())})
     assert denied.status_code == 422, denied.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get(f'/api/chat/conversations/{conversation}/messages')).status_code == 404
     preview = (await admin.get(f'/api/chat/messages/{messages[-1]["id"]}/share-preview')).json()
     share = await admin.post(

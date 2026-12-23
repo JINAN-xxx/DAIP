@@ -100,7 +100,7 @@ async def test_published_conversation_history_is_private_and_new_turns_follow_la
 
     await grant(app, *grants('platform:agents', 'use'))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get(path)).json() == []
         assert (await member.get(path + '/' + first['id'])).status_code == 404
         assert (await member.post(path, json={'client_request_id': str(uuid4())})).status_code == 404
@@ -287,7 +287,7 @@ async def test_session_rename_delete_versions_privacy_and_original_request_tombs
 
     await grant(app, *grants('platform:agents', 'use', 'conversation_update', 'conversation_delete'))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.patch(endpoint, json={'title': 'steal', 'expected_version': 1})).status_code == 404
         assert (await member.request('DELETE', endpoint, json={'expected_version': 1})).status_code == 404
     for invalid in ('   ', '\x00', 'x' * 101):

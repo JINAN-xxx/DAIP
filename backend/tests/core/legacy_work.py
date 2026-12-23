@@ -39,7 +39,7 @@ async def member_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     from daip.api.common.dependencies import COOKIE_NAME
 
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test')
-    result = await client.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+    result = await client.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
     assert result.status_code == 200 and COOKIE_NAME in client.cookies
     try:
         yield client

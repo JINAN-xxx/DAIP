@@ -444,12 +444,12 @@ async def sandbox_queue_clients(
         username = f'runner-queue-{index}'
         async with app.state.container.database.sessions.begin() as session:
             await app.state.container.accounts.create_user(
-                session, username=username, password='queue-test-password', is_admin=True
+                session, username=username, password='Willow6!SnowPond', is_admin=True
             )
         client = await stack.enter_async_context(
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test')
         )
-        login = await client.post('/api/auth/login', json={'username': username, 'password': 'queue-test-password'})
+        login = await client.post('/api/auth/login', json={'username': username, 'password': 'Willow6!SnowPond'})
         assert login.status_code == 200, login.text
         clients.append(client)
     return clients

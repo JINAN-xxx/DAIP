@@ -59,7 +59,7 @@ async def api() -> AsyncIterator[tuple[httpx.AsyncClient, Audit, Any, Any]]:
     factory = async_sessionmaker(engine, expire_on_commit=False)
     identity = IdentityService()
     async with factory.begin() as session:
-        principal = await identity.create_user(session, username='root', password='a-long-test-password', is_admin=True)
+        principal = await identity.create_user(session, username='root', password='Cedar9@VelvetHill', is_admin=True)
     initializer = SkillInitializerSpy()
     audit = Audit(initializer)
     admin_identity = IdentityAdminService(identity)
@@ -87,13 +87,13 @@ async def api() -> AsyncIterator[tuple[httpx.AsyncClient, Audit, Any, Any]]:
 
 async def test_http_writes_validate_versions_and_log_without_password(api: tuple[Any, ...]) -> None:
     client, audit, _, _ = api
-    created = await client.post('/api/admin/users', json={'username': 'member', 'password': 'a-long-test-password'})
+    created = await client.post('/api/admin/users', json={'username': 'member', 'password': 'Cedar9@VelvetHill'})
     assert created.status_code == 201, created.text
     user = created.json()
     assert user['version'] == 1 and 'password' not in str(user)
     assert audit.initializer.calls == []
     assert audit.calls[0]['action'] == 'users.create'
-    assert 'a-long-test-password' not in str(audit.calls)
+    assert 'Cedar9@VelvetHill' not in str(audit.calls)
     missing = await client.patch(f'/api/admin/users/{user["id"]}', json={'display_name': 'test'})
     assert missing.status_code == 422
     changed = await client.patch(f'/api/admin/users/{user["id"]}', json={'display_name': 'test', 'expected_version': 1})
@@ -109,7 +109,7 @@ async def test_failed_audit_rolls_back_user_creation(api: tuple[Any, ...]) -> No
     client, audit, factory, _ = api
     audit.fail = True
     response = await client.post(
-        '/api/admin/users', json={'username': 'admin', 'is_admin': True, 'password': 'a-long-test-password'}
+        '/api/admin/users', json={'username': 'admin', 'is_admin': True, 'password': 'Cedar9@VelvetHill'}
     )
     assert response.status_code == 503
     assert len(audit.initializer.calls) == 1
@@ -123,7 +123,7 @@ async def test_invalid_fields_are_rejected_without_echoing_password(api: tuple[A
         '/api/admin/users', json={'username': 'member', 'password': 'private', 'extra': 'field'}
     )
     assert response.status_code == 422 and 'private' not in response.text
-    created = await client.post('/api/admin/users', json={'username': 'member', 'password': 'a-long-test-password'})
+    created = await client.post('/api/admin/users', json={'username': 'member', 'password': 'Cedar9@VelvetHill'})
     identifier = created.json()['id']
     for fields in ({'username': 'renamed'}, {'password': 'a-new-password'}, {'is_active': None}):
         response = await client.patch(f'/api/admin/users/{identifier}', json={**fields, 'expected_version': 1})
@@ -190,3 +190,37 @@ async def test_ai_only_permissions_do_not_open_the_system_permission_directory(a
         assert response.status_code == 403, response.text
     navigation = await client.get('/api/admin/menus?navigation=true')
     assert navigation.status_code == 404
+
+
+async def test_initial_password_and_reset_enforce_strength_without_saving_invalid_credentials(
+    api: tuple[Any, ...],
+) -> None:
+    client, audit, factory, app = api
+    weak = 'Welcome!Mosaic7'
+    denied = await client.post('/api/admin/users', json={'username': 'policy-member', 'password': weak})
+    assert denied.status_code == 422
+    assert denied.json()['error']['code'] == 'invalid_password' and weak not in denied.text
+    async with factory() as session:
+        assert await session.scalar(select(IdentityUser.id).where(IdentityUser.username == 'policy-member')) is None
+    assert audit.calls == []
+
+    initial = 'Cedar9@VelvetHill'
+    created = await client.post('/api/admin/users', json={'username': 'policy-member', 'password': initial})
+    assert created.status_code == 201
+    user = created.json()
+    path = f'/api/admin/users/{user["id"]}/password'
+    identity = app.dependency_overrides[get_container]().identity
+    async with factory.begin() as session:
+        _, token = await identity.login(session, username='policy-member', password=initial)
+    bad_reset = await client.post(path, json={'password': weak, 'expected_version': 1})
+    assert bad_reset.status_code == 422 and weak not in bad_reset.text
+    async with factory() as session:
+        account = await session.get(IdentityUser, UUID(user['id']))
+        assert account is not None and account.version == 1
+        assert (await identity.authenticate(session, token)).id == account.id
+    accepted = await client.post(path, json={'password': 'Amber5!MosaicTrail', 'expected_version': 1})
+    assert accepted.status_code == 200 and accepted.json()['version'] == 2
+    assert [event['action'] for event in audit.calls] == ['users.create', 'users.reset_password']
+    async with factory() as session:
+        with pytest.raises(AppError):
+            await identity.authenticate(session, token)

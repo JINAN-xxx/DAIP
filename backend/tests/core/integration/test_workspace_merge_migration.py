@@ -88,7 +88,7 @@ async def checkpoint(session: AsyncSession, schema: str, thread: UUID) -> None:
 
 
 async def seed_history(session: AsyncSession, revision: str) -> tuple[UUID, UUID]:
-    owner = await IdentityService().create_user(session, username='merge-owner', password='platform-test-password')
+    owner = await IdentityService().create_user(session, username='merge-owner', password='Quartz7!RiverTide')
     agent = Agent(owner_id=owner.id, config={'name': '保留原助手', 'instructions': '保留原配置'}, enabled=True)
     await insert_historical(session, agent)
     conversation = AssistantConversation(

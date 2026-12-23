@@ -177,7 +177,7 @@ class ChatContextMemoryRegressions(DeveloperBoundary):
             await expect(self.page).to_have_url(self.origin + '/login')
             self.owner = 'user-2'
             await self.page.get_by_label('账号', exact=True).fill('other-owner')
-            await self.page.get_by_label('密码', exact=True).fill('platform-test-password')
+            await self.page.get_by_label('密码', exact=True).fill('Quartz7!RiverTide')
             await self.page.get_by_role('button', name='登录', exact=True).click()
             chat_link = self.page.get_by_role('link', name='对话体验', exact=True)
             await expect(chat_link).to_be_visible()

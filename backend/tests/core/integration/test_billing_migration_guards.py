@@ -20,7 +20,7 @@ async def test_downgrade_rejects_credit_history_and_keeps_all_points(settings: A
     try:
         async with factory.begin() as session:
             actor = await IdentityService().create_user(
-                session, username='credits-admin', password='platform-test-password', is_admin=True
+                session, username='credits-admin', password='Quartz7!RiverTide', is_admin=True
             )
             await CreditService().adjust(
                 session,

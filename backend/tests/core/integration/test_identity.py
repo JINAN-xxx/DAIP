@@ -23,7 +23,7 @@ async def test_empty_database_is_not_initialized_by_api(settings: object) -> Non
 
 
 async def test_login_and_logout_revoke_the_session(client: httpx.AsyncClient) -> None:
-    result = await client.post('/api/auth/login', json={'username': 'admin', 'password': 'platform-test-password'})
+    result = await client.post('/api/auth/login', json={'username': 'admin', 'password': 'Quartz7!RiverTide'})
     assert result.status_code == 200
     assert result.json()['user']['is_admin'] is True
     cookie = result.headers['set-cookie']
@@ -47,7 +47,7 @@ async def test_login_does_not_echo_secret_input(client: httpx.AsyncClient) -> No
 async def test_cross_origin_login_is_rejected(client: httpx.AsyncClient) -> None:
     result = await client.post(
         '/api/auth/login',
-        json={'username': 'admin', 'password': 'platform-test-password'},
+        json={'username': 'admin', 'password': 'Quartz7!RiverTide'},
         headers={'Origin': 'https://untrusted.example'},
     )
     assert result.status_code == 403
@@ -60,7 +60,7 @@ async def test_session_tokens_and_passwords_are_not_stored_in_plaintext(admin: h
         password = await session.scalar(text("SELECT password_hash FROM identity_users WHERE username='admin'"))
         token_hash = await session.scalar(text('SELECT token_hash FROM identity_sessions LIMIT 1'))
     assert password.startswith('$argon2id$')
-    assert password != 'platform-test-password'
+    assert password != 'Quartz7!RiverTide'
     assert token_hash != token
 
 
@@ -77,13 +77,13 @@ async def test_ai_role_changes_refresh_existing_http_sessions(admin: httpx.Async
     assert role['code'].startswith('role_') and len(role['code']) == 37
     created_user = await admin.post(
         '/api/admin/users',
-        json={'username': 'ai-operator', 'password': 'platform-test-password', 'role_ids': [role['id']]},
+        json={'username': 'ai-operator', 'password': 'Quartz7!RiverTide', 'role_ids': [role['id']]},
     )
     assert created_user.status_code == 201, created_user.text
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url='http://test') as operator:
         login = await operator.post(
-            '/api/auth/login', json={'username': 'ai-operator', 'password': 'platform-test-password'}
+            '/api/auth/login', json={'username': 'ai-operator', 'password': 'Quartz7!RiverTide'}
         )
         assert login.status_code == 200, login.text
         assert login.json()['user']['permissions'] == []

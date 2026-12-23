@@ -163,13 +163,11 @@ async def test_other_member_and_other_admin_cannot_operate_on_owned_messages(
     container = app.state.container
     async with container.database.sessions.begin() as session:
         await container.identity.create_user(
-            session, username='other-admin', password='platform-test-password', is_admin=True
+            session, username='other-admin', password='Quartz7!RiverTide', is_admin=True
         )
     for username in ('member', 'other-admin'):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as other:
-            login = await other.post(
-                '/api/auth/login', json={'username': username, 'password': 'platform-test-password'}
-            )
+            login = await other.post('/api/auth/login', json={'username': username, 'password': 'Quartz7!RiverTide'})
             assert login.status_code == 200
             message = saved_chat['message_id']
             assert (await other.put(f'/api/chat/messages/{message}/feedback', json={'value': 'up'})).status_code == 404
@@ -357,7 +355,7 @@ async def test_unowned_share_cannot_be_revoked(
 ) -> None:
     share = await create_share(admin, saved_chat)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.request('DELETE', f'/api/chat/shares/{share["id"]}', json={})).status_code == 404
     assert (await admin.get(f'/api/shared/messages/{share["token"]}')).status_code == 200
 

@@ -51,7 +51,7 @@ async def identity_client(app: FastAPI, *, admin: bool = False) -> AsyncIterator
     username = ('audit-admin-' if admin else 'audit-member-') + uuid4().hex
     async with app.state.container.database.sessions.begin() as session:
         user = await app.state.container.accounts.create_user(
-            session, username=username, password='platform-test-password', is_admin=admin
+            session, username=username, password='Quartz7!RiverTide', is_admin=admin
         )
         if not admin:
             role = IdentityRole(
@@ -66,9 +66,7 @@ async def identity_client(app: FastAPI, *, admin: bool = False) -> AsyncIterator
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url='http://test', headers={'content-type': 'application/json'}
     ) as client:
-        response = await client.post(
-            '/api/auth/login', json={'username': username, 'password': 'platform-test-password'}
-        )
+        response = await client.post('/api/auth/login', json={'username': username, 'password': 'Quartz7!RiverTide'})
         assert response.status_code == 200, response.text
         yield client
 

@@ -29,11 +29,9 @@ async def pg_identity(settings: Any) -> AsyncIterator[tuple[Any, IdentityAdminSe
     factory = async_sessionmaker(engine, expire_on_commit=False)
     identity = IdentityService()
     async with factory.begin() as session:
-        first = await identity.create_user(
-            session, username='first-admin', password='a-long-test-password', is_admin=True
-        )
+        first = await identity.create_user(session, username='first-admin', password='Cedar9@VelvetHill', is_admin=True)
         second = await identity.create_user(
-            session, username='second-admin', password='a-long-test-password', is_admin=True
+            session, username='second-admin', password='Cedar9@VelvetHill', is_admin=True
         )
     try:
         yield factory, IdentityAdminService(identity), first, second
@@ -69,7 +67,7 @@ async def test_concurrent_admin_demotions_retain_one_active_admin(pg_identity: t
 async def test_concurrent_updates_cannot_overwrite_same_version(pg_identity: tuple[Any, ...]) -> None:
     factory, service, first, _ = pg_identity
     async with factory.begin() as session:
-        user = await service.create(session, first, 'users', {'username': 'member', 'password': 'a-long-test-password'})
+        user = await service.create(session, first, 'users', {'username': 'member', 'password': 'Cedar9@VelvetHill'})
 
     async def update_name(name: str) -> str:
         try:
@@ -122,11 +120,11 @@ async def test_existing_token_observes_committed_role_revocation(pg_identity: tu
             'users',
             {
                 'username': 'reader',
-                'password': 'a-long-test-password',
+                'password': 'Cedar9@VelvetHill',
                 'role_ids': [role['id']],
             },
         )
-        principal, token = await service.identity.login(session, username='reader', password='a-long-test-password')
+        principal, token = await service.identity.login(session, username='reader', password='Cedar9@VelvetHill')
         assert principal.permissions == frozenset(
             {'system:users:department_members_all', 'system:users:enabled', 'system:users:read'}
         )
@@ -156,7 +154,7 @@ async def test_concurrent_first_admin_creation_shares_one_builtin_role(settings:
     async def create_second() -> Principal:
         async with factory.begin() as session:
             return await identity.create_user(
-                session, username='second-admin', password='a-long-test-password', is_admin=True
+                session, username='second-admin', password='Cedar9@VelvetHill', is_admin=True
             )
 
     event.listen(engine.sync_engine, 'before_cursor_execute', observe_insert)
@@ -164,7 +162,7 @@ async def test_concurrent_first_admin_creation_shares_one_builtin_role(settings:
     try:
         async with factory() as first_session:
             first = await identity.create_user(
-                first_session, username='first-admin', password='a-long-test-password', is_admin=True
+                first_session, username='first-admin', password='Cedar9@VelvetHill', is_admin=True
             )
             task = asyncio.create_task(create_second())
             # Hold the winning unique key uncommitted until the second transaction
@@ -196,7 +194,7 @@ async def test_login_cannot_issue_session_after_credentials_change_during_verify
             session,
             first,
             'users',
-            {'username': 'racing-login', 'password': 'a-long-test-password'},
+            {'username': 'racing-login', 'password': 'Cedar9@VelvetHill'},
         )
     verifying = threading.Event()
     release = threading.Event()
@@ -211,12 +209,12 @@ async def test_login_cannot_issue_session_after_credentials_change_during_verify
 
     async def login() -> tuple[Principal, str]:
         async with factory.begin() as session:
-            return await service.identity.login(session, username='racing-login', password='a-long-test-password')
+            return await service.identity.login(session, username='racing-login', password='Cedar9@VelvetHill')
 
     async def mutate_account() -> None:
         async with factory.begin() as session:
             if mutation == 'password_reset':
-                await service.reset_password(session, first, user['id'], 'a-new-test-password', expected_version=1)
+                await service.reset_password(session, first, user['id'], 'Inkstone6#CloudBay', expected_version=1)
             elif mutation == 'disable':
                 await service.update(session, first, 'users', user['id'], {'is_active': False}, expected_version=1)
             else:

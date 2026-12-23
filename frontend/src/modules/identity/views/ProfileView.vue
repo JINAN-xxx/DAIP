@@ -14,6 +14,7 @@ import { feedback as message } from '../../../shared/feedback.ts'
 import WorkspacePage from '../../../shared/components/WorkspacePage.vue'
 import WorkspacePanel from '../../../shared/components/WorkspacePanel.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
+import PasswordPolicyHint from '../../../shared/components/PasswordPolicyHint.vue'
 import { ApiError, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { changePassword, getProfile, updateProfile } from '../api/profile.ts'
 import type { Profile } from '../api/profile.ts'
@@ -113,7 +114,7 @@ async function savePassword(): Promise<void> {
   const user = identity.value
   const current = profile.value
   if (!user || !current || disabled.value) return
-  passwordErrors.value = validatePasswordDraft(passwords)
+  passwordErrors.value = validatePasswordDraft(passwords, current.username)
   if (Object.keys(passwordErrors.value).length) return
   const context = scope.replace()
   busy.value = 'password'
@@ -323,7 +324,7 @@ onBeforeUnmount(() => {
                   label="新密码"
                   html-for="profile-new-password"
                   :validate-status="passwordErrors.new_password ? 'error' : ''"
-                  :help="passwordErrors.new_password || '12–1024 个字符'"
+                  :help="passwordErrors.new_password ?? ''"
                 >
                   <AInputPassword
                     id="profile-new-password"
@@ -331,6 +332,7 @@ onBeforeUnmount(() => {
                     autocomplete="new-password"
                     :disabled="disabled"
                     placeholder="输入新密码"
+                    @update:value="passwordErrors = {}"
                   />
                 </AFormItem>
                 <AFormItem
@@ -345,9 +347,11 @@ onBeforeUnmount(() => {
                     autocomplete="new-password"
                     :disabled="disabled"
                     placeholder="再次输入新密码"
+                    @update:value="passwordErrors.confirmation = ''"
                   />
                 </AFormItem>
               </div>
+              <PasswordPolicyHint :password="passwords.new_password" :username="profile.username" />
               <div class="profile-actions">
                 <AButton
                   type="primary"

@@ -50,14 +50,14 @@ async def test_policy_reports_real_selection_and_authorizes_every_library(
         assert (await admin.post(endpoint, json={'knowledge_base_ids': ids})).status_code == 422
     assert (await admin.post(endpoint, json={'knowledge_base_ids': [str(uuid4())]})).status_code == 404
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         denied = await member.post(endpoint, json=body)
         assert denied.status_code == 403 and 'model_id' not in denied.json(), denied.text
         async with app.state.container.database.sessions.begin() as session:
             await app.state.container.accounts.create_user(
-                session, username='other-admin', password='platform-test-password', is_admin=True
+                session, username='other-admin', password='Quartz7!RiverTide', is_admin=True
             )
-        await member.post('/api/auth/login', json={'username': 'other-admin', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'other-admin', 'password': 'Quartz7!RiverTide'})
         denied = await member.post(endpoint, json=body)
         assert denied.status_code == 404 and 'model_id' not in denied.json(), denied.text
     assert not provider.requests, 'Policy inspection must never call a paid provider'

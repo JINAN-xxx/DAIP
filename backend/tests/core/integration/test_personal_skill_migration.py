@@ -74,12 +74,8 @@ async def test_uncertain_legacy_owner_or_cross_owner_reference_aborts_atomically
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory.begin() as session:
-            owner = await IdentityService().create_user(
-                session, username='legacy-owner', password='platform-test-password'
-            )
-            other = await IdentityService().create_user(
-                session, username='legacy-other', password='platform-test-password'
-            )
+            owner = await IdentityService().create_user(session, username='legacy-owner', password='Quartz7!RiverTide')
+            other = await IdentityService().create_user(session, username='legacy-other', password='Quartz7!RiverTide')
             skill_id, revision_id = await legacy_upload(session, owner.id, confirmed=not claim.startswith('missing'))
             if claim.startswith('ambiguous'):
                 session.add(
@@ -152,12 +148,8 @@ async def test_upgrade_preserves_uploaded_facts_and_binds_builtin_archives(setti
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory.begin() as session:
-            owner = await IdentityService().create_user(
-                session, username='legacy-owner', password='platform-test-password'
-            )
-            other = await IdentityService().create_user(
-                session, username='legacy-other', password='platform-test-password'
-            )
+            owner = await IdentityService().create_user(session, username='legacy-owner', password='Quartz7!RiverTide')
+            other = await IdentityService().create_user(session, username='legacy-other', password='Quartz7!RiverTide')
             skill_id, _revision_id = await legacy_upload(session, owner.id)
             originals = {
                 table: (await session.execute(text(f'SELECT to_jsonb(t) FROM {table} t ORDER BY id'))).scalars().all()
@@ -239,12 +231,8 @@ async def test_work_preparation_uses_frozen_member_owner_instead_of_task_owner(
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with factory.begin() as session:
-            owner = await IdentityService().create_user(
-                session, username='skill-owner', password='platform-test-password'
-            )
-            actor = await IdentityService().create_user(
-                session, username='task-owner', password='platform-test-password'
-            )
+            owner = await IdentityService().create_user(session, username='skill-owner', password='Quartz7!RiverTide')
+            actor = await IdentityService().create_user(session, username='task-owner', password='Quartz7!RiverTide')
             skill_id, revision_id = await legacy_upload(session, owner.id)
             agent = Agent(owner_id=owner.id, config={'skill_slugs': ['legacy-owned']})
             await insert_historical(session, agent)

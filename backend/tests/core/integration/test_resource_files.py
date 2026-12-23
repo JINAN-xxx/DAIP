@@ -302,7 +302,7 @@ async def test_cursor_acl_revoked_rows_do_not_consume_page_slots(admin: httpx.As
     c = app.state.container
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
         assert (
-            await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+            await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         ).status_code == 200
         c, owner_app, _key, caller = await setup_access(member, app)
         files = [await upload(admin) for _ in range(5)]
@@ -579,9 +579,7 @@ async def test_explicit_artifact_list_get_and_current_source_acl_before_limit(
 
     await allow(app, 'ai:storage', 'acl')
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as source_owner:
-        login = await source_owner.post(
-            '/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'}
-        )
+        login = await source_owner.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert login.status_code == 200
         shared = await source_owner.patch(
             '/api/files/' + source['id'] + '/acl',

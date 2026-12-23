@@ -26,7 +26,7 @@ async def test_upgrade_removes_retired_fields_without_rewriting_usage_or_snapsho
     try:
         async with sessions.begin() as session:
             owner = await IdentityService().create_user(
-                session, username='retirement-owner', password='schema-test-password', is_admin=True
+                session, username='retirement-owner', password='Acorn5@MistHarbor', is_admin=True
             )
             session.add(Conversation(id=conversation_id, owner_id=owner.id, title='Frozen context'))
             session.add(

@@ -186,7 +186,7 @@ async def test_knowledge_fails_explicitly_and_owner_is_hidden(admin: httpx.Async
     assert response.status_code == 404 and response.json()['error']['code'] == 'knowledge_not_found'
     agent = (await admin.post('/api/agents', json=config(model_id))).json()
     await admin.post('/api/auth/logout')
-    await admin.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+    await admin.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
     assert (await admin.get(f'/api/agents/{agent["id"]}')).status_code == 404
 
 
@@ -234,7 +234,7 @@ async def test_admin_cannot_manage_foreign_agent_and_owner_preview_keeps_own_bil
     from daip.modules.billing.orm import Invocation
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         member_app = (
             await member.post('/api/developer/applications', json={'name': 'Owned', 'code': uuid4().hex})
         ).json()

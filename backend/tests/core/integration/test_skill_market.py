@@ -41,7 +41,7 @@ async def test_market_and_mine_filter_before_pagination_and_keep_ownership(
     assert (await admin.get('/api/skills')).json()['total'] == 6
     assert (await admin.get('/api/skills', params={'source': 'other'})).status_code == 422
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get('/api/skills', params={'source': 'upload'})).json()['items'] == []
         assert (await member.get('/api/skills', params={'source': 'builtin'})).json()['total'] == 0
         assert (await member.get('/api/skills', params={'source': 'platform'})).json()['total'] == 2
@@ -105,9 +105,7 @@ async def test_upgrade_restores_deleted_presets_disabled_without_rewriting_conte
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         async with sessions.begin() as session:
-            owner = await IdentityService().create_user(
-                session, username='before-market', password='platform-test-password'
-            )
+            owner = await IdentityService().create_user(session, username='before-market', password='Quartz7!RiverTide')
         await _version(settings, '0029_application_governance')
         async with sessions.begin() as session:
             preset_id, revision_id = (

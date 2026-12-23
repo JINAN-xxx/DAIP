@@ -105,7 +105,7 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         await self.page.goto(self.origin + '/profile')
         await expect(self.page.get_by_role('textbox', name='显示名称', exact=True)).to_have_value('资料成员')
 
-    async def fill_passwords(self, current='old-password', new='new-password-123', confirmation=None):
+    async def fill_passwords(self, current='old-password', new='Maple8!SilverBrook', confirmation=None):
         await self.page.get_by_label('当前密码', exact=True).fill(current)
         await self.page.get_by_label('新密码', exact=True).fill(new)
         await self.page.get_by_label('确认新密码', exact=True).fill(new if confirmation is None else confirmation)
@@ -241,6 +241,10 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         await self.page.get_by_role('button', name='修改密码', exact=True).click()
         await expect(self.page.get_by_text('两次输入的新密码不一致', exact=True)).to_be_visible()
         self.assertEqual(self.password_updates, [])
+        await self.fill_passwords(new='Welcome!Mosaic7')
+        await self.page.get_by_role('button', name='修改密码', exact=True).click()
+        await expect(self.page.get_by_text('请避免常见弱密码、连续或重复字符及用户名', exact=True)).to_be_visible()
+        self.assertEqual(self.password_updates, [])
         self.password_failure = (400, '当前密码不正确')
         await self.fill_passwords()
         await self.page.get_by_role('button', name='修改密码', exact=True).click()
@@ -248,13 +252,13 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         await expect(self.page).to_have_url(self.origin + '/profile')
         await expect(self.page.get_by_label('当前密码', exact=True)).to_have_value('')
         self.password_failure = None
-        await self.fill_passwords(new=' new-password-123 ')
+        await self.fill_passwords(new=' Maple8!SilverBrook ')
         await self.page.get_by_role('button', name='修改密码', exact=True).click()
         await expect(self.page).to_have_url(self.origin + '/login')
         await expect(self.page.get_by_text('密码修改成功，请使用新密码重新登录', exact=True)).to_be_visible()
-        self.assertEqual(self.password_updates[-1], {'current_password': 'old-password', 'new_password': ' new-password-123 ', 'expected_version': 1})
+        self.assertEqual(self.password_updates[-1], {'current_password': 'old-password', 'new_password': ' Maple8!SilverBrook ', 'expected_version': 1})
         storage = await self.page.evaluate('JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])')
-        self.assertNotIn('new-password', storage)
+        self.assertNotIn('Maple8!SilverBrook', storage)
         self.assertNotIn('old-password', storage)
         await expect(self.page.locator('.platform-feedback').get_by_role('status')).to_have_text(
             '密码修改成功，请使用新密码重新登录'
@@ -320,7 +324,7 @@ class ProfileRegressions(unittest.IsolatedAsyncioTestCase):
         self.profile.update(id='second', username='second', display_name='第二账号', email='', phone='', version=1)
         self.hold_method = None
         await self.page.get_by_role('textbox', name='账号', exact=True).fill('second')
-        await self.page.get_by_label('密码', exact=True).fill('second-password-123')
+        await self.page.get_by_label('密码', exact=True).fill('Topaz6!RainForest')
         await self.page.get_by_role('button', name='登录', exact=True).click()
         await expect(self.page).to_have_url(self.origin + '/access')
         await self.page.get_by_role('button', name='用户菜单', exact=True).click()

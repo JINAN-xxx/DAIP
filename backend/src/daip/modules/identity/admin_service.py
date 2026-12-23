@@ -577,7 +577,7 @@ class IdentityAdminService:
             raise _error('department_member_forbidden', '重置密码由平台管理员处理', 403)
         self._manage_user(principal, row, {})
         await self._manage_user_roles(session, principal, row.id)
-        password_hash = await self.identity.hash_password(password)
+        password_hash = await self.identity.hash_password(password, username=row.username)
         await self._cas(session, 'users', row, {'password_hash': password_hash}, expected_version)
         await session.execute(delete(IdentitySession).where(IdentitySession.user_id == identifier))
         return await self._dto(session, 'users', row)

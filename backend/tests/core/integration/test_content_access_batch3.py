@@ -18,7 +18,7 @@ from tests.core.legacy_work import legacy_task as task
 from tests.core.legacy_work import legacy_work_request, published
 from tests.core.permission_support import grant_member, grants
 
-PASSWORD = 'platform-test-password'
+PASSWORD = 'Quartz7!RiverTide'
 
 
 async def owner_client(app: FastAPI) -> httpx.AsyncClient:

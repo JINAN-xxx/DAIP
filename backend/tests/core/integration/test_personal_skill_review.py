@@ -35,7 +35,7 @@ async def test_legacy_builtin_preparation_owner_precedes_shared_global_id(
     container = app.state.container
     mine = (await admin.get('/api/skills/available')).json()[0]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         theirs = await install(member, mine['slug'], 'Private member skill')
         agent = await published(member, model_id, skill_slugs=[mine['slug']])
         work = await task(member, agent)

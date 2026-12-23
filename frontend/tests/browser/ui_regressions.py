@@ -486,7 +486,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         async def login(route):
             credentials = route.request.post_data_json
             requests.append(credentials)
-            if credentials['password'] == 'browser-test-password':
+            if credentials['password'] == 'Indigo8#VelvetSun':
                 await route.fulfill(status=200, json={'user': {'id': 'user-1', 'username': credentials['username'], 'is_admin': True}})
             else:
                 await route.fulfill(status=401, json={'error': {'code': 'invalid_credentials', 'message': '用户名或密码错误'}})
@@ -497,14 +497,14 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await self.page.route(self.origin + '/api/auth/me', unauthenticated)
         await self.page.goto(self.origin + '/login')
         await self.page.get_by_placeholder('账号', exact=True).fill('admin')
-        await self.page.get_by_placeholder('密码', exact=True).fill('browser-test-password')
+        await self.page.get_by_placeholder('密码', exact=True).fill('Indigo8#VelvetSun')
         return requests
 
     async def test_login_button_posts_credentials_and_opens_workbench(self):
         requests = await self.prepare_login()
         await self.page.get_by_role('button', name='登录', exact=True).click()
         await expect(self.page).to_have_url(re.compile('/overview$'), timeout=3000)
-        self.assertEqual(requests, [{'username': 'admin', 'password': 'browser-test-password'}])
+        self.assertEqual(requests, [{'username': 'admin', 'password': 'Indigo8#VelvetSun'}])
         self.assertEqual(self.counts[('GET', '/api/auth/me')], 0)
         await expect(self.page.get_by_role('region', name='工作台', exact=True)).to_be_visible()
 
@@ -523,7 +523,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await expect(self.page.get_by_text('用户名或密码错误', exact=True)).to_be_visible(timeout=3000)
         await expect(self.page).to_have_url(re.compile('/login$'))
         await expect(self.page.get_by_placeholder('密码', exact=True)).to_have_value('')
-        await self.page.get_by_placeholder('密码', exact=True).fill('browser-test-password')
+        await self.page.get_by_placeholder('密码', exact=True).fill('Indigo8#VelvetSun')
         await self.page.get_by_role('button', name='登录', exact=True).click()
         await expect(self.page).to_have_url(re.compile('/overview$'))
         self.assertEqual(len(requests), 2)
@@ -559,9 +559,9 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
             await expect(self.page.get_by_placeholder('账号', exact=True)).to_be_disabled()
             release.set()
             await expect(self.page).to_have_url(self.origin + '/overview')
-            expected = [{'username': 'admin', 'password': 'browser-test-password'}] if await self.page.evaluate('isSecureContext') else []
+            expected = [{'username': 'admin', 'password': 'Indigo8#VelvetSun'}] if await self.page.evaluate('isSecureContext') else []
             self.assertEqual(await self.page.evaluate('window.passwordSaveCalls'), expected)
-            self.assertNotIn('browser-test-password', await self.page.evaluate('JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.cookie'))
+            self.assertNotIn('Indigo8#VelvetSun', await self.page.evaluate('JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.cookie'))
         finally:
             release.set()
 
@@ -599,7 +599,7 @@ class PlatformUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTes
         await dialog.get_by_role('button', name='知道了', exact=True).click()
         await expect(dialog).not_to_be_visible()
         await expect(self.page.get_by_placeholder('账号', exact=True)).to_have_value('admin')
-        await expect(self.page.get_by_placeholder('密码', exact=True)).to_have_value('browser-test-password')
+        await expect(self.page.get_by_placeholder('密码', exact=True)).to_have_value('Indigo8#VelvetSun')
         self.assertEqual(requests, [])
 
 

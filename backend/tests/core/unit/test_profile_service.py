@@ -17,8 +17,8 @@ from daip.modules.identity.schema import schema_tables
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 
-PASSWORD = 'a-long-test-password'
-NEW_PASSWORD = 'a-different-test-password'
+PASSWORD = 'Cedar9@VelvetHill'
+NEW_PASSWORD = 'Amber5!MosaicTrail'
 
 
 @dataclass
@@ -129,3 +129,22 @@ async def test_password_change_increments_version_and_revokes_every_session(cont
         assert await session.scalar(select(func.count()).select_from(IdentitySession)) == 0
         assert (await context.identity.profile(session, user_id=context.member.id)).version == 2
         await context.identity.login(session, username='member', password=NEW_PASSWORD)
+
+
+async def test_legacy_password_can_login_and_be_changed_under_new_policy(context: Context) -> None:
+    legacy_password = 'historical-local-credential'
+    async with context.factory.begin() as session:
+        user = await session.get(IdentityUser, context.member.id)
+        assert user is not None
+        user.password_hash = context.identity._hasher.hash(legacy_password)
+    async with context.factory.begin() as session:
+        principal, _ = await context.identity.login(session, username='member', password=legacy_password)
+        assert principal.id == context.member.id
+        await context.identity.change_password(
+            session,
+            user_id=context.member.id,
+            body=PasswordChange(current_password=legacy_password, new_password=NEW_PASSWORD, expected_version=1),
+        )
+    async with context.factory.begin() as session:
+        principal, _ = await context.identity.login(session, username='member', password=NEW_PASSWORD)
+        assert principal.id == context.member.id

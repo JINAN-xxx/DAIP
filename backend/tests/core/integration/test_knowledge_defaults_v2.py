@@ -68,13 +68,11 @@ async def test_personal_user_cannot_manage_platform_defaults(admin: httpx.AsyncC
     container = app.state.container
     async with container.database.sessions.begin() as session:
         await container.accounts.create_user(
-            session, username='defaults-reader', password='strong-local-password', is_admin=False
+            session, username='defaults-reader', password='Forest8$LunarPine', is_admin=False
         )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as reader:
         assert (
-            await reader.post(
-                '/api/auth/login', json={'username': 'defaults-reader', 'password': 'strong-local-password'}
-            )
+            await reader.post('/api/auth/login', json={'username': 'defaults-reader', 'password': 'Forest8$LunarPine'})
         ).status_code == 200
         assert (await reader.get('/api/knowledge/settings')).status_code == 403
         assert (
@@ -128,12 +126,12 @@ async def test_storage_operator_has_only_the_corresponding_admin_entry(
     assert role.status_code == 201, role.text
     user = await admin.post(
         '/api/admin/users',
-        json={'username': 'storage-only', 'password': 'strong-local-password', 'role_ids': [role.json()['id']]},
+        json={'username': 'storage-only', 'password': 'Forest8$LunarPine', 'role_ids': [role.json()['id']]},
     )
     assert user.status_code == 201, user.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as reader:
         assert (
-            await reader.post('/api/auth/login', json={'username': 'storage-only', 'password': 'strong-local-password'})
+            await reader.post('/api/auth/login', json={'username': 'storage-only', 'password': 'Forest8$LunarPine'})
         ).status_code == 200
         navigation = await reader.get('/api/admin/menus?navigation=true')
         assert navigation.status_code == 404, navigation.text

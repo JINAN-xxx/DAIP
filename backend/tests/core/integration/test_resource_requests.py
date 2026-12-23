@@ -590,7 +590,7 @@ async def test_file_transfer_invalidates_old_binding_even_when_acl_remains_and_o
     file = await upload(admin)
     async with c.database.sessions.begin() as session:
         third = await IdentityService().create_user(
-            session, username='transfer-target', password='platform-test-password', is_admin=False
+            session, username='transfer-target', password='Quartz7!RiverTide', is_admin=False
         )
     await grant_member(admin, grants('ai:storage', 'transfer'), username='transfer-target')
     async with account(
@@ -614,7 +614,7 @@ async def test_file_transfer_invalidates_old_binding_even_when_acl_remains_and_o
         current = (await admin.get(f'/api/files/{file["id"]}')).json()
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as third_client:
             logged_in = await third_client.post(
-                '/api/auth/login', json={'username': 'transfer-target', 'password': 'platform-test-password'}
+                '/api/auth/login', json={'username': 'transfer-target', 'password': 'Quartz7!RiverTide'}
             )
             assert logged_in.status_code == 200
             for current_owner, new_owner in ((admin, str(third.id)), (third_client, file['owner_id'])):
