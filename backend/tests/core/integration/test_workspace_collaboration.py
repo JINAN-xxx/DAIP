@@ -16,6 +16,7 @@ from daip.modules.files.public import FileInfo
 from daip.shared.principal import Principal
 from tests.core.integration.test_work_agent_execution import consume, leases_for, turn, workspace_model
 from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
+from tests.core.integration.test_work_agent_resume import continue_task
 from tests.core.integration.test_workspace_skill_execution import SLUG, install_package
 from tests.core.workspace_provider import WorkspaceProvider
 
@@ -79,15 +80,20 @@ async def test_independent_reads_overlap_and_preserve_each_source(
     task = await create_task(admin, model)
     path = f'/api/work/tasks/{task["id"]}'
     for index in (1, 2):
+        content = f'days,{index * 30}'
+        if tool == 'read_sheet':
+            # Larger than the generic 10k-character tool preview, within the reader's byte cap.
+            content = '\n'.join(f'{n},{index * 30},' + ('x' * 95 + ',') * 4 + 'END' for n in range(1, 41))
         uploaded = await admin.post(
             path + f'/files?filename=contract{index}.csv',
-            content=f'days,{index * 30}'.encode(),
+            content=content.encode(),
             headers={'Content-Type': 'application/octet-stream'},
         )
         assert uploaded.status_code == 201, uploaded.text
         task = uploaded.json()
     ids = [item['file_id'] for item in task['inputs']]
     context = app.state.container.work_agent.context
+    workspace_provider.requests.clear()
     original = context.queries.read
     entered: set[str] = set()
     both = asyncio.Event()
@@ -112,6 +118,10 @@ async def test_independent_reads_overlap_and_preserve_each_source(
             assert result['source'] == ['file:' + message['tool_call_id']]
             data = result['data']
             assert data['file_id'] == message['tool_call_id']
+            if tool == 'read_sheet':
+                assert data['next_row'] is None and 'preview' not in data
+                assert [int(row[0]) for row in data['rows']] == list(range(1, 41))
+                assert all(row[-1] == 'END' for row in data['rows'])
             values.append(
                 int(data['items'][0]['text'].split(',')[-1] if tool == 'read_document' else data['rows'][0][1])
             )
@@ -124,6 +134,7 @@ async def test_independent_reads_overlap_and_preserve_each_source(
     final = (await admin.get(path + '/runs/' + run['id'])).json()
     assert final['status'] == 'completed' and final['text'] == '相差 30 天', final
     assert entered == set(ids)
+    assert len(workspace_provider.requests) == 2
     steps = [s for s in (await admin.get(path)).json()['steps'] if s['name'] == tool]
     assert len(steps) == 2 and all(s['status'] == 'succeeded' for s in steps)
     assert max(s['created_at'] for s in steps) < min(s['updated_at'] for s in steps)
@@ -189,3 +200,71 @@ async def test_last_model_call_gets_live_budget_and_saved_output_before_final_te
     [file] = detail['artifacts']
     assert (await admin.get(path + '/artifacts/' + file['id'] + '/download')).content == content
     sandbox.collect_outputs.assert_awaited_once()
+
+
+@pytest.mark.parametrize('mode', ['model', 'tool', 'done', 'read_batch', 'mixed_batch'])
+async def test_closing_without_a_plan_and_batch_admission(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    task = await create_task(admin, model)
+    path = '/api/work/tasks/' + task['id']
+    context = app.state.container.work_agent.context
+    policy = replace(
+        context.policy, model_calls=2 if mode in {'model', 'done'} else 5, tool_calls=1 if mode != 'model' else 5
+    )
+    monkeypatch.setattr(context, 'policy', policy)
+    workspace_provider.requests.clear()
+
+    def respond(body: dict) -> dict:
+        if body.get('tools'):
+            clock = WorkspaceProvider.tool('get_current_time', {}, 'time-1')
+            if mode.endswith('_batch'):
+                extra = (
+                    WorkspaceProvider.tool('list_inputs', {}, 'list-1')
+                    if mode == 'read_batch'
+                    else WorkspaceProvider.tool(
+                        'write_todos', {'todos': [{'content': '更新', 'status': 'pending'}]}, 'write-1'
+                    )
+                )
+                clock['tool_calls'].extend(extra['tool_calls'])
+            return clock
+        if mode == 'done':
+            return {'role': 'assistant', 'content': '已完成\n时间查询结果。'}
+        if mode.endswith('_batch'):
+            # Even an incorrect model completion signal cannot hide skipped operations.
+            return {'role': 'assistant', 'content': '已完成\n仍有操作未执行。'}
+        return {'role': 'assistant', 'content': '尚未核对台账。'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    run = await turn(admin, task, '查询当前时间' if mode == 'done' else '查时间并核对台账')
+    await consume(app)
+    final = (await admin.get(path + '/runs/' + run['id'])).json()
+    detail = (await admin.get(path)).json()
+    assert final['status'] == 'completed' and final['text'], final
+    assert detail['execution_state'] == ('completed' if mode == 'done' else 'paused')
+    assert len(workspace_provider.requests) == 2
+    assert not workspace_provider.requests[-1].get('tools')
+    assert not detail['plan']
+    executed = [step['name'] for step in detail['steps'] if step['kind'] == 'tool']
+    assert executed == ([] if mode == 'mixed_batch' else ['get_current_time'])
+    if mode == 'done':
+        assert final['text'] == '时间查询结果。'
+    if mode.endswith('_batch'):
+        assert detail['steps'][-1]['result']['closing_reason'] == 'batch'
+        results = [m for m in workspace_provider.requests[-1]['messages'] if m['role'] == 'tool']
+        assert len(results) == 2
+        assert '未执行' in results[-1]['content']
+
+    if mode == 'model':
+        monkeypatch.setattr(workspace_provider, 'response', lambda _: {'role': 'assistant', 'content': '已继续核对。'})
+        await continue_task(admin, task['id'])
+        await consume(app)
+        resumed = (await admin.get(path)).json()
+        assert resumed['execution_state'] == 'completed'
+        assert len([m for m in resumed['messages'] if m['role'] == 'user']) == 1
+        assert len([s for s in resumed['steps'] if s['name'] == 'get_current_time']) == 1

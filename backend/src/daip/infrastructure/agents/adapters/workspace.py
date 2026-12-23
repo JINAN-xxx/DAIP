@@ -73,6 +73,18 @@ def _action_key(parent: str | None, call: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps({'message': parent, 'call': call}, sort_keys=True).encode()).hexdigest()
 
 
+def _skipped_tool(call: Mapping[str, Any]) -> ToolMessage:
+    return ToolMessage(
+        content=json.dumps(
+            {'success': False, 'error': {'code': 'work_batch_budget', 'message': '本批操作超过剩余额度，此项未执行。'}},
+            ensure_ascii=False,
+        ),
+        name=call['name'],
+        tool_call_id=call['id'],
+        status='error',
+    )
+
+
 ACTIVE_ACTION: ContextVar[str] = ContextVar('workspace_action', default='')
 FATAL_TOOL_ERRORS = frozenset(
     {
@@ -272,6 +284,9 @@ class _ExecutionContext:
     tool_available: ToolAvailability | None = None
     recovered_toolsets: frozenset[str] = frozenset()
     retried_unavailable_tool: bool = False
+    should_close: Callable[[], bool] | None = None
+    admit_batch: Callable[[tuple[str, ...]], int] | None = None
+    skipped_calls: frozenset[str] = frozenset()
     approval_tools: frozenset[str] = frozenset()
     approval_decisions: dict[str, ApprovalDecision] | None = None
     sandbox_decision: ApprovalDecision | None = None
@@ -388,6 +403,12 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
                     ],
                     'jump_to': 'model',
                 }
+            self.context.skipped_calls = frozenset()
+            if self.context.admit_batch is not None:
+                allowed = self.context.admit_batch(tuple(call['name'] for call in last.tool_calls))
+                if allowed == 0:
+                    return {'messages': [_skipped_tool(call) for call in last.tool_calls], 'jump_to': 'model'}
+                self.context.skipped_calls = frozenset(_action_key(last.id, call) for call in last.tool_calls[allowed:])
             active = self._active_names(state)
             actions = {
                 _action_key(last.id, call): {'name': call['name'], 'arguments': call['args']}
@@ -484,6 +505,8 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
                 self.context.schemas,
             )
         key = _action_key(parent, call)
+        if key in self.context.skipped_calls:
+            return _skipped_tool(call)
         token = ACTIVE_ACTION.set(key)
         try:
             if self.context.available_tools and call['name'] not in self._active_names(request.state) and not legacy:
@@ -591,7 +614,7 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
         _tool(
             context,
             'read_sheet',
-            '分页读取当前任务表格，公式不在此工具中计算。',
+            '按整行分页读取表格，next_row 非空时以它为 start_row 续读，公式不在此工具中计算。',
             {
                 'file_id': required_id,
                 'sheet': (str, ''),
@@ -702,6 +725,19 @@ def _summary_middleware(
     )
 
 
+def _only_first_tool_batch(messages: Sequence[BaseMessage], keep: int) -> bool:
+    # LangChain keeps the latest tool calls and their results together. With
+    # just one short user prompt before them, summarizing cannot free useful space.
+    return (
+        bool(messages[2:])
+        and isinstance(messages[0], HumanMessage)
+        and isinstance(messages[1], AIMessage)
+        and bool(messages[1].tool_calls)
+        and all(isinstance(message, ToolMessage) for message in messages[2:])
+        and _tokens(messages[:1]) <= min(keep, 1024)
+    )
+
+
 class _BudgetedSummaryMiddleware(AgentMiddleware[Any, Any, Any]):
     """Keep official summary behavior while accounting for non-message input."""
 
@@ -731,7 +767,15 @@ class _BudgetedSummaryMiddleware(AgentMiddleware[Any, Any, Any]):
             available = max(1, self.input_budget - prefix - schema - 1024)
             trigger = min(trigger, max(2, available * 7 // 10))
             keep = min(keep, max(1, trigger // 3))
-        result = await _summary_middleware(self.invoke, trigger, keep).abefore_model(state, runtime)
+        # Keep the checkpoint intact when the next request must deliver the answer.
+        closing = self.execution.context.should_close
+        result = None
+        if (closing is None or not closing()) and not _only_first_tool_batch(state['messages'], keep):
+            try:
+                result = await _summary_middleware(self.invoke, trigger, keep).abefore_model(state, runtime)
+            except AppError as error:
+                if not (closing and closing() and error.code in {'work_summary_output_limit', 'work_summary_failed'}):
+                    raise
         loaded = state.get('loaded_toolsets', {})
         recovered = self.execution.context.recovered_toolsets
         if state.get('toolsets_revision') != 1 or any(loaded.get(group) is not True for group in recovered):
@@ -854,6 +898,8 @@ class WorkspaceKernel:
         write_tool_context: ToolContextWriter | None = None,
         execution_instructions: str = '',
         tool_available: ToolAvailability | None = None,
+        should_close: Callable[[], bool] | None = None,
+        admit_batch: Callable[[tuple[str, ...]], int] | None = None,
         approval_tools: frozenset[str] = frozenset(),
         approval_decisions: dict[str, ApprovalDecision] | None = None,
         user_answer: dict[str, object] | None = None,
@@ -867,6 +913,8 @@ class WorkspaceKernel:
         )
         context.execution_instructions = execution_instructions
         context.tool_available = tool_available
+        context.should_close = should_close
+        context.admit_batch = admit_batch
         # A question can interrupt a turn whose sandbox decision was already applied.
         context.approval_tools = (
             approval_tools - WORK_SANDBOX_APPROVAL_TOOLS

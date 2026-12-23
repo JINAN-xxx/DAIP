@@ -611,14 +611,25 @@ class WorkspaceTools:
     def _shown(self, name: str, result: dict[str, object], action_id: str) -> dict[str, object]:
         if name == 'load_skill' and isinstance(data := result.get('data'), dict):
             result = {**result, 'data': {k: v for k, v in data.items() if k != 'instructions'}}
-        shown = self._present(result, action_id, document=name == 'read_document')
+        shown = self._present(result, action_id, document=name in {'read_document', 'read_sheet'})
         if name in READ_TOOLS and 'source' in result:
             shown = {**shown, 'source': result['source']}
-            if self._read_share is not None and tool_result_tokens(shown) > self._read_share:
+            allowance = self._read_share
+            if name == 'read_sheet' and allowance is None:
+                allowance = self.progress.tool_result_tokens
+            if allowance is not None and tool_result_tokens(shown) > allowance:
                 shown = {
                     'success': True,
                     'source': result['source'],
-                    'data': {'full_message_id': action_id, 'read_more': '使用 read_history 分页读取该文件的结果'},
+                    'data': {
+                        'full_message_id': action_id,
+                        'read_more': '使用 read_history 分页读取该文件的结果',
+                        **(
+                            {'next_row': result['data'].get('next_row')}
+                            if name == 'read_sheet' and isinstance(result.get('data'), dict)
+                            else {}
+                        ),
+                    },
                 }
         self.progress.tool_result_tokens = max(0, self.progress.tool_result_tokens - tool_result_tokens(shown))
         return shown
@@ -786,14 +797,34 @@ class WorkspaceTools:
             start_row=int(cast('int', arguments.get('start_row', 1))),
             limit=int(cast('int', arguments.get('limit', 40))),
         )
-        result = self._file_result(info, path, data)
+        # The reader already bounds serialized bytes. Keep the largest whole-row
+        # prefix that fits this call instead of slicing a second JSON preview.
+        budget = self._read_share or self.progress.tool_result_tokens
         rows = data.get('rows')
-        if self._read_share and isinstance(rows, list):
-            while len(rows) > 1 and tool_result_tokens(result) > self._read_share:
-                rows = rows[: len(rows) // 2]
-                data = {**data, 'rows': rows, 'next_row': int(cast('int', arguments.get('start_row', 1))) + len(rows)}
-                result = self._file_result(info, path, data)
-        return result
+        if not isinstance(rows, list):
+            return self._file_result(info, path, data)
+        start = int(cast('int', arguments.get('start_row', 1)))
+
+        def page(count: int) -> dict[str, object]:
+            values = {**data, 'read_mode': 'budgeted'}
+            if count < len(rows):
+                values.update(rows=rows[:count], next_row=start + count)
+            return self._file_result(info, path, values)
+
+        full = page(len(rows))
+        if tool_result_tokens(full) <= budget:
+            return full
+        low, high = 1, len(rows) - 1
+        fitted = None
+        while low <= high:
+            middle = (low + high) // 2
+            candidate = page(middle)
+            if tool_result_tokens(candidate) <= budget:
+                fitted, low = candidate, middle + 1
+            else:
+                high = middle - 1
+        # Keep a very wide first row in the step for read_history, not a fragment.
+        return fitted if fitted is not None else page(1)
 
     @staticmethod
     def _skill_root(skill: SkillRevisionValue) -> str:

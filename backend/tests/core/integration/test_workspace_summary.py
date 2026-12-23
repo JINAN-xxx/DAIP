@@ -86,9 +86,9 @@ class ReportResponder:
         return {'role': 'assistant', 'content': '报告阅读完成：' + '、'.join(MARKERS)}
 
 
-async def report_task(admin: httpx.AsyncClient, model_id: str) -> dict[str, object]:
+async def report_task(admin: httpx.AsyncClient, model_id: str, *, paragraphs_count: int = 164) -> dict[str, object]:
     paragraphs = []
-    for index in range(164):
+    for index in range(paragraphs_count):
         marker = {0: MARKERS[0], 60: MARKERS[1], 115: MARKERS[2]}.get(index, '')
         paragraphs.append(
             '<w:p><w:r><w:t>' + f'第{index + 1}段 {marker} ' + '研究内容与验证依据。' * 12 + '</w:t></w:r></w:p>'
@@ -258,3 +258,41 @@ async def test_legacy_poisoned_checkpoint_recovers_report_without_replaying_conf
     )
     assert reads and all(count == 1 for count in reads.values()), reads
     assert (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{run["id"]}')).json()['status'] == 'failed'
+
+
+@pytest.mark.parametrize('capacity', [4, 5, 6, 16])
+async def test_report_reserves_last_call_for_visible_delivery(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    capacity: int,
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    task = await report_task(admin, model, paragraphs_count=560)
+    context = app.state.container.work_agent.context
+    monkeypatch.setattr(context, 'policy', replace(context.policy, model_calls=capacity))
+    responder = ReportResponder()
+
+    def respond(body: dict) -> dict:
+        if capacity == 5 and body['messages'][0]['content'].startswith('用中文压缩历史'):
+            return {'role': 'assistant', 'content': TRUNCATED_SUMMARY, '_finish_reason': 'length'}
+        if not body.get('tools') and not body['messages'][0]['content'].startswith('用中文压缩历史'):
+            return {'role': 'assistant', 'content': '待继续\n已阅读部分章节，剩余章节待核对。'}
+        return responder(body)
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    run = await turn(admin, task, '阅读完整报告')
+    await consume(app, seconds=60)
+    path = '/api/work/tasks/' + task['id']
+    final = (await admin.get(path + '/runs/' + run['id'])).json()
+    detail = (await admin.get(path)).json()
+    assert final['text'] == '已阅读部分章节，剩余章节待核对。', final
+    assert detail['execution_state'] == 'paused'
+    steps = [step for step in detail['steps'] if step['kind'] == 'model']
+    assert len(steps) == capacity and steps[-1]['name'] == 'agent'
+    assert steps[-1]['result']['closing_reason'] == 'model'
+
+    if capacity == 5:
+        assert [s['name'] for s in steps][-2:] == ['summary', 'agent']
+        assert steps[-2]['status'] == 'failed'

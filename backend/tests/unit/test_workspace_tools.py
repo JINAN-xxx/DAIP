@@ -746,3 +746,37 @@ def test_parallel_read_budget_is_shared_and_source_survives_a_large_preview() ->
     assert tools._read_share is None
     tools.prepare_reads((calls[0], ModelToolCall(id='write', name='write_file')))
     assert tools._read_share is None
+
+
+@pytest.mark.parametrize('allowance', [1600, 32768])
+async def test_wide_sheet_keeps_rows_and_continuation_under_shared_budget(allowance: int) -> None:
+    tools = make_tools()
+    file_id = uuid4()
+    info = SimpleNamespace(id=file_id, original_filename='ledger.csv')
+    rows = [[i, *(['x' * 95] * 4)] for i in range(1, 41)]
+
+    def read(*args: object, start_row: int, limit: int, **kwargs: object) -> dict:
+        page = rows[start_row - 1 : start_row - 1 + limit]
+        return {
+            'start_row': start_row,
+            'rows': page,
+            'next_row': start_row + len(page) if start_row + len(page) <= len(rows) else None,
+        }
+
+    tools.context.reader = SimpleNamespace(read_sheet=read)
+    seen: list[list[object]] = []
+    with patch.object(tools, '_file', AsyncMock(return_value=(info, b'', 'inputs/ledger.csv'))):
+        while len(seen) < len(rows):
+            tools.progress.tool_result_tokens = allowance * 2
+            tools._read_share = allowance
+            page = await tools._read_sheet({'file_id': str(file_id), 'start_row': len(seen) + 1})
+            shown = tools._shown('read_sheet', page, 'ledger')
+            assert shown['source'] == ['file:' + str(file_id)]
+            data = shown['data']
+            assert isinstance(data, dict) and data['rows'] and 'preview' not in data
+            seen.extend(data['rows'])
+            assert data['next_row'] == (len(seen) + 1 if len(seen) < len(rows) else None)
+            assert tools.progress.tool_result_tokens >= allowance
+            if allowance == 32768:
+                assert len(seen) == len(rows)
+    assert seen == rows

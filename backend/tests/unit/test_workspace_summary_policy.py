@@ -185,3 +185,17 @@ def test_explicit_summary_input_budget_is_enforced_before_model_admission() -> N
 )
 def test_placeholder_summaries_are_invalid(text: str) -> None:
     assert not valid_work_summary(text)
+
+
+def test_closing_context_overflow_preserves_verified_handoff() -> None:
+    policy = WorkspacePolicy(model_calls=2, input_tokens=512)
+    executor = WorkAgentExecutor(SimpleNamespace(context=SimpleNamespace(policy=policy)))
+    binding = ModelBinding(model_id=uuid4(), connection_id=uuid4(), upstream_model='fixture', max_output_tokens=1024)
+    claim = ClaimedRun(uuid4(), 'work_agent', uuid4(), uuid4(), uuid4(), {'binding': binding.model_dump(mode='json')})
+    progress = ExecutionProgress(
+        model_calls=1, published=('汇总表.csv',), plan=({'content': '制作图表', 'status': 'pending'},)
+    )
+    with pytest.raises(AppError) as caught:
+        executor._model_request(claim, progress, (AgentModelMessage(role='user', content='甲' * 3000),), (), 'agent')
+    assert caught.value.code == 'work_budget_exhausted'
+    assert '汇总表.csv' in progress.text and '制作图表' in progress.text

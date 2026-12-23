@@ -23,6 +23,7 @@ const reason = computed(() => {
   const last = [...props.steps]
     .reverse()
     .find((step) => step.kind === 'model' && step.runId === reply.value?.runId)
+  if (last?.result?.closing_reason === 'batch') return '剩余工具次数不足，部分操作尚未执行。'
   if (last?.result?.closing_reason === 'model') return '本轮模型调用次数已用完。'
   if (last?.result?.closing_reason === 'tool') return '本轮工具调用次数已用完。'
   if (last?.result?.closing_reason === 'time') return '本轮执行时间即将用完，已提前整理结果。'

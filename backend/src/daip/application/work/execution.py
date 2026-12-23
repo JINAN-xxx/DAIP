@@ -15,7 +15,7 @@ from daip.application.execution.timeouts import MODEL_TIMEOUT_CODES, remaining_s
 from daip.application.work.context import WORKSPACE_TIMEZONE, WorkspacePolicy
 from daip.application.work.document_budget import context_tokens, document_allowance, model_transcript
 from daip.application.work.snapshots import fingerprint, skill_selection
-from daip.application.work.tools import WorkspaceTools
+from daip.application.work.tools import READ_TOOLS, WorkspaceTools
 from daip.modules.models.public import (
     AgentModelMessage,
     ModelBinding,
@@ -101,6 +101,29 @@ class ExecutionProgress:
     approval: ToolApproval | None = None
     question: QuestionPause | None = None
     published: tuple[str, ...] = ()
+    batch_limited: bool = False
+    delivery: str | None = None
+
+    def admit_batch(self, policy: WorkspacePolicy, names: tuple[str, ...]) -> int:
+        available = max(0, policy.tool_calls - self.tool_calls)
+        if len(names) <= available:
+            return len(names)
+        self.batch_limited = True
+        # Only independent, read-only tools can safely run a prefix of this batch.
+        if all(name in READ_TOOLS or name in {'get_current_time', 'list_inputs', 'read_history'} for name in names):
+            return available
+        return 0
+
+    def handoff(self) -> str:
+        done = [str(item['content']) for item in self.plan if item.get('status') == 'completed']
+        pending = [str(item['content']) for item in self.plan if item.get('status') != 'completed']
+        parts = ['本轮已暂停，执行记录已保留。']
+        if done:
+            parts.append('已完成：' + '、'.join(done[:5]))
+        if self.published:
+            parts.append('已保存：' + '、'.join(self.published[:10]))
+        parts.append('下一步：' + pending[0] if pending else '可继续执行以核对剩余工作。')
+        return '\n\n'.join(parts)
 
     def remaining(self, policy: WorkspacePolicy) -> tuple[int, int, int]:
         seconds = int((self.deadline - utcnow()).total_seconds()) if self.deadline else policy.run_seconds
@@ -112,6 +135,8 @@ class ExecutionProgress:
 
     def closing_reason(self, policy: WorkspacePolicy) -> str | None:
         models, tools, seconds = self.remaining(policy)
+        if self.batch_limited:
+            return 'batch'
         if models <= 1:
             return 'model'
         if tools == 0:
@@ -124,12 +149,29 @@ class ExecutionProgress:
         if purpose == 'summary':
             return note + '仅压缩任务事实，不把预算写入摘要。'
         if self.closing_reason(policy):
-            note += '本次直接交付已确认的结果，说明未完成事项和下一步，不再发起工具调用。'
+            note += (
+                '本次直接交付已确认的结果，不再调用工具。首行只能写“已完成”或“待继续”，第二行起写给用户的正文。'
+                '仅当所有要求均已满足时写“已完成”，否则写“待继续”并说明已完成事项、缺口和下一步。'
+            )
+            if self.batch_limited:
+                note += '本批有操作因额度不足未执行，必须标记待继续。'
         elif min(models, tools) <= WARN_CALLS or seconds <= WARN_SECONDS:
             note += '接近上限，先保存并发布可用成果，留出一次模型调用汇报结果。'
         if self.published:
             note += '已登记的成果文件：' + json.dumps(self.published[:10], ensure_ascii=False)
         return note
+
+
+DELIVERY_LABELS = {'已完成': 'complete', '待继续': 'partial'}
+
+
+def _delivery(text: str) -> tuple[str, str]:
+    """Strip only an exact control line on a budget-closing response."""
+    first, _, body = text.partition('\n')
+    status = DELIVERY_LABELS.get(first.strip())
+    if status is None:
+        return 'unknown', text
+    return status, body.lstrip()
 
 
 def _model_completed(result: RunSnapshot, purpose: str) -> bool:
@@ -187,9 +229,12 @@ class WorkAgentExecutor:
                 'work_summary_context_unavailable',
             }
             status, progress.state = ('interrupted', 'paused') if paused else ('failed', 'failed')
+            if failure.code == 'work_budget_exhausted' and not progress.text:
+                progress.text = progress.handoff()
             error = RunError(code=failure.code, message=failure.message[:300])
         except TimeoutError:
             status, progress.state = 'interrupted', 'paused'
+            progress.text = progress.text or progress.handoff()
             error = RunError(code='work_budget_exhausted', message='本轮执行时间已到，已保存的成果可继续使用')
         except Exception as failure:
             logger.error('Workspace execution failed run_id=%s error_type=%s', claim.id, type(failure).__name__)
@@ -330,6 +375,7 @@ class WorkAgentExecutor:
                 if (
                     purpose != 'summary'
                     or error.code != SUMMARY_OUTPUT_LIMIT
+                    or progress.closing_reason(self.context.policy) is not None
                     or progress.summary_output_tokens >= summary.output_tokens
                 ):
                     raise
@@ -371,6 +417,8 @@ class WorkAgentExecutor:
                     and self.context.web_search.available,
                     invoke_model=invoke,
                     invoke_tool=tools.invoke,
+                    should_close=lambda: progress.closing_reason(self.context.policy) is not None,
+                    admit_batch=lambda names: progress.admit_batch(self.context.policy, names),
                     write_progress=progress_writer,
                     write_checkpoint=checkpoint_writer,
                     input_budget=input_budget,
@@ -409,13 +457,17 @@ class WorkAgentExecutor:
                 progress.text = storage_text(outcome.text)
                 return
             await tools.finalize_outputs()
-            progress.state = (
-                'waiting_input'
-                if outcome.waiting_input
-                else 'paused'
-                if any(item.get('status') != 'completed' for item in outcome.plan)
-                else 'completed'
-            )
+            if outcome.waiting_input:
+                progress.state = 'waiting_input'
+            elif (
+                progress.batch_limited
+                or progress.delivery == 'partial'
+                or (progress.delivery == 'unknown' and not outcome.plan)
+                or any(item.get('status') != 'completed' for item in outcome.plan)
+            ):
+                progress.state = 'paused'
+            else:
+                progress.state = 'completed'
             if tools.blocking:
                 progress.state = 'failed'
                 raise AppError('work_tool_failed', '最后的文件处理仍未成功，请查看执行记录后继续', 409)
@@ -463,6 +515,9 @@ class WorkAgentExecutor:
                     '待整理资料超过摘要输入预算，原始资料和执行记录已保留，请调整摘要预算或拆分资料后继续',
                     422,
                 )
+            if progress.closing_reason(self.context.policy):
+                progress.text = progress.handoff()
+                raise AppError('work_budget_exhausted', '剩余上下文不足以生成完整答复，已保留执行记录。', 409)
             raise AppError('work_context_too_long', '当前资料和历史超过模型输入容量，请精简资料后继续', 422)
         return ModelRequest(
             binding=binding,
@@ -541,6 +596,7 @@ class WorkAgentExecutor:
         child: RunSnapshot,
         *,
         project_text: bool,
+        closing: bool = False,
     ) -> RunSnapshot:
         execution: asyncio.Future[None] | None = (
             asyncio.ensure_future(self.context.model_executor(child.id)) if self.context.model_executor else None
@@ -551,9 +607,16 @@ class WorkAgentExecutor:
             while True:
                 async with self.context.database.sessions() as session:
                     result = await self.context.runs.snapshot(session, child.id, claim.owner_id)
-                if project_text and result.text and result.text != progress.text:
-                    progress.text = result.text
-                    await self._project(claim, progress)
+                if project_text and result.text:
+                    visible = result.text
+                    if closing:
+                        pending = '\n' not in visible and any(
+                            label.startswith(visible.strip()) for label in DELIVERY_LABELS
+                        )
+                        visible = '' if pending else _delivery(visible)[1]
+                    if visible and visible != progress.text:
+                        progress.text = visible
+                        await self._project(claim, progress)
                 if result.status in TERMINAL_STATUSES:
                     break
                 delay = min(0.2, delay * 2) if result.revision == revision else 0.05
@@ -589,8 +652,9 @@ class WorkAgentExecutor:
         closing = progress.closing_reason(self.context.policy) if purpose == 'agent' and not request.tools else None
         child, action_key = await self._admit_model(claim, progress, request, key, purpose)
         await self._project(claim, progress)
-        result = await self._wait_model(claim, progress, child, project_text=project_text)
+        result = await self._wait_model(claim, progress, child, project_text=project_text, closing=bool(closing))
         okay = _model_completed(result, purpose)
+        turn = self._turn(result, progress, bool(closing)) if okay else None
         truncated_summary = purpose == 'summary' and result.status == 'completed' and result.finish_reason == 'length'
         invalid_summary = (
             purpose == 'summary' and result.status == 'completed' and result.finish_reason == 'stop' and not okay
@@ -617,7 +681,7 @@ class WorkAgentExecutor:
                 details={'run_id': str(child.id)},
                 result={
                     'usage': result.usage.model_dump(mode='json'),
-                    **({'closing_reason': closing} if closing else {}),
+                    **({'closing_reason': closing, 'delivery': progress.delivery} if closing else {}),
                 },
             )
         if not okay:
@@ -632,7 +696,7 @@ class WorkAgentExecutor:
                     'work_summary_failed', '任务历史摘要未能有效生成，原始资料和执行记录已保留，可以继续任务', 502
                 )
             if purpose != 'summary' and result.text and not progress.text:
-                progress.text = result.text
+                progress.text = _delivery(result.text)[1] if closing else result.text
             if result.error and result.error.code in MODEL_TIMEOUT_CODES:
                 raise AppError(result.error.code, result.error.message, 504)
             if result.error and result.error.code == 'provider_tool_unavailable':
@@ -640,22 +704,32 @@ class WorkAgentExecutor:
             raise AppError(
                 'work_model_failed', result.error.message if result.error else '模型调用未完成，已有步骤保留', 502
             )
+        assert turn is not None
+        return turn
+
+    @staticmethod
+    def _turn(result: RunSnapshot, progress: ExecutionProgress, closing: bool) -> ModelTurn:
         encoded = (result.result or {}).get('agent_message_json')
         if isinstance(encoded, str):
             message = AgentModelMessage.model_validate_json(encoded)
-            return ModelTurn(
-                result.id, message.content, message.tool_calls, message.reasoning_content, closing=closing is not None
+            content, calls, reasoning = message.content, message.tool_calls, message.reasoning_content
+        else:
+            raw_calls = (result.result or {}).get('tool_calls', [])
+            if not isinstance(raw_calls, list):
+                raise AppError('work_model_invalid', '模型工具调用格式无效', 502)
+            content, calls, reasoning = (
+                result.text,
+                tuple(ModelToolCall.model_validate(call) for call in raw_calls),
+                result.reasoning,
             )
-        calls = (result.result or {}).get('tool_calls', [])
-        if not isinstance(calls, list):
-            raise AppError('work_model_invalid', '模型工具调用格式无效', 502)
-        return ModelTurn(
-            result.id,
-            result.text,
-            tuple(ModelToolCall.model_validate(call) for call in calls),
-            result.reasoning,
-            closing=closing is not None,
-        )
+        if closing:
+            progress.delivery, content = _delivery(content)
+            if progress.batch_limited or any(item.get('status') != 'completed' for item in progress.plan):
+                progress.delivery = 'partial'
+            if not content.strip():
+                progress.delivery = 'partial'
+                content = progress.handoff()
+        return ModelTurn(result.id, content, calls, reasoning, closing=bool(closing))
 
     async def _finish(
         self, claim: ClaimedRun, progress: ExecutionProgress, status: RunStatus, error: RunError | None

@@ -81,6 +81,8 @@ class WorkspaceAgentKernel(Protocol):
         write_tool_context: ToolContextWriter | None = None,
         execution_instructions: str = '',
         tool_available: ToolAvailability | None = None,
+        should_close: Callable[[], bool] | None = None,
+        admit_batch: Callable[[tuple[str, ...]], int] | None = None,
         approval_tools: frozenset[str] = frozenset(),
         approval_decisions: dict[str, ApprovalDecision] | None = None,
         user_answer: dict[str, object] | None = None,

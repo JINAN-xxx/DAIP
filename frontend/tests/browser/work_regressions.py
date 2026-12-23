@@ -1293,6 +1293,28 @@ class WorkUIRegressions(DeveloperBoundary):
         self.assertTrue(self.runs[0]['resume'])
         self.assertEqual(self.runs[0]['message'],'')
 
+    async def test_budget_partial_without_plan_survives_refresh_and_resumes_once(self):
+        self.run.update(status='completed', text='时间已确认，台账待核对。')
+        body = {'client_request_id': 'partial', 'message': '查时间并核对台账'}
+        self.task.update(execution_state='paused', plan=[], steps=[{
+            'id': 'step-close', 'run_id': self.run['id'], 'action_id': 'closing',
+            'kind': 'model', 'name': 'agent', 'status': 'succeeded', 'summary': '模型调用完成',
+            'details': {}, 'result': {'closing_reason': 'batch', 'delivery': 'partial'},
+            'created_at': STAMP, 'updated_at': STAMP,
+        }])
+        self.task['messages'] = [self.message('user', body), self.message('assistant', body, self.run)]
+        await self.open_task()
+        await self.page.reload()
+        card = self.page.get_by_role('region', name='任务暂停摘要')
+        await expect(card.get_by_text('剩余工具次数不足，部分操作尚未执行。')).to_be_visible()
+        await expect(self.page.get_by_text(self.run['text'], exact=True)).to_be_visible()
+        self.run.update(text='台账核对完成。')
+        await card.get_by_role('button', name='继续执行').click()
+        await expect(card).to_be_hidden()
+        self.assertEqual(len(self.runs), 1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['message'], '')
+
     async def test_budget_pause_has_accessible_continue_without_duplicate_user_question(self):
         self.run.update(status='interrupted',error={'code':'work_budget_exhausted','message':'本轮预算已用完'})
         body={'client_request_id':'original','message':'完成原始目标'}
