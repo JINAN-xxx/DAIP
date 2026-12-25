@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 from dataclasses import replace
+from decimal import Decimal
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
@@ -18,6 +19,7 @@ from tests.core.integration.test_work_agent_execution import consume, leases_for
 from tests.core.integration.test_work_agent_execution import workspace_provider as workspace_provider  # noqa: PLC0414
 from tests.core.integration.test_work_agent_resume import continue_task
 from tests.core.integration.test_workspace_skill_execution import SLUG, install_package
+from tests.core.permission_support import account, grants
 from tests.core.workspace_provider import WorkspaceProvider
 
 
@@ -268,3 +270,64 @@ async def test_closing_without_a_plan_and_batch_admission(
         assert resumed['execution_state'] == 'completed'
         assert len([m for m in resumed['messages'] if m['role'] == 'user']) == 1
         assert len([s for s in resumed['steps'] if s['name'] == 'get_current_time']) == 1
+
+
+@pytest.mark.parametrize('after_tool', [False, True], ids=['zero-balance', 'insufficient-mid-turn'])
+async def test_member_can_resume_after_credits_are_granted(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    after_tool: bool,
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    price = await admin.post(
+        f'/api/billing/models/{model}/rates',
+        json={'billing_mode': 'token', 'output_points': '1', 'client_request_id': uuid4().hex},
+    )
+    assert price.status_code == 201, price.text
+
+    def respond(body: dict) -> dict:
+        if after_tool and not any(m['role'] == 'tool' for m in body['messages']):
+            return WorkspaceProvider.tool('get_current_time', {}, 'check-time')
+        return {'role': 'assistant', 'content': '任务已完成'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    workspace_provider.requests.clear()
+    async with account(admin, app, *grants('platform:work', 'create', 'use', 'update')) as (client, _, user):
+
+        async def grant(points: str) -> None:
+            response = await admin.post(
+                f'/api/billing/accounts/{user["id"]}/adjust',
+                json={'kind': 'grant', 'points': points, 'reason': '任务续跑测试', 'client_request_id': uuid4().hex},
+            )
+            assert response.status_code == 200, response.text
+
+        if after_tool:
+            # Only enough for the first reservation of 4096 output tokens.
+            await grant('0.004096')
+        task = await create_task(client, model)
+        path = '/api/work/tasks/' + task['id']
+        run = await turn(client, task, '核对当前时间')
+        await consume(app)
+        stopped = (await client.get(path + '/runs/' + run['id'])).json()
+        assert stopped['error']['code'] == 'credits_insufficient', stopped
+        assert stopped['status'] == 'interrupted'
+        assert (await client.get(path)).json()['execution_state'] == 'paused'
+        assert len(workspace_provider.requests) == int(after_tool)
+        balance = (await client.get('/api/billing/me')).json()
+        assert Decimal(balance['reserved_points']) == 0
+        assert Decimal(balance['used_points']) == (Decimal('0.000003') if after_tool else 0)
+
+        await grant('1')
+        await continue_task(client, task['id'])
+        await consume(app)
+        detail = (await client.get(path)).json()
+        assert detail['execution_state'] == 'completed', detail['execution_state']
+        assert detail['messages'][-1]['content'] == '任务已完成'
+        assert [m['content'] for m in detail['messages'] if m['role'] == 'user'] == ['核对当前时间']
+        assert len([s for s in detail['steps'] if s['name'] == 'get_current_time']) == int(after_tool)
+        assert len(workspace_provider.requests) == 1 + int(after_tool)
+        balance = (await client.get('/api/billing/me')).json()
+        assert Decimal(balance['reserved_points']) == 0
+        assert Decimal(balance['used_points']) == Decimal('0.000003') * len(workspace_provider.requests)

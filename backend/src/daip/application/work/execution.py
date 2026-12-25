@@ -16,6 +16,7 @@ from daip.application.work.context import WORKSPACE_TIMEZONE, WorkspacePolicy
 from daip.application.work.document_budget import context_tokens, document_allowance, model_transcript
 from daip.application.work.snapshots import fingerprint, skill_selection
 from daip.application.work.tools import READ_TOOLS, WorkspaceTools
+from daip.modules.billing.public import CREDITS_INSUFFICIENT
 from daip.modules.models.public import (
     AgentModelMessage,
     ModelBinding,
@@ -221,6 +222,7 @@ class WorkAgentExecutor:
                 'work_budget_exhausted',
                 'work_execution_uncertain',
                 'work_step_uncertain',
+                CREDITS_INSUFFICIENT,
                 'credit_insufficient',
                 'insufficient_credits',
                 'work_summary_failed',

@@ -32,7 +32,7 @@ from daip.modules.billing.ports import UsageFactsPort
 from daip.modules.billing.pricing import reserved_cost
 from daip.modules.billing.queries import CreditQueries
 from daip.modules.billing.rates import CreditRates
-from daip.modules.billing.service import CreditService
+from daip.modules.billing.service import CREDITS_INSUFFICIENT, CreditService
 from daip.modules.billing.tokens import TokenManagementService
 from daip.modules.billing.trace import BillingTraceQueries
 from daip.modules.billing.trace_contracts import BillingTrace, InvocationDetail, InvocationReference
@@ -40,6 +40,7 @@ from daip.modules.billing.usage import UsageService
 from daip.modules.billing.workbench import WorkbenchBilling
 
 __all__ = [
+    'CREDITS_INSUFFICIENT',
     'ApplicationGovernanceUsage',
     'ApplicationUsage',
     'BillingTrace',

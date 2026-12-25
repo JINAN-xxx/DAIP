@@ -33,8 +33,12 @@ const nextStep = computed(() => {
   const code = reply.value?.errorSnapshot?.code
   if (code === 'work_execution_uncertain' || code === 'work_step_uncertain')
     return '先核对执行记录与已有成果，再决定是否继续。'
-  if (code === 'credit_insufficient' || code === 'insufficient_credits')
-    return '请先补充可用额度，再继续任务。'
+  if (
+    code === 'credits_insufficient' ||
+    code === 'credit_insufficient' ||
+    code === 'insufficient_credits'
+  )
+    return '请联系管理员补充积分，再点击“继续执行”。'
   return (
     remaining.value.find((item) => item.status === 'in_progress')?.content ??
     remaining.value[0]?.content ??

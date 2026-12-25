@@ -1315,6 +1315,25 @@ class WorkUIRegressions(DeveloperBoundary):
         self.assertTrue(self.runs[0]['resume'])
         self.assertEqual(self.runs[0]['message'], '')
 
+    async def test_insufficient_credits_pause_survives_refresh_and_continues_original_goal(self):
+        self.run.update(status='interrupted', text='', error={
+            'code': 'credits_insufficient', 'message': '可用积分不足'})
+        body = {'client_request_id': 'credit-pause', 'message': '核对台账'}
+        self.task.update(execution_state='paused', messages=[
+            self.message('user', body), self.message('assistant', body, self.run)])
+        await self.open_task()
+        await self.page.reload()
+        card = self.page.get_by_role('region', name='任务暂停摘要')
+        await expect(card.get_by_text('可用积分不足', exact=True)).to_be_visible()
+        await expect(card.get_by_text('请联系管理员补充积分，再点击“继续执行”。')).to_be_visible()
+        self.run.update(status='completed', text='台账已核对。', error=None)
+        await card.get_by_role('button', name='继续执行').click()
+        await expect(card).to_be_hidden()
+        await expect(self.page.get_by_text('台账已核对。', exact=True)).to_be_visible()
+        self.assertEqual(len(self.runs), 1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['message'], '')
+
     async def test_budget_pause_has_accessible_continue_without_duplicate_user_question(self):
         self.run.update(status='interrupted',error={'code':'work_budget_exhausted','message':'本轮预算已用完'})
         body={'client_request_id':'original','message':'完成原始目标'}

@@ -447,6 +447,30 @@ async def test_migration_adds_zero_default_credit_scheme_without_changing_old_un
         assert await session.scalar(text('SELECT tokens FROM developer_minute_buckets')) == 78
 
 
+@pytest.mark.parametrize('phase', ['preflight', 'reserve'])
+async def test_paid_zero_estimate_still_requires_available_credit(credit_env: tuple[Any, ...], phase: str) -> None:
+    factory, service, c, actor, user, model, key, _ = credit_env
+    async with factory.begin() as session:
+        # Cache usage is reported only after generation, so both estimates are zero.
+        await service.rates.create(
+            session,
+            actor,
+            model,
+            c.CreditRateCreate(billing_mode='token', cache_points='1', client_request_id='cache-only'),
+            model_type='chat',
+        )
+    with pytest.raises(AppError) as rejected:
+        if phase == 'preflight':
+            async with factory.begin() as session:
+                await service.preflight(
+                    session, user_id=user, model_id=model, key_id=key, key_limit=None, input_tokens=1000
+                )
+        else:
+            await reserve(credit_env)
+    assert rejected.value.code == 'credits_insufficient'
+    assert rejected.value.status_code == 429
+
+
 async def test_unpriced_models_fail_and_explicit_free_models_use_zero_balance(credit_env: tuple[Any, ...]) -> None:
     factory, service, c, actor, user, model, *_ = credit_env
     with pytest.raises(AppError) as missing:
