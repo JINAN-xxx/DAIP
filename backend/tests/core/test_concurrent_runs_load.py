@@ -24,7 +24,7 @@ from daip.bootstrap.settings import Settings
 from daip.runtime.contracts import TERMINAL_STATUSES
 from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
-from tests.core.permission_support import grants
+from tests.core.permission_support import generate_account_password, grants
 from tests.core.workspace_provider import WorkspaceProvider
 
 pytestmark = pytest.mark.skipif(os.getenv('ZHIHENG_LOAD_TEST') != '1', reason='Opt-in isolated load test')
@@ -76,7 +76,7 @@ async def _users(
     users = []
     for index in range(50):
         username = f'loadtest-{index + 1:03d}'
-        password = uuid4().hex
+        password = generate_account_password(username)
         created = await admin.post(
             '/api/admin/users', json={'username': username, 'password': password, 'role_ids': [role.json()['id']]}
         )
@@ -193,9 +193,7 @@ async def test_50_users(  # noqa: PLR0915 - keep the HTTP server, worker and cli
                         pytest.fail('HTTP server terminated during startup')
                     await asyncio.sleep(0.02)
                 (
-                    await admin.post(
-                        '/api/auth/login', json={'username': 'admin', 'password': 'platform-test-password'}
-                    )
+                    await admin.post('/api/auth/login', json={'username': 'admin', 'password': 'Quartz7!RiverTide'})
                 ).raise_for_status()
                 connection = await admin.post(
                     '/api/models/connections',

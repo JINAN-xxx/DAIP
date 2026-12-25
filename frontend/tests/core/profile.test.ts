@@ -70,18 +70,17 @@ void test('password confirmation and length are checked without trimming passwor
   assert.deepEqual(
     validatePasswordDraft({
       current_password: 'old',
-      new_password: '🔐'.repeat(12),
-      confirmation: '🔐'.repeat(12)
+      new_password: ' R7!m青岚落叶湖泊山谷 ',
+      confirmation: ' R7!m青岚落叶湖泊山谷 '
     }),
     {}
   )
-  assert.deepEqual(
+  assert.ok(
     validatePasswordDraft({
       current_password: 'old',
       new_password: ' '.repeat(12),
       confirmation: ' '.repeat(12)
-    }),
-    {}
+    }).new_password
   )
   assert.ok(
     validatePasswordDraft({

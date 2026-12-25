@@ -61,7 +61,7 @@ async def test_model_connection_encrypts_secrets(
 
 
 async def test_member_cannot_create_model_connections(client: httpx.AsyncClient) -> None:
-    await client.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+    await client.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
     response = await client.post(
         '/api/models/connections', json={'name': 'Forbidden', 'base_url': 'https://example.com/v1', 'api_key': 'secret'}
     )

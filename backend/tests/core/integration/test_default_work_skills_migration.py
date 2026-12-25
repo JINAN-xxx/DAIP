@@ -24,8 +24,8 @@ async def test_upgrade_adds_personal_copies_and_keeps_existing_skill_state(setti
     existing = {}
     try:
         async with factory.begin() as session:
-            owner = await identity.create_user(session, username='before-upgrade', password='platform-test-password')
-            other = await identity.create_user(session, username='without-skills', password='platform-test-password')
+            owner = await identity.create_user(session, username='before-upgrade', password='Quartz7!RiverTide')
+            other = await identity.create_user(session, username='without-skills', password='Quartz7!RiverTide')
             for slug, deleted in [('meeting-minutes', False), ('writing-polish', True)]:
                 payload = markdown(slug, 'Existing personal instructions')
                 parsed = SkillPackageParser().parse(payload, filename='SKILL.md')

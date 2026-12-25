@@ -52,7 +52,7 @@ async def test_unanswered_terminal_question_can_regenerate_without_duplicate_que
     assert len(history) == 1 and history[0]['role'] == 'user'
     endpoint = f'/api/chat/conversations/{conversation_id}/messages/{history[0]["id"]}/regenerate'
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.post(endpoint, json={'client_request_id': str(uuid4())})).status_code == 404
     key = str(uuid4())
     accepted = await admin.post(endpoint, json={'client_request_id': key})
@@ -192,7 +192,7 @@ async def test_regeneration_requires_owner_and_unarchived_conversation(
     conversation_id, original = await completed_round(admin, app, model_id)
     endpoint = f'/api/chat/conversations/{conversation_id}/messages/{original[-1]["id"]}/regenerate'
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.post(endpoint, json={'client_request_id': str(uuid4())})).status_code == 404
     archived = await admin.patch(
         f'/api/chat/conversations/{conversation_id}', json={'expected_version': 1, 'archived': True}
@@ -223,7 +223,7 @@ async def test_archived_conversation_replays_admitted_regeneration_but_not_new_r
     new_request = await admin.post(endpoint, json={'client_request_id': str(uuid4())})
     assert new_request.status_code == 409 and new_request.json()['error']['code'] == 'conversation_archived'
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.post(endpoint, json={'client_request_id': key})).status_code == 404
     deleted = await admin.request('DELETE', f'/api/chat/conversations/{conversation_id}', json={'expected_version': 2})
     assert deleted.status_code == 204, deleted.text

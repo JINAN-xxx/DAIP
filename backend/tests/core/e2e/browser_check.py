@@ -166,7 +166,7 @@ def browser_flow(base_url: str, provider: ProviderServer, artifacts: Path) -> No
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'{base_url}/login')
             page.get_by_placeholder('账号', exact=True).fill('admin')
-            page.get_by_placeholder('密码', exact=True).fill('browser-test-password')
+            page.get_by_placeholder('密码', exact=True).fill('Indigo8#VelvetSun')
             with (
                 page.expect_response(
                     lambda result: result.url.endswith('/api/auth/login') and result.request.method == 'POST'
@@ -287,7 +287,7 @@ def main() -> int:
             subprocess.run([python, '-m', 'daip', 'migrate'], env=env, cwd='/tmp', check=True)
             subprocess.run(
                 [python, '-m', 'daip', 'create-admin', '--username', 'admin', '--password-stdin'],
-                input='browser-test-password\n',
+                input='Indigo8#VelvetSun\n',
                 text=True,
                 env=env,
                 cwd='/tmp',

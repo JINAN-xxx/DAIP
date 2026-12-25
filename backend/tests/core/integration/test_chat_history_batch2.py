@@ -80,7 +80,7 @@ async def test_conversations_page_search_activity_and_scope(admin: httpx.AsyncCl
     assert (await admin.get(endpoint, params={'cursor': cursor, 'search': 'different'})).status_code == 422
     assert (await admin.get(endpoint, params={'cursor': cursor, 'archived': 'true'})).status_code == 422
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as reader:
-        await reader.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await reader.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await reader.get(endpoint, params={'cursor': cursor})).status_code == 422
         assert (await reader.get(endpoint)).json()[0]['title'] == 'History-PRIVATE'
 
@@ -187,7 +187,7 @@ async def test_message_paging_preserves_whole_rounds_versions_and_attachments(
             break
     assert len(seen) == len(set(seen)) and set(seen) == expected
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as reader:
-        await reader.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await reader.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await reader.get(endpoint)).status_code == 404
     other = (await admin.post('/api/chat/conversations', json={})).json()['id']
     first = await admin.get(endpoint, params={'limit': 1})

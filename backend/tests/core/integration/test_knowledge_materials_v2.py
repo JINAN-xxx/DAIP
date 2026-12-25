@@ -48,7 +48,7 @@ async def sent_source(admin: httpx.AsyncClient, app: FastAPI, filename: str = 's
 
 async def reader(app: FastAPI) -> httpx.AsyncClient:
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test')
-    response = await client.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+    response = await client.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
     assert response.status_code == 200, response.text
     return client
 

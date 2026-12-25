@@ -26,7 +26,7 @@ def test_profile_patch_rejects_invalid_fields(fields: dict[str, object]) -> None
 
 
 def test_password_change_preserves_whitespace_and_counts_unicode_characters() -> None:
-    password = ' 密码' * 4
+    password = ' R7!m青岚落叶湖泊山谷 '
     body = public.PasswordChange(current_password=' old ', new_password=password, expected_version=1)
     assert body.current_password.get_secret_value() == ' old '
     assert body.new_password.get_secret_value() == password

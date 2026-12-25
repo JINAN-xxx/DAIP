@@ -118,7 +118,7 @@ async def test_archived_data_survives_active_user_and_profile_operations(
     assert rejected.status_code == 422
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
         assert (
-            await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+            await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         ).status_code == 200
         profile = await member.get('/api/auth/profile')
         assert profile.status_code == 200 and 'posts' not in profile.json()
@@ -153,7 +153,7 @@ async def test_existing_cookie_and_role_edits_ignore_stored_retired_codes(
     )
     assert assigned.status_code == 200, assigned.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        login = await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        login = await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert login.status_code == 200
         assert login.json()['user']['permissions'] == ['system:notices:enabled', 'system:notices:read']
         edited = await admin.patch(

@@ -24,7 +24,7 @@ from daip.worker.main import build_worker
 from tests.core.billing_support import enable_free_billing
 from tests.core.integration.test_assistant_langchain import assistant
 from tests.core.integration.test_assistant_plaza import approve_plaza
-from tests.core.permission_support import grants
+from tests.core.permission_support import generate_account_password, grants
 from tests.core.test_concurrent_runs_load import _p95
 from tests.core.workspace_provider import WorkspaceProvider
 
@@ -92,7 +92,8 @@ async def _prepare_users(
     )
     users = []
     for index in range(count):
-        username, password = f'assistant-load-{index:02d}', uuid4().hex
+        username = f'assistant-load-{index:02d}'
+        password = generate_account_password(username)
         (
             await admin.post(
                 '/api/admin/users', json={'username': username, 'password': password, 'role_ids': [role['id']]}
@@ -140,7 +141,7 @@ async def _assistant_turn(user: httpx.AsyncClient, root: str, index: int, turn: 
 async def _exercise(stack: AsyncExitStack, url: str, provider: AssistantLoadProvider, scenario: LoadScenario) -> None:
     admin = await stack.enter_async_context(httpx.AsyncClient(base_url=url, timeout=60))
     (
-        await admin.post('/api/auth/login', json={'username': 'admin', 'password': 'platform-test-password'})
+        await admin.post('/api/auth/login', json={'username': 'admin', 'password': 'Quartz7!RiverTide'})
     ).raise_for_status()
     connection = await admin.post(
         '/api/models/connections',

@@ -75,9 +75,9 @@ async def test_historical_role_codes_do_not_authorize_or_block_valid_edits(conte
         session,
         admin,
         'users',
-        {'username': 'legacy-reader', 'password': 'a-long-test-password', 'role_ids': [role['id']]},
+        {'username': 'legacy-reader', 'password': 'Cedar9@VelvetHill', 'role_ids': [role['id']]},
     )
-    principal, token = await identity.login(session, username='legacy-reader', password='a-long-test-password')
+    principal, token = await identity.login(session, username='legacy-reader', password='Cedar9@VelvetHill')
     assert principal.permissions == frozenset(active)
     assert (await service.get(session, admin, 'roles', role['id']))['permissions'] == active
     assert 'post_ids' not in user
@@ -108,9 +108,9 @@ async def test_legacy_only_role_keeps_login_without_retired_authority(context: t
         session,
         admin,
         'users',
-        {'username': 'legacy-only', 'password': 'a-long-test-password', 'role_ids': [role['id']]},
+        {'username': 'legacy-only', 'password': 'Cedar9@VelvetHill', 'role_ids': [role['id']]},
     )
-    principal, token = await identity.login(session, username='legacy-only', password='a-long-test-password')
+    principal, token = await identity.login(session, username='legacy-only', password='Cedar9@VelvetHill')
     assert principal.permissions == frozenset()
     assert (await identity.authenticate(session, token)).permissions == frozenset()
 
@@ -118,7 +118,7 @@ async def test_legacy_only_role_keeps_login_without_retired_authority(context: t
 async def test_user_http_rejects_retired_assignment_fields_without_partial_update(api: tuple[Any, ...]) -> None:
     client, _, _, _ = api
     created = await client.post(
-        '/api/admin/users', json={'username': 'preserved-user', 'password': 'a-long-test-password'}
+        '/api/admin/users', json={'username': 'preserved-user', 'password': 'Cedar9@VelvetHill'}
     )
     assert created.status_code == 201
     user = created.json()

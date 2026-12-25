@@ -44,7 +44,7 @@ async def sharing(admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServ
     async with app.state.container.database.sessions.begin() as session:
         for name in ('joining-one', 'joining-two'):
             await app.state.container.accounts.create_user(
-                session, username=name, password='platform-test-password', is_admin=False
+                session, username=name, password='Quartz7!RiverTide', is_admin=False
             )
     from tests.core.permission_support import grant_member
 
@@ -57,7 +57,7 @@ async def sharing(admin: httpx.AsyncClient, app: FastAPI, provider: ProviderServ
     clients = []
     for name in ('member', 'joining-one', 'joining-two'):
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test')
-        response = await client.post('/api/auth/login', json={'username': name, 'password': 'platform-test-password'})
+        response = await client.post('/api/auth/login', json={'username': name, 'password': 'Quartz7!RiverTide'})
         assert response.status_code == 200, response.text
         clients.append(client)
     owner, first, second = clients

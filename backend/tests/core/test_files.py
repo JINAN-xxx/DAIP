@@ -26,7 +26,7 @@ async def test_files_upload_permissions_range_cas_and_retention(admin: httpx.Asy
     assert ranged.headers['content-range'] == 'bytes 1-4/11'
     assert (await admin.get(f'/api/files/{file_id}/download', headers={'Range': 'bytes=99-'})).status_code == 416
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get(f'/api/files/{file_id}')).status_code == 404
         users = (await admin.get('/api/files/users')).json()
         member_id = next(u['id'] for u in users if u['username'] == 'member')
@@ -98,7 +98,7 @@ async def test_acl_deny_expiry_transfer_and_single_purge(admin: httpx.AsyncClien
     )
     assert acl.status_code == 200, acl.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get(f'/api/files/{fid}/download')).status_code == 404
     current = (await admin.get(f'/api/files/{fid}')).json()
     transfer = await admin.post(
@@ -109,7 +109,7 @@ async def test_acl_deny_expiry_transfer_and_single_purge(admin: httpx.AsyncClien
     denied = await admin.request('DELETE', f'/api/files/{fid}', json={'expected_version': transfer.json()['version']})
     assert denied.status_code == 404, denied.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         deleted = await member.request(
             'DELETE', f'/api/files/{fid}', json={'expected_version': transfer.json()['version']}
         )
@@ -195,7 +195,7 @@ async def test_derived_artifact_acl_expiry_and_gc(admin: httpx.AsyncClient, app:
     ).json()['id']
     await admin.patch(f'/api/files/{fid}/acl', json={'expected_version': 1, 'access': 'public', 'entries': []})
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         parsed = await member.post(f'/api/files/{fid}/parse', json={})
         assert parsed.status_code == 200, parsed.text
         aid = parsed.json()['artifact_file_id']
@@ -476,7 +476,7 @@ async def test_download_access_audit_allowed_range_and_denied(admin: httpx.Async
     ).json()['id']
     assert (await admin.get(f'/api/files/{fid}/download', headers={'Range': 'bytes=1-2'})).content == b'ud'
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get(f'/api/files/{fid}/download')).status_code == 404
         assert (await member.get(f'/api/files/{fid}/audit')).status_code == 404
     records = (await admin.get(f'/api/files/{fid}/audit')).json()
@@ -492,12 +492,12 @@ async def test_derived_permission_tracks_owner_transfer_without_uploader_backdoo
 ) -> None:
     container = app.state.container
     async with container.database.sessions.begin() as session:
-        target = await container.identity.create_user(session, username='another', password='platform-test-password')
+        target = await container.identity.create_user(session, username='another', password='Quartz7!RiverTide')
     from tests.core.permission_support import grant_member, grants
 
     await grant_member(admin, grants('ai:storage', 'acl'), username='another')
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         fid = (
             await member.post(
                 '/api/files?filename=owned.txt', content=b'owned', headers={'Content-Type': 'application/octet-stream'}
@@ -516,7 +516,7 @@ async def test_derived_permission_tracks_owner_transfer_without_uploader_backdoo
         assert transferred.status_code == 200, transferred.text
         assert (await member.get(f'/api/files/{artifact}/download')).status_code == 404
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as another:
-            await another.post('/api/auth/login', json={'username': 'another', 'password': 'platform-test-password'})
+            await another.post('/api/auth/login', json={'username': 'another', 'password': 'Quartz7!RiverTide'})
             assert (await another.get(f'/api/files/{artifact}/download')).status_code == 200
             assert (
                 await another.patch(

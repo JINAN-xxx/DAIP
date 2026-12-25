@@ -44,13 +44,11 @@ async def test_link_only_upgrade_closes_global_access_without_changing_members_o
     try:
         async with container.database.sessions.begin() as session:
             await container.accounts.create_user(
-                session, username='not-invited', password='platform-test-password', is_admin=False
+                session, username='not-invited', password='Quartz7!RiverTide', is_admin=False
             )
         await grant_member(admin, grants('platform:knowledge'), username='not-invited')
         assert (
-            await outsider.post(
-                '/api/auth/login', json={'username': 'not-invited', 'password': 'platform-test-password'}
-            )
+            await outsider.post('/api/auth/login', json={'username': 'not-invited', 'password': 'Quartz7!RiverTide'})
         ).status_code == 200
 
         async def issue(target: dict[str, Any], version: int) -> str:

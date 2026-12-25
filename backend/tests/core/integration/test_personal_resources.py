@@ -50,11 +50,11 @@ async def test_administrator_cannot_read_or_mutate_another_users_skill(admin: ht
         await IdentityService().create_user(
             session,
             username='other-owner',
-            password='platform-test-password',
+            password='Quartz7!RiverTide',
             is_admin=True,
         )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'other-owner', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'other-owner', 'password': 'Quartz7!RiverTide'})
         theirs = await install(member, 'member-secret')
         for suffix in ('', '/content'):
             assert (await admin.get(f'/api/skills/{theirs["id"]}{suffix}')).status_code == 404
@@ -192,7 +192,7 @@ async def test_account_resources_share_the_account_transaction_and_reads_do_not_
 
     container = app.state.container
     async with container.database.sessions.begin() as session:
-        raw = await IdentityService().create_user(session, username='raw-data-user', password='platform-test-password')
+        raw = await IdentityService().create_user(session, username='raw-data-user', password='Quartz7!RiverTide')
     async with container.database.sessions.begin() as session:
         await session.execute(text('SET TRANSACTION READ ONLY'))
         before = await session.scalar(select(func.count()).select_from(Skill))
@@ -201,9 +201,7 @@ async def test_account_resources_share_the_account_transaction_and_reads_do_not_
         assert await session.scalar(select(func.count()).select_from(Skill)) == before
     with pytest.raises(RuntimeError, match='rollback account'):
         async with container.database.sessions.begin() as session:
-            user = await container.accounts.create_user(
-                session, username='rollback-user', password='platform-test-password'
-            )
+            user = await container.accounts.create_user(session, username='rollback-user', password='Quartz7!RiverTide')
             assert await container.skills.available(session, user.id) == []
             raise RuntimeError('rollback account')
     async with container.database.sessions() as session:

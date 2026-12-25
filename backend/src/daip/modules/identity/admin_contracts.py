@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from daip.modules.identity.admin_permissions import PERMISSION_CODES
+from daip.modules.identity.password_policy import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 
 
 class RequestModel(BaseModel):
@@ -26,7 +27,7 @@ class PatchRequest(RequestModel):
 
 class UserCreate(RequestModel):
     username: str = Field(min_length=3, max_length=80, pattern=r'^[a-zA-Z0-9_.@-]+$')
-    password: SecretStr = Field(min_length=12, max_length=1024)
+    password: SecretStr = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
     display_name: str = Field(default='', max_length=100)
     email: str = Field(default='', max_length=254)
     phone: str = Field(default='', max_length=40)
@@ -88,7 +89,7 @@ class DepartmentPatch(PatchRequest):
 
 
 class PasswordReset(RequestModel):
-    password: SecretStr = Field(min_length=12, max_length=1024)
+    password: SecretStr = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
     expected_version: int = Field(ge=1)
 
 

@@ -60,7 +60,7 @@ async def test_admin_library_and_two_phase_owner_cas_and_soft_delete(admin: http
         await admin.delete(f'/api/skills/{builtin[0]["id"]}', headers={'content-type': 'application/json'})
     ).status_code == 200
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get('/api/skills')).status_code == 200
         assert (
             await member.post(
@@ -134,7 +134,7 @@ async def test_owner_expiration_digest_and_bounded_cleanup(admin: httpx.AsyncCli
     container = app.state.container
     async with container.database.sessions.begin() as session:
         await IdentityService().create_user(
-            session, username='other-admin', password='platform-test-password', is_admin=True
+            session, username='other-admin', password='Quartz7!RiverTide', is_admin=True
         )
         await session.execute(
             update(SkillDraft)
@@ -148,7 +148,7 @@ async def test_owner_expiration_digest_and_bounded_cleanup(admin: httpx.AsyncCli
             update(SkillDraft).where(SkillDraft.id == UUID(drafts[3]['draft_id'])).values(parsed_hash='0' * 64)
         )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as other:
-        await other.post('/api/auth/login', json={'username': 'other-admin', 'password': 'platform-test-password'})
+        await other.post('/api/auth/login', json={'username': 'other-admin', 'password': 'Quartz7!RiverTide'})
         assert (await other.post(f'/api/skills/import/{drafts[0]["draft_id"]}/confirm', json={})).status_code == 404
     for index, code in [(1, 'skill_draft_expired'), (2, 'skill_draft_changed'), (3, 'skill_draft_changed')]:
         response = await admin.post(f'/api/skills/import/{drafts[index]["draft_id"]}/confirm', json={})

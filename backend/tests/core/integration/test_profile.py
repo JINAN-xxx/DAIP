@@ -20,9 +20,9 @@ from daip.modules.operations.orm import OperationLog
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 
-PASSWORD = 'a-long-test-password'
-NEW_PASSWORD = 'a-different-test-password'
-ADMIN_PASSWORD = 'an-admin-reset-password'
+PASSWORD = 'Cedar9@VelvetHill'
+NEW_PASSWORD = 'Amber5!MosaicTrail'
+ADMIN_PASSWORD = 'Coral7%MeadowLake'
 
 
 async def test_own_profile_http_lifecycle_and_credential_free_audit(client: httpx.AsyncClient, app: Any) -> None:
@@ -32,7 +32,7 @@ async def test_own_profile_http_lifecycle_and_credential_free_audit(client: http
             '/api/auth/login',
             json={
                 'username': 'member',
-                'password': 'platform-test-password',
+                'password': 'Quartz7!RiverTide',
             },
         )
     ).status_code == 200
@@ -85,7 +85,7 @@ async def test_own_profile_http_lifecycle_and_credential_free_audit(client: http
             '/api/auth/login',
             json={
                 'username': 'member',
-                'password': 'platform-test-password',
+                'password': 'Quartz7!RiverTide',
             },
         )
     ).status_code == 200
@@ -93,7 +93,7 @@ async def test_own_profile_http_lifecycle_and_credential_free_audit(client: http
     response = await client.post(
         '/api/auth/password',
         json={
-            'current_password': 'platform-test-password',
+            'current_password': 'Quartz7!RiverTide',
             'new_password': NEW_PASSWORD,
             'expected_version': 2,
         },
@@ -112,7 +112,7 @@ async def test_own_profile_http_lifecycle_and_credential_free_audit(client: http
             '/api/auth/login',
             json={
                 'username': 'member',
-                'password': 'platform-test-password',
+                'password': 'Quartz7!RiverTide',
             },
         )
     ).status_code == 401
@@ -129,7 +129,7 @@ async def test_own_profile_http_lifecycle_and_credential_free_audit(client: http
     async with app.state.container.database.sessions() as session:
         logs = list((await session.execute(select(OperationLog.action, OperationLog.message))).all())
         assert {'profile.update', 'profile.change_password'} <= {row.action for row in logs}
-        for secret in ('platform-test-password', NEW_PASSWORD, 'private@example.test', '13800000000', '资料本人'):
+        for secret in ('Quartz7!RiverTide', NEW_PASSWORD, 'private@example.test', '13800000000', '资料本人'):
             assert secret not in str(logs)
         admin = await session.scalar(select(IdentityUser).where(IdentityUser.username == 'admin'))
         assert admin is not None and admin.display_name == '' and admin.version == 1

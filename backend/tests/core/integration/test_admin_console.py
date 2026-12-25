@@ -20,7 +20,7 @@ async def test_role_permissions_apply_to_existing_sessions_and_monitor(admin: ht
         '/api/admin/users',
         json={
             'username': 'auditor',
-            'password': 'audit-platform-password',
+            'password': 'Wisteria3!FieldMist',
             'role_ids': [role.json()['id']],
         },
     )
@@ -30,7 +30,7 @@ async def test_role_permissions_apply_to_existing_sessions_and_monitor(admin: ht
             '/api/auth/login',
             json={
                 'username': 'auditor',
-                'password': 'audit-platform-password',
+                'password': 'Wisteria3!FieldMist',
             },
         )
         assert login.status_code == 200
@@ -76,7 +76,7 @@ async def test_published_announcements_follow_notice_status(admin: httpx.AsyncCl
     assert draft.status_code == 201, draft.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
         assert (await member.get('/api/admin/notices/published')).status_code == 401
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get('/api/admin/notices/published')).json()['total'] == 0
         published = await admin.patch(
             '/api/admin/notices/' + draft.json()['id'],

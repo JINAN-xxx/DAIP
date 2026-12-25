@@ -50,7 +50,7 @@ async def test_member_and_storage_directories_share_scopes(admin: httpx.AsyncCli
     for index, dept in enumerate([child, other]):
         response = await admin.post(
             '/api/admin/users',
-            json={'username': f'scope-user-{index}', 'password': 'isolated-scope-test', 'department_id': dept},
+            json={'username': f'scope-user-{index}', 'password': 'Harbor7#IvoryWave', 'department_id': dept},
         )
         assert response.status_code == 201, response.text
         department_users.add(response.json()['id'])

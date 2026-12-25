@@ -24,6 +24,8 @@ import AdminDialog from '../components/AdminDialog.vue'
 import DepartmentPicker from '../components/DepartmentPicker.vue'
 import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import WorkspaceMultiSelect from '../../../shared/components/WorkspaceMultiSelect.vue'
+import PasswordPolicyHint from '../../../shared/components/PasswordPolicyHint.vue'
+import { passwordError as validateNewPassword } from '../../../shared/passwordPolicy.ts'
 
 const { rows, total, page, search, loading, error, saving, load, save, remove, find, changePage } =
   useCollection<AdminUser, UserPayload>('users', decodeUser)
@@ -140,9 +142,9 @@ async function submit(): Promise<void> {
     formError.value = '请填写用户名'
     return
   }
-  if (!editing.value && form.password.length < 12) {
-    formError.value = '新用户密码至少需要 12 位'
-    return
+  if (!editing.value) {
+    formError.value = validateNewPassword(form.password, form.username.trim())
+    if (formError.value) return
   }
   const body = {
     display_name: form.display_name.trim(),
@@ -235,10 +237,8 @@ async function submitPassword(): Promise<void> {
     !hasAdminPermission(identity.value, 'users', 'reset_password')
   )
     return
-  if (password.value.length < 12) {
-    passwordError.value = '新密码至少需要 12 位'
-    return
-  }
+  passwordError.value = validateNewPassword(password.value, passwordUser.value.username)
+  if (passwordError.value) return
   passwordSaving.value = true
   passwordError.value = ''
   try {
@@ -403,11 +403,13 @@ const columns = [
         >初始密码<AInputPassword
           v-model:value="form.password"
           aria-label="初始密码"
-          :maxlength="128"
           autocomplete="new-password"
-          placeholder="至少 12 位"
+          placeholder="输入符合强密码要求的密码"
           aria-required="true"
-        /><small>密码只用于本次设置，不会再次显示。</small></label
+          @update:value="formError = ''"
+        /><PasswordPolicyHint :password="form.password" :username="form.username.trim()" /><small
+          >密码只用于本次设置，不会再次显示。</small
+        ></label
       >
       <DepartmentPicker
         id="admin-user-department"
@@ -493,10 +495,12 @@ const columns = [
         >新密码<AInputPassword
           v-model:value="password"
           aria-label="新密码"
-          :maxlength="128"
           autocomplete="new-password"
-          placeholder="至少 12 位"
-        /><small>重置后该用户已有会话会失效。</small></label
+          placeholder="输入符合强密码要求的密码"
+          @update:value="passwordError = ''"
+        /><PasswordPolicyHint :password="password" :username="passwordUser?.username ?? ''" /><small
+          >重置后该用户已有会话会失效。</small
+        ></label
       ></AdminDialog
     >
   </AdminPage>

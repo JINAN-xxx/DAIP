@@ -23,13 +23,12 @@ from daip.modules.identity.contracts import (
     ResourceOwnerInfo,
 )
 from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.password_policy import validate_new_password
 from daip.modules.identity.profile_contracts import PasswordChange, ProfileInfo, ProfilePatch
 from daip.shared.errors import AppError
 from daip.shared.permission_policy import MEMBER_SCOPE_CODES, effective_permissions
 from daip.shared.principal import Principal
 
-MIN_PASSWORD_LENGTH = 12
-MAX_PASSWORD_LENGTH = 1024
 MAX_DIRECTORY_PAGE_SIZE = 200
 MAX_DIRECTORY_SEARCH_LENGTH = 200
 MAX_RELATED_USERS = 101
@@ -132,7 +131,7 @@ class IdentityService:
         if new_password == current_password:
             raise AppError('unchanged_password', '新密码不能与当前密码相同', 400)
         # Both expensive Argon2 operations finish before taking the user lock.
-        password_hash = await self.hash_password(new_password)
+        password_hash = await self.hash_password(new_password, username=user.username)
         user = await self._profile_user(session, user_id, lock=True)
         if user.password_hash != encoded:
             raise AppError('version_conflict', '登录凭据已被其他操作修改，请刷新后重试', 409)
@@ -339,9 +338,8 @@ class IdentityService:
         )
         return list(rows.tuples())
 
-    async def hash_password(self, password: str) -> str:
-        if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
-            raise AppError('invalid_identity', '密码长度须为 12 到 1024 个字符')
+    async def hash_password(self, password: str, *, username: str = '') -> str:
+        validate_new_password(password, username=username)
         async with self._password_slots:
             return await asyncio.to_thread(self._hasher.hash, password)
 
@@ -354,15 +352,12 @@ class IdentityService:
     async def create_user(
         self, session: AsyncSession, *, username: str, password: str, is_admin: bool = False
     ) -> Principal:
-        if (
-            not re.fullmatch(r'[a-zA-Z0-9_.@-]{3,80}', username)
-            or not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH
-        ):
-            raise AppError('invalid_identity', '用户名无效或密码不足 12 个字符')
+        if not re.fullmatch(r'[a-zA-Z0-9_.@-]{3,80}', username):
+            raise AppError('invalid_identity', '用户名无效')
         existing = await session.scalar(select(IdentityUser.id).where(IdentityUser.username == username))
         if existing is not None:
             raise AppError('username_exists', '用户名已存在', 409)
-        password_hash = await self.hash_password(password)
+        password_hash = await self.hash_password(password, username=username)
         user = IdentityUser(username=username, password_hash=password_hash, is_admin=is_admin)
         session.add(user)
         await session.flush()

@@ -25,8 +25,8 @@ from daip.modules.identity.schema import schema_tables
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 
-PASSWORD = 'a-long-test-password'
-NEW_PASSWORD = 'a-different-test-password'
+PASSWORD = 'Cedar9@VelvetHill'
+NEW_PASSWORD = 'Amber5!MosaicTrail'
 
 
 class Audit:
@@ -238,6 +238,13 @@ async def test_password_validation_failures_keep_all_sessions(api: ProfileApi) -
         },
     )
     assert invalid.status_code == 422 and 'short' not in invalid.text
+    weak = 'Welcome!Mosaic7'
+    rejected = await api.client.post(
+        '/api/auth/password',
+        json={'current_password': PASSWORD, 'new_password': weak, 'expected_version': 1},
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()['error']['code'] == 'invalid_password' and weak not in rejected.text
     extra = await api.client.post(
         '/api/auth/password',
         json={

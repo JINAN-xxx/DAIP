@@ -36,9 +36,7 @@ async def grant(app: FastAPI, *permissions: str) -> UUID:
 @asynccontextmanager
 async def member(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
-        response = await client.post(
-            '/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'}
-        )
+        response = await client.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert response.status_code == 200
         yield client
 

@@ -1,5 +1,6 @@
 """Explicit canonical grants for tests; no production authorization is bypassed."""
 
+import secrets
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -8,6 +9,19 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
+
+from daip.modules.identity.password_policy import validate_new_password
+from daip.shared.errors import AppError
+
+
+def generate_account_password(username: str) -> str:
+    while True:
+        password = 'Qm7!' + secrets.token_urlsafe(24)
+        try:
+            validate_new_password(password, username=username)
+            return password
+        except AppError:
+            continue
 
 
 def grants(module: str, *actions: str) -> frozenset[str]:
@@ -44,13 +58,13 @@ async def account(
     assert role.status_code == 201, role.text
     user = await admin.post(
         '/api/admin/users',
-        json={'username': suffix, 'password': 'platform-test-password', 'role_ids': [role.json()['id']]},
+        json={'username': suffix, 'password': 'Quartz7!RiverTide', 'role_ids': [role.json()['id']]},
     )
     assert user.status_code == 201, user.text
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url='http://test', headers={'content-type': 'application/json'}
     ) as client:
-        login = await client.post('/api/auth/login', json={'username': suffix, 'password': 'platform-test-password'})
+        login = await client.post('/api/auth/login', json={'username': suffix, 'password': 'Quartz7!RiverTide'})
         assert login.status_code == 200, login.text
         assert not login.json()['user']['is_admin']
         assert set(login.json()['user']['permissions']) == set(permissions)

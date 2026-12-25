@@ -113,7 +113,11 @@ def main(argv: list[str] | None = None) -> int:
                 '原文件和数据库元数据均保留。'
             )
         else:
-            password = sys.stdin.readline().rstrip('\r\n') if args.password_stdin else getpass.getpass('管理员密码：')
+            password = (
+                sys.stdin.readline().rstrip('\r\n')
+                if args.password_stdin
+                else getpass.getpass('管理员密码（12–1024 字符，包含大小写字母、数字和特殊字符，避免易猜密码）：')
+            )
             asyncio.run(create_admin(settings, args.username, password))
             print('管理员已创建')
     except asyncio.CancelledError:

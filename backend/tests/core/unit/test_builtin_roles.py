@@ -37,7 +37,7 @@ async def _root_and_role(
     identity: public.IdentityService,
     admin: public.IdentityAdminService,
 ) -> tuple[Principal, dict[str, Any]]:
-    root = await identity.create_user(session, username='root', password='a-long-test-password', is_admin=True)
+    root = await identity.create_user(session, username='root', password='Cedar9@VelvetHill', is_admin=True)
     roles = (await admin.list(session, root, 'roles'))['items']
     assert len(roles) == 1, 'creating an administrator must also create its built-in role'
     assert roles[0]['system_key'] == 'super_admin'
@@ -62,10 +62,8 @@ async def test_builtin_ensure_preserves_ordinary_roles_and_is_idempotent(identit
     second = IdentityRole(code='system_super_admin', name='Another existing role', permissions=[])
     session.add_all([regular, second])
     await session.flush()
-    root = await identity.create_user(session, username='root', password='a-long-test-password', is_admin=True)
-    another = await identity.create_user(
-        session, username='other-admin', password='a-long-test-password', is_admin=True
-    )
+    root = await identity.create_user(session, username='root', password='Cedar9@VelvetHill', is_admin=True)
+    another = await identity.create_user(session, username='other-admin', password='Cedar9@VelvetHill', is_admin=True)
     rows = (await admin.list(session, root, 'roles'))['items']
     builtin = next((row for row in rows if row.get('system_key') == 'super_admin'), None)
     assert builtin is not None, 'a conflicting ordinary code must never prevent or replace the built-in role'
@@ -122,13 +120,13 @@ async def test_admin_profile_and_demotion_sync_builtin_and_preserve_other_member
         'users',
         {
             'username': 'other-admin',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'is_admin': True,
             'role_ids': [regular['id']],
         },
     )
     assert set(user['role_ids']) == {regular['id'], builtin['id']}
-    _, token = await identity.login(session, username='other-admin', password='a-long-test-password')
+    _, token = await identity.login(session, username='other-admin', password='Cedar9@VelvetHill')
     updated = await admin.update(
         session,
         root,
@@ -174,7 +172,7 @@ async def test_promotion_and_demotion_without_system_id_sync_membership(
         'users',
         {
             'username': 'member',
-            'password': 'a-long-test-password',
+            'password': 'Cedar9@VelvetHill',
             'role_ids': [regular['id']],
         },
     )
@@ -208,12 +206,12 @@ async def test_non_admin_identity_cannot_be_granted_builtin_id(
                 'users',
                 {
                     'username': 'member',
-                    'password': 'a-long-test-password',
+                    'password': 'Cedar9@VelvetHill',
                     'role_ids': [builtin['id']],
                 },
             )
     else:
-        user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'a-long-test-password'})
+        user = await admin.create(session, root, 'users', {'username': 'member', 'password': 'Cedar9@VelvetHill'})
         with pytest.raises(AppError) as forbidden:
             await admin.update(session, actor, 'users', user['id'], {'role_ids': [builtin['id']]}, expected_version=1)
     assert forbidden.value.status_code == 403
@@ -225,7 +223,7 @@ async def test_builtin_permissions_never_authorize_non_admin_even_if_manually_li
 ) -> None:
     session, identity, admin = identities
     root, builtin = await _root_and_role(session, identity, admin)
-    member = await identity.create_user(session, username='member', password='a-long-test-password')
+    member = await identity.create_user(session, username='member', password='Cedar9@VelvetHill')
     await session.execute(
         update(IdentityRole).where(IdentityRole.id == builtin['id']).values(permissions=sorted(PERMISSION_CODES))
     )
@@ -244,7 +242,7 @@ async def test_builtin_payload_does_not_skip_other_assignment_validation(identit
     inactive = IdentityRole(id=UUID(int=2), code='inactive', name='Inactive role', is_active=False)
     session.add_all([builtin, inactive])
     await session.flush()
-    root = await identity.create_user(session, username='root', password='a-long-test-password', is_admin=True)
+    root = await identity.create_user(session, username='root', password='Cedar9@VelvetHill', is_admin=True)
     with pytest.raises(AppError) as invalid:
         await admin.create(
             session,
@@ -252,7 +250,7 @@ async def test_builtin_payload_does_not_skip_other_assignment_validation(identit
             'users',
             {
                 'username': 'other-admin',
-                'password': 'a-long-test-password',
+                'password': 'Cedar9@VelvetHill',
                 'is_admin': True,
                 'role_ids': [builtin.id, inactive.id],
             },

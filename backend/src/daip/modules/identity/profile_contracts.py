@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
+from daip.modules.identity.password_policy import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
+
 
 class ProfileInfo(BaseModel):
     id: UUID
@@ -39,5 +41,5 @@ class PasswordChange(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     current_password: SecretStr = Field(min_length=1, max_length=1024)
-    new_password: SecretStr = Field(min_length=12, max_length=1024)
+    new_password: SecretStr = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
     expected_version: int = Field(ge=1, strict=True)

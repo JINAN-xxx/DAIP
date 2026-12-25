@@ -132,7 +132,7 @@ async def test_file_usage_survives_unbind_and_admin_does_not_discover_foreign_so
     await grant_member(admin, grants('platform:developer', 'create', 'grant'))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
         assert (
-            await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+            await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         ).status_code == 200
         foreign_app = await application(member)
         foreign = await member.post(

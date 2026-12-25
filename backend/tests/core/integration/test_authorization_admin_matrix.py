@@ -18,8 +18,8 @@ from tests.core.integration.test_billing_http import mutation, point_rate
 from tests.core.integration.test_resource_key_scopes import application, file_reader
 from tests.core.permission_support import account, grant_member, grants
 
-PASSWORD = 'platform-test-password'
-NEW_PASSWORD = 'authorization-new-password'
+PASSWORD = 'Quartz7!RiverTide'
+NEW_PASSWORD = 'Fable4@CopperWind'
 JSON_HEADERS = {'content-type': 'application/json'}
 PERSONAL_PERMISSIONS = (
     grants(

@@ -1,4 +1,5 @@
 import type { ProfileUpdate } from './api/profile.ts'
+import { passwordError } from '../../shared/passwordPolicy.ts'
 
 export interface ProfileDraft {
   display_name: string
@@ -33,11 +34,11 @@ export function validateProfileDraft(draft: ProfileDraft): ProfileErrors {
   return errors
 }
 
-export function validatePasswordDraft(draft: PasswordDraft): PasswordErrors {
+export function validatePasswordDraft(draft: PasswordDraft, username = ''): PasswordErrors {
   const errors: PasswordErrors = {}
   if (!draft.current_password) errors.current_password = '请输入当前密码'
-  const length = [...draft.new_password].length
-  if (length < 12 || length > 1024) errors.new_password = '新密码需要 12–1024 个字符'
+  const requirementError = passwordError(draft.new_password, username)
+  if (requirementError) errors.new_password = requirementError
   if (!draft.confirmation) errors.confirmation = '请再次输入新密码'
   else if (draft.confirmation !== draft.new_password) errors.confirmation = '两次输入的新密码不一致'
   return errors

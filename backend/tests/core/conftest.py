@@ -271,11 +271,9 @@ async def app(settings: 'Settings') -> AsyncIterator['FastAPI']:
     async with application.router.lifespan_context(application):
         container = application.state.container
         async with container.database.sessions.begin() as session:
+            await container.accounts.create_user(session, username='admin', password='Quartz7!RiverTide', is_admin=True)
             await container.accounts.create_user(
-                session, username='admin', password='platform-test-password', is_admin=True
-            )
-            await container.accounts.create_user(
-                session, username='member', password='platform-test-password', is_admin=False
+                session, username='member', password='Quartz7!RiverTide', is_admin=False
             )
         yield application
 
@@ -289,6 +287,6 @@ async def client(app: 'FastAPI') -> AsyncIterator[httpx.AsyncClient]:
 
 @pytest_asyncio.fixture
 async def admin(client: httpx.AsyncClient) -> httpx.AsyncClient:
-    result = await client.post('/api/auth/login', json={'username': 'admin', 'password': 'platform-test-password'})
+    result = await client.post('/api/auth/login', json={'username': 'admin', 'password': 'Quartz7!RiverTide'})
     assert result.status_code == 200, result.text
     return client

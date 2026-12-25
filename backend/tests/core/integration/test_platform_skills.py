@@ -44,12 +44,8 @@ async def test_upgrade_moves_only_admin_presets_into_a_private_library(settings:
     try:
         async with sessions.begin() as session:
             identity = IdentityService()
-            root = await identity.create_user(
-                session, username='admin', password='platform-test-password', is_admin=True
-            )
-            other = await identity.create_user(
-                session, username='other', password='platform-test-password', is_admin=True
-            )
+            root = await identity.create_user(session, username='admin', password='Quartz7!RiverTide', is_admin=True)
+            other = await identity.create_user(session, username='other', password='Quartz7!RiverTide', is_admin=True)
             for owner in (root, other):
                 await skills.initialize_admin_library(session, owner.id)
             await session.execute(update(Skill).where(Skill.owner_id.is_not(None)).values(source='builtin'))

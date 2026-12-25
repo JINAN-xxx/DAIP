@@ -93,7 +93,7 @@ async def test_other_users_cannot_read_chat_or_run(admin: httpx.AsyncClient, mod
     await grant_member(admin, grants('platform:chat'))
     conversation_id, run = await admit(admin, model_id)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as member:
-        await member.post('/api/auth/login', json={'username': 'member', 'password': 'platform-test-password'})
+        await member.post('/api/auth/login', json={'username': 'member', 'password': 'Quartz7!RiverTide'})
         assert (await member.get(f'/api/runs/{run["id"]}')).status_code == 404
         assert (await member.get(f'/api/chat/conversations/{conversation_id}/messages')).status_code == 404
         assert (await member.post(f'/api/runs/{run["id"]}/cancel', json={})).status_code == 404
