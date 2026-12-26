@@ -276,7 +276,7 @@ class WorkUIRegressions(DeveloperBoundary):
             await self.respond(route)
 
         await self.page.goto(self.origin+'/work')
-        await expect(self.page.get_by_role('button', name='添加附件', exact=True)).to_be_enabled()
+        await expect(self.page.get_by_role('button', name='添加附件或技能', exact=True)).to_be_enabled()
         goal = self.page.get_by_role('textbox', name='工作目标', exact=True)
         await expect(goal).to_have_attribute('placeholder', '发送消息或开始任务… / 使用技能 @ 添加资料')
         async with self.page.expect_file_chooser() as chooser:
@@ -478,7 +478,7 @@ class WorkUIRegressions(DeveloperBoundary):
         await self.open_task()
         text = self.page.get_by_role('textbox', name='工作消息', exact=True)
         await text.fill('修改报告')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         picker = self.page.locator('.skill-picker-panel')
         await picker.get_by_role('option', name='文档制作', exact=True).click()
         await picker.get_by_role('button', name='收起技能选择', exact=True).click()
@@ -490,7 +490,7 @@ class WorkUIRegressions(DeveloperBoundary):
     async def test_skill_limit_and_mobile_layout_keep_the_composer_usable(self):
         await self.page.set_viewport_size({'width': 390, 'height': 844})
         await self.page.goto(self.origin+'/work')
-        await self.page.get_by_role('button', name='选择技能', exact=True).click()
+        await self.page.get_by_role('button', name='添加附件或技能', exact=True).click()
         picker = self.page.locator('.skill-picker-panel')
         for name in ['文档制作', '表格分析', '图表制作', '会议纪要', '数据核对', '报告检查']:
             await picker.get_by_role('option', name=name, exact=True).click()
@@ -499,7 +499,7 @@ class WorkUIRegressions(DeveloperBoundary):
         await picker.get_by_role('combobox', name='搜索技能', exact=True).press('Escape')
         await expect(picker).to_have_count(0)
         self.assertFalse(await self.page.evaluate('document.documentElement.scrollWidth > window.innerWidth'))
-        await expect(self.page.get_by_role('button', name='添加附件', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('button', name='添加附件或技能', exact=True)).to_be_visible()
 
     async def test_running_tool_is_visible_without_expanding_nested_records(self):
         self.task.update(current_run_id='work-run', execution_state='queued')
@@ -551,6 +551,10 @@ class WorkUIRegressions(DeveloperBoundary):
         finally:
             release_progress.set()
         progress=self.page.get_by_role('region',name='任务进度',exact=True)
+        toggle = progress.get_by_role('button', name=re.compile('正在绘制图片'))
+        await expect(toggle).to_have_attribute('aria-expanded', 'false')
+        await expect(progress.get_by_text('run_python',exact=True)).to_have_count(0)
+        await toggle.click()
         await expect(progress.get_by_text('run_python',exact=True)).to_be_visible()
         await expect(progress.get_by_text('正在绘制图片',exact=True)).to_be_visible()
         await expect(progress.get_by_text('正在执行',exact=True)).to_be_visible()
@@ -614,6 +618,109 @@ class WorkUIRegressions(DeveloperBoundary):
         size=await self.page.evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth})')
         self.assertLessEqual(size['scroll'],size['width']+1)
 
+    async def test_model_progress_is_one_line_without_empty_message_chrome(self):
+        self.task.update(execution_state='running', current_run_id='work-run')
+        self.run.update(status='running', text='', revision=1)
+        self.task['messages'] = [self.message('assistant', {'client_request_id':'model-progress'}, self.run)]
+        self.task['steps'] = [{'id':'step-1','run_id':'work-run','action_id':'a','kind':'model',
+            'name':'agent','status':'running','summary':'分析与规划','details':{},'result':None,
+            'created_at':STAMP,'updated_at':STAMP}]
+        await self.open_task()
+        progress = self.page.get_by_role('region', name='任务进度', exact=True)
+        await expect(progress.get_by_text('正在分析与规划')).to_be_visible()
+        await expect(progress.locator('.work-progress__toggle')).to_have_count(1)
+        await expect(self.page.locator('.work-message.assistant .typing-indicator, .work-message.assistant .message-actions')).to_have_count(0)
+        await expect(progress.locator('.work-progress__steps')).to_have_count(0)
+        await progress.get_by_role('button').click()
+        await expect(progress.get_by_text('分析与规划', exact=True)).to_have_count(1)
+        await expect(progress.get_by_text('正在执行',exact=True)).to_be_visible()
+        await progress.get_by_role('button').click()
+        await expect(progress.locator('.work-progress__steps')).to_have_count(0)
+
+    async def test_interaction_timeline_includes_linked_runs_only(self):
+        self.task['execution_state'] = 'completed'
+        body = {'client_request_id':'resume-request','message':'十一月'}
+        self.task['messages'] = [self.message('user',body), self.message('assistant',body,self.run)]
+        self.task['steps'] = [
+            {'id':str(i),'run_id':run,'action_id':str(i),'kind':kind,'name':name,
+             'status':'completed','summary':'','details':{},'result':result,
+             'created_at':STAMP,'updated_at':'2026-11-17T12:00:01.400Z'}
+            for i,(run,kind,name,result) in enumerate([
+                ('unrelated','tool','read_sheet',None),
+                ('before','tool','list_inputs',None),
+                ('before','question','ask_user',{'resume_run_id':'middle'}),
+                ('middle','approval','tool_approval',{'resume_run_id':'work-run'}),
+                ('work-run','model','final',None),
+            ])
+        ]
+        await self.open_task()
+        progress=self.page.get_by_role('region',name='任务进度')
+        await progress.get_by_role('button', name=re.compile('4 步')).click()
+        await expect(progress.locator('.work-progress__steps li')).to_have_count(4)
+        await expect(progress.get_by_text('查看任务资料')).to_be_visible()
+        await expect(progress.get_by_text('读取表格')).to_have_count(0)
+        await expect(progress.get_by_text('等待 1.4 秒',exact=True)).to_have_count(2)
+        await expect(progress.get_by_text('1.4 秒',exact=True)).to_have_count(2)
+
+    async def test_flow_can_filter_problems_and_restore_all_steps(self):
+        original = {'client_request_id':'flow-request', 'message':'查询天气'}
+        self.task.update(execution_state='completed', messages=[
+            self.message('user',original), self.message('assistant',original,self.run)])
+        events = [
+            ('model', 'agent', 'succeeded', None),
+            ('tool', 'web_search', 'failed', {'error': {'message':'搜索服务暂时不可用'}}),
+            ('model', 'agent', 'succeeded', None),
+            ('tool', 'web_search', 'succeeded', {'data':{'query':'贵阳天气','results':[{},{}]}}),
+            ('model', 'agent', 'succeeded', None),
+        ]
+        self.task['steps'] = [
+            {'id':str(i),'action_id':str(i),'run_id':'work-run','kind':kind,'name':name,
+             'status':status,'summary':'','details':{},'result':result,
+             'created_at':STAMP,'updated_at':'2026-11-17T12:00:01.400Z'}
+            for i,(kind,name,status,result) in enumerate(events)
+        ]
+        await self.open_task()
+        panel = self.page.get_by_role('region', name='任务进度')
+        await expect(panel.get_by_text('1 项异常')).to_be_visible()
+        await expect(panel.get_by_text('2 次工具调用')).to_be_visible()
+        await panel.get_by_text('执行记录',exact=True).click()
+        await expect(panel.get_by_text('贵阳天气 · 2 条结果')).to_be_visible()
+        await expect(panel.get_by_text('整理搜索结果',exact=True)).to_be_visible()
+        await panel.get_by_role('button',name='只看异常').click()
+        await expect(panel.locator('.work-progress__steps li')).to_have_count(1)
+        await expect(panel.get_by_text('搜索服务暂时不可用')).to_be_visible()
+        await self.page.set_viewport_size({'width':320, 'height':700})
+        title = panel.locator('.work-progress__heading')
+        self.assertTrue(await title.evaluate('(el)=>el.scrollWidth <= el.clientWidth + 1'))
+        await expect(self.page.get_by_role('button', name='小助手', exact=True)).to_be_hidden()
+        await panel.get_by_role('button',name='查看全部步骤').click()
+        await expect(panel.locator('.work-progress__steps li')).to_have_count(5)
+        await self.page.set_viewport_size({'width':360, 'height':740})
+        self.assertFalse(await panel.evaluate('(el)=>el.scrollWidth > el.clientWidth + 1'))
+        await panel.locator('.work-progress__toggle').click()
+        await expect(self.page.get_by_role('button', name='小助手', exact=True)).to_be_visible()
+
+    async def test_flow_user_decision_and_plan_remain_distinct(self):
+        original = {'client_request_id':'decision', 'message':'分析销售变化'}
+        self.task.update(execution_state='completed', messages=[
+            self.message('user',original), self.message('assistant',original,self.run)],
+            plan=[{'content':'核对销售明细','status':'completed'}])
+        self.task['steps'] = [
+            {'id':'dialog','action_id':'dialog','run_id':'work-run','kind':'question',
+             'name':'ask_user','status':'completed','summary':'用户已回复',
+             'details':{'question':{'question':'按哪个地区汇总？','reason':'数据包含多个省份'}},
+             'result':{'answer':{'choices':['贵州','云南'],'text':'分别统计'}},
+             'created_at':STAMP,'updated_at':'2026-11-17T12:00:07.000Z'}
+        ]
+        await self.open_task()
+        panel = self.page.get_by_role('region', name='任务进度')
+        await panel.get_by_text('执行记录',exact=True).click()
+        await expect(panel.get_by_text('你的回复 · 贵州、云南 · 分别统计',exact=False)).to_be_visible()
+        await expect(panel.get_by_text('等待 7.0 秒',exact=True)).to_be_visible()
+        await panel.locator('.work-progress__plan summary').click()
+        await expect(panel.get_by_text('核对销售明细',exact=True)).to_be_visible()
+        await expect(panel.get_by_role('button', name='只看异常')).to_have_count(0)
+
     async def test_execution_log_uses_actual_result_and_hides_internal_snapshot_fields(self):
         self.task['steps']=[{'id':'step-1','run_id':'work-run','action_id':'a','kind':'tool','name':'run_python','status':'succeeded','summary':'已经核对记录数','details':{'arguments_fingerprint':'hidden-fingerprint','arguments':{'code':'print(42)'}},'result':{'success':True,'data':{'stdout':'真实计算结果 42','stderr':''},'_workspace_files':[{'file_id':'hidden-snapshot'}]},'created_at':STAMP,'updated_at':STAMP}]
         body = {'client_request_id': 'original', 'message': '请核对资料'}
@@ -623,7 +730,7 @@ class WorkUIRegressions(DeveloperBoundary):
         assistant = self.page.locator('.work-message.assistant')
         await expect(assistant.get_by_role('region', name='任务进度', exact=True)).to_be_visible()
         await assistant.get_by_text('执行记录',exact=True).click()
-        await self.page.get_by_text('查看执行记录 · 1 步',exact=True).click()
+        await expect(assistant.locator('.work-progress__steps li')).to_have_count(1)
         await expect(self.page.get_by_text('真实计算结果 42',exact=True)).to_be_visible()
         await expect(self.page.get_by_text('hidden-fingerprint',exact=False)).to_have_count(0)
         await expect(self.page.get_by_text('hidden-snapshot',exact=False)).to_have_count(0)
@@ -646,7 +753,7 @@ class WorkUIRegressions(DeveloperBoundary):
         self.task['messages'].append(self.message('assistant', body, self.run))
         await self.open_task()
         await self.page.locator('.work-message.assistant').get_by_text('执行记录', exact=True).click()
-        await self.page.get_by_text('查看执行记录 · 1 步', exact=True).click()
+        await expect(self.page.locator('.work-progress__toggle')).to_have_attribute('aria-expanded', 'true')
         for text in ('命令退出码：0', '命令输出 42', '工作现场保存失败：保存暂不可用'):
             await expect(self.page.get_by_text(text, exact=False)).to_be_visible()
 
@@ -884,6 +991,253 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(self.page.locator('.ant-drawer-open').get_by_text('extra.txt',exact=True)).to_be_visible()
         await expect(self.page.get_by_role('tab',name='资料 1',exact=True)).to_have_attribute('aria-selected','true')
 
+    async def open_question(self, question):
+        original = {'client_request_id': 'original-question', 'message': '分析销售数据'}
+        prior = {**self.run, 'id': 'question-run', 'text': question['question']}
+        self.task.update(execution_state='waiting_input', version=4, messages=[
+            self.message('user', original), self.message('assistant', original, prior),
+        ], steps=[{
+            'id': 'question-step', 'run_id': prior['id'], 'action_id': 'question:question-run',
+            'kind': 'question', 'name': 'ask_user', 'status': 'pending',
+            'summary': '等候用户回复', 'result': None, 'created_at': STAMP, 'updated_at': STAMP,
+            'details': {'question': question},
+        }])
+        await self.open_task()
+        prompt = self.page.get_by_role('dialog', name='工作空间提问')
+        await expect(prompt.get_by_text(question['question'], exact=True)).to_be_visible()
+        return prompt
+
+    async def test_ask_user_choice_survives_reload_and_accepts_notes(self):
+        prompt = await self.open_question({'kind':'choice','question':'如何处理缺失日期？',
+            'options':['仅比较完整日期','按原始数据计算'], 'recommended':'仅比较完整日期',
+            'reason':'西南区缺少三天记录'})
+        await expect(prompt.get_by_text('推荐')).to_be_visible()
+        await expect(prompt.get_by_role('button',name='提交回复')).to_be_disabled()
+        await prompt.get_by_role('button', name='稍后处理').click()
+        await expect(prompt.get_by_text('查看待回复问题')).to_be_visible()
+        await self.page.reload()
+        await expect(prompt.get_by_text('西南区缺少三天记录')).to_be_visible()
+        await prompt.get_by_role('button',name='仅比较完整日期').click()
+        main = self.page.get_by_role('textbox', name='工作消息')
+        field = prompt.get_by_role('textbox',name='其他方案或补充说明')
+        await main.fill('注明口径')
+        await expect(field).to_have_value('注明口径')
+        await field.fill('注明口径和日期')
+        await expect(main).to_have_value('注明口径和日期')
+        await field.press('Escape')
+        await expect(field).to_be_hidden()
+        await expect(main).to_be_enabled()
+        await prompt.get_by_role('button', name='查看待回复问题').click()
+        await expect(field).to_have_value('注明口径和日期')
+        await expect(prompt.get_by_role('button',name='仅比较完整日期')).to_have_attribute('aria-pressed','true')
+        await prompt.get_by_role('button', name='提交回复').click()
+        await expect(prompt).to_be_hidden()
+        self.assertEqual(len(self.runs),1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertNotIn('approval',self.runs[0])
+        self.assertEqual(self.runs[0]['answer'],{'step_id':'question-step','choices':['仅比较完整日期'],'text':'注明口径和日期'})
+
+    async def test_ask_user_plan_feedback_via_composer(self):
+        prompt = await self.open_question({'kind':'plan','question':'是否按此计划执行？','steps':['核对','汇总']})
+        await prompt.get_by_role('button',name='调整计划').click()
+        composer = self.page.get_by_role('textbox', name='工作消息')
+        feedback = prompt.get_by_role('textbox', name='计划修改意见')
+        await expect(feedback).to_be_focused()
+        await composer.fill('先检查缺失值')
+        await expect(feedback).to_have_value('先检查缺失值')
+        await expect(prompt.get_by_text('提交修改意见')).to_be_visible()
+        await composer.press('Enter')
+        await expect(prompt).to_be_hidden()
+        self.assertEqual(self.runs[0]['answer'],{'step_id':'question-step','text':'先检查缺失值'})
+
+    async def test_ask_user_accepts_multiple_options_and_custom_text(self):
+        prompt = await self.open_question({'kind':'choice','question':'选择统计指标','multiple':True,'options':['销量','利润','客单价']})
+        await prompt.get_by_role('button',name='销量').click()
+        await prompt.get_by_role('button',name='利润').click()
+        await prompt.get_by_role('textbox').fill('按季度汇总')
+        await self.page.get_by_role('textbox', name='工作消息', exact=True).press('Enter')
+        await expect(prompt).to_be_hidden()
+        self.assertEqual(self.runs[0]['answer'],{'step_id':'question-step','choices':['销量','利润'],'text':'按季度汇总'})
+
+    async def test_ask_user_plan_confirmation_is_not_permission(self):
+        prompt = await self.open_question({'kind':'plan','question':'是否按此计划执行？','steps':['汇总','绘图']})
+        await prompt.get_by_role('button',name='按计划继续').click()
+        await expect(prompt).to_be_hidden()
+        self.assertEqual(self.runs[0]['answer'],{'step_id':'question-step','confirm_plan':True})
+        self.assertNotIn('approval',self.runs[0])
+
+    async def test_ask_user_free_text_on_phone(self):
+        await self.page.set_viewport_size({'width':390, 'height':844})
+        prompt = await self.open_question({'kind':'input', 'question':'按哪个月份统计？'})
+        await expect(prompt.get_by_role('button',name='提交回复')).to_be_disabled()
+        composer = self.page.get_by_role('textbox',name='工作消息')
+        field = prompt.get_by_role('textbox', name='补充信息')
+        await expect(composer).to_be_visible()
+        await expect(composer).to_be_enabled()
+        await field.fill('十一月')
+        await expect(composer).to_have_value('十一月')
+        await field.dispatch_event('keydown',{'key':'Enter','code':'Enter','isComposing':True})
+        await field.press('Shift+Enter')
+        self.assertEqual(self.runs, [])
+        self.assertFalse(await self.page.evaluate('document.documentElement.scrollWidth > window.innerWidth'))
+        await field.press('Enter')
+        await expect(prompt).to_be_hidden()
+        await expect(composer).to_have_value('')
+        self.assertEqual(len(self.runs),1)
+        self.assertEqual(self.runs[0]['answer'],{'step_id':'question-step','text':'十一月'})
+
+    async def test_question_conflict_keeps_choices_and_notes_on_same_step(self):
+        prompt = await self.open_question({'kind': 'choice', 'question': '需要统计哪些指标？',
+                                           'options': ['销量', '毛利'], 'multiple': True})
+        attempts = []
+
+        async def admission(route):
+            attempts.append(route.request.post_data_json)
+            if len(attempts) == 1:
+                self.task.update(version=5, title='更新后的任务标题')
+                return await route.fulfill(status=409, json={'error': {
+                    'code': 'work_version_conflict', 'message': '任务已更新，请刷新后重试'}})
+            await self.respond(route)
+
+        await self.page.route('**/api/work/tasks/task-1/runs', admission)
+        await prompt.get_by_role('button', name='销量').click()
+        await prompt.get_by_role('textbox').fill('分区域统计')
+        await prompt.get_by_role('button', name='提交回复').click()
+        await expect(self.page.get_by_role('heading', name='更新后的任务标题')).to_be_visible()
+        await expect(prompt.get_by_role('textbox')).to_have_value('分区域统计')
+        await expect(prompt.get_by_role('button', name='销量')).to_have_attribute('aria-pressed', 'true')
+        await prompt.get_by_role('button', name='提交回复').click()
+        await expect(prompt).to_be_hidden()
+        self.assertEqual(attempts[1]['answer'], attempts[0]['answer'])
+        self.assertEqual(attempts[1]['expected_version'], 5)
+
+    async def test_question_recheck_stale_step_unlocks_new_question(self):
+        prompt = await self.open_question({'kind': 'input', 'question': '统计哪个月？'})
+        attempts = []
+
+        async def admission(route):
+            attempts.append(route.request.post_data_json)
+            if len(attempts) == 1:
+                return await route.fulfill(status=503, json={'error': {
+                    'code': 'unavailable', 'message': '结果尚未确认'}})
+            self.task.update(version=6)
+            self.task['steps'][0].update(id='new-step', details={'question': {
+                'kind': 'input', 'question': '哪些区域需要单列？'}})
+            await route.fulfill(status=409, json={'error': {
+                'code': 'work_approval_stale', 'message': '问题已处理，请刷新任务'}})
+
+        await self.page.route('**/api/work/tasks/task-1/runs', admission)
+        await prompt.get_by_role('textbox').fill('五月')
+        await prompt.get_by_role('button', name='提交回复').click()
+        await self.page.get_by_role('button', name='确认原请求').click()
+        await expect(prompt.get_by_text('哪些区域需要单列？')).to_be_visible()
+        await expect(prompt.get_by_role('textbox')).to_be_enabled()
+        await expect(prompt.get_by_role('textbox')).to_have_value('')
+        await expect(self.page.get_by_role('button', name='确认原请求')).to_have_count(0)
+        self.assertEqual(attempts, [attempts[0], attempts[0]])
+
+    async def test_question_double_submit_and_retry_after_rejection(self):
+        prompt = await self.open_question({'kind':'input','question':'使用哪个城市？'})
+        attempts = []
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def admission(route):
+            attempts.append(route.request.post_data_json)
+            if len(attempts) == 1:
+                started.set()
+                await release.wait()
+                return await route.fulfill(status=422, json={'error': {
+                    'code': 'work_answer_invalid', 'message': '请核对回复'}})
+            await self.respond(route)
+
+        await self.page.route('**/api/work/tasks/task-1/runs', admission)
+        main = self.page.get_by_role('textbox', name='工作消息', exact=True)
+        field = prompt.get_by_role('textbox')
+        await field.fill('贵阳')
+        try:
+            await field.press('Enter')
+            await asyncio.wait_for(started.wait(), 4)
+            await main.dispatch_event('keydown', {'key':'Enter','code':'Enter'})
+            await prompt.get_by_role('button', name='提交回复').dispatch_event('click')
+            await expect(main).to_be_disabled()
+            self.assertEqual(len(attempts), 1)
+        finally:
+            release.set()
+        await expect(main).to_be_enabled()
+        await expect(field).to_have_value('贵阳')
+        await main.fill('贵阳市')
+        await prompt.get_by_role('button', name='提交回复').click()
+        await expect(prompt).to_be_hidden()
+        self.assertEqual(len(attempts), 2)
+        self.assertNotEqual(attempts[0]['client_request_id'],attempts[1]['client_request_id'])
+        self.assertEqual(attempts[1]['answer']['text'], '贵阳市')
+
+    async def test_new_message_does_not_inherit_last_execution_while_admitting(self):
+        body = {'client_request_id': 'previous', 'message': '查询本周天气'}
+        self.task.update(execution_state='completed',messages=[
+            self.message('user', body),self.message('assistant',body,{**self.run,'id':'previous-run'})],
+            steps=[{'id':'prior','run_id':'previous-run','action_id':'prior',
+                'kind':'tool','name':'web_search','status':'completed','summary':'查询本周天气',
+                'details':{},'result':None,'created_at':STAMP,'updated_at':STAMP}])
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def delayed(route):
+            started.set()
+            await release.wait()
+            await self.respond(route)
+
+        await self.page.route('**/api/work/tasks/task-1/runs',delayed)
+        await self.open_task()
+        await expect(self.page.locator('.work-progress__toggle')).to_have_count(1)
+        main=self.page.get_by_role('textbox',name='工作消息', exact=True)
+        try:
+            await main.fill('计算 8 加 9')
+            await main.press('Enter')
+            await asyncio.wait_for(started.wait(), 4)
+            latest = self.page.locator('.work-message.assistant').last
+            self.assertEqual(await latest.locator('.work-progress__count').count(), 0)
+        finally:
+            release.set()
+        await expect(main).to_be_enabled()
+
+    async def test_approval_card_persists_after_dismissal_and_refresh(self):
+        action = 'a' * 64
+        original = {'client_request_id': 'original-approval', 'message': '运行测试脚本'}
+        prior = {**self.run, 'id': 'approval-run', 'text': ''}
+        self.task['messages'] = [
+            self.message('user', original),
+            self.message('assistant', original, prior),
+        ]
+        self.task.update(execution_state='waiting_approval', version=4)
+        self.task['steps'] = [{
+            'id': 'approval-step', 'run_id': prior['id'], 'action_id': 'approval:approval-run',
+            'kind': 'approval', 'name': 'tool_approval', 'status': 'pending',
+            'summary': '等待确认操作', 'result': None, 'created_at': STAMP, 'updated_at': STAMP,
+            'details': {'actions': {action: {'name': 'run_python', 'arguments': {'code': 'print(42)'}}}},
+        }]
+        await self.open_task()
+        dialog = self.page.get_by_role('region', name='需要操作沙盒')
+        await expect(dialog).to_be_visible()
+        await expect(dialog.get_by_text('print(42)', exact=False)).to_have_count(0)
+        await dialog.get_by_role('button', name='查看详情').click()
+        await expect(dialog.get_by_text('print(42)', exact=False)).to_be_visible()
+        await dialog.get_by_role('button', name='稍后处理').click()
+        await expect(dialog.get_by_role('button', name='允许本轮')).to_have_count(0)
+        await expect(self.page.get_by_role('textbox', name='工作消息')).to_be_disabled()
+        await self.page.get_by_role('button', name='查看待确认操作').click()
+        await expect(dialog).to_be_visible()
+        await self.page.reload()
+        await expect(dialog).to_be_visible()
+        await dialog.get_by_role('button', name='拒绝本轮', exact=True).click()
+        await expect(dialog).to_be_hidden()
+        await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
+        self.assertEqual(self.runs[0]['approval'], {
+            'step_id': 'approval-step', 'scope': 'sandbox_turn', 'decisions': {action: 'reject'},
+        })
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['expected_version'], 4)
+        self.assertEqual(sum(message['role'] == 'user' for message in self.task['messages']), 1)
+
     async def test_failed_task_continue_uses_checkpoint_without_resending_goal(self):
         original = {'client_request_id': 'original-request', 'message': '只制作一次报告'}
         self.task['goal'] = original['message']
@@ -901,6 +1255,84 @@ class WorkUIRegressions(DeveloperBoundary):
         self.assertEqual(self.runs[0]['message'], '')
         self.assertNotEqual(self.runs[0]['client_request_id'], original['client_request_id'])
         self.assertEqual([item['content'] for item in self.task['messages'] if item['role'] == 'user'], [original['message']])
+
+    async def test_pause_summary_has_reason_progress_latest_valid_file_and_resume(self):
+        self.run.update(status='interrupted', text='', error={
+            'code':'work_budget_exhausted', 'message':'本轮模型调用预算已用完，可以继续任务'})
+        self.task.update(execution_state='paused',
+                         plan=[{'content':f'核对台账{n}', 'status':'completed' if n<=3 else 'pending'}
+                               for n in range(1,6)])
+        body={'client_request_id':'paused-original','message':'核对 5 份台账'}
+        self.task['messages']=[self.message('user',body),self.message('assistant',body,self.run)]
+        self.task['artifacts']=[self.artifact('summary','汇总表.csv',2),self.artifact('old','汇总表.csv',1),
+                                {**self.artifact('invalid','损坏文件.csv',1),'validation':{'valid':False}},
+                                {**self.artifact('unrelated','另一轮文件.csv',1),'run_id':'previous'}]
+        await self.open_task()
+        card = self.page.get_by_role('region',name='任务暂停摘要')
+        await expect(card.get_by_text('已完成 3 项，剩余 2 项')).to_be_visible()
+        await expect(card.get_by_text('核对台账4', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('本轮模型调用预算已用完，可以继续任务',exact=True)).to_have_count(1)
+        await expect(card.get_by_role('button',name='汇总表.csv')).to_have_count(1)
+        await expect(card.get_by_text('损坏文件.csv')).to_have_count(0)
+        await expect(card.get_by_text('另一轮文件.csv')).to_have_count(0)
+        await self.page.reload()
+        await self.page.set_viewport_size({'width':390,'height':844})
+        await expect(card).to_be_visible()
+        await card.get_by_role('button', name='汇总表.csv').click()
+        preview = self.page.locator('.work-artifact-preview')
+        await expect(preview).to_be_visible()
+        async with self.page.expect_download() as pending:
+            await preview.get_by_role('button',name='下载',exact=True).click()
+        self.assertEqual((await pending.value).suggested_filename,'汇总表.csv')
+        await self.page.keyboard.press('Escape')
+        await expect(preview).to_be_hidden()
+        self.run.update(status='completed',error=None,text='已核对 5 份台账')
+        await card.get_by_role('button', name='继续执行').click()
+        await expect(card).to_be_hidden()
+        self.assertEqual(len(self.runs),1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['message'],'')
+
+    async def test_budget_partial_without_plan_survives_refresh_and_resumes_once(self):
+        self.run.update(status='completed', text='时间已确认，台账待核对。')
+        body = {'client_request_id': 'partial', 'message': '查时间并核对台账'}
+        self.task.update(execution_state='paused', plan=[], steps=[{
+            'id': 'step-close', 'run_id': self.run['id'], 'action_id': 'closing',
+            'kind': 'model', 'name': 'agent', 'status': 'succeeded', 'summary': '模型调用完成',
+            'details': {}, 'result': {'closing_reason': 'batch', 'delivery': 'partial'},
+            'created_at': STAMP, 'updated_at': STAMP,
+        }])
+        self.task['messages'] = [self.message('user', body), self.message('assistant', body, self.run)]
+        await self.open_task()
+        await self.page.reload()
+        card = self.page.get_by_role('region', name='任务暂停摘要')
+        await expect(card.get_by_text('剩余工具次数不足，部分操作尚未执行。')).to_be_visible()
+        await expect(self.page.get_by_text(self.run['text'], exact=True)).to_be_visible()
+        self.run.update(text='台账核对完成。')
+        await card.get_by_role('button', name='继续执行').click()
+        await expect(card).to_be_hidden()
+        self.assertEqual(len(self.runs), 1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['message'], '')
+
+    async def test_insufficient_credits_pause_survives_refresh_and_continues_original_goal(self):
+        self.run.update(status='interrupted', text='', error={
+            'code': 'credits_insufficient', 'message': '可用积分不足'})
+        body = {'client_request_id': 'credit-pause', 'message': '核对台账'}
+        self.task.update(execution_state='paused', messages=[
+            self.message('user', body), self.message('assistant', body, self.run)])
+        await self.open_task()
+        await self.page.reload()
+        card = self.page.get_by_role('region', name='任务暂停摘要')
+        await expect(card.get_by_text('可用积分不足', exact=True)).to_be_visible()
+        await expect(card.get_by_text('请联系管理员补充积分，再点击“继续执行”。')).to_be_visible()
+        self.run.update(status='completed', text='台账已核对。', error=None)
+        await card.get_by_role('button', name='继续执行').click()
+        await expect(card).to_be_hidden()
+        await expect(self.page.get_by_text('台账已核对。', exact=True)).to_be_visible()
+        self.assertEqual(len(self.runs), 1)
+        self.assertTrue(self.runs[0]['resume'])
+        self.assertEqual(self.runs[0]['message'], '')
 
     async def test_budget_pause_has_accessible_continue_without_duplicate_user_question(self):
         self.run.update(status='interrupted',error={'code':'work_budget_exhausted','message':'本轮预算已用完'})

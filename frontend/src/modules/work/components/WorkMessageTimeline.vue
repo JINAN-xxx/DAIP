@@ -26,6 +26,7 @@ const props = withDefaults(
     canSaveSchedules?: boolean
     legacy?: boolean
     showProgress?: boolean
+    paused?: boolean
   }>(),
   { steps: () => [], canSaveSchedules: false, legacy: false, showProgress: false }
 )
@@ -52,6 +53,9 @@ function messageInputs(message: WorkMessage): WorkInput[] {
   return (message.inputFileIds ?? []).flatMap((id) => inputsById.value.get(id) ?? [])
 }
 const linkPrefix = `#work-artifact-${useId().replace(/[^a-z0-9_-]/gi, '')}-`
+const pendingQuestionRun = computed(
+  () => props.steps.find((step) => step.kind === 'question' && step.status === 'pending')?.runId
+)
 const byRun = computed(() => artifactsByRun(props.artifacts))
 const availableFiles = computed(() => {
   const runs = new Set<string>(),
@@ -80,7 +84,9 @@ function followArtifact(event: MouseEvent, message: WorkMessage): void {
 const root = ref<HTMLElement | null>(null)
 const lastAssistant = computed(() => {
   for (let index = props.messages.length - 1; index >= 0; index--) {
-    if (props.messages[index]?.role === 'assistant') return index
+    // A local placeholder has no run yet. Keep the previous steps on their own reply.
+    const message = props.messages[index]
+    if (message?.role === 'assistant' && message.runId) return index
   }
   return -1
 })
@@ -140,6 +146,7 @@ watch(
           <slot v-if="showProgress && index === lastAssistant" name="progress" />
           <div
             v-if="
+              !(paused && index === lastAssistant) &&
               message.runStatus !== 'completed' &&
               (!showProgress || !['pending', 'running'].includes(message.runStatus))
             "
@@ -150,6 +157,14 @@ watch(
             }}</span>
           </div>
           <AiMessage
+            v-if="
+              (!pendingQuestionRun || message.runId !== pendingQuestionRun) &&
+              (message.content ||
+                message.reasoningContent ||
+                message.knowledgeSources.length ||
+                !showProgress ||
+                index !== lastAssistant)
+            "
             :content="
               formatArtifactLinks(
                 message.content,
@@ -175,13 +190,18 @@ watch(
               打开计划
             </AButton>
           </section>
-          <p v-if="message.errorSnapshot" class="run-error">{{ message.errorSnapshot.message }}</p>
-          <WorkMessageArtifacts
-            v-if="!legacy && message.runId"
-            :task-id="taskId"
-            :artifacts="byRun.get(message.runId) ?? []"
-            @preview="emit('preview', $event)"
-          />
+          <slot v-if="paused && index === lastAssistant" name="pause" />
+          <template v-else>
+            <p v-if="message.errorSnapshot" class="run-error">
+              {{ message.errorSnapshot.message }}
+            </p>
+            <WorkMessageArtifacts
+              v-if="!legacy && message.runId"
+              :task-id="taskId"
+              :artifacts="byRun.get(message.runId) ?? []"
+              @preview="emit('preview', $event)"
+            />
+          </template>
         </template>
         <p v-else class="user-message">{{ message.content }}</p>
         <div
@@ -202,6 +222,12 @@ watch(
           </span>
         </div>
         <MessageActions
+          v-if="
+            message.role === 'user' ||
+            (message.content &&
+              (!pendingQuestionRun || message.runId !== pendingQuestionRun) &&
+              !['pending', 'running', 'cancel_requested'].includes(message.runStatus))
+          "
           :content="
             message.role === 'assistant'
               ? formatKnowledgeCitations(message.content, message.knowledgeSources)
@@ -215,8 +241,9 @@ watch(
     <article v-if="showProgress && lastAssistant < 0" class="message-row assistant">
       <div class="message-body"><slot name="progress" /></div>
     </article>
+    <slot v-if="paused && lastAssistant < 0" name="pause" />
     <ChatEmptyState
-      v-if="!messages.length && !showProgress"
+      v-if="!messages.length && !showProgress && !paused"
       title="有什么可以帮你？"
       description="资料准备好后，描述目标即可开始工作。"
       :show-starters="false"

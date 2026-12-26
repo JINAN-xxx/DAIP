@@ -68,7 +68,8 @@ async def test_upload_first_draft_reads_files_without_code_execution(admin: http
     assert uploaded.status_code == 201, uploaded.text
     current = uploaded.json()
     assert current['version'] == 2 and len(current['inputs']) == 1
-    assert set(current['configuration']) == {'model_id', 'skill_slugs'}
+    assert set(current['configuration']) == {'model_id', 'skill_slugs', 'approval_mode'}
+    assert current['configuration']['approval_mode'] == 'confirm'
     file_id = current['inputs'][0]['file_id']
     replay = await admin.post(endpoint + '/files', params=query, content=content, headers=headers)
     assert replay.status_code == 201 and replay.json()['version'] == 2
@@ -188,4 +189,4 @@ async def test_execution_opt_in_migration_preserves_existing_tasks(
     current = await admin.get('/api/work/tasks/' + task['id'])
     assert current.status_code == 200, current.text
     assert current.json()['goal'] == task['goal']
-    assert current.json()['configuration'] == {'model_id': model_id, 'skill_slugs': []}
+    assert current.json()['configuration'] == {'model_id': model_id, 'skill_slugs': [], 'approval_mode': 'confirm'}

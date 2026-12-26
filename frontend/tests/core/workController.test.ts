@@ -37,7 +37,7 @@ function task(id = 'task-1', version = 1): WorkTask {
     mode: 'agent',
     modelId: 'model-a',
     executionState: 'idle',
-    configuration: { modelId: 'model-a', skillSlugs: [] },
+    configuration: { approvalMode: 'confirm', modelId: 'model-a', skillSlugs: [] },
     inputs: [],
     steps: [],
     artifacts: [],

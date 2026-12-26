@@ -63,9 +63,10 @@ async def run():
         await expect(select).to_contain_text('日常助手')
         await capture(page, 'chat-model', select, step=1, pin='tl')
         await page.set_viewport_size({'width': 1060, 'height': 730})
-        upload = page.get_by_role('button', name='添加图片或附件')
+        upload = page.get_by_role('button', name='添加附件或技能', exact=True)
+        await upload.click()
         async with page.expect_file_chooser() as chooser:
-            await upload.click()
+            await page.get_by_role('button', name='添加附件', exact=True).click()
         await (await chooser.value).set_files(sample)
         await expect(page.locator('.queued-file')).to_contain_text(sample.name)
         await composer.fill(PROMPT)

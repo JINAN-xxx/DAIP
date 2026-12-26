@@ -76,17 +76,48 @@
 
 创建时填写目标的首轮请求可复用创建任务时的 `client_request_id`，`message` 与目标一致，避免重复写入首条消息。网络响应未知时使用原请求编号和相同内容确认，不另建请求。编号相同但内容不同返回 `idempotency_conflict`。
 
-继续失败、暂停或取消的任务使用 `resume=true`、空 `message` 和新的请求编号，从可信检查点和工作快照继续，保留原用户消息及已确认的工具结果；补充信息或修改要求使用正常新消息。
+继续失败、暂停或取消的任务使用 `resume=true`、空 `message` 和新的请求编号，从可信检查点和工作快照继续，保留原用户消息及已确认的工具结果。任务正在等待交互时，使用下述步骤编号回复。没有待处理卡片时，补充资料或修改要求使用正常新消息。
 
 同一任务的各轮串行执行。工作空间和智能助手分别有 4 个默认沙盒名额，按需使用。等待沙盒时仍占用当前 Worker 的执行位。实际任务并发还受 Worker 数量和每个 Worker 的工作空间执行位限制。详见[沙盒隔离与容量](../deployment/workspace-sandbox.md#隔离与容量)。
 
-工作空间每轮默认最多调用模型 16 次、调用工具 24 次，时限默认为 600 秒，可随部署调整。超出预算后任务暂停，用户可以选择继续。
+工作空间每轮默认最多调用模型 16 次、调用工具 24 次，时限默认为 600 秒。每次推理前会提供剩余秒数、模型次数（含本次）和工具次数。剩余模型或工具调用不超过 2 次，或剩余时间不超过 30 秒时，助手会收到优先交付提示。仅剩最后一次模型调用、工具额度用尽或剩余时间不超过 10 秒时，平台优先登记可验证的成果，并让模型直接汇报已有结果和未完成事项。历史摘要和摘要重试共用模型额度，最后一次调用留给交付。若上下文不足，平台保留检查点并展示已确认的进度，任务可继续。
 
-`execution_state` 包含 `idle/queued/running/waiting_sandbox/waiting_input/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
+收尾步骤的 `result.closing_reason` 区分 `model`、`tool`、`time` 和 `batch`。同批工具数量超过余额时，独立只读操作按请求顺序执行可用的部分，含写入等操作的批次整批暂停。`result.delivery` 记录交付信号，取值为 `complete`、`partial` 或 `unknown`。存在未执行操作、未完成计划或部分交付时，任务进入 `paused`。没有计划且收尾信号不明确时也保留继续入口。客户端以任务的 `execution_state` 判断是否可继续，单次运行成功不代表整个任务已经完成。
+
+工作空间暂停时，页面根据最近一轮的计划、执行记录和有效成果显示暂停原因、完成进度、文件及下一步。点击「继续执行」沿用已保存的上下文。
+
+`execution_state` 包含 `idle/queued/running/waiting_sandbox/waiting_input/waiting_approval/paused/completed/failed/cancelled`。刷新或离开页面不取消已受理任务；通过原 `run_id` 恢复观察。`steps` 保存真实模型与工具记录，`plan` 保存任务清单，`artifacts` 保存成果版本。一般工具结果很长时返回预览和执行编号，Agent 可调用 `read_history` 分页读取；已按上下文预算整理的文档页直接返回结构化正文，不再转为通用预览。
 
 消息的 `skill_snapshots` 保存本轮所选技能的名称、标识和固定修订。成功执行 `load_skill` 后，该轮对应快照的 `loaded` 为 `true`。助手消息的 `web_sources` 来自本轮已确认的网页搜索结果，按链接去重。
 
 结果尚未确认的工具步骤标为 `unknown`，不自动重放可能已执行的写入；应先核对记录和已登记成果，再补充处理要求。取消会回收任务环境，但不会把已开始且未报告用量的模型调用计为零。
+
+## 用户决策和操作授权
+
+工作空间通过 LangChain 工具 `ask_user` 请求用户补充信息、做单选或多选、确认计划或提出修改意见。模型先核对可用资料，只有会改变结果的关键决策才需要打断用户。单独调用该工具，避免在用户回答前执行依赖该决策的其他操作。需要用户上传文件时仍使用 `request_input`。
+
+任务进入 `waiting_input` 后，在任务详情的 `steps` 中查找 `kind=question` 且 `status=pending` 的步骤。读取 `details.question` 中的 `kind`、`question`、`reason`、`options`、`multiple`、`recommended` 和 `steps`。若只有文件补充提示，没有待回答步骤，则上传资料后正常发送消息。
+
+沿用 `POST /api/work/tasks/{task_id}/runs`。以下示例为选中方案并附加说明。请使用当前任务的实际版本号、问题步骤编号和新的请求编号。
+
+```json
+{
+  "client_request_id": "1232d745-ee9f-44f7-920b-f4117630897e",
+  "expected_version": 4,
+  "resume": true,
+  "answer": {
+    "step_id": "673638cf-aee4-487c-b2f9-b3135f8e9576",
+    "choices": ["仅比较完整日期"],
+    "text": "请注明缺失日期"
+  }
+}
+```
+
+- `input` 用 `text` 回答。对于 `choice`，可以选择 `choices` 中的一项或多项，也可以直接用 `text` 提出其他方案。多选要求问题中的 `multiple=true`。
+- `plan` 使用 `confirm_plan=true` 采纳原计划，或单独使用 `text` 提交修改意见。计划确认不会授予代码执行权限。
+- 回答时保持消息和附件为空，沿用原任务的模型、技能及资料。接受后返回新的运行，LangGraph 通过 PostgreSQL 检查点恢复原工具调用。等待答复期间释放执行位和沙盒。刷新页面后可继续处理。
+- `waiting_approval` 表示平台要求单独授权。使用 `approval` 提交原操作决定，不能与 `answer` 混用。按需确认模式对执行命令、运行 Python 和写入沙盒文件进行确认。授权内自动模式允许自动写入沙盒文件，执行代码仍需确认。同一轮的沙盒决定持续到该轮结束。
+- 请求格式或选项不匹配返回 422。版本、待处理步骤或类型已变化时返回 409，重新读取任务详情。网络中断重试应保持请求编号和请求体一致。
 
 ## 共享执行架构与工具协议
 
@@ -106,12 +137,13 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 | --- | --- |
 | `list_inputs`、`inspect_file` | 查看本任务资料和文件结构 |
 | `read_document` | 按可用上下文预算读取全文或分页，支持长段落、长表格的段内续读，返回真实文件来源 |
-| `read_sheet` | 有界分页读取表格，返回真实文件来源 |
+| `read_sheet` | 按完整行分页读取表格，保留来源。若返回 `next_row`，将其作为下一次 `start_row`。单行超出预算时可通过 `full_message_id` 读取执行记录 |
 | `load_skill` | 加载本任务已选技能固定修订的说明、文件清单和沙盒路径 |
 | `draft_work_schedule` | 生成待用户确认的计划草稿，仅在允许生成计划的任务中向具备新增权限的用户提供 |
 | `get_current_time` | 查询平台当前时间，返回工作空间时区和 ISO 8601 时间 |
 | `load_tools` | 按当前权限加载需要的工具组，加载结果写入执行记录与检查点 |
-| `write_todos`、`request_input`、`read_history` | 更新计划、请求必要信息、核对执行记录 |
+| `ask_user` | 请求补充信息、选择方案或确认计划，等待用户回复后续跑 |
+| `write_todos`、`request_input`、`read_history` | 更新计划、提示上传必要资料、核对执行记录 |
 | `run_python`、`execute` | 在隔离环境执行代码与命令，按需声明 Python 索引依赖 |
 | `write_file`、`read_file`、`list_files` | 操作任务工作目录 |
 | `publish_outputs` | 检查并登记正式成果与预览 |
@@ -122,13 +154,13 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 
 所选技能的主文件、脚本、参考资料和二进制资源统一来自受理时冻结的修订。读取包前复核当前账号归属、技能可用状态和修订身份，随后校验原包 SHA-256 和解析后完整目录树哈希；继续使用上传时的安全解析器，拒绝路径穿越、链接和超限压缩包。技能更新不会改写已受理运行中的文件；新一轮按当前任务配置选择最新修订。
 
-`load_skill` 返回 `revision_id`、`workspace_path`、`files` 和 `instructions`，不创建沙盒或自动执行脚本。首次使用文件执行工具时，全部已选技能文件放入 `inputs/skills/{slug}/` 只读目录；路径相对于 `/workspace`。按需加载相应工具组后，可用 `read_file` 读文本，用 `run_python` 或 `execute` 运行脚本。中间文件放在 `working/`，正式成果放在 `outputs/` 后发布。创建后续沙盒时从本轮固定修订重建技能目录，不要求重放检查点中已完成的 `load_skill`。
+`load_skill` 返回 `revision_id`、`workspace_path`、`files` 及可用的依赖清单。完整技能说明统一由系统提示提供。已知所需工具组时可传入可选的 `groups`，例如 `{"name":"meeting-room","groups":["shell"]}`。成功后在同一次工具返回中给出 `loaded_toolsets` 和 `tools`，下一次推理可直接使用已授权的工具。加载只准备技能和工具，真正执行仍遵循沙盒审批。首次使用文件执行工具时，全部已选技能文件放入 `inputs/skills/{slug}/` 只读目录；路径相对于 `/workspace`。按需加载相应工具组后，可用 `read_file` 读文本，用 `run_python` 或 `execute` 运行脚本。中间文件放在 `working/`，正式成果放在 `outputs/` 后发布。创建后续沙盒时从本轮固定修订重建技能目录，不要求重放检查点中已完成的 `load_skill`。
 
 每个包继续受上传 10 MiB、展开 30 MiB、200 个文件的限制，全部资料与工作现场还受沙盒总大小限制。Python/Shell 沿用现有隔离环境和依赖规则。工作空间通过已开放的工具访问外部资源。
 
 ## 按需工具加载
 
-工作空间默认向模型提供 `get_current_time`、`list_inputs`、`read_document`、`read_sheet`、`load_skill`、`request_input`、`write_todos` 和 `load_tools`；已配置并受理了联网搜索能力的任务再提供 `web_search`。文件结构检查、完整历史和沙盒操作按需加载，无需用户按钮或额外模块开关。
+工作空间默认向模型提供 `get_current_time`、`list_inputs`、`read_document`、`read_sheet`、`load_skill`、`ask_user`、`request_input`、`write_todos` 和 `load_tools`；已配置并受理了联网搜索能力的任务再提供 `web_search`。文件结构检查、完整历史和沙盒操作按需加载，无需用户按钮或额外模块开关。
 
 `get_current_time` 无需传参，返回 `current_datetime` 和 `timezone`，使用工作空间的 `Asia/Shanghai` 时区。续跑时，「今天」「明天」等相对日期以原请求时间为准。
 
@@ -143,11 +175,13 @@ Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`Summarizat
 
 `python`、`shell`、`files` 沿用 `platform:work:execute_code` 权限。加载请求包括缓存复用都会重新鉴权；加载不启动沙盒，也不授予执行权限。实际文件或代码操作继续通过公共服务进行当前权限校验。普通账号没有代码执行权限时，加载 Schema 只提供 `inspection`，旧检查点中的加载标记也不能开放执行工具。
 
-工具组加载状态保存在官方检查点中，同一模型响应并行加载多个组时合并结果。继续任务保留已经加载的组，避免重复准备；正常发送新的用户消息时重置为轻量工具集。已有可信检查点若保存了旧版本待执行调用，仅恢复该检查点中的真实调用，继续遵守当前权限；新调用不能绕过加载步骤直接使用隐藏工具。旧节点标识、工具名称和已确认结果保持，HTTP 路由、任务配置及角色管理接口不变，无需数据库迁移。
+工具组加载状态保存在官方检查点中，同一模型响应并行加载多个组时合并结果。继续任务保留已经加载的组，避免重复准备；同一任务的后续消息可复用仍获授权的工具组。已有可信检查点若保存了旧版本待执行调用，仅恢复该检查点中的真实调用，继续遵守当前权限；新调用不能绕过加载步骤直接使用隐藏工具。旧节点标识、工具名称和已确认结果保持，HTTP 路由、任务配置及角色管理接口不变，无需数据库迁移。
 
 模型输入预算与摘要阈值按当轮实际提供的工具定义计算。沙盒运行说明在相应工具组加载后注入；Python 任务优先使用 `run_python`，命令行程序使用 `execute`，办公原件与沙盒文本分别使用对应读取工具。生成文件后仍需 `publish_outputs` 校验和登记，平台结束阶段继续执行成果检查。
 
 ## 文档读取与完整性
+
+同一批次只含 `read_document`、`read_sheet`、`inspect_file` 且每项指向不同文件时，每个工作任务最多同时读取 3 份资料。平台逐份校验权限及归属，结果保留各自的文件来源。同一文件的多页读取、混合写入的批次和剩余额度不足的批次按顺序处理。并行读取共享一份上下文预算，长资料按可用额度分页。
 
 已知任务文件编号时，Agent 可以直接调用 `read_document`，无需先调用 `inspect_file`。`file_id` 保持必填；`start` 默认 1；`limit` 可省略或为 `null`，表示按预算自动选择数量，也继续接受指定文本块数量；新增 `offset` 默认 0，表示首个文本块内的 Unicode 字符位置。
 

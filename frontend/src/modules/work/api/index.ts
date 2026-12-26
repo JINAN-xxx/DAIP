@@ -19,6 +19,7 @@ export type WorkExecutionState =
   | 'running'
   | 'waiting_sandbox'
   | 'waiting_input'
+  | 'waiting_approval'
   | 'paused'
   | 'completed'
   | 'failed'
@@ -31,7 +32,32 @@ export interface WorkMember {
   available: boolean
   removedAt: string | null
 }
+export type WorkApprovalMode = 'confirm' | 'auto'
+export type WorkApprovalDecision = 'approve' | 'reject'
+export interface WorkAnswer {
+  step_id: string
+  choices?: string[]
+  text?: string
+  confirm_plan?: boolean
+}
+export interface WorkQuestion {
+  id: string
+  kind: 'input' | 'choice' | 'plan'
+  question: string
+  reason: string
+  options: string[]
+  steps: string[]
+  recommended: string
+  multiple: boolean
+}
+export interface WorkApprovalResponse {
+  step_id: string
+  scope?: 'action' | 'sandbox_turn'
+  decisions: Record<string, WorkApprovalDecision>
+}
+
 export interface WorkConfiguration {
+  approvalMode: WorkApprovalMode
   modelId: string
   skillSlugs: string[]
 }
@@ -146,6 +172,7 @@ export interface WorkFilters {
   pageSize: number
 }
 export interface CreateWorkBody {
+  approval_mode?: WorkApprovalMode
   goal: string
   model_id: string
   skill_slugs: string[]
@@ -158,6 +185,7 @@ export interface UpdateWorkBody {
   goal?: string
   status?: WorkStatus
   model_id?: string
+  approval_mode?: WorkApprovalMode
   skill_slugs?: string[]
 }
 const nullableString = (value: unknown) => (value == null ? null : string(value))
@@ -174,6 +202,7 @@ function parseExecutionState(value: unknown): WorkExecutionState {
       'running',
       'waiting_sandbox',
       'waiting_input',
+      'waiting_approval',
       'paused',
       'completed',
       'failed',
@@ -279,6 +308,7 @@ function parseMessage(value: unknown): WorkMessage {
 function parseConfiguration(value: unknown): WorkConfiguration {
   const data = object(value)
   return {
+    approvalMode: data.approval_mode === 'auto' ? 'auto' : 'confirm',
     modelId: string(data.model_id),
     skillSlugs: list(string)(data.skill_slugs)
   }
@@ -431,6 +461,8 @@ export const admitTurn = (
     file_ids: string[]
     skill_slugs?: string[]
     resume: boolean
+    approval?: WorkApprovalResponse
+    answer?: WorkAnswer
   },
   signal: AbortSignal
 ) =>

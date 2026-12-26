@@ -24,6 +24,7 @@ from daip.modules.work.public import (
     TaskDetail,
     TaskProgress,
     UpdateAgentTask,
+    WorkModelConfiguration,
     WorkModelOption,
     WorkOptions,
     WorkSkillOption,
@@ -94,7 +95,7 @@ class WorkAgentService:
         self,
         session: AsyncSession,
         principal: Principal,
-        configuration: AgentTaskConfiguration,
+        configuration: WorkModelConfiguration,
         frozen_selection: SkillSelection | None = None,
     ) -> tuple[ModelBinding, SkillSelection]:
         binding = await self.context.models.bindings.resolve(session, configuration.model_id)
@@ -139,7 +140,10 @@ class WorkAgentService:
         principal = await self.current(session, principal, 'create')
         await self.context.runs.lock_request(session, principal.id, body.client_request_id)
         await self.validate_configuration(session, principal, body)
-        task = await self.context.tasks.create(session, principal, body, fingerprint(body.model_dump(mode='json')))
+        data = body.model_dump(mode='json')
+        if 'approval_mode' not in body.model_fields_set:
+            data.pop('approval_mode')
+        task = await self.context.tasks.create(session, principal, body, fingerprint(data))
         for file_id in body.file_ids:
             info = await self.context.files.get(session, principal.personal(), file_id)
             await self.context.tasks.attach_input(session, principal, task.id, info)
@@ -193,7 +197,8 @@ class WorkAgentService:
         key = await self.context.files.storage.put(content)
         async with self.context.objects.registration(key) as session:
             principal = await self.current(session, principal)
-            await self.context.tasks.configuration(session, principal, task_id, lock=True)
+            if await self.context.tasks.pending_interaction(session, principal, task_id) is not None:
+                raise AppError('work_approval_required', '请先处理待确认的操作', 409)
             if request_id is not None:
                 previous = await self.context.tasks.uploaded_input(session, principal, task_id, request_id)
                 if previous is not None:
@@ -217,6 +222,8 @@ class WorkAgentService:
     ) -> TaskDetail:
         async with self.context.database.sessions.begin() as session:
             principal = await self.current(session, principal, 'update')
+            if await self.context.tasks.pending_interaction(session, principal, task_id) is not None:
+                raise AppError('work_approval_required', '请先处理待确认的操作', 409)
             task = await self.context.tasks.detach_input(session, principal, task_id, file_id, expected_version)
             await self.context.files.references.release_resources(
                 session,
@@ -258,7 +265,7 @@ class WorkAgentService:
         async with self.context.database.sessions.begin() as session:
             return await self.admit_in(session, principal, task_id, body)
 
-    async def admit_in(
+    async def admit_in(  # noqa: PLR0912, PLR0915 - one atomic transaction for task admission
         self,
         session: AsyncSession,
         principal: Principal,
@@ -270,6 +277,12 @@ class WorkAgentService:
         data = body.model_dump(mode='json')
         if body.skill_slugs is None:
             data.pop('skill_slugs')
+        if body.answer is None:
+            data.pop('answer')
+        if body.approval is None:
+            data.pop('approval')
+        elif body.approval.scope == 'action':
+            data['approval'].pop('scope')
         intent = fingerprint({'task_id': str(task_id), **data})
         principal = await self.current(session, principal)
         await self.context.tasks.configuration(session, principal, task_id)
@@ -279,6 +292,18 @@ class WorkAgentService:
             if existing.resource_type != 'work_agent' or existing.resource_id != task_id:
                 raise AppError('idempotency_conflict', '请求编号已用于其他操作', 409)
             return existing
+        pending = await self.context.tasks.pending_interaction(session, principal, task_id)
+        response = body.answer or body.approval
+        if response is not None:
+            expected_kind = 'question' if body.answer is not None else 'approval'
+            if pending is None or pending.kind != expected_kind or pending.id != response.step_id:
+                raise AppError('work_approval_stale', '该问题或操作已处理，请刷新任务', 409)
+            task = await self.context.tasks.detail(session, principal, task_id)
+            return await self._resume_interaction(
+                session, principal, task, body, intent, pending.run_id, pending.details
+            )
+        if pending is not None:
+            raise AppError('work_approval_required', '请先处理待确认的操作', 409)
         task = await self.context.tasks.detail(session, principal, task_id)
         if task.version != body.expected_version:
             raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)
@@ -303,6 +328,9 @@ class WorkAgentService:
             original = await self.context.runs.resource_payload(session, latest_request.run_id, 'work_agent', task_id)
             web_search_enabled = original.get('web_search_enabled') is True
             schedule_drafts_enabled = original.get('schedule_drafts_enabled', True) is True
+            original_config = original.get('configuration', {})
+            if isinstance(original_config, dict) and 'approval_mode' in original_config:
+                configuration = configuration.model_copy(update={'approval_mode': original_config['approval_mode']})
             frozen_selection = skill_selection(original)
             configuration = configuration.model_copy(
                 update={'skill_slugs': [revision.slug for revision in frozen_selection.revisions]}
@@ -354,6 +382,50 @@ class WorkAgentService:
         )
         accepted = body.model_copy(update={'expected_version': task.version, 'skill_slugs': configuration.skill_slugs})
         await self.context.tasks.admit(session, principal, task_id, accepted, run, intent)
+        return run
+
+    async def _resume_interaction(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        task: TaskDetail,
+        body: AgentTurn,
+        intent: str,
+        source_run_id: UUID,
+        details: dict[str, object],
+    ) -> RunSnapshot:
+        if task.version != body.expected_version or task.status != 'active':
+            raise AppError('work_version_conflict', '任务已更新，请刷新后重试', 409)
+        original = await self.context.runs.resource_payload(session, source_run_id, 'work_agent', task.id)
+        configuration = AgentTaskConfiguration.model_validate(original['configuration'])
+        approving = body.approval is not None and 'approve' in body.approval.decisions.values()
+        if body.answer is not None or approving:
+            await self.validate_configuration(session, principal, configuration, skill_selection(original))
+        if approving:
+            require_capability(principal, 'work', 'execute_code')
+        run = await self.context.runs.create(
+            session,
+            owner_id=principal.id,
+            resource_type='work_agent',
+            resource_id=task.id,
+            request_id=body.client_request_id,
+            fingerprint=intent,
+            payload={
+                **original,
+                'execution_deadline': (utcnow() + timedelta(seconds=self.context.policy.run_seconds)).isoformat(),
+                'checkpoint_id': details['checkpoint_id'],
+                'message': '',
+                'reseed_message': None,
+                'resume': True,
+                'user_answer': body.answer.model_dump(mode='json', exclude={'step_id'}) if body.answer else None,
+                'approval_decisions': body.approval.decisions if body.approval else None,
+                'sandbox_decision': next(iter(body.approval.decisions.values()))
+                if body.approval and body.approval.scope == 'sandbox_turn'
+                else original.get('sandbox_decision'),
+            },
+        )
+        accepted = body.model_copy(update={'skill_slugs': configuration.skill_slugs})
+        await self.context.tasks.admit(session, principal, task.id, accepted, run, intent)
         return run
 
     async def snapshot_in(

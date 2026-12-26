@@ -95,7 +95,8 @@ async def test_search_is_builtin_for_work_use_without_a_new_switch_or_sandbox(
     await grant(app, *grants('platform:work', 'create', 'use'))
     async with member(app) as client:
         task = await create_task(client, model_id)
-        assert set(task['configuration']) == {'model_id', 'skill_slugs'}
+        assert set(task['configuration']) == {'model_id', 'skill_slugs', 'approval_mode'}
+        assert task['configuration']['approval_mode'] == 'confirm'
         run = await turn(client, task, task['goal'], initial=True)
         await consume(app)
         final = (await client.get(f'/api/work/tasks/{task["id"]}/runs/{run["id"]}')).json()

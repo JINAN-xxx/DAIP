@@ -109,6 +109,35 @@ async def turn(
     return response.json()
 
 
+async def approve_pending_sandbox_operation(
+    client: httpx.AsyncClient, task_id: str, tool_name: str
+) -> dict[str, object]:
+    path = f'/api/work/tasks/{task_id}'
+    async with asyncio.timeout(40):
+        while True:
+            response = await client.get(path)
+            assert response.status_code == 200, response.text
+            task = response.json()
+            if task['execution_state'] == 'waiting_approval':
+                break
+            assert task['current_run_id'], task
+            await asyncio.sleep(0.2)
+    step = next(item for item in task['steps'] if item['kind'] == 'approval' and item['status'] == 'pending')
+    actions = step['details']['actions']
+    assert {item['name'] for item in actions.values()} == {tool_name}
+    response = await client.post(
+        path + '/runs',
+        json={
+            'client_request_id': str(uuid4()),
+            'expected_version': task['version'],
+            'resume': True,
+            'approval': {'step_id': step['id'], 'decisions': dict.fromkeys(actions, 'approve')},
+        },
+    )
+    assert response.status_code == 202, response.text
+    return response.json()
+
+
 async def test_greeting_uses_real_agent_checkpoints_and_metered_children_without_sandbox(
     admin: httpx.AsyncClient,
     app: FastAPI,
@@ -234,6 +263,11 @@ async def test_live_model_generates_and_publishes_verified_artifact(
     await consume(app, seconds=270)
     final = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{run["id"]}')).json()
     detail = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
+    if detail['execution_state'] == 'waiting_approval':
+        run = await approve_pending_sandbox_operation(admin, task['id'], 'run_python')
+        await consume(app, seconds=270)
+        final = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{run["id"]}')).json()
+        detail = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
     if final['status'] != 'completed' and (final.get('error') or {}).get('code') == 'work_model_failed':
         resumed = await admin.post(
             f'/api/work/tasks/{task["id"]}/runs',
@@ -284,7 +318,7 @@ async def leases_for(app: FastAPI) -> list[WorkSandboxLease]:
 
 
 @pytest.mark.skipif(not all(os.getenv(key) for key in SANDBOX_VARIABLES), reason='Real OpenSandbox opt-in is required')
-async def test_real_office_artifacts_preview_and_immutable_continuation(
+async def test_real_office_artifacts_preview_and_immutable_continuation(  # noqa: PLR0915
     admin: httpx.AsyncClient,
     app: FastAPI,
     workspace_provider: WorkspaceProvider,
@@ -309,7 +343,9 @@ async def test_real_office_artifacts_preview_and_immutable_continuation(
     )
     assert uploaded.status_code == 201, uploaded.text
     task = uploaded.json()
-    first = await turn(admin, task, 'CSV OFFICE TASK', initial=True)
+    await turn(admin, task, 'CSV OFFICE TASK', initial=True)
+    await consume(app, seconds=150)
+    first = await approve_pending_sandbox_operation(admin, task['id'], 'run_python')
     await consume(app, seconds=150)
     snapshot = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{first["id"]}')).json()
     assert snapshot['status'] == 'completed', snapshot
@@ -329,7 +365,9 @@ async def test_real_office_artifacts_preview_and_immutable_continuation(
     code_step = next(item for item in task['steps'] if item['name'] == 'run_python')
     assert '\x00' not in code_step['result']['data']['stdout']
     assert '\\u0000' in code_step['result']['data']['stdout']
-    second = await turn(admin, task, 'REVISION: update the Word report and preserve the spreadsheet')
+    await turn(admin, task, 'REVISION: update the Word report and preserve the spreadsheet')
+    await consume(app, seconds=150)
+    second = await approve_pending_sandbox_operation(admin, task['id'], 'run_python')
     await consume(app, seconds=150)
     current = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{second["id"]}')).json()
     assert current['status'] == 'completed', current
@@ -413,6 +451,7 @@ async def test_agent_repairs_rejected_empty_output_and_publishes_successfully(
             'client_request_id': str(uuid4()),
             'model_id': model_id,
             'goal': 'REPAIR TASK',
+            'approval_mode': 'auto',
         },
     )
     assert created.status_code == 201, created.text
@@ -565,17 +604,20 @@ async def test_workspace_tasks_wait_for_real_sandboxes_to_close(  # noqa: PLR091
         clients = await sandbox_queue_clients(stack, app, admin, 4 + waiting_count)
         tasks = [await sandbox_queue_task(client, model_id) for client in clients]
         hold.update((task['id'], asyncio.Event()) for task in tasks)
-        first = await turn(clients[0], tasks[0], tasks[0]['goal'], initial=True)
+        await turn(clients[0], tasks[0], tasks[0]['goal'], initial=True)
         worker = asyncio.create_task(consume(app, seconds=280))
         try:
+            first = await approve_pending_sandbox_operation(clients[0], tasks[0]['id'], 'run_python')
             await wait_until_sandbox_active(clients[0], tasks[0]['id'], first['id'], entered)
             for client, task in zip(clients[1:4], tasks[1:4], strict=True):
-                run = await turn(client, task, task['goal'], initial=True)
+                await turn(client, task, task['goal'], initial=True)
+                run = await approve_pending_sandbox_operation(client, task['id'], 'run_python')
                 await wait_until_sandbox_active(client, task['id'], run['id'], entered)
 
             queued = []
             for client, task in zip(clients[4:], tasks[4:], strict=True):
-                run = await turn(client, task, task['goal'], initial=True)
+                await turn(client, task, task['goal'], initial=True)
+                run = await approve_pending_sandbox_operation(client, task['id'], 'run_python')
                 queued.append((client, task['id'], f'/api/work/tasks/{task["id"]}/runs/{run["id"]}'))
             await asyncio.gather(*(wait_until_sandbox_queued(client, path) for client, _, path in queued))
             before = await leases_for(app)
@@ -606,3 +648,428 @@ async def test_workspace_tasks_wait_for_real_sandboxes_to_close(  # noqa: PLR091
         assert {str(row.task_id) for row in after} == {task['id'] for task in tasks[:4]} | waiting_ids
         assert len(after) == 4 + len(waiting_ids)
         assert all(row.status == 'closed' for row in after)
+
+
+@pytest.mark.parametrize('decision', ['approve', 'reject'])
+async def test_tool_approval_resumes_checkpoint_once(  # noqa: PLR0915
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    decision: str,
+) -> None:
+    calls = []
+    code = "print('approved operation')"
+    dispatch = WorkspaceTools._dispatch
+    real_sandbox = all(os.getenv(key) for key in SANDBOX_VARIABLES)
+
+    async def observe(work: WorkspaceTools, name: str, arguments: dict[str, object]) -> dict[str, object]:
+        if name == 'run_python':
+            calls.append(arguments['code'])
+            if not real_sandbox:
+                return {'success': True, 'data': {'stdout': 'approved operation'}}
+        return await dispatch(work, name, arguments)
+
+    def respond(body: dict[str, object]) -> dict[str, object]:
+        available = {item['function']['name'] for item in body.get('tools', [])}
+        if 'run_python' not in available:
+            return WorkspaceProvider.tool('load_tools', {'groups': ['python']}, 'load')
+        if any(item.get('tool_call_id') == 'execute' for item in body['messages'] if item['role'] == 'tool'):
+            return {'role': 'assistant', 'content': '处理已确认的操作。'}
+        return WorkspaceProvider.tool('run_python', {'code': code}, 'execute')
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    monkeypatch.setattr(WorkspaceTools, '_dispatch', observe)
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    created = await admin.post(
+        '/api/work/tasks',
+        json={'client_request_id': str(uuid4()), 'model_id': model_id, 'approval_mode': 'auto'},
+    )
+    assert created.status_code == 201, created.text
+    task = created.json()
+    path = f'/api/work/tasks/{task["id"]}'
+    await turn(admin, task, '运行测试代码')
+    await consume(app)
+    task = (await admin.get(path)).json()
+    assert task['execution_state'] == 'waiting_approval', task
+    assert task['current_run_id'] is None
+    assert calls == []
+    step = next(step for step in task['steps'] if step['kind'] == 'approval')
+    (action,) = step['details']['actions']
+    assert step['details']['actions'][action]['arguments']['code'] == code
+    body = {'client_request_id': str(uuid4()), 'expected_version': task['version'], 'resume': True}
+    skipped = await admin.post(path + '/runs', json=body)
+    assert skipped.status_code == 409, skipped.text
+    body['approval'] = {'step_id': step['id'], 'decisions': {action: decision}}
+    request_path = path + '/runs'
+    await grant(app, *grants('platform:work', 'use'))
+    async with member(app) as other:
+        forbidden = await other.post(request_path, json=body)
+        assert forbidden.status_code in {403, 404}, forbidden.text
+    lost, accepted = await asyncio.gather(
+        admin.post(
+            request_path,
+            json={
+                **body,
+                'client_request_id': str(uuid4()),
+                'approval': {'step_id': step['id'], 'decisions': {'f' * 64: 'approve'}},
+            },
+        ),
+        admin.post(request_path, json=body),
+    )
+    assert lost.status_code == 409, lost.text
+    assert accepted.status_code == 202, accepted.text
+    replay = await admin.post(request_path, json=body)
+    assert replay.status_code == 202 and replay.json()['id'] == accepted.json()['id'], replay.text
+    await consume(app)
+    task = (await admin.get(path)).json()
+    assert task['execution_state'] == 'completed', (
+        [(s['kind'], s['name'], s['status'], s['details']) for s in task['steps']],
+        [(m['status'], m['error']) for m in task['messages']],
+        workspace_provider.requests[-1]['messages'][-4:],
+    )
+    assert calls == ([code] if decision == 'approve' else [])
+    approval = next(step for step in task['steps'] if step['kind'] == 'approval')
+    assert approval['result']['decisions'] == {action: decision}
+    assert approval['result']['resume_run_id'] == accepted.json()['id']
+    assert approval['result']['actor_id'] == task['owner_id']
+    assert any(
+        step['name'] == 'run_python' and step['status'] == ('succeeded' if decision == 'approve' else 'failed')
+        for step in task['steps']
+    )
+    if decision == 'approve':
+        code_step = next(step for step in task['steps'] if step['name'] == 'run_python')
+        assert 'approved operation' in code_step['result']['data']['stdout']
+    stale = await admin.post(request_path, json={**body, 'client_request_id': str(uuid4())})
+    assert stale.status_code == 409, stale.text
+
+
+@pytest.mark.parametrize('mode', ['confirm', 'auto'])
+async def test_approval_modes_review_parallel_calls_individually(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+) -> None:
+    calls = []
+    original_dispatch = WorkspaceTools._dispatch
+
+    async def dispatch(work: WorkspaceTools, name: str, arguments: dict[str, object]) -> dict[str, object]:
+        if name in {'run_python', 'write_file'}:
+            calls.append(name)
+            return {'success': True, 'data': {}}
+        return await original_dispatch(work, name, arguments)
+
+    def respond(body: dict[str, object]) -> dict[str, object]:
+        tools = {item['function']['name'] for item in body.get('tools', [])}
+        if not {'run_python', 'write_file'} <= tools:
+            return WorkspaceProvider.tool('load_tools', {'groups': ['python', 'files']}, 'load')
+        if any(item.get('tool_call_id') == 'script' for item in body['messages']):
+            return {'role': 'assistant', 'content': '已处理审批结果。'}
+        python = WorkspaceProvider.tool('run_python', {'code': 'print(42)'}, 'script')
+        file = WorkspaceProvider.tool('write_file', {'path': 'working/note.txt', 'content': 'QA'}, 'write')
+        return {**python, 'tool_calls': python['tool_calls'] + file['tool_calls']}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    monkeypatch.setattr(WorkspaceTools, '_dispatch', dispatch)
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    created = await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model_id})
+    assert created.status_code == 201, created.text
+    task = created.json()
+    assert task['configuration']['approval_mode'] == 'confirm'
+    path = f'/api/work/tasks/{task["id"]}'
+    updated = await admin.patch(path, json={'expected_version': task['version'], 'approval_mode': mode})
+    assert updated.status_code == 200, updated.text
+    await turn(admin, updated.json(), '写入备注并运行 Python')
+    await consume(app)
+    task = (await admin.get(path)).json()
+    assert task['execution_state'] == 'waiting_approval' and calls == []
+    step = next(item for item in task['steps'] if item['kind'] == 'approval')
+    actions = step['details']['actions']
+    expected = {'run_python', 'write_file'} if mode == 'confirm' else {'run_python'}
+    assert {item['name'] for item in actions.values()} == expected
+    decisions = {key: 'reject' if action['name'] == 'run_python' else 'approve' for key, action in actions.items()}
+    accepted = await admin.post(
+        path + '/runs',
+        json={
+            'client_request_id': str(uuid4()),
+            'expected_version': task['version'],
+            'resume': True,
+            'approval': {'step_id': step['id'], 'decisions': decisions},
+        },
+    )
+    assert accepted.status_code == 202, accepted.text
+    await consume(app)
+    task = (await admin.get(path)).json()
+    assert task['execution_state'] == 'completed', task
+    assert calls == ['write_file']
+
+
+@pytest.mark.parametrize('decision', ['approve', 'reject'])
+async def test_sandbox_turn_approval_covers_later_calls_and_expires(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    decision: str,
+) -> None:
+    executed = []
+    original_dispatch = WorkspaceTools._dispatch
+    real_sandbox = all(os.getenv(key) for key in SANDBOX_VARIABLES)
+
+    async def observe(work: WorkspaceTools, name: str, arguments: dict[str, object]) -> dict[str, object]:
+        if name in {'run_python', 'execute'}:
+            executed.append(name)
+            if not real_sandbox:
+                return {'success': True, 'data': {}}
+        return await original_dispatch(work, name, arguments)
+
+    def respond(body: dict[str, object]) -> dict[str, object]:
+        messages = body['messages']
+        index = max(i for i, m in enumerate(messages) if m['role'] == 'user')
+        outputs = {m.get('tool_call_id') for m in messages[index + 1 :] if m['role'] == 'tool'}
+        tools = {item['function']['name'] for item in body.get('tools', [])}
+        if not {'run_python', 'execute'} <= tools:
+            return WorkspaceProvider.tool('load_tools', {'groups': ['python', 'shell']}, 'load')
+        if 'python-first' not in outputs:
+            return WorkspaceProvider.tool('run_python', {'code': 'print(42)'}, 'python-first')
+        if 'shell-second' not in outputs:
+            return WorkspaceProvider.tool('execute', {'command': 'printf sandbox-ok'}, 'shell-second')
+        if 'python-third' not in outputs:
+            return WorkspaceProvider.tool('run_python', {'code': 'print(43)'}, 'python-third')
+        return {'role': 'assistant', 'content': '已处理本轮沙盒操作。'}
+
+    monkeypatch.setattr(WorkspaceTools, '_dispatch', observe)
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    created = await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model_id})
+    assert created.status_code == 201, created.text
+    task = created.json()
+    path = f'/api/work/tasks/{task["id"]}'
+    await turn(admin, task, '执行三个测试步骤')
+    await consume(app)
+    pending = (await admin.get(path)).json()
+    assert pending['execution_state'] == 'waiting_approval' and executed == []
+    step = next(item for item in pending['steps'] if item['kind'] == 'approval')
+    accepted = await admin.post(
+        path + '/runs',
+        json={
+            'client_request_id': str(uuid4()),
+            'expected_version': pending['version'],
+            'resume': True,
+            'approval': {
+                'step_id': step['id'],
+                'scope': 'sandbox_turn',
+                'decisions': dict.fromkeys(step['details']['actions'], decision),
+            },
+        },
+    )
+    assert accepted.status_code == 202, accepted.text
+    await consume(app)
+    finished = (await admin.get(path)).json()
+    assert finished['execution_state'] == 'completed', finished
+    assert executed == (['run_python', 'execute', 'run_python'] if decision == 'approve' else [])
+    review = [item for item in finished['steps'] if item['kind'] == 'approval']
+    assert len(review) == 1 and review[0]['result']['scope'] == 'sandbox_turn'
+    await turn(admin, finished, '开始新的沙盒任务')
+    await consume(app)
+    second = (await admin.get(path)).json()
+    assert second['execution_state'] == 'waiting_approval', second
+    assert len([item for item in second['steps'] if item['kind'] == 'approval']) == 2
+    assert executed == (['run_python', 'execute', 'run_python'] if decision == 'approve' else [])
+
+
+@pytest.mark.parametrize(
+    ('question', 'answer', 'expected'),
+    [
+        ({'question': '按什么口径统计？'}, {'text': '以回款为准'}, '以回款为准'),
+        (
+            {
+                'kind': 'choice',
+                'question': '如何处理缺失值？',
+                'options': ['排除', '插值'],
+                'recommended': '排除',
+                'reason': '缺少三天数据',
+            },
+            {'choices': ['排除'], 'text': '注明原因'},
+            '排除 · 注明原因',
+        ),
+        (
+            {'kind': 'choice', 'question': '分析哪些指标？', 'multiple': True, 'options': ['销量', '毛利', '增幅']},
+            {'choices': ['销量', '毛利']},
+            '销量 · 毛利',
+        ),
+        (
+            {'kind': 'plan', 'question': '是否采用此计划？', 'steps': ['核对', '汇总']},
+            {'confirm_plan': True},
+            '按此计划继续',
+        ),
+    ],
+)
+async def test_ask_user_pauses_and_resumes_exact_tool_call(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    question: dict,
+    answer: dict,
+    expected: str,
+) -> None:
+    def respond(body: dict) -> dict:
+        replies = [m for m in body['messages'] if m.get('tool_call_id') == 'ask-1']
+        if not replies:
+            assert 'ask_user' in {tool['function']['name'] for tool in body['tools']}
+            return WorkspaceProvider.tool('ask_user', question, 'ask-1')
+        assert len(replies) == 1
+        value = json.loads(replies[0]['content'])['data']
+        assert value['question'] == question['question']
+        assert value['answer'].items() >= answer.items()
+        return {'role': 'assistant', 'content': '已按回复处理'}
+
+    model = await workspace_model(admin, workspace_provider, 'workspace-ask')
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    workspace_provider.requests.clear()
+    created = await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})
+    path = '/api/work/tasks/' + created.json()['id']
+    await turn(admin, created.json(), '整理这份月报')
+    await consume(app)
+    paused = (await admin.get(path)).json()
+    assert paused['execution_state'] == 'waiting_input', paused
+    assert not paused['current_run_id'] and len(workspace_provider.requests) == 1
+    step = next(item for item in paused['steps'] if item['kind'] == 'question')
+    assert step['status'] == 'pending' and step['details']['question']['question'] == question['question']
+    base = {'expected_version': paused['version'], 'resume': True, 'client_request_id': str(uuid4())}
+    assert (await admin.post(path + '/runs', json=base)).status_code == 409
+    invalid = {**base, 'answer': {'step_id': step['id'], 'choices': ['不存在']}}
+    assert (await admin.post(path + '/runs', json=invalid)).status_code == 422
+    body = {**base, 'answer': {'step_id': step['id'], **answer}}
+    response = await admin.post(path + '/runs', json=body)
+    assert response.status_code == 202, response.text
+    assert (await admin.post(path + '/runs', json=body)).json()['id'] == response.json()['id']
+    assert (await admin.post(path + '/runs', json={**body, 'client_request_id': str(uuid4())})).status_code == 409
+    await consume(app)
+    final = (await admin.get(path)).json()
+    assert final['execution_state'] == 'completed', final
+    goal, prompt, reply, result = [m['content'] for m in final['messages']]
+    assert (goal, reply, result) == ('整理这份月报', expected, '已按回复处理')
+    assert prompt.startswith(question['question'])
+    assert all(value in prompt for value in [*question.get('steps', []), *question.get('options', [])])
+    assert (
+        len(
+            {
+                json.JSONDecoder().raw_decode(request['messages'][0]['content'].split('任务目标与资料：\n')[1])[0][
+                    'request_datetime'
+                ]
+                for request in workspace_provider.requests
+            }
+        )
+        == 1
+    )
+    assert len(workspace_provider.requests) == 2
+    assert await leases_for(app) == []
+
+
+async def test_ask_user_keeps_sandbox_permission_separate(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-question-scope')
+    executed = []
+    dispatch = WorkspaceTools._dispatch
+
+    async def observe(work: WorkspaceTools, name: str, arguments: dict[str, object]) -> dict:
+        if name == 'run_python':
+            executed.append(arguments['code'])
+            return {'success': True, 'data': {}}
+        return await dispatch(work, name, arguments)
+
+    def respond(body: dict) -> dict:
+        outputs = {m['tool_call_id'] for m in body['messages'] if m['role'] == 'tool'}
+        if 'plan' not in outputs:
+            return WorkspaceProvider.tool(
+                'ask_user', {'kind': 'plan', 'question': '分两次统计？', 'steps': ['核对', '统计']}, 'plan'
+            )
+        if 'load' not in outputs:
+            return WorkspaceProvider.tool('load_tools', {'groups': ['python']}, 'load')
+        if 'check' not in outputs:
+            return WorkspaceProvider.tool('run_python', {'code': 'print(1)'}, 'check')
+        if 'confirm' not in outputs:
+            return WorkspaceProvider.tool('ask_user', {'question': '发现缺失值，按什么口径统计？'}, 'confirm')
+        if 'compute' not in outputs:
+            return WorkspaceProvider.tool('run_python', {'code': 'print(2)'}, 'compute')
+        return {'role': 'assistant', 'content': '已完成统计'}
+
+    monkeypatch.setattr(WorkspaceTools, '_dispatch', observe)
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    created = (await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})).json()
+    path = '/api/work/tasks/' + created['id']
+    await turn(admin, created, '统计销售额，先给我看计划')
+    for index, kind in enumerate(('question', 'approval', 'question')):
+        await consume(app)
+        current = (await admin.get(path)).json()
+        pending = [s for s in current['steps'] if s['status'] == 'pending']
+        assert len(pending) == 1 and pending[0]['kind'] == kind, current['execution_state']
+        step = pending[0]
+        reply = {'client_request_id': str(uuid4()), 'expected_version': current['version'], 'resume': True}
+        if kind == 'question':
+            reply['answer'] = {
+                'step_id': step['id'],
+                **({'confirm_plan': True} if index == 0 else {'text': '排除缺失值'}),
+            }
+        else:
+            assert not executed
+            invalid = await admin.post(
+                path + '/runs', json={**reply, 'answer': {'step_id': step['id'], 'text': '同意'}}
+            )
+            assert invalid.status_code == 409
+            reply['approval'] = {
+                'step_id': step['id'],
+                'decisions': dict.fromkeys(step['details']['actions'], 'approve'),
+                'scope': 'sandbox_turn',
+            }
+        accepted = await admin.post(path + '/runs', json=reply)
+        assert accepted.status_code == 202, accepted.text
+    await consume(app)
+    finished = (await admin.get(path)).json()
+    assert finished['execution_state'] == 'completed', finished
+    assert executed == ['print(1)', 'print(2)']
+
+
+async def test_ask_user_repeated_or_parallel_question_does_not_run_sibling(
+    admin: httpx.AsyncClient, app: FastAPI, workspace_provider: WorkspaceProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = await workspace_model(admin, workspace_provider, 'workspace-question-guard')
+
+    def respond(body: dict) -> dict:
+        outputs = {m['tool_call_id'] for m in body['messages'] if m['role'] == 'tool'}
+        args = {'question': '按哪个月份统计？'}
+        if 'mixed' not in outputs:
+            ask = WorkspaceProvider.tool('ask_user', args, 'mixed')
+            clock = WorkspaceProvider.tool('get_current_time', {}, 'clock')
+            return {**ask, 'tool_calls': ask['tool_calls'] + clock['tool_calls']}
+        if 'single' not in outputs:
+            return WorkspaceProvider.tool('ask_user', args, 'single')
+        if 'duplicate' not in outputs:
+            return WorkspaceProvider.tool('ask_user', args, 'duplicate')
+        return {'role': 'assistant', 'content': '采用十一月数据'}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    created = (await admin.post('/api/work/tasks', json={'client_request_id': str(uuid4()), 'model_id': model})).json()
+    path = '/api/work/tasks/' + created['id']
+    await turn(admin, created, '统计销售额')
+    await consume(app)
+    current = (await admin.get(path)).json()
+    assert current['execution_state'] == 'waiting_input', current
+    assert not any(s['name'] == 'get_current_time' for s in current['steps'])
+    step = next(s for s in current['steps'] if s['kind'] == 'question')
+    reply = {
+        'client_request_id': str(uuid4()),
+        'expected_version': current['version'],
+        'resume': True,
+        'answer': {'step_id': step['id'], 'text': '十一月'},
+    }
+    assert (await admin.post(path + '/runs', json=reply)).status_code == 202
+    await consume(app)
+    finished = (await admin.get(path)).json()
+    assert finished['execution_state'] == 'completed', finished
+    assert len([s for s in finished['steps'] if s['kind'] == 'question']) == 1

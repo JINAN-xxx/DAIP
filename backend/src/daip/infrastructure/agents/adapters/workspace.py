@@ -27,7 +27,7 @@ from langchain_core.runnables import Runnable
 from langchain_core.tools import StructuredTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
-from langgraph.types import Command
+from langgraph.types import Command, interrupt
 from langsmith import tracing_context
 from pydantic import ConfigDict, Field, PrivateAttr, create_model
 
@@ -42,14 +42,19 @@ from daip.modules.models.public import (
 from daip.modules.work.public import (
     WORK_CODE_TOOLS,
     WORK_CORE_TOOLS,
+    WORK_SANDBOX_APPROVAL_TOOLS,
     WORK_TOOLSETS,
     AgentKernelOutcome,
+    ApprovalDecision,
     CheckpointWriter,
     ModelInvoker,
     ProgressWriter,
+    QuestionPause,
+    ToolApproval,
     ToolAvailability,
     ToolContextWriter,
     ToolInvoker,
+    WorkQuestion,
     valid_work_summary,
 )
 from daip.shared.errors import AppError
@@ -63,10 +68,28 @@ if TYPE_CHECKING:
     from langgraph.runtime import Runtime
     from langgraph.types import StateSnapshot
 
+
+def _action_key(parent: str | None, call: Mapping[str, Any]) -> str:
+    return hashlib.sha256(json.dumps({'message': parent, 'call': call}, sort_keys=True).encode()).hexdigest()
+
+
+def _skipped_tool(call: Mapping[str, Any]) -> ToolMessage:
+    return ToolMessage(
+        content=json.dumps(
+            {'success': False, 'error': {'code': 'work_batch_budget', 'message': '本批操作超过剩余额度，此项未执行。'}},
+            ensure_ascii=False,
+        ),
+        name=call['name'],
+        tool_call_id=call['id'],
+        status='error',
+    )
+
+
 ACTIVE_ACTION: ContextVar[str] = ContextVar('workspace_action', default='')
 FATAL_TOOL_ERRORS = frozenset(
     {
         'forbidden',
+        'work_approval_required',
         'unauthenticated',
         'execution_lost',
         'work_budget_exhausted',
@@ -89,7 +112,11 @@ def _recover_toolsets(messages: Sequence[BaseMessage]) -> frozenset[str]:
     """Recover groups reset by earlier versions from successful checkpoint tool results."""
     groups: set[str] = set()
     for message in messages:
-        if not isinstance(message, ToolMessage) or message.name != 'load_tools' or message.status != 'success':
+        if (
+            not isinstance(message, ToolMessage)
+            or message.name not in {'load_tools', 'load_skill'}
+            or message.status != 'success'
+        ):
             continue
         try:
             envelope = json.loads(_text(message))
@@ -119,9 +146,27 @@ def _text(message: BaseMessage) -> str:
     return ''.join(block if isinstance(block, str) else str(block.get('text', '')) for block in message.content)
 
 
+def _tool_text(message: ToolMessage) -> str:
+    # Older work checkpoints also embedded SKILL.md in the tool response.
+    text = _text(message)
+    if message.name != 'load_skill' or 'instructions' not in text:
+        return text
+    try:
+        envelope = json.loads(text)
+    except ValueError:
+        return text
+    data = envelope.get('data') if isinstance(envelope, dict) else None
+    if not isinstance(data, dict):
+        return text
+    data.pop('instructions', None)
+    if isinstance(data.get('preview'), str):
+        data['preview'] = data['preview'].partition('"instructions":')[0]
+    return json.dumps(envelope, ensure_ascii=False)
+
+
 def _wire(message: BaseMessage) -> AgentModelMessage:
     if isinstance(message, ToolMessage):
-        return AgentModelMessage(role='tool', content=_text(message), tool_call_id=message.tool_call_id)
+        return AgentModelMessage(role='tool', content=_tool_text(message), tool_call_id=message.tool_call_id)
     if isinstance(message, AIMessage):
         return AgentModelMessage(
             role='assistant',
@@ -217,7 +262,10 @@ class _WorkspaceModel(BaseChatModel):
             tool_calls=[
                 {'id': call.id, 'name': call.name, 'args': json.loads(call.arguments)} for call in result.tool_calls
             ],
-            additional_kwargs={'reasoning_content': result.reasoning} if result.reasoning else {},
+            additional_kwargs={
+                **({'reasoning_content': result.reasoning} if result.reasoning else {}),
+                **({'budget_closing': True} if result.closing else {}),
+            },
         )
         return ChatResult(generations=[ChatGeneration(message=response)])
 
@@ -236,6 +284,28 @@ class _ExecutionContext:
     tool_available: ToolAvailability | None = None
     recovered_toolsets: frozenset[str] = frozenset()
     retried_unavailable_tool: bool = False
+    should_close: Callable[[], bool] | None = None
+    admit_batch: Callable[[tuple[str, ...]], int] | None = None
+    skipped_calls: frozenset[str] = frozenset()
+    approval_tools: frozenset[str] = frozenset()
+    approval_decisions: dict[str, ApprovalDecision] | None = None
+    sandbox_decision: ApprovalDecision | None = None
+
+
+def _answered_question(messages: Sequence[BaseMessage], arguments: Mapping[str, Any]) -> bool:
+    """Only a successful reply in this turn counts. Mixed or malformed requests can be retried."""
+    answered: set[str] = set()
+    for previous in reversed(messages):
+        if isinstance(previous, HumanMessage):
+            break
+        if isinstance(previous, ToolMessage) and previous.name == 'ask_user' and previous.status == 'success':
+            answered.add(previous.tool_call_id)
+        if isinstance(previous, AIMessage) and any(
+            item['name'] == 'ask_user' and item['id'] in answered and item['args'] == arguments
+            for item in previous.tool_calls
+        ):
+            return True
+    return False
 
 
 class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
@@ -270,9 +340,11 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         names = state.get('loaded_skills', [])
         instructions = (
             '\n\n'.join(
-                self.context.skill_texts[name]
-                for name in names
-                if isinstance(name, str) and name in self.context.skill_texts
+                dict.fromkeys(
+                    self.context.skill_texts[name]
+                    for name in names
+                    if isinstance(name, str) and name in self.context.skill_texts
+                )
             )
             if isinstance(names, list)
             else ''
@@ -314,10 +386,52 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         return await handler(request.override(system_message=SystemMessage(content=system + correction)))
 
     @hook_config(can_jump_to=['model'])
-    def after_model(self, state: WorkspaceState, runtime: Any) -> dict[str, Any] | None:
+    async def aafter_model(self, state: WorkspaceState, runtime: Any) -> dict[str, Any] | None:
+        last = state['messages'][-1]
+        if isinstance(last, AIMessage) and last.tool_calls:
+            if len(last.tool_calls) > 1 and any(call['name'] == 'ask_user' for call in last.tool_calls):
+                # No sibling tool can take effect before a decision in the same batch.
+                return {
+                    'messages': [
+                        ToolMessage(
+                            content='本批工具均未执行。先完成独立的信息收集，需要用户决策时单独调用 ask_user。',
+                            tool_call_id=call['id'],
+                            name=call['name'],
+                            status='error',
+                        )
+                        for call in last.tool_calls
+                    ],
+                    'jump_to': 'model',
+                }
+            self.context.skipped_calls = frozenset()
+            if self.context.admit_batch is not None:
+                allowed = self.context.admit_batch(tuple(call['name'] for call in last.tool_calls))
+                if allowed == 0:
+                    return {'messages': [_skipped_tool(call) for call in last.tool_calls], 'jump_to': 'model'}
+                self.context.skipped_calls = frozenset(_action_key(last.id, call) for call in last.tool_calls[allowed:])
+            active = self._active_names(state)
+            actions = {
+                _action_key(last.id, call): {'name': call['name'], 'arguments': call['args']}
+                for call in last.tool_calls
+                if call['name'] in self.context.approval_tools
+                and call['name'] in active
+                and (self.context.tool_available is None or self.context.tool_available(call['name']))
+            }
+            if actions:
+                acknowledged = interrupt(actions)
+                if (
+                    acknowledged is not True
+                    or not self.context.approval_decisions
+                    or set(self.context.approval_decisions) != set(actions)
+                ):
+                    raise AppError('work_approval_mismatch', '待确认操作已经变化，请重新提交任务', 409)
+                if self.context.sandbox_decision is not None:
+                    self.context.approval_tools -= WORK_SANDBOX_APPROVAL_TOOLS
+            return None
         if (
             state.get('reviewed')
             or state.get('awaiting_input')
+            or last.additional_kwargs.get('budget_closing')
             or not any(item.get('status') != 'completed' for item in state.get('todos', []))
         ):
             return None
@@ -328,7 +442,7 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
         return {
             'messages': [RemoveMessage(id=last.id)],
             'reviewed': True,
-            'review_note': '交付前核对一次原始要求和任务清单：未完成且仍可执行的项目继续完成；真实工具失败不可宣称成功。缺信息时调用 request_input；受阻时说明未完成项。',
+            'review_note': '交付前核对一次原始要求和任务清单：未完成且仍可执行的项目继续完成；真实工具失败不可宣称成功。需要用户决策时单独调用 ask_user；受阻时说明未完成项。',
             'jump_to': 'model',
         }
 
@@ -339,18 +453,22 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
             envelope = None
         if isinstance(envelope, dict) and envelope.get('success') is False:
             result = result.model_copy(update={'status': 'error'})
-        if call['name'] == 'load_tools' and result.status != 'error':
-            data = envelope.get('data') if isinstance(envelope, dict) else None
-            groups = data.get('loaded_toolsets') if isinstance(data, dict) else None
-            if (
-                not isinstance(groups, list)
-                or not groups
-                or any(not isinstance(group, str) or group not in self.context.allowed_toolsets for group in groups)
-            ):
-                raise AppError('work_toolset_invalid', '工具加载结果无效，未开放额外工具', 502)
-            return Command(update={'messages': [result], 'loaded_toolsets': dict.fromkeys(groups, True)})
-        if call['name'] == 'load_skill' and result.status != 'error':
-            return Command(update={'messages': [result], 'loaded_skills': [str(call['args'].get('name', ''))]})
+        if call['name'] in {'load_tools', 'load_skill'} and result.status != 'error':
+            update: dict[str, Any] = {'messages': [result]}
+            if call['name'] == 'load_skill':
+                update['loaded_skills'] = [str(call['args']['name'])]
+            if call['name'] == 'load_tools' or call['args'].get('groups'):
+                data = envelope.get('data') if isinstance(envelope, dict) else None
+                groups = data.get('loaded_toolsets') if isinstance(data, dict) else None
+                if (
+                    not isinstance(groups, list)
+                    or not groups
+                    or any(not isinstance(group, str) or group not in self.context.allowed_toolsets for group in groups)
+                    or set(groups) != set(call['args']['groups'])
+                ):
+                    raise AppError('work_toolset_invalid', '工具加载结果无效，未开放额外工具', 502)
+                update['loaded_toolsets'] = dict.fromkeys(groups, True)
+            return Command(update=update)
         if call['name'] == 'request_input' and result.status != 'error':
             return Command(update={'messages': [result], 'awaiting_input': True})
         if legacy:
@@ -386,11 +504,15 @@ class _ExecutionMiddleware(AgentMiddleware[Any, Any, Any]):
                 ),
                 self.context.schemas,
             )
-        key = hashlib.sha256(json.dumps({'message': parent, 'call': call}, sort_keys=True).encode()).hexdigest()
+        key = _action_key(parent, call)
+        if key in self.context.skipped_calls:
+            return _skipped_tool(call)
         token = ACTIVE_ACTION.set(key)
         try:
             if self.context.available_tools and call['name'] not in self._active_names(request.state) and not legacy:
                 raise AppError('work_tool_not_loaded', '请先使用 load_tools 加载需要的工具组，再调用该工具', 409)
+            if call['name'] == 'ask_user' and _answered_question(request.state['messages'][:-1], call['args']):
+                raise AppError('work_question_repeated', '已提出相同问题，请沿用用户答复或说明阻塞。', 409)
             result = await handler(request)
             if call['name'] == 'write_todos' and isinstance(result, Command):
                 await self.context.invoke(call['name'], call['args'], key)
@@ -424,9 +546,20 @@ def _tool(context: _ExecutionContext, name: str, description: str, fields: dict[
     return StructuredTool.from_function(coroutine=invoke, name=name, description=description, args_schema=schema)
 
 
+async def _ask_user(**arguments: Any) -> dict[str, object]:
+    question = WorkQuestion.model_validate(arguments)
+    answer = interrupt({'ask_user': question.model_dump(mode='json')})
+    if not isinstance(answer, dict):
+        raise AppError('work_answer_invalid', '未收到有效的用户回答', 409)
+    return {'success': True, 'data': {'question': question.question, 'answer': answer}}
+
+
 def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: bool = False) -> list[StructuredTool]:
     context.allowed_toolsets = frozenset(WORK_TOOLSETS) if code_enabled else frozenset({'inspection'})
     required_id = (str, Field(min_length=1, description='当前任务中的文件编号'))
+    group_type = (
+        list[Literal['inspection', 'python', 'shell', 'files']] if code_enabled else list[Literal['inspection']]
+    )
     values = [
         _tool(
             context,
@@ -438,14 +571,7 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
             context,
             'load_tools',
             '按任务加载工具组：inspection 检查文件结构或完整历史；python 计算、制图和生成文件；shell 命令行程序；files 编辑沙盒文本和发布成果。加载不改变权限，不会启动沙盒。',
-            {
-                'groups': (
-                    list[Literal['inspection', 'python', 'shell', 'files']]
-                    if code_enabled
-                    else list[Literal['inspection']],
-                    Field(min_length=1, max_length=4),
-                )
-            },
+            {'groups': (group_type, Field(min_length=1, max_length=4))},
         ),
         _tool(
             context,
@@ -488,7 +614,7 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
         _tool(
             context,
             'read_sheet',
-            '分页读取当前任务表格，公式不在此工具中计算。',
+            '按整行分页读取表格，next_row 非空时以它为 start_row 续读，公式不在此工具中计算。',
             {
                 'file_id': required_id,
                 'sheet': (str, ''),
@@ -499,13 +625,25 @@ def _tools(context: _ExecutionContext, code_enabled: bool, web_search_enabled: b
         _tool(
             context,
             'load_skill',
-            '加载本任务已选技能的说明、文件目录和沙盒路径；需要执行时通过 run_python 或 execute 调用包内脚本。',
-            {'name': (str, Field(min_length=1))},
+            '加载已选技能。已知所需工具时在 groups 一并指定，运行脚本选 shell，直接执行 Python 选 python。已加载的组直接复用。',
+            {
+                'name': (str, Field(min_length=1)),
+                'groups': (group_type, Field(default_factory=list, max_length=4)),
+            },
+        ),
+        StructuredTool.from_function(
+            coroutine=_ask_user,
+            name='ask_user',
+            description=(
+                '仅在关键决策处暂停并等候用户回答。单独调用。input 补充信息，choice 提供 2～6 个选项，'
+                'plan 用 steps 展示待确认计划。能判断时给出推荐及理由。回答不授予工具权限。'
+            ),
+            args_schema=WorkQuestion,
         ),
         _tool(
             context,
             'request_input',
-            '记录影响任务结果、必须由用户补充的信息。',
+            '仅在必须由用户另行上传文件时提示缺少的资料。需要文字回答或决策请用 ask_user。',
             {'question': (str, Field(min_length=1, max_length=2000))},
         ),
         _tool(
@@ -587,6 +725,19 @@ def _summary_middleware(
     )
 
 
+def _only_first_tool_batch(messages: Sequence[BaseMessage], keep: int) -> bool:
+    # LangChain keeps the latest tool calls and their results together. With
+    # just one short user prompt before them, summarizing cannot free useful space.
+    return (
+        bool(messages[2:])
+        and isinstance(messages[0], HumanMessage)
+        and isinstance(messages[1], AIMessage)
+        and bool(messages[1].tool_calls)
+        and all(isinstance(message, ToolMessage) for message in messages[2:])
+        and _tokens(messages[:1]) <= min(keep, 1024)
+    )
+
+
 class _BudgetedSummaryMiddleware(AgentMiddleware[Any, Any, Any]):
     """Keep official summary behavior while accounting for non-message input."""
 
@@ -616,7 +767,15 @@ class _BudgetedSummaryMiddleware(AgentMiddleware[Any, Any, Any]):
             available = max(1, self.input_budget - prefix - schema - 1024)
             trigger = min(trigger, max(2, available * 7 // 10))
             keep = min(keep, max(1, trigger // 3))
-        result = await _summary_middleware(self.invoke, trigger, keep).abefore_model(state, runtime)
+        # Keep the checkpoint intact when the next request must deliver the answer.
+        closing = self.execution.context.should_close
+        result = None
+        if (closing is None or not closing()) and not _only_first_tool_batch(state['messages'], keep):
+            try:
+                result = await _summary_middleware(self.invoke, trigger, keep).abefore_model(state, runtime)
+            except AppError as error:
+                if not (closing and closing() and error.code in {'work_summary_output_limit', 'work_summary_failed'}):
+                    raise
         loaded = state.get('loaded_toolsets', {})
         recovered = self.execution.context.recovered_toolsets
         if state.get('toolsets_revision') != 1 or any(loaded.get(group) is not True for group in recovered):
@@ -694,11 +853,31 @@ async def _restore_summary_history(
     )
 
 
+def _graph_input(
+    initial: dict[str, Any] | None,
+    saved: 'StateSnapshot',
+    approval_decisions: dict[str, ApprovalDecision] | None,
+    user_answer: dict[str, object] | None,
+) -> dict[str, Any] | Command[Any] | None:
+    graph_input: dict[str, Any] | Command[Any] | None = initial
+    if approval_decisions is not None or user_answer is not None:
+        pending = saved.interrupts[0].value if len(saved.interrupts) == 1 else None
+        if (
+            initial is not None
+            or not isinstance(pending, dict)
+            or ('ask_user' in pending) != (user_answer is not None)
+            or (approval_decisions is not None and user_answer is not None)
+        ):
+            raise AppError('work_approval_stale', '待处理的执行位置已失效，请刷新任务', 409)
+        graph_input = Command(resume=user_answer if user_answer is not None else True)
+    return graph_input
+
+
 class WorkspaceKernel:
     def __init__(self, database_url: str) -> None:
         self.checkpoints = CheckpointStore(database_url, 'work_checkpoints')
 
-    async def run(  # noqa: PLR0913 - accepted task settings and native execution callbacks form one boundary
+    async def run(  # noqa: PLR0913, PLR0915 - accepted task settings and native execution callbacks form one boundary
         self,
         *,
         task_id: UUID,
@@ -719,6 +898,12 @@ class WorkspaceKernel:
         write_tool_context: ToolContextWriter | None = None,
         execution_instructions: str = '',
         tool_available: ToolAvailability | None = None,
+        should_close: Callable[[], bool] | None = None,
+        admit_batch: Callable[[tuple[str, ...]], int] | None = None,
+        approval_tools: frozenset[str] = frozenset(),
+        approval_decisions: dict[str, ApprovalDecision] | None = None,
+        user_answer: dict[str, object] | None = None,
+        sandbox_decision: ApprovalDecision | None = None,
     ) -> AgentKernelOutcome:
         planning = TodoListMiddleware(
             system_prompt='复杂任务先维护任务清单；用真实工具结果核对进度。简单问答直接回答。不要提前标记完成。'
@@ -728,6 +913,16 @@ class WorkspaceKernel:
         )
         context.execution_instructions = execution_instructions
         context.tool_available = tool_available
+        context.should_close = should_close
+        context.admit_batch = admit_batch
+        # A question can interrupt a turn whose sandbox decision was already applied.
+        context.approval_tools = (
+            approval_tools - WORK_SANDBOX_APPROVAL_TOOLS
+            if user_answer is not None and sandbox_decision is not None
+            else approval_tools
+        )
+        context.approval_decisions = approval_decisions
+        context.sandbox_decision = sandbox_decision
         tools = _tools(context, code_enabled, web_search_enabled)
         context.available_tools = (*tools, *planning.tools)
         model = _WorkspaceModel(invoke_model)
@@ -798,18 +993,27 @@ class WorkspaceKernel:
                     'reviewed': False,
                     'review_note': '',
                 }
+            graph_input = _graph_input(initial, saved, approval_decisions, user_answer)
             latest_id = checkpoint_id
+            latest_config = config
+            interrupted = False
             with tracing_context(enabled=False):
                 async for mode, data in graph.astream(
-                    cast('InputAgentState | None', initial), config=config, stream_mode=['updates', 'checkpoints']
+                    cast('InputAgentState | Command[Any] | None', graph_input),
+                    config=config,
+                    stream_mode=['updates', 'checkpoints'],
                 ):
-                    if mode != 'checkpoints' or not isinstance(data, dict):
+                    if not isinstance(data, dict):
+                        continue
+                    if mode == 'updates':
+                        interrupted = '__interrupt__' in data or interrupted
                         continue
                     values = data.get('values')
                     checkpoint_config = data.get('config')
                     if not isinstance(values, dict) or not isinstance(checkpoint_config, dict):
                         continue
                     latest = values
+                    latest_config = cast('RunnableConfig', checkpoint_config)
                     plan = tuple(cast('dict[str, object]', item) for item in values.get('todos', []))
                     await write_progress(plan)
                     messages = values.get('messages', [])
@@ -817,8 +1021,20 @@ class WorkspaceKernel:
                         isinstance(messages[-1], ToolMessage)
                         or (isinstance(messages[-1], AIMessage) and not messages[-1].tool_calls)
                     ):
-                        latest_id = self.checkpoints.result_checkpoint_id(cast('RunnableConfig', checkpoint_config))
+                        latest_id = self.checkpoints.result_checkpoint_id(latest_config)
                         await write_checkpoint(latest_id)
+            final = await graph.aget_state(latest_config) if interrupted else None
+            approval = None
+            question = None
+            if final is not None:
+                actions = final.interrupts[0].value if len(final.interrupts) == 1 else None
+                if not isinstance(actions, dict) or not actions:
+                    raise AppError('work_approval_unavailable', '无法保存待确认操作', 409)
+                interrupted_at = self.checkpoints.result_checkpoint_id(final.config)
+                if 'ask_user' in actions:
+                    question = QuestionPause(interrupted_at, WorkQuestion.model_validate(actions['ask_user']))
+                else:
+                    approval = ToolApproval(interrupted_at, actions)
             messages = latest.get('messages', [])
             text = _text(messages[-1]) if messages else ''
             return AgentKernelOutcome(
@@ -826,4 +1042,6 @@ class WorkspaceKernel:
                 latest_id,
                 bool(latest.get('awaiting_input')),
                 tuple(cast('dict[str, object]', item) for item in latest.get('todos', [])),
+                approval,
+                question,
             )

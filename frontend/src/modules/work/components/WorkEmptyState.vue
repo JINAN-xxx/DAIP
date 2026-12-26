@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Alert as AAlert, Button as AButton, Select as ASelect } from 'ant-design-vue'
-import {
-  AppstoreOutlined,
-  FileTextOutlined,
-  BarChartOutlined,
-  EditOutlined
-} from '@ant-design/icons-vue'
+import { FileTextOutlined, BarChartOutlined, EditOutlined } from '@ant-design/icons-vue'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
-import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
+import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
 import { ChatEmptyState } from '../../chat/public.ts'
 import type { WorkDraft } from '../presentation.ts'
 import { validateWorkGoal } from '../presentation.ts'
@@ -16,6 +12,7 @@ import type { WorkOptions } from '../api/index.ts'
 import { canUseCapability } from '../../identity/public.ts'
 import { SkillPicker } from '../../skills/public.ts'
 import WorkSelectedSkills from './WorkSelectedSkills.vue'
+import WorkApprovalMode from './WorkApprovalMode.vue'
 
 const props = defineProps<{
   canCreate: boolean
@@ -87,7 +84,9 @@ function keydown(event: KeyboardEvent): void {
   }
 }
 function chooseFiles(): void {
-  if (canAddFiles.value) fileInput.value?.click()
+  if (!canAddFiles.value) return
+  skillsOpen.value = false
+  fileInput.value?.click()
 }
 function picked(event: Event): void {
   const input = event.target as HTMLInputElement
@@ -103,7 +102,7 @@ function selectModel(value: unknown): void {
 
 <template>
   <section class="work-empty-state">
-    <div class="work-empty-state__welcome">
+    <div class="work-empty-state__welcome" :class="{ 'is-panel-open': skillsOpen }">
       <ChatEmptyState
         title="今天要完成什么工作？"
         description="上传资料或描述目标，一起把工作做成成果。"
@@ -130,6 +129,7 @@ function selectModel(value: unknown): void {
       :disabled="blocked"
       :sending="creating"
       :selecting-skills="skillsOpen"
+      :expanded-panel="skillsOpen"
       :submit-disabled="!canStart"
       submit-label="开始工作"
       @keydown="keydown"
@@ -164,15 +164,19 @@ function selectModel(value: unknown): void {
           multiple
           aria-label="选择工作资料"
           @change="picked"
-      /></template>
-      <template #overlay>
+        />
         <SkillPicker
-          v-if="canUseSkills"
           v-model:open="skillsOpen"
           v-model:slugs="draft.skillSlugs"
+          :show-skills="canUseSkills"
+          composer-panel
           :disabled="blocked"
           @dismiss="composerSurface?.focus()"
-        />
+        >
+          <template #actions>
+            <ConversationAddActions :disabled="!canAddFiles" @attach="chooseFiles" />
+          </template>
+        </SkillPicker>
       </template>
       <template #prefix>
         <WorkSelectedSkills
@@ -183,16 +187,16 @@ function selectModel(value: unknown): void {
         />
       </template>
       <template #tools>
-        <AttachmentButton aria-label="添加附件" :disabled="!canAddFiles" @click="chooseFiles" />
-        <AButton
-          v-if="canUseSkills"
-          type="text"
-          aria-label="选择技能"
+        <ConversationAddButton
+          :open="skillsOpen"
+          :disabled="!canAddFiles && (!canUseSkills || blocked)"
+          @toggle="skillsOpen = !skillsOpen"
+        />
+        <WorkApprovalMode
+          :mode="draft.approvalMode ?? 'confirm'"
           :disabled="blocked"
-          :aria-expanded="skillsOpen"
-          @click="skillsOpen = !skillsOpen"
-          ><AppstoreOutlined /><span class="composer-tool-label">技能</span></AButton
-        >
+          @change="draft.approvalMode = $event"
+        />
       </template>
       <template #controls
         ><ASelect
@@ -236,6 +240,11 @@ function selectModel(value: unknown): void {
   justify-content: center;
   padding: 24px;
   overflow: auto;
+}
+.work-empty-state__welcome.is-panel-open {
+  min-height: 0;
+  padding-block: 0;
+  overflow: hidden;
 }
 .work-empty-state__welcome :deep(.chat-starters) {
   max-width: 900px;

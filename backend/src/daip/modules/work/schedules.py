@@ -1,14 +1,14 @@
 """Owned workspace schedules and their native run projections."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from daip.modules.work.agent_contracts import AgentTaskConfiguration
+from daip.modules.work.agent_contracts import WorkModelConfiguration
 from daip.modules.work.base import Input, Version, safe_text
 from daip.modules.work.orm import WorkSchedule, WorkScheduleRun, WorkTask
 from daip.runtime.contracts import RunStatus
@@ -31,7 +31,7 @@ class WorkScheduleDraft(Input):
         return text
 
 
-class WorkScheduleConfig(AgentTaskConfiguration, WorkScheduleDraft):
+class WorkScheduleConfig(WorkModelConfiguration, WorkScheduleDraft):
     pass
 
 
@@ -63,7 +63,7 @@ class WorkScheduleRunInfo(BaseModel):
     run_id: UUID | None
     scheduled_for: datetime | None
     created_at: datetime
-    status: RunStatus
+    status: RunStatus | Literal['waiting_approval', 'waiting_input']
     error: str | None
 
 
@@ -178,7 +178,7 @@ class WorkScheduleStore:
         occurrence_id: UUID | None = None,
     ) -> list[WorkScheduleRunInfo]:
         query = (
-            select(WorkScheduleRun, Run.status, Run.error_message, WorkTask.id)
+            select(WorkScheduleRun, Run.status, Run.error_message, WorkTask.id, WorkTask.execution_state)
             .join(WorkSchedule, WorkSchedule.id == WorkScheduleRun.schedule_id)
             .outerjoin(Run, Run.id == WorkScheduleRun.run_id)
             .outerjoin(
@@ -199,8 +199,8 @@ class WorkScheduleStore:
                 run_id=row.run_id,
                 scheduled_for=row.scheduled_for,
                 created_at=row.created_at,
-                status=status or 'failed',
+                status=task_state if task_state in {'waiting_approval', 'waiting_input'} else status or 'failed',
                 error=row.error_message or run_error,
             )
-            for row, status, run_error, task_id in rows
+            for row, status, run_error, task_id, task_state in rows
         ]

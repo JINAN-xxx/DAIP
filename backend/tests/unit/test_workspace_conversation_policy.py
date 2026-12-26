@@ -92,15 +92,17 @@ def test_recovered_search_budget_uses_its_run_and_does_not_double_count_blocked_
     assert policy.calls == 2 and policy.available
 
 
-def test_completed_plan_does_not_force_another_model_review() -> None:
+async def test_completed_plan_does_not_force_another_model_review() -> None:
     middleware = selection()
     state = {
         'messages': [AIMessage(id='answer', content='已完成。')],
         'todos': [{'content': '核对资料', 'status': 'completed'}],
     }
-    assert middleware.after_model(state, None) is None
+    assert await middleware.aafter_model(state, None) is None
     state['todos'][0]['status'] = 'pending'
-    assert middleware.after_model(state, None)['jump_to'] == 'model'
+    assert (await middleware.aafter_model(state, None))['jump_to'] == 'model'
+    state['messages'][0].additional_kwargs['budget_closing'] = True
+    assert await middleware.aafter_model(state, None) is None
 
 
 async def test_empty_model_snapshot_does_not_erase_already_displayed_content() -> None:

@@ -3,16 +3,21 @@
   <section
     v-if="open"
     class="skill-picker-panel"
-    aria-label="选择技能"
+    :class="{
+      'is-composer-panel': composerPanel,
+      'is-attachment-only': composerPanel && !showSkills
+    }"
+    :aria-label="composerPanel ? '添加资料或技能' : '选择技能'"
     :aria-busy="busy"
     @keydown="handleKeydown"
   >
+    <div v-if="$slots.actions" class="skill-picker-actions"><slot name="actions" /></div>
     <div class="skill-picker-header">
-      <div class="skill-picker-heading">
+      <div v-if="showSkills" class="skill-picker-heading">
         <strong>选择技能</strong>
         <span>已选 {{ selectedSlugs.size }} / 5</span>
       </div>
-      <label class="skill-picker-search">
+      <label v-if="showSkills" class="skill-picker-search">
         <SearchOutlined aria-hidden="true" />
         <input
           ref="searchInput"
@@ -38,7 +43,7 @@
         <CloseOutlined aria-hidden="true" />
       </button>
     </div>
-    <div class="skill-picker-results">
+    <div v-if="showSkills" class="skill-picker-results">
       <WorkspaceState v-if="loading" kind="loading" />
       <WorkspaceState v-else-if="error" kind="error" :message="error" @retry="load" />
       <WorkspaceState
@@ -119,8 +124,10 @@ const props = withDefaults(
     open: boolean
     disabled: boolean
     busy?: boolean
+    showSkills?: boolean
+    composerPanel?: boolean
   }>(),
-  { modelValue: () => [], slugs: null, busy: false }
+  { modelValue: () => [], slugs: null, busy: false, showSkills: true, composerPanel: false }
 )
 const emit = defineEmits<{
   'update:modelValue': [value: Skill[]]
@@ -210,7 +217,7 @@ function handleKeydown(event: KeyboardEvent): boolean {
   }
   if (
     event.target instanceof Element &&
-    event.target.closest('.skill-picker-close, .workspace-state')
+    event.target.closest('.skill-picker-close, .workspace-state, .skill-picker-actions')
   )
     return false
   if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return false
@@ -235,7 +242,7 @@ watch(filteredSkills, () => {
   activeIndex.value = 0
 })
 watch(
-  () => props.open,
+  () => props.open && props.showSkills,
   (visible) => {
     if (visible && !props.disabled) {
       void load()
@@ -271,6 +278,48 @@ defineExpose({ handleKeydown })
   border-bottom: 1px solid var(--gray-150);
   padding: 14px var(--chat-composer-padding, 20px) 10px;
   color: var(--color-text);
+}
+.skill-picker-panel.is-composer-panel {
+  position: relative;
+  flex-shrink: 1;
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid var(--gray-400);
+  border-radius: 14px;
+  background: var(--bg-container);
+  padding: 10px 12px;
+  box-shadow: 0 4px 14px rgb(36 39 51 / 7%);
+}
+.is-composer-panel .skill-picker-actions {
+  flex-shrink: 0;
+}
+.is-composer-panel.is-attachment-only .skill-picker-header {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  margin: 0;
+}
+.is-composer-panel .skill-picker-header {
+  min-height: 32px;
+  margin: 4px 0;
+}
+.is-composer-panel .skill-picker-results {
+  max-height: min(290px, 33vh);
+}
+.is-composer-panel .skill-option {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.is-composer-panel .skill-option strong {
+  font-size: 14px;
+  font-weight: 400;
+}
+.is-composer-panel .skill-option__description {
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+}
+.is-composer-panel .skill-picker-close {
+  margin-left: auto;
 }
 .skill-picker-header,
 .skill-picker-heading,

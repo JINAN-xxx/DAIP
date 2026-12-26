@@ -18,13 +18,16 @@ from daip.application.work.search_policy import SearchPolicy
 from daip.application.work.snapshots import skill_selection
 from daip.infrastructure.sandbox import SandboxFile, SandboxInput, SandboxSession, sandbox_path
 from daip.modules.files.public import FileInfo
+from daip.modules.models.public import ModelToolCall
 from daip.modules.search.public import WebSearchRequest
 from daip.modules.skills.public import ParsedSkillPackage, SkillRevisionValue
 from daip.modules.work.public import (
     WORK_CODE_TOOLS,
     WORK_CODE_TOOLSETS,
+    WORK_SANDBOX_APPROVAL_TOOLS,
     WORK_TOOLSETS,
     AgentTaskConfiguration,
+    ApprovalDecision,
     StepStatus,
     TaskDetail,
     WorkArtifactInfo,
@@ -54,6 +57,9 @@ MAX_SKILL_REQUIREMENTS_BYTES = 2048
 MAX_SKILL_REQUIREMENTS = 20
 MAX_SKILL_TEXT_BYTES = 65536
 MIN_DOCUMENT_RESULT_TOKENS = 512
+READ_TOOLS = frozenset({'read_document', 'read_sheet', 'inspect_file'})
+MIN_PARALLEL_READS = 2
+MAX_PARALLEL_READS = 3
 MAX_DEPENDENCY_ERROR = 600
 EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
 
@@ -89,6 +95,13 @@ class WorkspaceTools:
         self._workspace_run_id: UUID | None = None
         self._mutation_pending = False
         self._lock = asyncio.Lock()
+        self._read_slots = asyncio.Semaphore(MAX_PARALLEL_READS)
+        self._stage_lock = asyncio.Lock()
+        self._published: tuple[str, ...] | None = None
+        self._read_share: int | None = None
+        self.approval_tools: frozenset[str] = frozenset()
+        self.approval_decisions: dict[str, ApprovalDecision] = {}
+        self.sandbox_decision: ApprovalDecision | None = None
         self.search_policy = SearchPolicy(getattr(self.context.policy, 'web_search_calls', 6))
 
     @property
@@ -132,10 +145,11 @@ class WorkspaceTools:
         info, content = await self.context.queries.read(self.principal.personal(), native_id)
         path = f'inputs/{file_id.hex}/{info.original_filename}'
         staged = SandboxInput(path, content)
-        if path not in self.staged:
-            if self.session is not None:
-                await self.session.add_input(staged)
-            self.staged[path] = staged
+        async with self._stage_lock:
+            if path not in self.staged:
+                if self.session is not None:
+                    await self.session.add_input(staged)
+                self.staged[path] = staged
         return info, content, path
 
     async def _sandbox(self) -> SandboxSession:
@@ -301,6 +315,7 @@ class WorkspaceTools:
             info = await self._register(item.path, item.content, 'work_checkpoint')
             records.append({'path': item.path, 'file_id': str(info.id), 'sha256': info.sha256})
         self.workspace_files = records
+        self._published = None
 
     async def _publish(self, *, required: bool = True) -> dict[str, object]:
         sandbox = await self._sandbox()
@@ -326,6 +341,7 @@ class WorkspaceTools:
             published.append(await self._store_artifact(item))
         valid = not rejected and all(item.validation.get('valid') is True for item in published)
         self._failure('publication', failed=not valid or not published)
+        self._published = tuple(item.name for item in published if item.validation.get('valid') is True)
         return {
             'success': valid and bool(published),
             'data': {'artifacts': [item.model_dump(mode='json') for item in published], 'rejected': rejected},
@@ -334,30 +350,87 @@ class WorkspaceTools:
             else {'code': 'work_artifact_invalid', 'message': '没有可交付成果或有文件未通过检查，请修正后重新发布'},
         }
 
+    def prepare_reads(self, calls: tuple[ModelToolCall, ...]) -> None:
+        # LangGraph finishes the entire tool batch before invoking the next model.
+        # Keep mixed batches, aliases of the same file and dependent pages serialized.
+        self._read_share = None
+        if len(calls) < MIN_PARALLEL_READS or any(call.name not in READ_TOOLS for call in calls):
+            return
+        try:
+            ids = {UUID(str(json.loads(call.arguments)['file_id'])) for call in calls}
+        except (ValueError, TypeError, KeyError):
+            return
+        if (
+            len(ids) != len(calls)
+            or len({call.id for call in calls}) != len(calls)
+            or len(calls) > self.context.policy.tool_calls - self.progress.tool_calls
+        ):
+            return
+        share = self.progress.tool_result_tokens // len(calls)
+        if share >= MIN_DOCUMENT_RESULT_TOKENS:
+            self._read_share = share
+
     async def invoke(self, name: str, arguments: dict[str, object], action_id: str) -> dict[str, object]:
+        if self._read_share is not None and name in READ_TOOLS:
+            async with self._read_slots:
+                async with self._lock:
+                    early = await self._prepare(name, arguments, action_id)
+                if early is not None:
+                    return early
+                return await self._invoke(name, arguments, action_id)
         async with self._lock:
+            early = await self._prepare(name, arguments, action_id)
+            if early is not None:
+                return early
             return await self._invoke(name, arguments, action_id)
 
-    async def _invoke(self, name: str, arguments: dict[str, object], action_id: str) -> dict[str, object]:
+    def _approval_decision(self, name: str, action_id: str) -> ApprovalDecision | None:
+        if action_id in self.approval_decisions:
+            return self.approval_decisions[action_id]
+        if name in WORK_SANDBOX_APPROVAL_TOOLS or (self.sandbox_decision == 'reject' and name in CODE_TOOLS):
+            return self.sandbox_decision
+        return None
+
+    async def _prepare(self, name: str, arguments: dict[str, object], action_id: str) -> dict[str, object] | None:
         groups = arguments.get('groups')
         code = name in CODE_TOOLS or (
-            name == 'load_tools'
+            name in {'load_tools', 'load_skill'}
             and isinstance(groups, list)
             and any(isinstance(group, str) and group in WORK_CODE_TOOLSETS for group in groups)
         )
-        self.principal = await self.service.guard(self.claim, code=code)
+        decision = self._approval_decision(name, action_id)
+        self.principal = await self.service.guard(self.claim, code=code and decision != 'reject')
         await self._restore_workspace()
         cached = await self._cached_result(name, arguments, action_id)
         if cached is not None:
             if name == 'web_search':
                 self.search_policy.cached(cached)
             return self._shown(name, cached, action_id)
+        if name in self.approval_tools and decision is None:
+            raise AppError('work_approval_required', '此工具调用需要先确认，操作未执行', 409)
         if self.progress.tool_calls >= self.context.policy.tool_calls:
             raise AppError('work_budget_exhausted', '本轮工具调用预算已用完，可以继续任务', 409)
         self.progress.tool_calls += 1
+        if decision == 'reject':
+            result: dict[str, object] = {
+                'success': False,
+                'error': {'code': 'work_approval_rejected', 'message': '用户已拒绝本次操作，操作未执行'},
+            }
+            await self._record(
+                name,
+                arguments,
+                action_id,
+                status='failed',
+                summary='用户拒绝，操作未执行',
+                result=self._confirmed_result(result),
+            )
+            return self._shown(name, result, action_id)
         await self._record(name, arguments, action_id, status='running')
         await self.project(self.claim, self.progress)
         self._mutation_pending = False
+        return None
+
+    async def _invoke(self, name: str, arguments: dict[str, object], action_id: str) -> dict[str, object]:
         try:
             raw = await self._dispatch(name, arguments)
             result = normalize_work_fact(raw)
@@ -521,6 +594,11 @@ class WorkspaceTools:
             return {
                 'success': result.get('success') is not False,
                 'data': {
+                    **(
+                        {'loaded_toolsets': data['loaded_toolsets']}
+                        if isinstance(data, dict) and 'loaded_toolsets' in data
+                        else {}
+                    ),
                     'preview': encoded[:6000],
                     'full_message_id': action_id,
                     'read_more': '使用 read_history 按编号分页读取完整工具结果',
@@ -531,7 +609,28 @@ class WorkspaceTools:
         return result
 
     def _shown(self, name: str, result: dict[str, object], action_id: str) -> dict[str, object]:
-        shown = self._present(result, action_id, document=name == 'read_document')
+        if name == 'load_skill' and isinstance(data := result.get('data'), dict):
+            result = {**result, 'data': {k: v for k, v in data.items() if k != 'instructions'}}
+        shown = self._present(result, action_id, document=name in {'read_document', 'read_sheet'})
+        if name in READ_TOOLS and 'source' in result:
+            shown = {**shown, 'source': result['source']}
+            allowance = self._read_share
+            if name == 'read_sheet' and allowance is None:
+                allowance = self.progress.tool_result_tokens
+            if allowance is not None and tool_result_tokens(shown) > allowance:
+                shown = {
+                    'success': True,
+                    'source': result['source'],
+                    'data': {
+                        'full_message_id': action_id,
+                        'read_more': '使用 read_history 分页读取该文件的结果',
+                        **(
+                            {'next_row': result['data'].get('next_row')}
+                            if name == 'read_sheet' and isinstance(result.get('data'), dict)
+                            else {}
+                        ),
+                    },
+                }
         self.progress.tool_result_tokens = max(0, self.progress.tool_result_tokens - tool_result_tokens(shown))
         return shown
 
@@ -580,7 +679,11 @@ class WorkspaceTools:
         except ValueError:
             raise AppError('invalid_work_schedule', '请输入有效的指令、执行频率和北京时间', 422) from None
         configuration = AgentTaskConfiguration.model_validate(self.claim.payload['configuration'])
-        plan = WorkScheduleConfig(**configuration.model_dump(), **draft.model_dump())
+        plan = WorkScheduleConfig(
+            model_id=configuration.model_id,
+            skill_slugs=configuration.skill_slugs,
+            **draft.model_dump(),
+        )
         return self._success({'schedule_draft': plan.model_dump(mode='json')})
 
     async def _get_current_time(self, _arguments: dict[str, object]) -> dict[str, object]:
@@ -638,7 +741,7 @@ class WorkspaceTools:
 
     async def _read_document(self, arguments: dict[str, object]) -> dict[str, object]:
         info, content, path = await self._file(str(arguments['file_id']))
-        budget = self.progress.tool_result_tokens
+        budget = self._read_share or self.progress.tool_result_tokens
         if budget < MIN_DOCUMENT_RESULT_TOKENS:
             raise AppError('document_context_budget_exhausted', '剩余上下文不足以读取正文，请整理历史后再继续读取', 422)
         requested = arguments.get('limit')
@@ -694,7 +797,34 @@ class WorkspaceTools:
             start_row=int(cast('int', arguments.get('start_row', 1))),
             limit=int(cast('int', arguments.get('limit', 40))),
         )
-        return self._file_result(info, path, data)
+        # The reader already bounds serialized bytes. Keep the largest whole-row
+        # prefix that fits this call instead of slicing a second JSON preview.
+        budget = self._read_share or self.progress.tool_result_tokens
+        rows = data.get('rows')
+        if not isinstance(rows, list):
+            return self._file_result(info, path, data)
+        start = int(cast('int', arguments.get('start_row', 1)))
+
+        def page(count: int) -> dict[str, object]:
+            values = {**data, 'read_mode': 'budgeted'}
+            if count < len(rows):
+                values.update(rows=rows[:count], next_row=start + count)
+            return self._file_result(info, path, values)
+
+        full = page(len(rows))
+        if tool_result_tokens(full) <= budget:
+            return full
+        low, high = 1, len(rows) - 1
+        fitted = None
+        while low <= high:
+            middle = (low + high) // 2
+            candidate = page(middle)
+            if tool_result_tokens(candidate) <= budget:
+                fitted, low = candidate, middle + 1
+            else:
+                high = middle - 1
+        # Keep a very wide first row in the step for read_history, not a fragment.
+        return fitted if fitted is not None else page(1)
 
     @staticmethod
     def _skill_root(skill: SkillRevisionValue) -> str:
@@ -715,6 +845,10 @@ class WorkspaceTools:
         item = next((item for item in selection.revisions if item.slug == requested), None)
         if item is None:
             raise AppError('skill_unavailable', '请使用当前任务已选择的技能', 422)
+        tools = {}
+        if arguments.get('groups'):
+            loaded = await self._load_tools(arguments)
+            tools = cast('dict[str, object]', loaded['data'])
         package = await self._skill_package(item)
         root = self._skill_root(item)
         requirements = {
@@ -729,10 +863,10 @@ class WorkspaceTools:
                 'revision_id': str(item.revision_id),
                 'workspace_path': root,
                 'files': [{'path': path, 'size': len(content)} for path, content in package.files],
-                'instructions': item.content,
+                **tools,
                 **({'requirements': requirements} if requirements else {}),
-                'usage': '文件路径相对于 /workspace，首次执行时自动就绪。用 load_tools 加载本次所需的工具组，'
-                '命令行脚本只需 shell，直接执行 Python 代码用 python。可用 read_file 查看文本。'
+                'usage': '技能正文已在系统消息中。文件路径相对于 /workspace，首次执行时自动就绪。'
+                '直接使用已加载的工具，缺少工具时才调用 load_tools。'
                 '使用 requirements 里与脚本对应的依赖作为 packages 参数。缺少所需清单时再查看包内依赖文件。'
                 '输入目录只读，业务中间文件写入 working/，成果写入 outputs/。',
             }
@@ -785,9 +919,10 @@ class WorkspaceTools:
             step = await self.context.tasks.cached_step(session, self.claim.resource_id, str(arguments['message_id']))
         if step is None or step.result is None:
             raise AppError('work_step_not_found', '当前任务中没有该执行记录', 404)
-        value = json.dumps(
-            {key: value for key, value in step.result.items() if not key.startswith('_workspace_')}, ensure_ascii=False
-        )
+        result = {key: value for key, value in step.result.items() if not key.startswith('_workspace_')}
+        if step.name == 'load_skill' and isinstance(data := result.get('data'), dict):
+            result['data'] = {key: value for key, value in data.items() if key != 'instructions'}
+        value = json.dumps(result, ensure_ascii=False)
         offset = max(0, int(cast('int', arguments.get('offset', 0))))
         limit = max(1, min(MAX_TOOL_PREVIEW, int(cast('int', arguments.get('limit', 2000)))))
         return self._success(
@@ -884,7 +1019,20 @@ class WorkspaceTools:
             'web_search': '搜索公开网页',
         }.get(name, '处理任务')
 
+    async def deliver_ready_outputs(self) -> tuple[str, ...]:
+        """Publish validated outputs before the final response, even if the provider stalls."""
+        if (
+            self._published is None
+            and not self.blocking
+            and self.session is not None
+            and any(str(item.get('path', '')).startswith('outputs/') for item in self.workspace_files)
+        ):
+            await self.finalize_outputs()
+        return self._published or ()
+
     async def finalize_outputs(self) -> None:
+        if self.sandbox_decision == 'reject' or self._published is not None:
+            return
         self.principal = await self.service.guard(self.claim)
         await self._restore_workspace()
         code_enabled = has_capability(self.principal, 'work', 'execute_code')

@@ -50,9 +50,16 @@ from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 from daip.shared.time import utcnow
 
+CREDITS_INSUFFICIENT = 'credits_insufficient'
 MAX_SOURCE_LENGTH = 24
 MAX_OPERATION_LENGTH = 16
 MAX_USAGE_COUNT = 2_147_483_647
+
+
+def _require_available_points(rate: CreditPrices, available: Decimal, held: Decimal) -> None:
+    # A paid rate can estimate zero before the provider reports cache or output usage.
+    if available < held or (available == ZERO and not rate.is_free):
+        raise AppError(CREDITS_INSUFFICIENT, '可用积分不足', 429)
 
 
 class CreditService:
@@ -193,7 +200,7 @@ class CreditService:
         row = await self._account(session, user_id)
         if data.kind == 'reclaim':
             if available_points(row) < points:
-                raise AppError('credits_insufficient', '仅能回收未使用且未预占的积分', 409)
+                raise AppError(CREDITS_INSUFFICIENT, '仅能回收未使用且未预占的积分', 409)
             row.reclaimed_points = exact_points(sum_points(row.reclaimed_points, points))
             delta = points.copy_negate()
         else:
@@ -253,8 +260,7 @@ class CreditService:
         account = await self.queries.summary(session, user_id)
         if not account.enabled:
             raise AppError('credits_paused', '积分账户已暂停', 403)
-        if account.available_points < held:
-            raise AppError('credits_insufficient', '可用积分不足', 429)
+        _require_available_points(rate, account.available_points, held)
         if key_limit is not None:
             month = utcnow().astimezone(ZoneInfo('Asia/Shanghai')).strftime('%Y-%m')
             used = await self._key_points(session, quota_members or (key_id,), month)
@@ -323,8 +329,7 @@ class CreditService:
             ):
                 raise AppError('key_points_limit_exceeded', 'API Key 月度积分上限不足', 429)
             # The row is only mutated after the parent wallet has also passed.
-        if available_points(account) < held:
-            raise AppError('credits_insufficient', '可用积分不足', 429)
+        _require_available_points(rate, available_points(account), held)
         if key_id is not None:
             monthly.reserved_points = sum_points(monthly.reserved_points, held)
         account.reserved_points = sum_points(account.reserved_points, held)

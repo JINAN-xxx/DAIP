@@ -144,11 +144,12 @@ async def work_steps(demo):
     demo.options['models'][0]['name'] = '日常助手'
     await page.goto(demo.origin + '/work')
     await dock_assistant(page)
-    add = page.get_by_role('button', name='添加附件', exact=True)
+    add = page.get_by_role('button', name='添加附件或技能', exact=True)
     await expect(add).to_be_enabled()
     await capture(page, 'work-upload', add, step=1, crop=(252, 140, 998, 440))
+    await add.click()
     async with page.expect_file_chooser() as chooser:
-        await add.click()
+        await page.get_by_role('button', name='添加附件', exact=True).click()
     await (await chooser.value).set_files(files)
     await expect(page.locator('.work-composer .attachment-card')).to_have_count(2)
     await page.get_by_role('textbox', name='工作消息').fill(GOAL)

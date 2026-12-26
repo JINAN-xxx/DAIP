@@ -15,7 +15,6 @@ import {
   CloseOutlined,
   LeftOutlined,
   RightOutlined,
-  AppstoreOutlined,
   SettingOutlined
 } from '@ant-design/icons-vue'
 import { runStatusLabel } from '../../../shared/stream.ts'
@@ -33,7 +32,8 @@ import ChatMessageFiles from '../components/ChatMessageFiles.vue'
 import MessageShareDialog from '../components/MessageShareDialog.vue'
 import { useChatMessagePresentation } from '../composables/messagePresentation.ts'
 import { CHAT_FILE_ACCEPT } from '../attachments.ts'
-import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
+import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 const {
   canUseChat,
@@ -153,6 +153,11 @@ function closeSkillsOutside(event: PointerEvent): void {
     skillPickerOpen.value = false
 }
 onMounted(() => document.addEventListener('pointerdown', closeSkillsOutside))
+function openFilePicker(): void {
+  if (!canAddFiles.value) return
+  skillPickerOpen.value = false
+  fileInput.value?.click()
+}
 function chooseFiles(event: Event): void {
   const input = event.target as HTMLInputElement
   if (input.files) addFiles(Array.from(input.files))
@@ -401,6 +406,7 @@ onBeforeUnmount(() => {
         :stopping="stopping"
         :stop-disabled="stopAcknowledged"
         :selecting-skills="skillPickerOpen"
+        :expanded-panel="skillPickerOpen"
         :submit-disabled="
           (!draft.trim() && !queuedFiles.length) ||
           !modelId ||
@@ -414,7 +420,7 @@ onBeforeUnmount(() => {
         "
         @keydown="composerKeydown"
         @select-skill="skillPickerOpen = true"
-        @add-attachment="fileInput?.click()"
+        @add-attachment="openFilePicker"
         @send="send()"
         @stop="stop"
       >
@@ -470,16 +476,20 @@ onBeforeUnmount(() => {
             aria-label="选择附件文件"
             @change="chooseFiles"
           />
-        </template>
-        <template #overlay>
           <SkillPicker
-            v-if="canUseSkills"
             ref="skillPicker"
             v-model="selectedSkills"
             v-model:open="skillPickerOpen"
+            :show-skills="canUseSkills"
+            composer-panel
             :disabled="!canAddFiles"
             @dismiss="focusDraft"
-        /></template>
+          >
+            <template #actions>
+              <ConversationAddActions :disabled="!canAddFiles" @attach="openFilePicker" />
+            </template>
+          </SkillPicker>
+        </template>
         <template #prefix>
           <div
             v-if="queuedFiles.length"
@@ -548,26 +558,12 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template #tools>
-          <AttachmentButton
+          <ConversationAddButton
             v-if="canUseChat"
             :disabled="!canAddFiles"
-            aria-label="添加图片或附件"
-            title="每条消息附件合计最多50MB，单个文件最大20MiB"
-            @click="fileInput?.click()"
+            :open="skillPickerOpen"
+            @toggle="skillPickerOpen = !skillPickerOpen"
           />
-          <button
-            v-if="canUseSkills"
-            type="button"
-            class="composer-skill-trigger"
-            :class="{ 'is-active': skillPickerOpen }"
-            :disabled="!canAddFiles"
-            aria-label="选择技能"
-            :aria-expanded="skillPickerOpen"
-            title="选择技能，也可输入 /"
-            @click="skillPickerOpen = !skillPickerOpen"
-          >
-            <AppstoreOutlined aria-hidden="true" /><span class="composer-tool-label">技能</span>
-          </button>
           <span v-if="draft.length >= 14000" class="composer-hint">{{ draft.length }} / 16000</span>
         </template>
         <template #controls>
@@ -921,34 +917,6 @@ onBeforeUnmount(() => {
   display: inline-flex;
 }
 
-.composer-skill-trigger {
-  display: inline-flex;
-  height: 36px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.composer-skill-trigger:hover {
-  background: var(--gray-50);
-}
-.composer-skill-trigger.is-active {
-  background: var(--main-30);
-  color: var(--main-700);
-}
-.composer-skill-trigger:disabled {
-  color: var(--color-text-tertiary);
-  cursor: not-allowed;
-}
-
 :deep(.ant-form-item .ant-input-number) {
   width: 100%;
 }
@@ -960,9 +928,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 600px) {
-  .composer-tool-label {
-    display: none;
-  }
   .composer-tools {
     flex: 0 0 auto;
     gap: 2px;
@@ -970,8 +935,7 @@ onBeforeUnmount(() => {
   .composer-controls {
     flex: 1;
   }
-  .composer-tools :deep(.ant-btn-text),
-  .composer-skill-trigger {
+  .composer-tools :deep(.ant-btn-text) {
     width: 32px;
     padding: 0;
   }

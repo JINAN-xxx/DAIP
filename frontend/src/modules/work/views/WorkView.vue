@@ -258,6 +258,7 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           :initial-skill-slugs="draftSkills"
           @retry-options="workStore.loadOptions"
           @send="sendMessage"
+          @decide="workStore.runMessage({ message: '', resume: true, approval: $event })"
           @retry="workStore.retryRun"
           @cancel="workStore.cancelRun"
           @upload="uploadFiles"

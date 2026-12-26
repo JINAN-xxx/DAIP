@@ -12,6 +12,7 @@ from daip.infrastructure.agents.adapters.workspace import (
     _ExecutionMiddleware,
     _recover_toolsets,
     _tools,
+    _wire,
 )
 from daip.modules.models.public import estimate_tool_schemas
 from daip.modules.work.public import WORK_TOOLSETS
@@ -36,6 +37,7 @@ def test_initial_tool_schemas_are_smaller_and_groups_expose_only_their_own_actio
         'read_document',
         'read_sheet',
         'load_skill',
+        'ask_user',
         'request_input',
         'write_todos',
         'web_search',
@@ -151,3 +153,36 @@ async def test_invalid_group_requests_do_not_enable_any_tools(groups: object) ->
     with pytest.raises(AppError) as error:
         await tools.invoke('load_tools', {'groups': groups}, 'invalid-group')
     assert error.value.code == 'invalid_work_toolset' and tools.session is None
+
+
+def test_legacy_skill_message_omits_duplicated_content_and_preserves_script_paths() -> None:
+    middleware = selection()
+    middleware.context.skill_texts = {'alpha': '报表操作步骤', 'alias': '报表操作步骤'}
+    prompt = middleware._system({'loaded_skills': ['alpha', 'alias']})
+    legacy = ToolMessage(
+        name='load_skill',
+        tool_call_id='load',
+        content=json.dumps(
+            {
+                'success': True,
+                'data': {'name': 'alpha', 'instructions': '报表操作步骤', 'files': [{'path': 'scripts/report.py'}]},
+            },
+            ensure_ascii=False,
+        ),
+    )
+    assert prompt.count('报表操作步骤') == 1
+    assert 'instructions' not in _wire(legacy).content
+    assert 'scripts/report.py' in _wire(legacy).content
+    assert '报表操作步骤' in legacy.content
+
+
+async def test_combined_skill_loading_checks_permissions_before_the_handler() -> None:
+    loader = next(tool for tool in selection(False).select_tools({}) if tool.name == 'load_skill')
+    with pytest.raises(ValueError):
+        loader.args_schema.model_validate({'name': 'lookup', 'groups': ['shell']})
+    tools = make_tools()
+    tools.service.guard = AsyncMock(side_effect=AppError('forbidden', '执行权限已撤回', 403))
+    with pytest.raises(AppError, match='执行权限已撤回'):
+        await tools.invoke('load_skill', {'name': 'lookup', 'groups': ['shell']}, 'combined')
+    tools.service.guard.assert_awaited_once_with(tools.claim, code=True)
+    tools.context.tasks.cached_step.assert_not_awaited()

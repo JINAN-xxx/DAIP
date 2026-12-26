@@ -15,7 +15,6 @@ import {
   Textarea as ATextarea
 } from 'ant-design-vue'
 import {
-  AppstoreOutlined,
   CheckCircleOutlined,
   EditOutlined,
   FileSearchOutlined,
@@ -27,6 +26,7 @@ import {
 } from '@ant-design/icons-vue'
 import type {
   UpdateWorkBody,
+  WorkApprovalResponse,
   WorkArtifact,
   WorkInput,
   WorkOptions,
@@ -35,6 +35,7 @@ import type {
 } from '../api/index.ts'
 import type { WorkTurnInput, WorkUpload } from '../composables/turns.ts'
 import {
+  pendingQuestion,
   pendingWorkInputs,
   validateWorkGoal,
   validateWorkMessage,
@@ -43,12 +44,14 @@ import {
 } from '../presentation.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
 import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
-import AttachmentButton from '../../../shared/components/AttachmentButton.vue'
+import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
+import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
 import AttachmentCard from '../../../shared/components/AttachmentCard.vue'
 import { formatFileSize } from '../../files/public.ts'
 import WorkMessageTimeline from './WorkMessageTimeline.vue'
 import type { ScheduleDraft } from '../api/schedules.ts'
 import WorkExecutionPanel from './WorkExecutionPanel.vue'
+import WorkPauseSummary from './WorkPauseSummary.vue'
 import WorkFilesPanel from './WorkFilesPanel.vue'
 import WorkUploadList from './WorkUploadList.vue'
 import WorkArtifactPreview from './WorkArtifactPreview.vue'
@@ -56,6 +59,9 @@ import { canUseCapability } from '../../identity/public.ts'
 import { errorMessage } from '../../../shared/http.ts'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
 import { SkillPicker } from '../../skills/public.ts'
+import WorkApprovalCard from './WorkApprovalCard.vue'
+import WorkQuestionCard from './WorkQuestionCard.vue'
+import WorkApprovalMode from './WorkApprovalMode.vue'
 import WorkSelectedSkills from './WorkSelectedSkills.vue'
 
 const props = defineProps<{
@@ -80,6 +86,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   cancel: []
+  decide: [decision: WorkApprovalResponse]
   retry: []
   retryOptions: []
   upload: [files: File[]]
@@ -114,13 +121,61 @@ watch(
   { flush: 'sync' }
 )
 const isAgent = computed(() => props.task.mode === 'agent')
+const question = computed(() => pendingQuestion(props.task))
+const choices = ref<string[]>([])
+const answerDraft = ref('')
+const composerText = computed({
+  get: () => (question.value ? answerDraft.value : message.value),
+  set: (value: string) => {
+    if (question.value) answerDraft.value = value
+    else message.value = value
+  }
+})
+const waitingInteraction = computed(
+  () => props.task.executionState === 'waiting_approval' || !!question.value
+)
+const questionOpen = ref(true)
+watch(
+  () => question.value?.id,
+  () => {
+    questionOpen.value = true
+    choices.value = []
+    answerDraft.value = ''
+    skillsOpen.value = false
+  }
+)
+const placeholder = computed(() => {
+  if (question.value?.kind === 'plan') return '输入修改意见，或在上方确认计划…'
+  if (question.value?.kind === 'choice') return '可直接回复其他方案，或补充说明…'
+  return props.task.executionState === 'waiting_input' ? '补充所需信息后继续' : undefined
+})
+const currentApproval = computed(() =>
+  waitingInteraction.value
+    ? props.task.steps.find((step) => step.kind === 'approval' && step.status === 'pending')
+    : undefined
+)
+const approvalOpen = ref(false)
+watch(
+  () => [currentApproval.value?.id, props.canRun] as const,
+  ([id, canRun]) => {
+    approvalOpen.value = Boolean(id && canRun)
+  },
+  { immediate: true }
+)
+const approvalMode = computed(() => props.task.configuration?.approvalMode ?? 'confirm')
+function selectApprovalMode(value: unknown): void {
+  if ((value === 'confirm' || value === 'auto') && value !== approvalMode.value)
+    emit('save', { approval_mode: value }, () => {})
+}
 const pendingInputs = computed(() => pendingWorkInputs(props.task))
 const pendingInputIds = computed(() => new Set(pendingInputs.value.map((file) => file.fileId)))
-const canRemoveInputs = computed(() => props.canEdit && props.task.status === 'active')
+const canRemoveInputs = computed(
+  () => props.canEdit && props.task.status === 'active' && !waitingInteraction.value
+)
 const showComposer = computed(
   () => isAgent.value && props.task.status === 'active' && (props.canRun || props.stoppable)
 )
-const canAddFiles = computed(() => props.canRun && !props.locked)
+const canAddFiles = computed(() => props.canRun && !props.locked && !waitingInteraction.value)
 const canUseSkills = computed(() => props.canRun && canUseCapability('skills', 'use'))
 const canConfigureSkills = computed(() => props.canEdit && canUseCapability('skills', 'use'))
 const skillSlugs = computed(() => props.task.configuration?.skillSlugs ?? [])
@@ -134,8 +189,11 @@ const canSend = computed(
     !props.locked &&
     !props.mutating &&
     !props.uploads.length &&
-    (validateWorkMessage(message.value).valid ||
-      (!message.value.trim() && props.task.executionState === 'paused'))
+    (question.value
+      ? Boolean(answerDraft.value.trim() || choices.value.length)
+      : !waitingInteraction.value &&
+        (validateWorkMessage(message.value).valid ||
+          (!message.value.trim() && props.task.executionState === 'paused')))
 )
 const stateLabel = computed(() =>
   !isAgent.value
@@ -146,17 +204,32 @@ const stateLabel = computed(() =>
         ? '已结束'
         : workExecutionLabel[props.task.executionState]
 )
+const paused = computed(
+  () => isAgent.value && props.task.executionState === 'paused' && props.task.status === 'active'
+)
 const latestRunId = computed(
   () =>
     props.task.currentRunId ??
     [...props.task.messages].reverse().find((item) => item.role === 'assistant' && item.runId)
       ?.runId
 )
-const runSteps = computed(() =>
-  latestRunId.value
-    ? props.task.steps.filter((step) => step.runId === latestRunId.value)
-    : props.task.steps
-)
+const runSteps = computed(() => {
+  if (!latestRunId.value) return props.task.steps
+  // A reply or approval creates a new run. Follow only explicit links within this turn.
+  const runs = new Set([latestRunId.value])
+  for (let index = props.task.steps.length - 1; index >= 0; index--) {
+    const step = props.task.steps[index]
+    const next = step?.result?.resume_run_id
+    if (
+      step &&
+      ['approval', 'question'].includes(step.kind) &&
+      typeof next === 'string' &&
+      runs.has(next)
+    )
+      runs.add(step.runId)
+  }
+  return props.task.steps.filter((step) => runs.has(step.runId))
+})
 const modelId = computed(() => props.task.configuration?.modelId ?? props.task.modelId ?? undefined)
 const modelOptions = computed(() => {
   const options = (props.options?.models ?? []).map((model) => ({
@@ -210,8 +283,27 @@ watch(
     if (!turnSkills.value.length && slugs?.length) turnSkills.value = [...slugs]
   }
 )
+function answerQuestion(confirmPlan = false): void {
+  const current = question.value
+  if (!current || props.locked || !props.canRun || props.mutating) return
+  const text = answerDraft.value.trim()
+  const selected = [...choices.value]
+  if (!text && !selected.length && !confirmPlan) return
+  const answer = {
+    step_id: current.id,
+    ...(text ? { text } : {}),
+    ...(selected.length ? { choices: selected } : {}),
+    ...(confirmPlan && !text && current.kind === 'plan' ? { confirm_plan: true } : {})
+  }
+  // Keep the draft until the server replaces this question, including on retry.
+  emit('send', { message: '', resume: true, answer }, () => {})
+}
 function send(): void {
   if (!canSend.value) return
+  if (question.value) {
+    answerQuestion()
+    return
+  }
   if (!message.value.trim() && props.task.executionState === 'paused') {
     emit('retry')
     return
@@ -227,6 +319,10 @@ function send(): void {
   })
 }
 function keydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && question.value && !event.isComposing && event.keyCode !== 229) {
+    questionOpen.value = false
+    return
+  }
   if (
     event.key === 'Enter' &&
     !event.isComposing &&
@@ -256,6 +352,11 @@ function saveEditor(): void {
   emit('save', { title: editingTitle.value.trim(), ...(goal ? { goal } : {}) }, () => {
     editorOpen.value = false
   })
+}
+function chooseFiles(): void {
+  if (!canAddFiles.value) return
+  skillsOpen.value = false
+  fileInput.value?.click()
 }
 function picked(event: Event): void {
   const input = event.target as HTMLInputElement,
@@ -307,7 +408,10 @@ async function removeInput(file: WorkInput): Promise<void> {
             ><AMenu
               ><AMenuItem @click="infoOpen = true"
                 ><FileSearchOutlined aria-hidden="true" />查看完整目标</AMenuItem
-              ><AMenuItem v-if="isAgent && canEdit" :disabled="locked" @click="openEditor"
+              ><AMenuItem
+                v-if="isAgent && canEdit"
+                :disabled="locked || waitingInteraction"
+                @click="openEditor"
                 ><EditOutlined aria-hidden="true" />编辑任务信息</AMenuItem
               ><AMenuItem
                 v-if="isAgent && canEdit && !showComposer"
@@ -321,7 +425,7 @@ async function removeInput(file: WorkInput): Promise<void> {
                 ><ThunderboltOutlined aria-hidden="true" />选择技能</AMenuItem
               ><AMenuItem
                 v-if="isAgent && canEdit && task.status === 'active'"
-                :disabled="locked"
+                :disabled="locked || waitingInteraction"
                 @click="emit('status', 'completed')"
                 ><CheckCircleOutlined aria-hidden="true" />结束任务</AMenuItem
               ><AMenuItem
@@ -363,7 +467,7 @@ async function removeInput(file: WorkInput): Promise<void> {
           @confirm="emit('retry')"
         />
         <AAlert
-          v-else-if="runError"
+          v-else-if="runError && (!paused || canRecover || !retryKind || retryKind === 'unstarted')"
           class="work-task-notice"
           :type="retryKind === 'unstarted' || task.executionState === 'paused' ? 'info' : 'error'"
           show-icon
@@ -391,6 +495,7 @@ async function removeInput(file: WorkInput): Promise<void> {
           :can-save-schedules="canRun && canUseCapability('work', 'create')"
           :legacy="!isAgent"
           :show-progress="showProgress"
+          :paused="paused"
           @preview="previewArtifact = $event"
           @open-input="filesOpen = true"
           @save-schedule="emit('save-schedule', $event)"
@@ -402,31 +507,73 @@ async function removeInput(file: WorkInput): Promise<void> {
               :state="task.executionState"
               :busy="stoppable"
           /></template>
+          <template #pause>
+            <WorkPauseSummary
+              :task="task"
+              :steps="runSteps"
+              :can-run="canRun"
+              :disabled="locked || canRecover || mutating || !!uploads.length"
+              @preview="previewArtifact = $event"
+              @resume="emit('retry')"
+            />
+          </template>
         </WorkMessageTimeline>
+        <AAlert
+          v-if="waitingInteraction && (!showComposer || (!currentApproval && !question) || !canRun)"
+          class="work-task-notice"
+          type="warning"
+          show-icon
+          :message="question ? '任务正在等待回复' : '任务正在等待确认操作'"
+        />
         <ConversationComposer
           v-if="showComposer"
           ref="composerSurface"
-          v-model="message"
+          v-model="composerText"
           class="work-composer"
           input-label="工作消息"
-          :placeholder="task.executionState === 'waiting_input' ? '补充所需信息后继续' : undefined"
-          :shortcuts="{ skills: canUseSkills && !locked && !mutating, attachments: canAddFiles }"
-          :max-length="32000"
+          :placeholder="placeholder"
+          :shortcuts="{
+            skills: canUseSkills && !locked && !waitingInteraction && !mutating,
+            attachments: canAddFiles
+          }"
+          :max-length="question ? 4000 : 32000"
           :max-rows="7"
-          :disabled="locked || !canRun"
+          :disabled="locked || (waitingInteraction && !question) || !canRun"
           :running="stoppable"
           :selecting-skills="skillsOpen"
+          :expanded-panel="
+            skillsOpen || (!!currentApproval && approvalOpen) || (!!question && questionOpen)
+          "
           :stop-disabled="stopDisabled"
           stop-label="停止"
           :submit-disabled="!canSend"
-          :submit-label="task.executionState === 'paused' && !message.trim() ? '继续执行' : '发送'"
+          :submit-label="paused && !message.trim() ? '继续任务' : '发送'"
           @keydown="keydown"
           @select-skill="skillsOpen = true"
-          @add-attachment="fileInput?.click()"
+          @add-attachment="chooseFiles"
           @send="send"
           @stop="emit('cancel')"
         >
           <template #notice>
+            <WorkQuestionCard
+              v-if="question && canRun"
+              :key="question.id"
+              v-model:open="questionOpen"
+              v-model:choices="choices"
+              v-model:text="answerDraft"
+              :question="question"
+              :disabled="locked || mutating"
+              @submit="answerQuestion($event)"
+              @keydown="keydown"
+            />
+            <WorkApprovalCard
+              v-if="currentApproval && canRun"
+              v-model:open="approvalOpen"
+              :step="currentApproval"
+              :disabled="locked"
+              :error="runError"
+              @decide="emit('decide', $event)"
+            />
             <AAlert v-if="optionsError" type="error" show-icon :message="optionsError">
               <template #action
                 ><AButton size="small" @click="emit('retryOptions')">重试</AButton></template
@@ -441,15 +588,19 @@ async function removeInput(file: WorkInput): Promise<void> {
               multiple
               aria-label="选择工作资料"
               @change="picked"
-          /></template>
-          <template #overlay>
+            />
             <SkillPicker
-              v-if="canUseSkills"
               v-model:open="skillsOpen"
               v-model:slugs="turnSkills"
-              :disabled="locked || mutating"
+              :show-skills="canUseSkills"
+              composer-panel
+              :disabled="locked || mutating || waitingInteraction"
               @dismiss="composerSurface?.focus()"
-            />
+            >
+              <template #actions>
+                <ConversationAddActions :disabled="!canAddFiles" @attach="chooseFiles" />
+              </template>
+            </SkillPicker>
           </template>
           <template #prefix>
             <WorkUploadList
@@ -480,24 +631,22 @@ async function removeInput(file: WorkInput): Promise<void> {
             />
           </template>
           <template #tools>
-            <AttachmentButton
-              aria-label="添加附件"
-              :disabled="!canAddFiles"
-              :loading="uploading"
-              @click="fileInput?.click()"
+            <ConversationAddButton
+              :open="skillsOpen"
+              :disabled="
+                !canAddFiles && (!canUseSkills || locked || waitingInteraction || mutating)
+              "
+              :uploading="uploading"
+              @toggle="skillsOpen = !skillsOpen"
             />
-            <AButton
-              v-if="canUseSkills"
-              type="text"
-              aria-label="选择技能"
-              :disabled="locked || mutating"
-              :aria-expanded="skillsOpen"
-              @click="skillsOpen = !skillsOpen"
-              ><AppstoreOutlined /><span class="composer-tool-label">技能</span></AButton
-            >
+            <WorkApprovalMode
+              :mode="approvalMode"
+              :disabled="locked || waitingInteraction || mutating || !canEdit"
+              @change="selectApprovalMode"
+            />
           </template>
-          <template #controls
-            ><ASelect
+          <template #controls>
+            <ASelect
               class="model-select"
               :value="modelId"
               :options="modelOptions"
@@ -506,9 +655,10 @@ async function removeInput(file: WorkInput): Promise<void> {
               show-search
               option-filter-prop="label"
               :loading="optionsLoading"
-              :disabled="locked || mutating || !canEdit || optionsLoading"
+              :disabled="locked || waitingInteraction || mutating || !canEdit || optionsLoading"
               @update:value="selectModel"
-          /></template>
+            />
+          </template>
         </ConversationComposer>
         <AAlert
           v-else-if="isAgent && task.status === 'active'"
@@ -532,7 +682,7 @@ async function removeInput(file: WorkInput): Promise<void> {
         :artifacts="task.artifacts"
         :uploading="uploading"
         :uploads="uploads"
-        :can-upload="canRun && !locked && task.status === 'active'"
+        :can-upload="canAddFiles && task.status === 'active'"
         :can-remove="canRemoveInputs"
         :locked="locked"
         :pending-input-ids="pendingInputIds"
@@ -572,7 +722,7 @@ async function removeInput(file: WorkInput): Promise<void> {
         show-search
         option-filter-prop="label"
         :loading="optionsLoading"
-        :disabled="locked || mutating || !canEdit || optionsLoading"
+        :disabled="locked || waitingInteraction || mutating || !canEdit || optionsLoading"
         @update:value="selectModel"
     /></AModal>
     <AModal v-if="!showComposer" v-model:open="skillsOpen" title="技能" :footer="null">
