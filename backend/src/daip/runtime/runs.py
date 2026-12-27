@@ -1,4 +1,5 @@
 import hashlib
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
@@ -421,7 +422,14 @@ class RunStore:
         row.lease_until = None
         return self._snapshot(row)
 
-    async def cancel(self, session: AsyncSession, run_id: UUID, owner_id: UUID) -> tuple[RunSnapshot, bool]:
+    async def cancel(
+        self,
+        session: AsyncSession,
+        run_id: UUID,
+        owner_id: UUID,
+        *,
+        keep_running_if: Callable[[RunSnapshot], bool] | None = None,
+    ) -> tuple[RunSnapshot, bool]:
         row = await session.scalar(select(Run).where(Run.id == run_id, Run.owner_id == owner_id).with_for_update())
         if row is None:
             raise AppError('run_not_found', '运行不存在', 404)
@@ -431,6 +439,12 @@ class RunStore:
             row.input_tokens, row.output_tokens, row.usage_status = 0, 0, 'known'
             row.revision += 1
         elif row.status == 'running':
+            # Evaluate the policy under the same row lock used by publishers, even if the
+            # observer disconnected before it received the latest projection.
+            if keep_running_if is not None:
+                current = self._snapshot(row)
+                if keep_running_if(current):
+                    return current, False
             row.status = 'cancel_requested'
             row.revision += 1
         return self._snapshot(row), release

@@ -151,15 +151,23 @@ def test_agent_tool_results_and_download_examples(platform_app: FastAPI) -> None
     chat = paths['/v1/agents/{agent_id}/chat/completions']['post']
     assert 'get_current_time' in chat['description'] and 'run_skill_script' in chat['description']
     media = chat['responses']['200']['content']
-    reply = AgentCompletionResponse.model_validate(media['application/json']['example'])
-    assert reply.output_files and reply.skill_execution == 'completed'
-    frames = [
-        json.loads(line[6:])
-        for line in media['text/event-stream']['example'].splitlines()
-        if line.startswith('data: {')
-    ]
-    assert frames[-2]['output_files'] == media['application/json']['example']['output_files']
-    assert frames[-1]['usage']['total_tokens'] == reply.usage.total_tokens
+    assert '缺少脚本执行权限' in chat['description'] and '已有登记成果文件' in chat['description']
+    assert all('example' not in entry for entry in media.values())
+    for name in ('report', 'no_script_permission'):
+        data = media['application/json']['examples'][name]['value']
+        reply = AgentCompletionResponse.model_validate(data)
+        stream = media['text/event-stream']['examples'][name]['value']
+        assert stream.endswith('data: [DONE]\n\n')
+        frames = [json.loads(line[6:]) for line in stream.splitlines() if line.startswith('data: {')]
+        assert frames[-1]['usage']['total_tokens'] == reply.usage.total_tokens
+        assert frames[-2]['choices'][0]['finish_reason'] == 'stop'
+        if name == 'report':
+            assert reply.output_files and reply.skill_execution == 'completed'
+            assert frames[-2]['output_files'] == data['output_files']
+        else:
+            assert reply.choices[0].message.content
+            for item in [data, *frames]:
+                assert 'skill_execution' not in item and 'output_files' not in item
     endpoint = paths['/v1/agents/{agent_id}/requests/{client_request_id}/files/{file_id}/download']['get']
     assert endpoint['x-required-scopes'] == ['agents:invoke']
     assert 'application/octet-stream' in endpoint['responses']['200']['content']

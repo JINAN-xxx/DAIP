@@ -130,12 +130,15 @@ for question in ["差旅报销需要哪些凭证？", "出差结束后多久内�
       <h2 id="tools">让助手调用工具</h2>
       <p>直接提问“现在是北京时间几点？”即可让助手按需读取系统时间。使用支持工具调用的模型，绑定带脚本的技能后，还可以发送“请按当前时间生成报告”。应用所属账号须拥有技能使用和智能助手执行技能脚本权限，部署环境须启用助手沙盒。平台自动执行工具并将结果交给模型整理。</p>
       <p>从 <code>choices[0].message.content</code> 读取回答。<code>usage</code> 合计本轮首次推理和工具后的模型调用。执行脚本时，<code>skill_execution</code> 表示最近一次脚本状态。若为 <code>failed</code>，请阅读回答中的失败原因。</p>
+      <p>如果应用所属账号可以调用助手和使用技能，但缺少「执行技能脚本」权限，助手仍可返回 HTTP 200 和文字说明。例如，要求生成月报时，可能只收到“可以提供报表填写说明。”本轮未调用脚本时，JSON 和 SSE 结束帧均省略 <code>skill_execution</code> 和 <code>output_files</code>。有权执行但模型没有选用脚本时也会出现这种结果。</p>
       <p>生成文件时，从 <code>output_files</code> 取得 <code>file_id</code>，用原密钥、原请求编号和相同的 <code>user</code> 下载。进入「开发接入 → API 说明 → 推理 API → 智能体调用」可查看返回示例和文件下载命令。</p>
       <h2 id="async">流式响应与知识准备</h2>
       <p>普通请求默认在同一次连接返回完整 JSON。设置 <code>stream: true</code> 可接收 SSE。流式正文见 <code>choices[0].delta.content</code>，在带 <code>finish_reason</code> 的结束帧读取脚本状态和文件。需要准备进度、脚本状态变化或末尾用量帧时，分别开启 <code>stream_options.include_progress</code> 或 <code>stream_options.include_usage</code>。</p>
       <p>绑定知识库时，默认等待知识准备最多 30 秒。收到 HTTP 504 可原样重试。已开启流式进度时，检查流内的 <code>knowledge_preparation_wait_timeout</code>。仅在需要后台回执时发送 <code>Prefer: respond-async</code>。若返回 HTTP 202，用同一把密钥查询返回的 <code>polling_url</code>，等 <code>run.status</code> 为 <code>completed</code> 时读取 <code>run.text</code>。</p>
       <h2 id="status">断线或调用失败</h2>
       <p>用原密钥请求 <code>GET /v1/agents/{agent_id}/requests/{client_request_id}?user=...</code> 查询回合。<code>phase</code> 区分知识准备和生成。查看或删除完整 API 会话历史另需授予相应的会话能力。网页历史中不会自动出现 API 会话。</p>
+      <p>生成期间断线，如果服务器已登记成果文件，原回合会继续执行，否则平台会请求取消在途生成。脚本执行完毕后，助手可能仍在整理答复。请等待 <code>run.status=completed</code>，核对 <code>output_files</code> 后下载原件。使用原密钥、原请求体和同一 UUID 重试可复用结果，不重复执行脚本或扣费。</p>
+      <p>需要停止时，可调用当前回合的 <code>/cancel</code>。主动停止仍会请求取消在途回合。重试已取消的回合时，普通请求返回 HTTP 409，已开启的流返回 <code>agent_request_cancelled</code>。确认失败或取消后，先核实业务结果，再决定是否发起新回合。</p>
       <p>找不到助手时核对应用绑定、启用状态和密钥授权。知识准备失败时，检查资料权限、索引和向量及重排模型的可用性。继续查看<a href="application-governance.html?v=2">请求诊断与限流</a>。</p>
       <nav class="page-nav" aria-label="本章翻页">
         <a rel="prev" href="../developers/model-api.html?v=2">← 调用模型</a>

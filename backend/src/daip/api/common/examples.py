@@ -113,30 +113,54 @@ def _assistant_response_examples(operation: dict[str, Any]) -> None:
         'skill_execution': 'completed',
         'output_files': [{'file_id': FILE, 'original_filename': 'report.txt', 'mime': 'text/plain', 'size': 9}],
     }
-    message = {'role': 'assistant', 'content': '已按北京时间生成报告。'}
-    usage = {'prompt_tokens': 51, 'completion_tokens': 9, 'total_tokens': 60}
-    response['application/json']['example'] = {
-        **common,
-        'object': 'chat.completion',
-        'choices': [{'index': 0, 'message': message, 'finish_reason': 'stop'}],
-        **output,
-        'usage': usage,
-    }
     chunk = {**common, 'object': 'chat.completion.chunk'}
 
     def event(**fields: object) -> str:
         return 'data: ' + json.dumps({**chunk, **fields}, ensure_ascii=False)
 
-    response['text/event-stream']['example'] = '\n\n'.join(
-        [
-            event(choices=[{'index': 0, 'delta': {'role': 'assistant'}, 'finish_reason': None}]),
-            'event: progress\ndata: {"phase":"generation","status":"running","skill_execution":"running"}',
-            event(choices=[{'index': 0, 'delta': {'content': message['content']}, 'finish_reason': None}]),
-            event(choices=[{'index': 0, 'delta': {}, 'finish_reason': 'stop'}], **output),
-            event(choices=[], usage=usage),
-            'data: [DONE]\n\n',
-        ]
-    )
+    json_examples = response['application/json']['examples'] = {}
+    stream_examples = response['text/event-stream']['examples'] = {}
+    for name, summary, text, details, usage in (
+        (
+            'report',
+            '已生成报告',
+            '已按北京时间生成报告。',
+            output,
+            {'prompt_tokens': 51, 'completion_tokens': 9, 'total_tokens': 60},
+        ),
+        (
+            'no_script_permission',
+            '缺少脚本执行权限，仅返回文字',
+            '可以提供报表填写说明。',
+            {},
+            {'prompt_tokens': 17, 'completion_tokens': 3, 'total_tokens': 20},
+        ),
+    ):
+        message = {'role': 'assistant', 'content': text}
+        json_examples[name] = {
+            'summary': summary,
+            'value': {
+                **common,
+                'object': 'chat.completion',
+                'choices': [{'index': 0, 'message': message, 'finish_reason': 'stop'}],
+                **details,
+                'usage': usage,
+            },
+        }
+        frames = [event(choices=[{'index': 0, 'delta': {'role': 'assistant'}, 'finish_reason': None}])]
+        if details:
+            frames.append(
+                'event: progress\ndata: {"phase":"generation","status":"running","skill_execution":"running"}'
+            )
+        frames.extend(
+            [
+                event(choices=[{'index': 0, 'delta': {'content': text}, 'finish_reason': None}]),
+                event(choices=[{'index': 0, 'delta': {}, 'finish_reason': 'stop'}], **details),
+                event(choices=[], usage=usage),
+                'data: [DONE]\n\n',
+            ]
+        )
+        stream_examples[name] = {'summary': summary, 'value': '\n\n'.join(frames)}
 
 
 def _agent_request_example(sample: str) -> str:

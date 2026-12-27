@@ -609,7 +609,8 @@ class WorkspaceTools:
         return result
 
     def _shown(self, name: str, result: dict[str, object], action_id: str) -> dict[str, object]:
-        if name == 'load_skill' and isinstance(data := result.get('data'), dict):
+        data = result.get('data')
+        if name == 'load_skill' and isinstance(data, dict):
             result = {**result, 'data': {k: v for k, v in data.items() if k != 'instructions'}}
         shown = self._present(result, action_id, document=name in {'read_document', 'read_sheet'})
         if name in READ_TOOLS and 'source' in result:
@@ -625,8 +626,8 @@ class WorkspaceTools:
                         'full_message_id': action_id,
                         'read_more': '使用 read_history 分页读取该文件的结果',
                         **(
-                            {'next_row': result['data'].get('next_row')}
-                            if name == 'read_sheet' and isinstance(result.get('data'), dict)
+                            {'next_row': data.get('next_row')}
+                            if name == 'read_sheet' and isinstance(data, dict)
                             else {}
                         ),
                     },

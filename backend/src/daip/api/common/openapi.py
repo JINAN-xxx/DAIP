@@ -145,7 +145,7 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
     }
     if operation.get('x-streaming'):
         operation['description'] = (
-            'stream=true 返回 SSE data 帧；正常结束为 data: [DONE]，流内失败为推理错误对象。客户端断开沿用原 Run 取消策略。'
+            'stream=true 返回 SSE data 帧。正常结束时收到 data: [DONE]，流内失败时收到推理错误对象。'
         )
         responses['200'].setdefault('content', {})['text/event-stream'] = {'schema': {'type': 'string'}}
     if path in {'/v1/chat/completions', '/v1/responses', '/v1/embeddings', '/v1/rerank'}:
@@ -167,7 +167,7 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
         )
     if path == '/v1/chat/completions':
         operation['description'] += (
-            '\n可用 max_completion_tokens 或 max_tokens 设置输出上限，实际值以模型配置为上限。'
+            '\n客户端断开时请求取消在途模型调用。可用 max_completion_tokens 或 max_tokens 设置输出上限，实际值以模型配置为上限。'
             'stream_options.include_usage=true 时，在 [DONE] 前返回 choices 为空的用量帧。'
             '视觉模型可接收 content 中的 text 与 image_url。图片使用 HTTPS URL 或 Base64 Data URL。'
             'response_format.type=json_object 请求 JSON 对象，json_schema 使用上游支持的结构化输出。'
@@ -196,6 +196,9 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
             '首轮省略 conversation_id，续聊使用响应中的 conversation_id 及相同的 user。'
             '\n助手按需调用 get_current_time 获取北京时间，或由 run_skill_script 在沙盒执行绑定的技能脚本。'
             '使用支持工具调用的模型。脚本还要求应用所属账号拥有技能使用和智能助手执行技能脚本权限。'
+            '缺少脚本执行权限时，助手仍可使用技能说明并返回 HTTP 200。'
+            '若本轮未调用脚本，JSON 和 SSE 结束帧均省略 skill_execution 和 output_files。'
+            '脚本执行失败时检查 skill_execution=failed。需要文件时请核对 output_files 中的文件编号。'
             '无需提交 tools 或回传工具结果。最终回答见 choices[0].message.content，流式正文见 delta.content。'
             '脚本状态 skill_execution 和生成的 output_files 随 JSON 或 SSE 结束帧返回，文件通过原回合下载。'
             'usage 合计本轮首次推理及工具后续推理。摘要和检索用量单独记录。\n'
@@ -206,9 +209,11 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
             '携带 Prefer: respond-async 时优先返回 202，按 polling_url 轮询。'
             '公开回执包含进度、错误和主运行，run.status=completed 时可从 run.text 读取回答。'
             '需要标准 JSON 或 SSE 时，使用原请求体和 UUID 重发，且移除 Prefer: respond-async。'
-            '知识准备期间断线，已接纳的准备可继续。等待主运行结果或发送 SSE 时断线会请求取消在途主运行。'
+            '知识准备期间断线，已接纳的准备可继续。生成期间断线，已有登记成果文件的回合继续执行，否则请求取消。'
+            '回合完成后用原密钥、原 UUID 和相同请求体重试，可取回原文件，无需再次执行脚本或重复扣费。'
+            '主动停止仍会请求取消在途回合。'
             '使用原密钥、user 和请求 UUID 查询或停止同一回合，路径见智能体回合接口。'
-            '确认失败或取消后，新回合使用新 UUID。'
+            '请先核实脚本执行结果。确认失败或取消后，新回合使用新 UUID。'
         )
     responses.pop('422', None)
     for status in statuses:

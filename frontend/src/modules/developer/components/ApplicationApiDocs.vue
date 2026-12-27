@@ -154,9 +154,11 @@ export FILE_PATH='./notes.txt'
             504。
           </p>
           <p class="api-doc-description">
-            智能助手可按需查询北京时间，或在沙盒执行已授权的绑定技能。直接发送问题即可。 从
-            <code>output_files</code> 取得文件编号，使用原密钥、请求编号和
-            <code>user</code> 下载成果。工具后的模型调用计入本轮 <code>usage</code>。
+            智能助手可按需查询北京时间或执行已授权的技能脚本。应用所属账号缺少脚本执行权限时，助手仍可返回
+            HTTP 200 和文字答复。未调用脚本时，JSON 和 SSE 结束帧均省略
+            <code>skill_execution</code> 和 <code>output_files</code>。需要文件时，请从
+            <code>output_files</code> 取得文件编号，用原密钥、请求编号和相同的
+            <code>user</code> 下载。工具后的模型调用计入本轮 <code>usage</code>。
           </p>
           <p class="api-doc-description">
             发送 Prefer: respond-async 可在需要知识准备时收到 202。使用同一 Key 按 polling_url
@@ -164,9 +166,10 @@ export FILE_PATH='./notes.txt'
             时，移除该请求头并重发原请求。
           </p>
           <p class="api-doc-description">
-            知识准备期间断线时，已接纳的准备可继续。等待主运行结果或接收 SSE
-            时断线，会请求取消在途主运行。用原密钥、相同的 user 和请求 UUID 查询或停止回合。
-            「智能体调用」提供两个接口的 curl 示例。确认失败或取消后，使用新 UUID 发起新回合。
+            知识准备期间断线，已接纳的准备可继续。生成期间断线，已有登记成果文件的回合继续执行，否则请求取消。
+            用原密钥、相同的 <code>user</code> 和请求 UUID
+            查询状态。回合完成后原样重试可取回原文件，
+            不重复执行脚本或扣费。主动停止仍会请求取消在途回合。失败或取消后，请先核实业务结果再发起新回合。
           </p>
           <p class="api-doc-description">
             <code>stream_options.include_progress</code> 开启 <code>progress</code> 事件，
@@ -246,10 +249,13 @@ export FILE_PATH='./notes.txt'
           </div>
           <details
             v-for="example in item.responseExamples"
-            :key="example.status + example.format"
+            :key="example.status + example.format + example.summary"
             class="api-doc-example"
           >
-            <summary>{{ example.status }} 返回示例 · {{ example.format }}</summary>
+            <summary>
+              {{ example.status }} 返回示例 · {{ example.format }}
+              <span v-if="example.summary">（{{ example.summary }}）</span>
+            </summary>
             <pre>{{ example.text }}</pre>
           </details>
           <h3 class="api-doc-subtitle">响应状态与头</h3>

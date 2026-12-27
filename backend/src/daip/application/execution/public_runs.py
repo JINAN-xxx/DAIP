@@ -22,6 +22,13 @@ from daip.runtime.runs import RunStore
 from daip.shared.errors import AppError
 
 
+def _has_agent_output(run: RunSnapshot) -> bool:
+    # Publication commits the file references and the non-empty list together.
+    # The script status can lag publication or describe a later tool call.
+    files = (run.result or {}).get('output_files')
+    return run.resource_type == 'agent_invocation' and isinstance(files, list) and bool(files)
+
+
 class PublicRunService:
     def __init__(
         self, keys: KeyService, models: ModelService, usage: UsageService, runs: RunStore, *, admission: RunAdmission
@@ -29,8 +36,10 @@ class PublicRunService:
         self._keys, self._models, self._usage, self._runs = keys, models, usage, runs
         self.admission = admission
 
-    async def cancel(self, session: AsyncSession, run_id: UUID, owner_id: UUID) -> None:
-        _, release = await self._runs.cancel(session, run_id, owner_id)
+    async def cancel(self, session: AsyncSession, run_id: UUID, owner_id: UUID, *, disconnected: bool = False) -> None:
+        _, release = await self._runs.cancel(
+            session, run_id, owner_id, keep_running_if=_has_agent_output if disconnected else None
+        )
         if release:
             await self._usage.settle(session, run_id, rejected_before_execution=True)
 

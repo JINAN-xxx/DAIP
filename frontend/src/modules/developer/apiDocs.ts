@@ -19,7 +19,7 @@ export interface ApiDocument {
   responseFields: { status: string; fields: ApiField[] }[]
   curlExample: string
   requestExample: string
-  responseExamples: { status: string; format: string; text: string }[]
+  responseExamples: { status: string; format: string; summary: string; text: string }[]
   responses: string
 }
 const typeLabels: Record<string, string> = {
@@ -130,10 +130,18 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
         const response = object(value)
         if (!response.content) return []
         return Object.entries(object(response.content)).flatMap(([format, media]) => {
-          const example = object(media).example
-          if (example === undefined) return []
-          const text = typeof example === 'string' ? example : JSON.stringify(example, null, 2)
-          return [{ status, format, text }]
+          const { example, examples } = object(media)
+          const entries = examples
+            ? Object.entries(object(examples)).map(([name, item]) => {
+                const { summary, value } = object(item)
+                return { summary: typeof summary === 'string' ? summary : name, value }
+              })
+            : [{ summary: '', value: example }]
+          return entries.flatMap(({ summary, value }) => {
+            if (value === undefined) return []
+            const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+            return [{ status, format, summary, text }]
+          })
         })
       })
       const responseFields = Object.entries(responses)

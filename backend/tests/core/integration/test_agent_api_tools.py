@@ -1,6 +1,7 @@
 """Public assistant conversations run their own tools and meter each model call under the original key."""
 
 import asyncio
+import hashlib
 import json
 import os
 from datetime import UTC, datetime
@@ -9,9 +10,11 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from daip.infrastructure.sandbox import SandboxCommandResult, SandboxFile
 from daip.modules.agents.public import AgentPublicRequest
 from daip.modules.billing.orm import Invocation
 from daip.modules.developer.orm import KeyMinuteBucket
@@ -21,6 +24,7 @@ from daip.worker.execution import execute_run
 from tests.core.integration.test_agents import issue_agent_key, public_request
 from tests.core.integration.test_assistant_conversations import assistant
 from tests.core.integration.test_public_protocol import drive, provision
+from tests.core.integration.test_run_stream import tcp_server as tcp_server  # noqa: PLC0414 - shared fixture
 from tests.core.integration.test_work_agent_execution import SANDBOX_VARIABLES, leases_for, workspace_model
 from tests.core.integration.test_work_agent_execution import (
     workspace_provider as workspace_provider,  # noqa: PLC0414
@@ -277,3 +281,106 @@ async def test_api_clock_followup_respects_token_limit(
     assert limited.status_code == 429 and limited.json()['error']['code'] == 'rate_limit_exceeded'
     assert len(workspace_provider.requests) == 1
     await assert_metering(app, key, application, {'agent_invocation'}, 1)
+
+
+REPORT_BYTES = b'result=42'
+
+
+def _paused_sandbox(registered: asyncio.Event, resume: asyncio.Event, *, publish: bool) -> AsyncMock:
+    # Closing the sandbox happens after registration, before skill_execution changes to completed.
+    content = REPORT_BYTES
+    output = SandboxFile(
+        'outputs/report.txt', content, hashlib.sha256(content).hexdigest(), 'text/plain', {'valid': True}
+    )
+    sandbox = AsyncMock()
+    sandbox.id = 'disconnect-test'
+    sandbox.execute.return_value = SandboxCommandResult(0, 'report created', '')
+    sandbox.collect_outputs.return_value = (output,) if publish else ()
+
+    async def pause_before_reply() -> None:
+        registered.set()
+        await resume.wait()
+
+    sandbox.close.side_effect = pause_before_reply
+    return sandbox
+
+
+async def _disconnect_request(server: uvicorn.Server, request: asyncio.Task[httpx.Response]) -> None:
+    # Wait for server-side disconnect cleanup before allowing the worker to finish.
+    handlers = tuple(server.server_state.tasks)
+    assert handlers and not request.done()
+    request.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    await asyncio.gather(*handlers, return_exceptions=True)
+
+
+@pytest.mark.parametrize('stream', [False, True], ids=['json', 'sse'])
+@pytest.mark.parametrize('scenario', ['published', 'no-file', 'explicit-stop'])
+async def test_disconnect_during_script_cleanup(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    stream: bool,
+    scenario: str,
+    tcp_server: tuple[uvicorn.Server, str],
+) -> None:
+    """Disconnect immediately after file registration, before the last model response."""
+    model = await workspace_model(admin, workspace_provider, 'assistant-script')
+    application, _ = await provision(admin, model)
+    await install_package(admin)
+    agent = await assistant(admin, model, application_id=application, skill_slugs=[SLUG])
+    key = await issue_agent_key(admin, agent, concurrency_limit=1, rpm_limit=1)
+    headers = {'Authorization': 'Bearer ' + key['api_key']}
+    root = f'/v1/agents/{agent["id"]}'
+    body = public_request('生成月报', stream=stream)
+    path = root + '/chat/completions'
+    lookup = root + '/requests/' + body['client_request_id']
+    user = {'user': body['user']}
+
+    registered, resume = asyncio.Event(), asyncio.Event()
+    sandbox = _paused_sandbox(registered, resume, publish=scenario != 'no-file')
+
+    def reply(request: dict) -> dict:
+        if request['messages'][-1]['role'] == 'tool':
+            return {'role': 'assistant', 'content': '月报已生成'}
+        return WorkspaceProvider.tool('run_skill_script', {'skill': SLUG, 'script': 'scripts/report.py'}, 'report')
+
+    container = app.state.container
+    monkeypatch.setattr(container.assistant_agent.scripts.sandbox, 'create', AsyncMock(return_value=sandbox))
+    monkeypatch.setattr(workspace_provider, 'response', reply)
+    workspace_provider.requests.clear()
+    server, base_url = tcp_server
+    async with (
+        httpx.AsyncClient(base_url=base_url, timeout=30, trust_env=False) as client,
+        asyncio.timeout(30),
+        asyncio.TaskGroup() as group,
+    ):
+        request = group.create_task(client.post(path, headers=headers, json=body))
+        group.create_task(drive(container, request))
+        await registered.wait()
+        try:
+            before = (await admin.get(lookup, headers=headers, params=user)).json()
+            assert before['status'] == 'running' and not before.get('output_files')
+            await _disconnect_request(server, request)
+            if scenario == 'explicit-stop':
+                stopped = await admin.post(lookup + '/cancel', headers=headers, json=user)
+                assert stopped.status_code == 200 and stopped.json()['status'] == 'cancel_requested'
+        finally:
+            resume.set()
+
+    status = (await admin.get(lookup, headers=headers, params=user)).json()
+    assert status['run']['id'] == before['run']['id']
+    sandbox.execute.assert_awaited_once()
+    if scenario != 'published':
+        assert status['status'] == 'cancelled' and not status.get('output_files')
+        return
+    assert status['status'] == 'completed' and status['skill_execution'] == 'completed'
+    (artifact,) = status['output_files']
+    replay = await admin.post(path, headers=headers, json=body)
+    assert replay.status_code == 200 and artifact['file_id'] in replay.text
+    download = await admin.get(lookup + '/files/' + artifact['file_id'] + '/download', headers=headers, params=user)
+    assert download.status_code == 200 and download.content == REPORT_BYTES
+    assert len(workspace_provider.requests) == 2 and len(await leases_for(app)) == 1
+    await assert_metering(app, key, application, {'agent_invocation', 'assistant_skill_model'}, 2)

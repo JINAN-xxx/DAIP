@@ -534,6 +534,22 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await expect(swagger).to_have_text('在线调试')
         await expect(self.page.get_by_text('upstream-private', exact=True)).to_have_count(0)
 
+    async def test_api_docs_distinguish_agent_text_and_report_examples(self):
+        await self.page.goto(self.origin + '/developer?view=docs')
+        nav = self.page.get_by_role('navigation', name='API 文档目录', exact=True)
+        await nav.get_by_text('推理 API', exact=True).click()
+        examples = self.page.locator('.api-doc-example')
+        for label, has_file in [('已生成报告', True), ('缺少脚本执行权限，仅返回文字', False)]:
+            for media in ['application/json', 'text/event-stream']:
+                example = examples.filter(has_text=label).filter(has_text=media)
+                await example.locator('summary').click()
+                content = await example.locator('pre').inner_text()
+                self.assertEqual('output_files' in content, has_file)
+                self.assertEqual('skill_execution' in content, has_file)
+                self.assertEqual('[DONE]' in content, media == 'text/event-stream')
+        await self.page.set_viewport_size({'width': 390, 'height': 844})
+        self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+
     async def test_api_docs_nested_navigation_preserves_operations_and_deep_links(self):
         await self.page.goto(self.origin + '/developer?view=docs')
         # The browser uses the same DNS mapping and origin as the documentation UI.

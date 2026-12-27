@@ -27,15 +27,23 @@ from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 
 
-async def cancel(container: Container, run_id: UUID, owner_id: UUID) -> None:
+class AgentClientDisconnected(AppError):
+    """End an abandoned HTTP request without flagging a failed agent execution."""
+
+    def __init__(self) -> None:
+        super().__init__('client_disconnected', '客户端已断开连接', 499)
+
+
+async def cancel(container: Container, run_id: UUID, owner_id: UUID, *, disconnected: bool = False) -> None:
     async with container.database.sessions.begin() as session:
-        await container.public_runs.cancel(session, run_id, owner_id)
+        await container.public_runs.cancel(session, run_id, owner_id, disconnected=disconnected)
 
 
 async def snapshots(
     container: Container, request: Request, run_id: UUID, owner_id: UUID, token: str, *, scope: KeyScope
 ) -> AsyncIterator[RunSnapshot]:
     terminal = False
+    disconnected = False
     interval = RunPollInterval(0.05)
     deadline = monotonic() + container.settings.provider_total_timeout_seconds + 60
     try:
@@ -63,12 +71,18 @@ async def snapshots(
             if monotonic() > deadline:
                 raise AppError('request_wait_timeout', '等待运行结果超过时限，请查询原运行状态', 504)
             if await request.is_disconnected():
+                if scope == 'agents:invoke':
+                    raise AgentClientDisconnected
                 raise asyncio.CancelledError
             await asyncio.sleep(min(delay, max(0, deadline - monotonic())))
+    except (AgentClientDisconnected, asyncio.CancelledError, GeneratorExit):
+        disconnected = True
+        raise
     finally:
-        # Cancellation must also release an admitted run when disconnect happens before provider start.
+        # Authorization failures and timeouts still cancel. A disconnected observer
+        # can retrieve its registered files when the original agent finishes.
         if not terminal:
-            cleanup = asyncio.create_task(cancel(container, run_id, owner_id))
+            cleanup = asyncio.create_task(cancel(container, run_id, owner_id, disconnected=disconnected))
             try:
                 await asyncio.shield(cleanup)
             except asyncio.CancelledError:
@@ -257,6 +271,13 @@ def tool_call_deltas(
     return deltas
 
 
+def _generation_progress(snapshot: RunSnapshot) -> dict[str, object]:
+    progress: dict[str, object] = {'phase': 'generation', 'status': snapshot.status}
+    if stage := (snapshot.result or {}).get('skill_execution'):
+        progress['skill_execution'] = stage
+    return progress
+
+
 async def chat_frames(  # noqa: PLR0912 - stream text, tool deltas, usage and terminal errors in order.
     container: Container,
     request: Request,
@@ -299,9 +320,7 @@ async def chat_frames(  # noqa: PLR0912 - stream text, tool deltas, usage and te
     try:
         async for snapshot in snapshots(container, request, run.id, owner_id, token, scope=scope):
             if isinstance(stream_options, AgentStreamOptions) and stream_options.include_progress:
-                progress: dict[str, object] = {'phase': 'generation', 'status': snapshot.status}
-                if stage := (snapshot.result or {}).get('skill_execution'):
-                    progress['skill_execution'] = stage
+                progress = _generation_progress(snapshot)
                 if progress != last_progress:
                     yield frame(progress, event='progress')
                     last_progress = progress
@@ -338,6 +357,8 @@ async def chat_frames(  # noqa: PLR0912 - stream text, tool deltas, usage and te
             elif snapshot.status in TERMINAL_STATUSES:
                 error = terminal_error(snapshot)
                 yield frame(error_payload(error.code, error.message, error.status_code))
+    except AgentClientDisconnected:
+        return
     except AppError as error:
         yield frame(error_payload(error.code, error.message, error.status_code))
 
@@ -368,7 +389,7 @@ async def chat_response(
                 conversation_id=conversation_id,
                 stream_options=stream_options,
             ),
-            lambda: cancel(container, run.id, owner_id),
+            lambda: cancel(container, run.id, owner_id, disconnected=True),
         )
     result = await wait_result(container, request, run, owner_id, token, scope=scope)
     calls = wire_tool_calls(result)

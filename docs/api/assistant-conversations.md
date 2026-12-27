@@ -14,7 +14,11 @@
 
 普通请求在同一次连接上返回完整 JSON 或流式 SSE，两者均包含 `conversation_id`。知识准备等待超过 30 秒时，若尚未开始响应则返回 HTTP 504，已开始的进度流通过 SSE 发送超时错误。重试时沿用原密钥、请求体和 UUID。需要异步观察知识准备时，发送 `Prefer: respond-async`，按 202 回执的 `polling_url` 使用原密钥轮询。公开响应提供进度、错误和主运行。主运行包含 `id`、`status`、`text` 和 `error`，`run.status` 为 `completed` 时可从 `run.text` 取得完整回答。若要取标准 JSON 或 SSE 响应，移除 `Prefer: respond-async` 并重发原请求。
 
-等待知识准备期间断开连接，已接纳的准备任务可继续执行。平台在等待主运行结果或发送 SSE 时检测到断线，会请求取消在途主运行。使用原密钥、`user` 和请求 UUID 查询状态或主动停止。确认回合已经失败或取消后，使用新 UUID 发起新回合。
+### 断线后取回原回合
+
+1. 使用原密钥和相同的 `user` 请求 `GET /v1/agents/{agent_id}/requests/{client_request_id}?user=...`。知识准备期间断线，已接纳的准备可继续。生成期间断线时，服务端会检查当前回合是否已登记成果文件。已有文件时原回合继续执行，否则平台请求取消在途生成。
+2. 若状态为 `running`，请等待原回合结束。`skill_execution=completed` 只表示最近一个脚本执行成功。主运行 `run.status=completed` 后，从 `output_files` 取出文件编号，按下方下载示例获取原件。JSON 和 SSE 客户端也可使用原密钥、原请求体和同一个 UUID 重发请求。重试复用原回合，不重复执行脚本或扣费。后台继续执行产生的模型调用仍按实际用量计费。
+3. 如需停止，请显式调用当前回合的 `/cancel` 接口。即使已有成果，也会请求取消在途运行。已取消的回合重试时，普通请求返回 HTTP 409，已开启的 SSE 返回流内错误 `agent_request_cancelled`。失败或取消后，请核实业务结果，再决定是否用新 UUID 发起新回合。
 
 已受理的 Run 保存实际输入、模型绑定、技能修订、来源和费用事实。更新配置不能改写正在执行的请求。知识准备期间依赖变化会要求重新发送。停用后不接纳新正式调用，排队调用在执行前复核启用状态与权限。
 
@@ -65,6 +69,19 @@ curl --fail-with-body --get "$ORIGIN/v1/agents/$AGENT_ID/requests/$REQUEST_ID/fi
 ```
 
 下载成功返回二进制内容，单段 Range 请求成功返回 206，范围无效返回 416。原回合、密钥、用户或文件归属不匹配，或会话已删除时，文件不可下载。
+
+### 未获脚本执行权限的返回示例
+
+应用所属账号有权调用助手和使用技能，但缺少「执行技能脚本」时，助手仍能依据技能说明回答。请求可能返回 HTTP 200。以下是一次只返回文字的 JSON 响应节选。
+
+~~~json
+{
+  "choices": [{"index": 0, "message": {"role": "assistant", "content": "可以提供报表填写说明。"}, "finish_reason": "stop"}],
+  "usage": {"prompt_tokens": 17, "completion_tokens": 3, "total_tokens": 20}
+}
+~~~
+
+本轮未调用脚本时，JSON 和 SSE 结束帧均省略 `skill_execution` 和 `output_files`。有执行权限但模型未调用脚本时也会出现相同结果。需要交付文件时，请核对 `output_files` 中是否包含目标文件，再下载并验证内容。缺少助手调用权限时，按 403 或 404 处理。
 
 ### 异常处理
 

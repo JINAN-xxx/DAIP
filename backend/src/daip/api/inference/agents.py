@@ -22,6 +22,7 @@ from daip.api.inference.responses import (
 )
 from daip.api.inference.schemas import AgentRequestCancel
 from daip.api.inference.streaming import (
+    AgentClientDisconnected,
     LifecycleStream,
     agent_tool_result,
     cancel,
@@ -58,7 +59,7 @@ async def preparation_updates(
         try:
             async with asyncio.timeout(deadline - monotonic()):
                 if await request.is_disconnected():
-                    raise asyncio.CancelledError
+                    raise AgentClientDisconnected
                 await asyncio.sleep(PREPARATION_POLL_SECONDS)
                 current = await container.agent_preparations.get(token, agent_id, current.id)
         except TimeoutError:
@@ -121,12 +122,14 @@ def stream_preparation(
                 stream_options=body.stream_options,
             ):
                 yield chunk
+        except AgentClientDisconnected:
+            return
         except AppError as error:
             yield frame(error_payload(error.code, error.message, error.status_code))
 
     async def cleanup() -> None:
         if run_id is not None:
-            await cancel(container, run_id, identity.owner_id)
+            await cancel(container, run_id, identity.owner_id, disconnected=True)
 
     return LifecycleStream(content(), cleanup)
 

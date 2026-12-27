@@ -17,6 +17,7 @@ from daip.modules.skills.public import resolve_selection
 from daip.shared.errors import AppError
 from tests.core.integration.test_work_agent_execution import (
     SANDBOX_VARIABLES,
+    approve_pending_sandbox_operation,
     consume,
     leases_for,
     turn,
@@ -267,6 +268,14 @@ async def test_loading_package_returns_inventory_without_provisioning_or_executi
     assert not await leases_for(app)
 
 
+async def _approve_and_check_delivery_failure(admin: httpx.AsyncClient, app: FastAPI, task_id: str, tool: str) -> None:
+    await consume(app, seconds=150)
+    resumed = await approve_pending_sandbox_operation(admin, task_id, tool)
+    await consume(app, seconds=150)
+    failed = (await admin.get(f'/api/work/tasks/{task_id}/runs/{resumed["id"]}')).json()
+    assert failed['status'] == 'failed', failed
+
+
 @pytest.mark.skipif(not all(os.getenv(key) for key in SANDBOX_VARIABLES), reason='Real OpenSandbox opt-in is required')
 async def test_uploaded_script_and_resource_run_once_and_resume_after_delivery_failure(
     admin: httpx.AsyncClient,
@@ -350,14 +359,12 @@ print('restored and readonly')
     )
     assert created.status_code == 201, created.text
     task = created.json()
-    first = await turn(admin, task, task['goal'], initial=True)
-    await consume(app, seconds=150)
-    failed = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{first["id"]}')).json()
-    assert failed['status'] == 'failed', failed
-    resumed = await continue_task(admin, task['id'])
-    await consume(app, seconds=150)
-    failed_again = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{resumed["id"]}')).json()
-    assert failed_again['status'] == 'failed', failed_again
+    await turn(admin, task, task['goal'], initial=True)
+    await _approve_and_check_delivery_failure(admin, app, task['id'], 'execute')
+    assert deliveries == 1
+    await continue_task(admin, task['id'])
+    await _approve_and_check_delivery_failure(admin, app, task['id'], 'run_python')
+    assert deliveries == 2
     resumed_again = await continue_task(admin, task['id'])
     await consume(app, seconds=150)
     final = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{resumed_again["id"]}')).json()
