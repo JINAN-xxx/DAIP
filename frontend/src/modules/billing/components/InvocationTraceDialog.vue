@@ -12,7 +12,14 @@ import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { hasAnyPermission, identity } from '../../identity/public.ts'
 import { getInvocationTrace } from '../api/trace.ts'
 import type { InvocationTrace } from '../api/trace.ts'
-import { creditSource, creditTime, formatPoints, ledgerKind, usageStatus } from '../presentation.ts'
+import {
+  creditSource,
+  creditTime,
+  formatCurrencyAmount,
+  formatPoints,
+  ledgerKind,
+  usageStatus
+} from '../presentation.ts'
 import { formatUsageCount } from '../reconciliation.ts'
 import { acceptedAge, executionStatus, reconciliationTarget, tokenStatus } from '../trace.ts'
 import type { ReconciliationTarget } from '../trace.ts'
@@ -95,7 +102,7 @@ function reconciled() {
   close()
 }
 const money = (amount: string | null, currency: string | null) =>
-  amount === null ? '未核算' : `${formatPoints(amount)} ${currency ?? '币种未记录'}`
+  amount === null ? '未核算' : `${formatCurrencyAmount(amount)} ${currency ?? '币种未记录'}`
 </script>
 <template>
   <AModal

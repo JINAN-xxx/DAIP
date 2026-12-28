@@ -47,11 +47,11 @@ void test('empty and unconfirmed runs do not fabricate a success percentage or g
   assert.equal(callChange(0, 0), '今日暂无调用')
   assert.equal(callChange(2, 4), '较昨日 -50.0%')
 })
-void test('point cards keep large integers and signal tiny nonzero consumption', () => {
+void test('point cards show the same two decimals for large and small amounts', () => {
   assert.equal(pointText('900719925474099312345.12'), '900,719,925,474,099,312,345.12')
-  assert.equal(pointText('0.000000000000000123'), '<0.000001')
-  assert.equal(pointText('12.123456'), '12.123456')
-  assert.equal(pointText('0.0000'), '0')
+  assert.equal(pointText('0.000000000000000123'), '0.00')
+  assert.equal(pointText('12.123456'), '12.12')
+  assert.equal(pointText('0.0000'), '0.00')
 })
 void test('resource destinations use known routes and availability labels do not claim health', () => {
   assert.equal(resourcePath('agent', 'a/b'), '/agents/a%2Fb')

@@ -11,6 +11,7 @@ import ResourceTable from '../../../shared/components/ResourceTable.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
+import { formatPoints } from '../../billing/public.ts'
 import { getDepartmentUsage, listDepartmentUsage } from '../api/department.ts'
 import DepartmentUsageChart from '../components/DepartmentUsageChart.vue'
 import UsageMetrics from '../components/UsageMetrics.vue'
@@ -40,7 +41,7 @@ const columns = [
 const dateRange = computed(() => !since.value || !until.value || since.value < until.value)
 const count = (value: number | null) => value?.toLocaleString() ?? '待核对'
 const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 })
-const points = (value: string) => value.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')
+const points = (value: string) => (value === '—' ? value : formatPoints(value))
 const totalTokens = computed(() => (summary.value?.input ?? 0) + (summary.value?.output ?? 0))
 const memberColors = ['#6155ee', '#437cd3', '#218c82', '#b26bc7', '#c9863d']
 const chartSlices = computed(() => {
@@ -217,6 +218,7 @@ onBeforeUnmount(() => {
               <template v-if="column.key === 'tokens'"
                 >{{ count(record.input) }} / {{ count(record.output) }}</template
               >
+              <template v-if="column.key === 'points'">{{ points(record.points) }}</template>
               <AButton v-if="column.key === 'action'" type="link" @click="detail(record.id)"
                 >调用详情</AButton
               >
@@ -245,7 +247,7 @@ onBeforeUnmount(() => {
         <dt>输入 / 输出 Token</dt>
         <dd>{{ count(selected.input) }} / {{ count(selected.output) }}</dd>
         <dt>积分</dt>
-        <dd>{{ selected.points }}</dd>
+        <dd>{{ points(selected.points) }}</dd>
       </dl>
     </AModal>
   </section>

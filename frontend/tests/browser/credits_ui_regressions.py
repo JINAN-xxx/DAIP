@@ -8,7 +8,7 @@ class CreditsUiRegressions(base.BillingRegressions):
     async def test_one_global_control_persists_between_credit_tabs_without_duplicate_reads(self):
         self.user['is_admin']=True
         await self.page.goto(self.origin+'/usage')
-        await expect(self.page.locator('.available-points')).to_have_text('99.2')
+        await expect(self.page.locator('.available-points')).to_have_text('99.20')
         await expect(self.page.get_by_text('积分计费已停用',exact=True)).to_be_visible()
         await expect(self.page.get_by_role('button',name='计费设置',exact=True)).to_have_count(1)
         await expect(self.page.locator('.credit-mode-notice')).to_have_count(0)
@@ -37,7 +37,7 @@ class CreditsUiRegressions(base.BillingRegressions):
         self.account['available_points']='80'
         async with self.page.expect_response(lambda response:'/api/billing/accounts?' in response.url):
             await self.page.get_by_role('button',name='刷新积分',exact=True).click()
-        await expect(self.page.locator('.accounts-table .point-amount')).to_have_text('80')
+        await expect(self.page.locator('.accounts-table .point-amount')).to_have_text('80.00')
         self.assertEqual(sum(method=='GET' and path=='/api/billing/accounts' for method,path in self.billing_requests),before+1)
 
     async def test_unknown_mode_response_retries_the_same_command(self):

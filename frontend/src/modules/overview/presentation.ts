@@ -1,4 +1,6 @@
 import type { WorkbenchResource, ResourceKind, ResourceAction } from './api/index.ts'
+export { formatPoints as pointText } from '../billing/public.ts'
+
 export const kindLabels: Record<ResourceKind, string> = {
   model: '模型',
   agent: '智能助手',
@@ -60,14 +62,6 @@ export function compactNumber(value: number): string {
   return new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 2 }).format(
     value
   )
-}
-export function pointText(value: string): string {
-  const [whole = '0', raw = ''] = value.split('.')
-  const fraction = raw.replace(/0+$/, '')
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  if (whole === '0' && fraction.length > 6 && !/[1-9]/.test(fraction.slice(0, 6)))
-    return '<0.000001'
-  return grouped + (fraction ? '.' + fraction.slice(0, 6) : '') + (fraction.length > 6 ? '…' : '')
 }
 export function activityText(item: WorkbenchResource): string {
   if (item.action === 'indexed') return `完成知识库资料处理 · ${item.name}`

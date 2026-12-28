@@ -10,16 +10,16 @@ from billing_regressions import BillingRegressions
 
 
 class UsageLayoutRegressions(BillingRegressions):
-    async def test_mobile_account_actions_and_precise_balance_remain_available(self):
+    async def test_mobile_account_actions_and_rounded_balance_remain_available(self):
         self.account.update(available_points='0.000000000000000001')
         await self.page.set_viewport_size({'width': 320, 'height': 844})
         await self.page.goto(self.origin + '/usage')
-        await expect(self.page.locator('.available-points')).to_have_text('0.000000000000000001')
+        await expect(self.page.locator('.available-points')).to_have_text('0.00')
         await expect(self.page.get_by_role('heading', level=1)).to_have_count(1)
         await self.page.get_by_role('tab', name='用户积分', exact=True).click()
         card = self.page.locator('.account-mobile')
         await expect(card).to_be_visible()
-        await expect(card).to_contain_text('0.000000000000000001')
+        await expect(card).to_contain_text('0.00')
         await card.get_by_role('button', name='发放', exact=True).click()
         dialog = self.page.get_by_role('dialog', name='发放积分', exact=True)
         await expect(dialog).to_contain_text('积分管理员')
@@ -36,7 +36,7 @@ class UsageLayoutRegressions(BillingRegressions):
         card = self.page.locator('.credit-mobile-list .credit-usage-card')
         await expect(card).to_be_visible()
         await expect(card).to_contain_text('待核对，预占保留')
-        await expect(card).to_contain_text('0.6 积分')
+        await expect(card).to_contain_text('0.60 积分')
         await expect(card.get_by_role('button', name='核对', exact=True)).to_have_count(0)
         self.assertTrue(await self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
 
@@ -77,7 +77,7 @@ class UsageLayoutRegressions(BillingRegressions):
         await expect(card).to_contain_text('异常免计')
         await expect(card).to_contain_text('未提供')
         await expect(card.get_by_role('button', name='核对', exact=True)).to_have_count(0)
-        await expect(self.page.locator('.reserved-points')).to_have_text('0')
+        await expect(self.page.locator('.reserved-points')).to_have_text('0.00')
 
 
 def load_tests(loader, _tests, _pattern):

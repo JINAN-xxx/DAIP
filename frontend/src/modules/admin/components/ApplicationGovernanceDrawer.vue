@@ -4,6 +4,7 @@ import { Button as AButton } from 'ant-design-vue'
 import ResourceDrawer from '../../../shared/components/ResourceDrawer.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, RequestScope } from '../../../shared/http.ts'
+import { formatPoints } from '../../billing/public.ts'
 import { getGovernedApplication } from '../api/applications.ts'
 import type { GovernedApplicationDetail, LimitRange } from '../api/applications.ts'
 
@@ -66,7 +67,7 @@ const limits = computed(() => {
         { label: '模型请求 / 分钟', value: values.rpm },
         { label: 'Token / 分钟', value: values.tpm },
         { label: '并发请求', value: values.concurrency },
-        { label: '月度积分', value: values.monthlyPoints },
+        { label: '月度积分', value: values.monthlyPoints, format: formatPoints },
         ...values.monthlyBudgets.map(({ currency, limit }) => ({
           label: '月度金额预算（' + currency + '）',
           value: limit
@@ -80,10 +81,10 @@ const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyl
 function trimAmount(value: string): string {
   return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
 }
-function formatLimit(range: LimitRange | null): string {
+function formatLimit(range: LimitRange | null, format = trimAmount): string {
   if (!range) return '未单独设置'
-  const min = trimAmount(range.minimum)
-  const max = trimAmount(range.maximum)
+  const min = format(range.minimum)
+  const max = format(range.maximum)
   return min === max ? min : min + ' 至 ' + max
 }
 
@@ -182,7 +183,7 @@ onBeforeUnmount(() => scope.dispose())
           </div>
           <div>
             <dt>已扣积分</dt>
-            <dd>{{ trimAmount(detail.usage.chargedPoints) }}</dd>
+            <dd>{{ formatPoints(detail.usage.chargedPoints) }}</dd>
           </div>
           <div v-if="detail.usage.unconfirmed">
             <dt>用量待确认</dt>
@@ -217,7 +218,7 @@ onBeforeUnmount(() => scope.dispose())
           <div v-for="item in limits" :key="item.label">
             <dt>{{ item.label }}</dt>
             <dd>
-              {{ formatLimit(item.value)
+              {{ formatLimit(item.value, 'format' in item ? item.format : undefined)
               }}<span v-if="item.value"> · {{ item.value.configuredKeys }} 把</span>
             </dd>
           </div>
