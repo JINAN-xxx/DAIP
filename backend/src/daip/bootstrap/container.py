@@ -94,7 +94,14 @@ from daip.modules.developer.public import (
     ResourceLimitService,
 )
 from daip.modules.files.public import ATTACHMENT_PARSER_VERSION, FileJobs, FileService, ParsingSettingsService
-from daip.modules.identity.public import IdentityAdminService, IdentityService
+from daip.modules.identity.public import (
+    DirectorySync,
+    IdentityAdminService,
+    IdentityService,
+    Siam,
+    SsoAdministration,
+    SsoConfig,
+)
 from daip.modules.knowledge.public import (
     GraphService,
     GraphStore,
@@ -123,7 +130,22 @@ class Container:
         self.redis = Redis.from_url(settings.redis_url.get_secret_value(), decode_responses=True)
         self.login_limits = LoginRateLimiter(self.redis, settings.worker_queue)
         self.cipher = CredentialCipher(settings.credential_key.get_secret_value())
-        self.identity, self.skills = IdentityService(settings.session_ttl_seconds), SkillService()
+        self.identity = IdentityService(
+            settings.session_ttl_seconds, enforce_sso=True, force_local=settings.sso_force_local
+        )
+        self.skills = SkillService()
+        sso_config = SsoConfig(
+            origin=settings.sso_origin,
+            secure_cookie=settings.cookie_secure,
+            siam=settings.sso_siam,
+            client_id=settings.sso_client_id,
+            secret=settings.sso_client_secret,
+            idm=settings.sso_idm,
+            force_local=settings.sso_force_local,
+        )
+        self.sso = SsoAdministration(sso_config)
+        self.directory_sync = DirectorySync(self.database, sso_config)
+        self.siam = Siam(sso_config, self.redis, settings.worker_queue)
         self.mcp = McpService(
             self.database,
             self.identity,

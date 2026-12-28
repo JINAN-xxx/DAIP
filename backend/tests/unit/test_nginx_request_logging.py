@@ -92,6 +92,7 @@ def test_nginx_share_headers_and_all_log_channels_hide_fake_tokens(nginx_probe: 
     request(nginx_probe, '/qa-root/share/' + FAKE_SHARE_TOKEN)
     request(nginx_probe, '/api/shared/messages/' + FAKE_SHARE_TOKEN + '?copy=' + FAKE_SHARE_TOKEN)
     private_referer = 'http://qa/share/' + FAKE_SHARE_TOKEN + '?copy=' + FAKE_SHARE_TOKEN
+    request(nginx_probe, '/api/auth/sso/callback?code=' + FAKE_SHARE_TOKEN + '&state=' + FAKE_SHARE_TOKEN)
     request(nginx_probe, '/api/models?ordinary=1', referer=private_referer)
     request(nginx_probe, '/platform.html', referer=private_referer)
     request(nginx_probe, '/api/models?ordinary=2', referer='http://qa/ordinary')

@@ -21,6 +21,7 @@ from daip.modules.identity.admin_permissions import (
 )
 from daip.modules.identity.builtin_roles import sync_builtin_role_membership
 from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.sso_orm import SsoEmployee
 from daip.shared.errors import AppError
 from daip.shared.permission_policy import (
     DEPARTMENT_USAGE_SCOPE_CODES,
@@ -109,25 +110,44 @@ class IdentityAdminService:
             raise _error('admin_resource_not_found', '管理记录不存在', 404)
         return cast('AdminRow', row)
 
+    @staticmethod
+    async def _guard_directory_change(session: AsyncSession, row: AdminRow, values: dict[str, Any]) -> None:
+        if isinstance(row, IdentityDepartment) and row.idm_id:
+            raise _error('idm_managed', '综管部门由组织同步维护', 409)
+        if not isinstance(row, IdentityUser):
+            return
+        employee = await session.scalar(select(SsoEmployee).where(SsoEmployee.user_id == row.id))
+        if not employee:
+            return
+        if values.get('is_active') is True and not employee.active:
+            raise _error('idm_inactive', '该工号已在综管停用，暂时无法启用', 409)
+        if any(k in values and values[k] != getattr(row, k) for k in ('department_id', 'display_name')):
+            raise _error('idm_managed', '已绑定人员的姓名和部门由综管同步维护', 409)
+
     async def _dto(self, session: AsyncSession, kind: str, row: AdminRow) -> dict[str, Any]:
         result = {
             field: getattr(row, field) for field in ('id', 'version', 'created_at', 'updated_at', *DTO_FIELDS[kind])
         }
+        if isinstance(row, IdentityDepartment) and row.idm_id:
+            result['directory_managed'] = True
         if kind == 'users':
             assignments = (
                 await session.execute(
-                    select(IdentityUserRole.role_id, IdentityRole.name, IdentityDepartment.name)
+                    select(IdentityUserRole.role_id, IdentityRole.name, IdentityDepartment.name, SsoEmployee.user_id)
                     .select_from(IdentityUser)
                     .outerjoin(IdentityDepartment, IdentityDepartment.id == IdentityUser.department_id)
+                    .outerjoin(SsoEmployee, SsoEmployee.user_id == IdentityUser.id)
                     .outerjoin(IdentityUserRole, IdentityUserRole.user_id == IdentityUser.id)
                     .outerjoin(IdentityRole, IdentityRole.id == IdentityUserRole.role_id)
                     .where(IdentityUser.id == row.id)
                     .order_by(IdentityUserRole.role_id)
                 )
             ).all()
+            if assignments and assignments[0][3]:
+                result['directory_managed'] = True
             result['department_name'] = assignments[0][2] if assignments else None
-            result['role_ids'] = [role_id for role_id, _, _ in assignments if role_id is not None]
-            result['role_names'] = [name for _, name, _ in assignments if name is not None]
+            result['role_ids'] = [role_id for role_id, _, _, _ in assignments if role_id is not None]
+            result['role_names'] = [name for _, name, _, _ in assignments if name is not None]
         if kind == 'roles':
             assert isinstance(row, IdentityRole)
             result['permissions'] = without_retired_permissions(row.permissions)
@@ -494,6 +514,7 @@ class IdentityAdminService:
                 historical = set(row.permissions) - set(without_retired_permissions(row.permissions))
                 requested = [code for code in values['permissions'] if code not in historical]
                 values['permissions'] = self._grant_permissions(principal, requested)
+        await self._guard_directory_change(session, row, values)
         if kind == 'departments' and 'parent_id' in values:
             await self._parent(session, kind, values['parent_id'], identifier)
         await self._unique(session, kind, values, identifier)
@@ -538,6 +559,7 @@ class IdentityAdminService:
         if isinstance(row, IdentityRole):
             self._protect_builtin_role(row)
             self._grant_permissions(principal, without_retired_permissions(row.permissions))
+        await self._guard_directory_change(session, row, {})
         checks = []
         if kind == 'departments':
             checks.extend(

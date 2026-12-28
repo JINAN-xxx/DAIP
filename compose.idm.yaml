@@ -1,0 +1,7 @@
+# Optional integration. Keep the vendor SDK and Linux JDK outside the repository.
+services:
+  worker:
+    volumes:
+      - ${CORE_IDM_JDK_DIR:?Set CORE_IDM_JDK_DIR}:/opt/idm/jdk:ro
+      - ${CORE_IDM_SDK_FILE:?Set CORE_IDM_SDK_FILE}:/opt/idm/IDMSDK.jar:ro
+      - ./deploy/core/DaipIdm.java:/opt/idm/DaipIdm.java:ro

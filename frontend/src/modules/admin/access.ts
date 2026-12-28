@@ -6,6 +6,7 @@ export interface AdminIdentity {
 export type AdminArea =
   | 'users'
   | 'applications'
+  | 'sso'
   | 'roles'
   | 'departments'
   | 'notices'
@@ -20,6 +21,7 @@ export interface AdminNavigation {
 }
 export const adminNavigation: AdminNavigation[] = [
   { path: '/admin/users', label: '用户管理', area: 'users' },
+  { path: '/admin/sso', label: '统一认证', area: 'sso' },
   { path: '/admin/applications', label: '应用治理', area: 'applications' },
   { path: '/admin/roles', label: '角色权限', area: 'roles' },
   { path: '/admin/departments', label: '部门管理', area: 'departments' },
@@ -38,7 +40,7 @@ export function hasAdminPermission(
   area: AdminArea,
   action: string = 'read'
 ): boolean {
-  if (area === 'applications') return !!user?.is_admin
+  if (area === 'applications' || area === 'sso') return !!user?.is_admin
   return hasPermission(user, adminPermissionCode(area, action))
 }
 export function canAccessAdmin(user: AdminIdentity | null): boolean {
@@ -61,7 +63,7 @@ export const adminGroups = [
   {
     id: 'users',
     label: '用户管理',
-    paths: ['/admin/users', '/admin/departments', '/admin/applications'],
+    paths: ['/admin/users', '/admin/departments', '/admin/applications', '/admin/sso'],
     tabs: true
   },
   { id: 'roles', label: '角色权限', paths: ['/admin/roles'], tabs: false },

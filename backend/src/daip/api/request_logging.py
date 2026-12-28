@@ -9,7 +9,9 @@ def _encoded_path(route: str) -> str:
     return ''.join(f'(?:{re.escape(character)}|%{ord(character):02x})' for character in route)
 
 
-SHARE_ROUTES = '(?:' + '|'.join(_encoded_path(route) for route in ('/api/shared/messages/', '/share/')) + ')'
+SHARE_ROUTES = (
+    '(?:' + '|'.join(_encoded_path(route) for route in ('/api/shared/messages/', '/share/', '/api/auth/sso/')) + ')'
+)
 SHARE_PATH = re.compile(SHARE_ROUTES, re.IGNORECASE)
 SHARE_TEXT = re.compile('(' + SHARE_ROUTES + r')[^\s\"\'<>]*', re.IGNORECASE)
 REDACTED = '[REDACTED]'

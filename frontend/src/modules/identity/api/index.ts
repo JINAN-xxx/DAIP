@@ -1,4 +1,4 @@
-import { decodeVoid, http } from '../../../shared/http.ts'
+import { http } from '../../../shared/http.ts'
 import { boolean, list, object, string } from '../../../shared/validation.ts'
 export interface User {
   id: string
@@ -27,4 +27,19 @@ export const authenticate = (username: string, password: string, signal: AbortSi
     decode: (value) => parseUser(object(value).user)
   })
 export const endSession = () =>
-  http.request('/auth/logout', { method: 'POST', body: {}, decode: decodeVoid })
+  http.request('/auth/logout', {
+    method: 'POST',
+    body: {},
+    decode: (_, response) => response.headers.get('X-DAIP-Logout')
+  })
+export const loginMode = (signal: AbortSignal) =>
+  http.request('/auth/sso/options', {
+    signal,
+    checkAccount: false,
+    decode: (v) => {
+      const mode = string(object(v).mode)
+      if (mode !== 'mixed' && mode !== 'local' && mode !== 'sso')
+        throw new Error('登录方式配置无效')
+      return mode
+    }
+  })

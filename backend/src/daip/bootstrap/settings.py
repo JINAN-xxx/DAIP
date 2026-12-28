@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     api_db_max_overflow: int = Field(default=10, ge=0, le=40)
     redis_url: SecretStr
     credential_key: SecretStr
+    sso_origin: str = ''
+    sso_siam: str = ''
+    sso_client_id: str = ''
+    sso_client_secret: SecretStr = SecretStr('')
+    sso_idm: str = ''
+    sso_force_local: bool = False
     cookie_secure: bool = True
     session_ttl_seconds: int = Field(default=86400, ge=300, le=604800)
     allowed_origins: tuple[str, ...] = ()

@@ -15,6 +15,8 @@ import { feedback as message } from '../../../shared/feedback.ts'
 import AuthShell from '../../../shared/components/AuthShell.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { identity, login, loginDestination } from '../public.ts'
+import { loginMode } from '../api/index.ts'
+import { loginDestination as safeDestination } from '../navigation.ts'
 import { savePasswordInBrowser } from '../browserPasswords.ts'
 const router = useRouter()
 const route = useRoute()
@@ -29,6 +31,30 @@ const navigationError = ref(
     : ''
 )
 const scope = new RequestScope()
+const mode = ref<'local' | 'mixed' | 'sso' | null>(null)
+const useSso = () => {
+  const target =
+    typeof route.query.redirect === 'string' ? safeDestination(route.query.redirect) : '/'
+  window.location.assign(
+    '/api/auth/sso/start?' + new URLSearchParams({ redirect: target }).toString()
+  )
+}
+onMounted(async () => {
+  const shouldResume =
+    route.query.reauth === '1' && !route.query.reason && !route.query.passwordChanged
+  const request = scope.current()
+  try {
+    const choice = await loginMode(request.signal)
+    if (!request.isCurrent()) return
+    mode.value = choice
+    if (shouldResume && choice !== 'local') useSso()
+  } catch (reason) {
+    if (request.isCurrent() && !isAborted(reason)) {
+      // The server still enforces the policy if configuration cannot be loaded.
+      mode.value = 'local'
+    }
+  }
+})
 onMounted(() => {
   const query = { ...route.query }
   const passwordChanged = query.passwordChanged === '1'
@@ -92,7 +118,15 @@ async function submit(): Promise<void> {
       class="space-bottom"
       @close="navigationError = ''"
     />
+    <div v-if="!mode" class="mode-loading" role="status">正在获取登录方式…</div>
+    <div v-if="mode && mode !== 'local'" class="sso-action">
+      <AButton size="large" type="primary" block :disabled="busy" @click="useSso"
+        >综管平台登录</AButton
+      >
+      <div v-if="mode === 'mixed'" class="login-divider">或使用 DAIP 账号</div>
+    </div>
     <AForm
+      v-if="mode && mode !== 'sso'"
       name="login"
       class="login-form"
       :model="loginForm"
@@ -137,7 +171,7 @@ async function submit(): Promise<void> {
       </div>
       <AButton
         class="login-submit"
-        type="primary"
+        :type="mode === 'mixed' ? 'default' : 'primary'"
         aria-label="登录"
         html-type="submit"
         size="large"
@@ -164,6 +198,32 @@ async function submit(): Promise<void> {
   </AuthShell>
 </template>
 <style scoped>
+.mode-loading {
+  text-align: center;
+  color: var(--color-text-tertiary);
+}
+.sso-action {
+  width: 100%;
+}
+.sso-action button {
+  min-height: 48px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 22px 0 16px;
+  font-size: 13px;
+  color: var(--color-text-tertiary);
+}
+.login-divider:before,
+.login-divider:after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--gray-200);
+}
 .login-form {
   width: 100%;
 }

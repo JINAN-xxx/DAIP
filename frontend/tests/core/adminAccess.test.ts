@@ -66,7 +66,15 @@ void test('retired feature permissions do not grant a console entry and retired 
     false
   )
   const paths = visibleAdminNavigation({ is_admin: true }).map((entry) => entry.path)
-  assert.equal(paths.length, 10)
+  assert.equal(paths.length, 11)
+  assert.equal(paths.includes('/admin/sso'), true)
+  assert.equal(
+    hasAdminPermission(
+      { is_admin: false, permissions: ['system:users:read', 'system:sso:read'] },
+      'sso'
+    ),
+    false
+  )
   assert.equal(paths.includes('/admin/configs'), false)
   assert.equal(paths.includes('/admin/menus'), false)
   assert.equal(paths.includes('/admin/dictionaries'), false)

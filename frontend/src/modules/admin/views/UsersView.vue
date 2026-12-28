@@ -394,7 +394,11 @@ const columns = [
         ><label
           >显示名称<AInput
             v-model:value="form.display_name"
-            :disabled="!!editing && !hasAdminPermission(identity, 'users', 'update')"
+            :disabled="
+              !!editing &&
+              (editing.directory_managed === true ||
+                !hasAdminPermission(identity, 'users', 'update'))
+            "
             aria-label="显示名称"
             :maxlength="100"
         /></label>
@@ -420,9 +424,13 @@ const columns = [
         :current-name="editing?.department_name ?? undefined"
         :disabled="
           optionsLoading ||
-          (!!editing && (departmentScoped || !hasAdminPermission(identity, 'users', 'update')))
+          (!!editing &&
+            (editing.directory_managed === true ||
+              departmentScoped ||
+              !hasAdminPermission(identity, 'users', 'update')))
         "
       />
+      <small v-if="editing?.directory_managed">显示名称及所属部门由综管同步维护。</small>
       <label v-if="!departmentScoped"
         >角色<WorkspaceMultiSelect
           :value="form.role_ids"

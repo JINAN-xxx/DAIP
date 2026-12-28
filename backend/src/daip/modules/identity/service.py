@@ -25,6 +25,8 @@ from daip.modules.identity.contracts import (
 from daip.modules.identity.orm import IdentitySession, IdentityUser
 from daip.modules.identity.password_policy import validate_new_password
 from daip.modules.identity.profile_contracts import PasswordChange, ProfileInfo, ProfilePatch
+from daip.modules.identity.sso_orm import SsoEmployee
+from daip.modules.identity.sso_policy import policy_row
 from daip.shared.errors import AppError
 from daip.shared.permission_policy import MEMBER_SCOPE_CODES, effective_permissions
 from daip.shared.principal import Principal
@@ -60,6 +62,10 @@ class IdentityService:
             raise AppError('unauthenticated', '登录状态已失效，请重新登录', 401)
         return user
 
+    @staticmethod
+    async def _managed(session: AsyncSession, user_id: UUID) -> bool:
+        return (await session.scalar(select(SsoEmployee.user_id).where(SsoEmployee.user_id == user_id))) is not None
+
     async def profile(self, session: AsyncSession, *, user_id: UUID) -> ProfileInfo:
         user = await self._profile_user(session, user_id)
         department_name = (
@@ -81,6 +87,7 @@ class IdentityService:
             phone=user.phone,
             is_admin=user.is_admin,
             department_name=department_name,
+            directory_managed=await self._managed(session, user.id),
             roles=list(roles),
             created_at=user.created_at,
             version=user.version,
@@ -108,6 +115,12 @@ class IdentityService:
 
     async def update_profile(self, session: AsyncSession, *, user_id: UUID, body: ProfilePatch) -> ProfileInfo:
         user = await self._profile_user(session, user_id, lock=True)
+        if (
+            body.display_name is not None
+            and body.display_name != user.display_name
+            and await self._managed(session, user.id)
+        ):
+            raise AppError('idm_managed', '显示名称由综管同步维护', 409)
         await self._profile_cas(
             session,
             user,
@@ -343,7 +356,11 @@ class IdentityService:
         async with self._password_slots:
             return await asyncio.to_thread(self._hasher.hash, password)
 
-    def __init__(self, session_ttl_seconds: int = 86400) -> None:
+    def __init__(
+        self, session_ttl_seconds: int = 86400, *, enforce_sso: bool = False, force_local: bool = False
+    ) -> None:
+        self._enforce_sso = enforce_sso
+        self._force_local = force_local
         self._hasher = PasswordHasher()
         self._password_slots = asyncio.Semaphore(PASSWORD_WORKERS)
         self._session_ttl = session_ttl_seconds
@@ -376,6 +393,17 @@ class IdentityService:
             raise AppError('invalid_credentials', '用户名或密码错误', 401) from exc
         if user is None:
             raise AppError('invalid_credentials', '用户名或密码错误', 401)
+        if self._enforce_sso:
+            policy = await policy_row(session)
+            employee = await session.scalar(select(SsoEmployee).where(SsoEmployee.user_id == user.id))
+            if employee and not employee.active:
+                raise AppError('invalid_credentials', '用户名或密码错误', 401)
+            if self._force_local and not user.is_admin:
+                raise AppError('sso_recovery', '应急期间仅允许超级管理员本地登录', 403)
+            if not self._force_local and (
+                policy.mode == 'sso' or (policy.mode == 'mixed' and employee and not employee.allow_password)
+            ):
+                raise AppError('sso_required', '请使用综管平台登录', 403)
         # Argon2 runs without a database lock. Recheck under the same user lock used
         # by password resets and deactivation, retaining it until the caller commits.
         user = await session.scalar(
@@ -386,10 +414,39 @@ class IdentityService:
         )
         if user is None or not user.is_active or user.deleted_at is not None or user.password_hash != encoded:
             raise AppError('invalid_credentials', '用户名或密码错误', 401)
+        return await self._issue_session(session, user, via_sso=False)
+
+    async def sso_login(self, session: AsyncSession, uid: str) -> tuple[Principal, str]:
+        policy = await policy_row(session)
+        if policy.mode == 'local' or self._force_local:
+            raise AppError('sso_disabled', '综管登录尚未启用', 409)
+        employee = await session.get(SsoEmployee, uid)
+        if not employee or not employee.active or not employee.user_id:
+            raise AppError('sso_unbound', '工号尚未绑定或已停用，请联系平台管理员', 403)
+        user = await session.get(IdentityUser, employee.user_id, with_for_update=True, populate_existing=True)
+        if not user or not user.is_active or user.deleted_at:
+            raise AppError('sso_inactive', 'DAIP 账号已停用，请联系平台管理员', 403)
+        return await self._issue_session(session, user, via_sso=True)
+
+    async def via_sso(self, session: AsyncSession, token: str | None) -> bool:
+        return bool(
+            token
+            and await session.scalar(
+                select(IdentitySession.via_sso).where(
+                    IdentitySession.token_hash == self._hash_token(token),
+                    IdentitySession.expires_at > datetime.now(timezone.utc),
+                )
+            )
+        )
+
+    async def _issue_session(
+        self, session: AsyncSession, user: IdentityUser, *, via_sso: bool
+    ) -> tuple[Principal, str]:
         token = secrets.token_urlsafe(32)
         session.add(
             IdentitySession(
                 token_hash=self._hash_token(token),
+                via_sso=via_sso,
                 user_id=user.id,
                 expires_at=datetime.now(timezone.utc) + timedelta(seconds=self._session_ttl),
             )

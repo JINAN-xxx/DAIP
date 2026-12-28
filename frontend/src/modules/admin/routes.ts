@@ -8,6 +8,12 @@ export const adminRoutes: RouteRecordRaw[] = [
     meta: { title: '后台管理', console: true, viewKey: 'admin' },
     children: [
       {
+        path: 'sso',
+        name: 'admin-sso',
+        component: () => import('./views/SsoView.vue'),
+        meta: { title: '统一认证', admin: true }
+      },
+      {
         path: 'applications',
         name: 'admin-applications',
         component: () => import('./views/ApplicationsView.vue'),

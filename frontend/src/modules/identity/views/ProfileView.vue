@@ -238,13 +238,17 @@ onBeforeUnmount(() => {
                 label="显示名称"
                 html-for="profile-display-name"
                 :validate-status="profileErrors.display_name ? 'error' : ''"
-                :help="profileErrors.display_name ?? ''"
+                :help="
+                  profile?.directory_managed
+                    ? '显示名称由综管同步维护'
+                    : (profileErrors.display_name ?? '')
+                "
               >
                 <AInput
                   id="profile-display-name"
                   v-model:value="draft.display_name"
                   autocomplete="nickname"
-                  :disabled="disabled"
+                  :disabled="disabled || profile?.directory_managed === true"
                   placeholder="输入显示名称"
                 />
               </AFormItem>

@@ -6,7 +6,7 @@ CORE_CONFIG="${CORE_ENV_FILE:-$CORE_ROOT/deploy/core/.env.core}"
 
 usage() {
   cat <<'USAGE'
-Usage: ./deploy.sh [--env-file NEW_CORE_FILE] [--acr] COMMAND [COMPOSE_ARGS...]
+Usage: ./deploy.sh [--env-file NEW_CORE_FILE] [--acr] [--idm] COMMAND [COMPOSE_ARGS...]
 
   init       Create fresh local HTTP configuration; never overwrite a file
   init-minio Add independent business MinIO credentials to an existing env file
@@ -19,12 +19,14 @@ Usage: ./deploy.sh [--env-file NEW_CORE_FILE] [--acr] COMMAND [COMPOSE_ARGS...]
              Forward to the isolated new Compose project
 
 The default configuration is deploy/core/.env.core. Root .env is never loaded.
+Use --idm to mount the approved Linux JDK and IDM SDK for organization sync on workers.
 Use --acr to pull Linux x86_64 dependencies from Alibaba Cloud and build with the Tsinghua PyPI mirror.
 Create an administrator explicitly: ./deploy.sh exec api daip create-admin --username admin
 USAGE
 }
 
 CORE_ACR=false
+CORE_IDM=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --env-file)
@@ -34,6 +36,10 @@ while [[ $# -gt 0 ]]; do
       fi
       CORE_CONFIG="$2"
       shift 2
+      ;;
+    --idm)
+      CORE_IDM=true
+      shift
       ;;
     --acr)
       CORE_ACR=true
@@ -149,6 +155,9 @@ if [[ ! -v CORE_COMPOSE_PROJECT ]] &&
 fi
 
 CORE_COMPOSE=(docker compose --env-file "$CORE_ENV_FILE" --file "$CORE_ROOT/compose.yaml")
+if [[ "$CORE_IDM" == true ]]; then
+  CORE_COMPOSE+=(--file "$CORE_ROOT/compose.idm.yaml")
+fi
 if [[ "$CORE_ACR" == true ]]; then
   CORE_COMPOSE+=(--file "$CORE_ROOT/compose.acr.yaml")
 fi

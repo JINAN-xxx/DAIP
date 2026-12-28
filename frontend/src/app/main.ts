@@ -26,8 +26,11 @@ http.bindAccount(
   () => void restoreIdentity(true).catch(() => undefined)
 )
 http.setUnauthorizedHandler(() => {
+  const hadUser = Boolean(identity.value)
   clearIdentity()
-  if (!router.currentRoute.value.meta.public) void router.replace('/login')
+  const route = router.currentRoute.value
+  if (hadUser && !route.meta.public)
+    void router.replace({ path: '/login', query: { redirect: route.fullPath, reauth: '1' } })
 })
 let lastDeniedRefresh = 0
 http.setForbiddenHandler(() => {

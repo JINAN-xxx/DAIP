@@ -25,6 +25,7 @@
 ## 部署与维护
 
 - [部署指南](deployment.md)：初始化、启动、HTTPS、备份、升级和 WSL。
+- [综管单点登录与组织同步](deployment/sso.md)
 - [工作空间执行环境](deployment/workspace-sandbox.md)：可选 OpenSandbox profile、办公镜像、隔离与恢复。
 - [局域网访问](api/lan-access.md)。
 - [开发指南](development.md)：源码模式、检查和隔离测试。

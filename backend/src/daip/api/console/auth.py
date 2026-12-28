@@ -10,6 +10,7 @@ from daip.api.common.dependencies import (
     SessionDependency,
 )
 from daip.api.common.platform_access import console_access
+from daip.bootstrap.container import Container
 from daip.infrastructure.login_limits import CLIENT_IP_HEADER, login_source
 from daip.modules.identity.public import PasswordChange, ProfileInfo, ProfilePatch
 from daip.shared.errors import AppError
@@ -76,6 +77,11 @@ async def login(
                 message='登录验证失败',
             )
         raise
+    set_session_cookie(response, container, token)
+    return LoginResponse(user=UserResponse.from_principal(principal))
+
+
+def set_session_cookie(response: Response, container: Container, token: str) -> None:
     response.set_cookie(
         COOKIE_NAME,
         token,
@@ -85,7 +91,6 @@ async def login(
         max_age=container.settings.session_ttl_seconds,
         path='/api',
     )
-    return LoginResponse(user=UserResponse.from_principal(principal))
 
 
 @router.get('/me')
@@ -153,8 +158,12 @@ async def change_password(
 @router.post('/logout', status_code=204)
 async def logout(request: Request, container: ContainerDependency, session: SessionDependency) -> Response:
     async with session.begin():
-        await container.identity.logout(session, request.cookies.get(COOKIE_NAME))
+        token = request.cookies.get(COOKIE_NAME)
+        via_sso = await container.identity.via_sso(session, token)
+        await container.identity.logout(session, token)
     response = Response(status_code=204)
+    if via_sso and container.siam.config.ready:
+        response.headers['X-DAIP-Logout'] = container.siam.config.logout
     response.delete_cookie(
         COOKIE_NAME, path='/api', secure=container.settings.cookie_secure, httponly=True, samesite='strict'
     )

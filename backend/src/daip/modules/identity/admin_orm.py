@@ -22,6 +22,7 @@ class Versioned:
 
 class IdentityDepartment(Versioned, Base):
     __tablename__ = 'identity_departments'
+    idm_id: Mapped[str | None] = mapped_column(String(50), unique=True)
     parent_id: Mapped[UUID | None] = mapped_column(ForeignKey('identity_departments.id'), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(100))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

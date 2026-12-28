@@ -81,6 +81,8 @@ class WorkerProcess:
             )
             if not self.burst:
                 self._tasks.append(asyncio.create_task(self._sweep_files(), name='worker-file-sweep'))
+                if self.container.settings.sso_idm:
+                    self._tasks.append(asyncio.create_task(self._sync_directory(), name='worker-idm'))
                 self._tasks.append(asyncio.create_task(self._refresh_mcp(), name='worker-mcp-health'))
                 self._tasks.append(asyncio.create_task(self._dispatch_work_schedules(), name='worker-work-schedules'))
             if self._runner.poller is None:
@@ -154,6 +156,11 @@ class WorkerProcess:
                 timeout_seconds=WORK_SCHEDULE_POLL_TIMEOUT_SECONDS,
             )
             await asyncio.sleep(WORK_SCHEDULE_POLL_SECONDS)
+
+    async def _sync_directory(self) -> None:
+        while True:
+            await run_cleanup_step('IDM directory sync', self.container.directory_sync.tick, timeout_seconds=180)
+            await asyncio.sleep(10)
 
     async def _refresh_mcp(self) -> None:
         while True:

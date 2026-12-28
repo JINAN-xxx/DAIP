@@ -31,6 +31,7 @@ class IdentityUser(Base):
 class IdentitySession(Base):
     __tablename__ = 'identity_sessions'
 
+    via_sso: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false')
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id', ondelete='CASCADE'), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -59,6 +59,11 @@ ACTION_LABELS = {
 ACTION_LABELS.update(
     {
         'login': '用户登录',
+        'sso.login': '综管登录',
+        'sso.configure': '更新统一认证设置',
+        'sso.sync': '同步综管组织与人员',
+        'sso.bind': '更新综管账号绑定',
+        'sso.unbind': '解除综管账号绑定',
         'profile.update': '修改个人资料',
         'profile.change_password': '修改个人密码',
         'users.reset_password': '重置用户密码',

@@ -92,9 +92,9 @@ export async function login(
     checkedAt = Date.now()
   }
 }
-export async function logout(): Promise<void> {
+export async function logout(): Promise<string | null> {
   clearIdentity()
-  await endSession()
+  return endSession()
 }
 
 export function canUseCapability(module: string, action: string): boolean {

@@ -69,7 +69,11 @@ router.beforeEach(async (to) => {
   } catch (error) {
     return { path: '/login', query: { reason: errorMessage(error) } }
   }
-  if (!user) return '/login'
+  if (!user)
+    return {
+      path: '/login',
+      query: { redirect: to.redirectedFrom?.fullPath ?? to.fullPath, reauth: '1' }
+    }
   const entry = to.redirectedFrom?.name
   if (to.name === 'access' && (entry === 'platform-entry' || entry === 'platform-unmatched')) {
     // Route redirects are resolved before the first identity check.

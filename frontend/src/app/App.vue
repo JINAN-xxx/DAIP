@@ -48,13 +48,17 @@ async function afterDrawerChange(open: boolean): Promise<void> {
 async function signOut(): Promise<void> {
   leaving.value = true
   try {
-    await logout()
+    const destination = await logout()
+    if (destination && new URL(destination).protocol === 'https:') {
+      window.location.replace(destination)
+      return
+    }
   } catch (reason) {
     feedback.error(errorMessage(reason))
   } finally {
     leaving.value = false
-    await router.replace('/login')
   }
+  if (!identity.value) await router.replace('/login')
 }
 </script>
 <template>

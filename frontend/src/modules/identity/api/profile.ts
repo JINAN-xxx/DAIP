@@ -2,6 +2,7 @@ import { http } from '../../../shared/http.ts'
 import { boolean, list, number, object, string } from '../../../shared/validation.ts'
 
 export interface Profile {
+  directory_managed?: boolean
   id: string
   username: string
   display_name: string
@@ -30,6 +31,7 @@ export function parseProfile(value: unknown): Profile {
   const version = number(profile.version)
   if (!Number.isSafeInteger(version) || version < 1) throw new Error('服务器返回的资料版本不正确')
   return {
+    ...(profile.directory_managed === true ? { directory_managed: true } : {}),
     id: string(profile.id),
     username: string(profile.username),
     display_name: string(profile.display_name),

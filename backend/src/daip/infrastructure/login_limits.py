@@ -27,7 +27,7 @@ end
 if retry > 0 then return retry end
 for _, key in ipairs(KEYS) do
     local count = redis.call('INCR', key)
-    if count == 1 then redis.call('EXPIRE', key, ARGV[3]) end
+    if count == 1 then redis.call('EXPIRE', key, ARGV[#KEYS + 1]) end
 end
 return 0
 """
@@ -45,12 +45,17 @@ class LoginRateLimiter:
     async def consume(self, username: str, source: str) -> None:
         # Source is ASGI's trusted peer address; never trust arbitrary forwarded headers.
         keys = (self._key('account', username.casefold()), self._key('source', source))
+        await self._consume(keys, (ACCOUNT_ATTEMPTS, SOURCE_ATTEMPTS))
+
+    async def consume_sso(self, source: str) -> None:
+        # A portal launch has no account yet. Do not group everyone behind a proxy as a single username.
+        await self._consume((self._key('sso-source', source),), (SOURCE_ATTEMPTS,))
+
+    async def _consume(self, keys: tuple[str, ...], limits: tuple[int, ...]) -> None:
         try:
             result = await cast(
                 'Awaitable[int]',
-                self.redis.eval(
-                    CONSUME, len(keys), *keys, str(ACCOUNT_ATTEMPTS), str(SOURCE_ATTEMPTS), str(WINDOW_SECONDS)
-                ),
+                self.redis.eval(CONSUME, len(keys), *keys, *map(str, limits), str(WINDOW_SECONDS)),
             )
             retry = int(result)
         except RedisError as error:

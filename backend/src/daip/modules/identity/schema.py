@@ -9,6 +9,7 @@ from daip.modules.identity.admin_orm import (
     IdentityUserRole,
 )
 from daip.modules.identity.orm import IdentitySession, IdentityUser
+from daip.modules.identity.sso_orm import SsoEmployee, SsoPolicy, SsoSyncRun
 
 
 def schema_tables() -> tuple[Table, ...]:
@@ -21,5 +22,8 @@ def schema_tables() -> tuple[Table, ...]:
             IdentityUser,
             IdentityUserRole,
             IdentitySession,
+            SsoEmployee,
+            SsoPolicy,
+            SsoSyncRun,
         )
     )

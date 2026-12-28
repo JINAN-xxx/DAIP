@@ -222,6 +222,7 @@ const columns = [
           <small v-if="record.phone && record.email">{{ record.email }}</small>
         </div>
         <AdminState v-else-if="column.key === 'status'" :value="record.is_active" />
+        <span v-else-if="column.key === 'actions' && record.directory_managed">综管同步</span>
         <AdminRowActions
           v-else-if="column.key === 'actions' && hasRowActions"
           :primary="{

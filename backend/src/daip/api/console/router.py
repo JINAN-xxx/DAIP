@@ -23,6 +23,7 @@ from daip.api.console.models import router as models_router
 from daip.api.console.overview import router as overview_router
 from daip.api.console.runs import router as runs_router
 from daip.api.console.skills import router as skills_router
+from daip.api.console.sso import router as sso_router
 from daip.api.console.usage import router as usage_router
 from daip.api.console.work import router as work_router
 from daip.api.console.work_schedules import router as work_schedules_router
@@ -36,6 +37,7 @@ router.include_router(admin_monitor_router)
 router.include_router(admin_operations_router)
 router.include_router(agents_router)
 router.include_router(auth_router)
+router.include_router(sso_router)
 router.include_router(billing_router)
 router.include_router(chat_router)
 router.include_router(chat_files_router)

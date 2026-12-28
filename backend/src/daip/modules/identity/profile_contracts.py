@@ -15,6 +15,7 @@ class ProfileInfo(BaseModel):
     email: str
     phone: str
     is_admin: bool
+    directory_managed: bool = Field(default=False, exclude_if=lambda value: not value)
     department_name: str | None
     roles: list[str]
     created_at: datetime | None

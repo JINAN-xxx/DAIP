@@ -13,6 +13,7 @@ export interface Page<T> {
   page_size: number
 }
 export interface AdminUser extends Entity {
+  directory_managed?: boolean
   username: string
   display_name: string
   email: string
@@ -35,6 +36,7 @@ export interface Role extends Entity {
   remark: string
 }
 export interface Department extends Entity {
+  directory_managed?: boolean
   parent_id: string | null
   name: string
   sort_order: number
@@ -126,6 +128,7 @@ export const decodeUser: Decoder<AdminUser> = (value) => {
   const r = object(value)
   return {
     ...base(r),
+    ...(r.directory_managed === true ? { directory_managed: true } : {}),
     username: string(r.username),
     display_name: string(r.display_name),
     email: string(r.email),
@@ -156,6 +159,7 @@ export const decodeDepartment: Decoder<Department> = (value) => {
   const r = object(value)
   return {
     ...base(r),
+    ...(r.directory_managed === true ? { directory_managed: true } : {}),
     parent_id: nullableString(r.parent_id),
     name: string(r.name),
     sort_order: number(r.sort_order),
