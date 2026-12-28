@@ -24,7 +24,7 @@ from daip.modules.chat.orm import ChatMessage, Conversation
 from daip.modules.files.public import AttachmentSummary, PreparedAttachment
 from daip.modules.models.public import ModelImage, ModelMessage
 from daip.runtime.orm import Run
-from daip.runtime.runs import ACTIVE_STATUSES
+from daip.runtime.runs import ACTIVE_STATUSES, CHAT_RESULT_TYPES
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 from daip.shared.references import ResourceReference
@@ -49,6 +49,20 @@ def _incomplete_reason(
 
 
 class ChatService:
+    async def unread_results(self, session: AsyncSession, owner_id: UUID) -> list[tuple[UUID, UUID]]:
+        rows = await session.execute(
+            select(Run.resource_id, Run.id)
+            .join(Conversation, Conversation.id == Run.resource_id)
+            .where(
+                Run.owner_id == owner_id,
+                Run.resource_type.in_(CHAT_RESULT_TYPES),
+                Run.unread_result.is_(True),
+                Conversation.owner_id == owner_id,
+                Conversation.deleted_at.is_(None),
+            )
+        )
+        return list(rows.tuples())
+
     async def skill_references(
         self,
         session: AsyncSession,
@@ -220,10 +234,13 @@ class ChatService:
                     )
                 ).all()
             }
+        missing_without_reply = set(missing_runs).difference(partials)
         items = []
         for row, status, finish_reason in reversed(rows):
             message = self._message(row, questions_by_run.get(row.run_id))
             if row.role == 'assistant':
+                message.incomplete_reason = _incomplete_reason(status, finish_reason)
+            if row.run_id in missing_without_reply and status in ('failed', 'interrupted'):
                 message.incomplete_reason = _incomplete_reason(status, finish_reason)
             items.append(message)
             if row.role == 'user' and (run := partials.get(row.run_id)) is not None:

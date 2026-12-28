@@ -19,7 +19,7 @@ from daip.modules.work.contracts import (
 )
 from daip.modules.work.orm import WorkMember, WorkMessage, WorkTask
 from daip.runtime.orm import Run
-from daip.runtime.runs import ACTIVE_STATUSES
+from daip.runtime.runs import ACTIVE_STATUSES, WORK_RESULT_TYPES
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 from daip.shared.references import ResourceReference
@@ -39,6 +39,20 @@ class MemberSnapshot:
 
 
 class WorkService:
+    async def unread_results(self, session: AsyncSession, owner_id: UUID) -> list[tuple[UUID, UUID]]:
+        rows = await session.execute(
+            select(Run.resource_id, Run.id)
+            .join(WorkTask, WorkTask.id == Run.resource_id)
+            .where(
+                Run.owner_id == owner_id,
+                Run.resource_type.in_(WORK_RESULT_TYPES),
+                Run.unread_result.is_(True),
+                WorkTask.owner_id == owner_id,
+                WorkTask.deleted_at.is_(None),
+            )
+        )
+        return list(rows.tuples())
+
     async def reference_run_ids(self, session: AsyncSession, principal: Principal, task_id: UUID) -> tuple[UUID, ...]:
         await self.require(session, principal, task_id)
         return tuple(

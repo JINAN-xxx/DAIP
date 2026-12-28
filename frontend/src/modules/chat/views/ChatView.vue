@@ -19,6 +19,8 @@ import {
 } from '@ant-design/icons-vue'
 import { runStatusLabel } from '../../../shared/stream.ts'
 import { useChatWorkspace } from '../public.ts'
+import UnreadResultDot from '../../../shared/components/UnreadResultDot.vue'
+import { useReadDisplayedResults, useRunResults } from '../../../shared/runResults.ts'
 import ChatHistoryDialog from '../components/ChatHistoryDialog.vue'
 import ChatGenerationSettingsDialog from '../components/ChatGenerationSettingsDialog.vue'
 import MessageActions from '../../../shared/components/MessageActions.vue'
@@ -109,6 +111,27 @@ const {
   selected,
   regenerate
 })
+const { hasUnread } = useRunResults()
+useReadDisplayedResults('chat', () => {
+  const resourceId = selected.value?.id ?? ''
+  if (!historyReady.value || loading.value) return { resourceId, runIds: [] }
+  const runIds = messages.value.flatMap((message) =>
+    message.run_id &&
+    ((message.role === 'assistant' && message.is_complete) ||
+      message.incomplete_reason === 'failed' ||
+      message.incomplete_reason === 'interrupted')
+      ? [message.run_id]
+      : []
+  )
+  const run = activeRun.value
+  if (
+    run?.resource_id === resourceId &&
+    ['completed', 'failed', 'interrupted'].includes(run.status)
+  ) {
+    runIds.push(run.id)
+  }
+  return { resourceId, runIds }
+})
 const historyOpen = ref(false)
 const settingsOpen = ref(false)
 async function newConversation(): Promise<void> {
@@ -187,6 +210,7 @@ onBeforeUnmount(() => {
           type="button"
           class="chat-toolbar-action"
           aria-label="历史记录"
+          :aria-describedby="hasUnread('chat') ? 'chat-toolbar-unread' : undefined"
           aria-haspopup="dialog"
           aria-controls="chat-history-dialog"
           :aria-expanded="historyOpen"
@@ -194,6 +218,11 @@ onBeforeUnmount(() => {
           @click="historyOpen = true"
         >
           <HistoryOutlined aria-hidden="true" /><span class="chat-toolbar__label">历史记录</span>
+          <UnreadResultDot
+            v-if="hasUnread('chat')"
+            id="chat-toolbar-unread"
+            class="chat-toolbar__unread"
+          />
         </button>
         <AButton
           v-if="canUseChat"

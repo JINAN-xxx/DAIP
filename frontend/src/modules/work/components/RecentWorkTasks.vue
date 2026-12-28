@@ -65,6 +65,7 @@
           :description="task.goal"
           :timestamp="task.updatedAt"
           :selected="task.taskId === activeTaskId"
+          :unread="hasUnread('work', task.taskId)"
           :disabled="!canOpen"
           :open-label="`${task.status === 'active' ? '打开工作' : '查看记录'}：${task.title}`"
           @open="canOpen && emit('open', task.taskId)"
@@ -139,8 +140,10 @@ import {
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import HistoryRecord from '../../../shared/components/HistoryRecord.vue'
+import { useRunResults } from '../../../shared/runResults.ts'
 import type { MenuAction } from '../../../shared/components/WorkspaceMoreMenu.vue'
 import type { WorkSummary, WorkFilters, WorkStatus } from '../api/index.ts'
+const { hasUnread } = useRunResults()
 const props = defineProps<{
   tasks: WorkSummary[]
   activeTaskId: string

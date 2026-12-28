@@ -17,8 +17,10 @@ import type { Conversation } from '../api/index.ts'
 import WorkspaceMoreMenu from '../../../shared/components/WorkspaceMoreMenu.vue'
 import RefreshButton from '../../../shared/components/RefreshButton.vue'
 import HistoryRecord from '../../../shared/components/HistoryRecord.vue'
+import { useRunResults } from '../../../shared/runResults.ts'
 import type { MenuAction } from '../../../shared/components/WorkspaceMoreMenu.vue'
 import { useConfirmation } from '../../../shared/composables/useConfirmation.ts'
+const { hasUnread } = useRunResults()
 const emit = defineEmits<{ navigate: [] }>()
 const {
   conversations,
@@ -126,6 +128,7 @@ async function rename(): Promise<void> {
           :title="conversation.title"
           :timestamp="conversation.last_activity_at ?? conversation.created_at"
           :selected="selected?.id === conversation.id"
+          :unread="hasUnread('chat', conversation.id)"
           @open="openConversation(conversation)"
         >
           <template #actions>

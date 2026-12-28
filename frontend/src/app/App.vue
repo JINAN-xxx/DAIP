@@ -7,12 +7,14 @@ import { identity, logout } from '../modules/identity/public.ts'
 import { ChatWorkspaceProvider } from '../modules/chat/public.ts'
 import { WorkWorkspaceProvider } from '../modules/work/public.ts'
 import { errorMessage } from '../shared/http.ts'
+import { provideRunResults } from '../shared/runResults.ts'
 import { feedback } from '../shared/feedback.ts'
 import PlatformSidebar from './components/PlatformSidebar.vue'
 import AiResourceShell from './components/AiResourceShell.vue'
 import PlatformTopbar from './components/PlatformTopbar.vue'
 import AssistantFloat from './components/AssistantFloat.vue'
 const route = useRoute()
+provideRunResults(() => (route.meta.public ? null : (identity.value?.id ?? null)))
 const conversationLayout = computed(() => route.meta.conversationLayout === true)
 const router = useRouter()
 const routeViewKey = computed(() => {

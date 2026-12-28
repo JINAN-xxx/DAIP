@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { MenuOutlined } from '@ant-design/icons-vue'
 import PlatformAccountMenu from './PlatformAccountMenu.vue'
+import UnreadResultDot from '../../shared/components/UnreadResultDot.vue'
+import { useRunResults } from '../../shared/runResults.ts'
 withDefaults(defineProps<{ title: string; leaving: boolean; mobile?: boolean }>(), { mobile: true })
 const emit = defineEmits<{ 'toggle-sidebar': []; logout: [] }>()
+const { hasUnread } = useRunResults()
+const menuUnread = computed(() => hasUnread('chat') || hasUnread('work'))
 const menuButtonRef = ref<HTMLButtonElement | null>(null)
 defineExpose({ focusMenu: () => menuButtonRef.value?.focus() })
 </script>
@@ -15,9 +19,15 @@ defineExpose({ focusMenu: () => menuButtonRef.value?.focus() })
       type="button"
       class="platform-topbar__menu"
       aria-label="打开主菜单"
+      :aria-describedby="menuUnread ? 'platform-mobile-menu-unread' : undefined"
       @click="emit('toggle-sidebar')"
     >
       <MenuOutlined />
+      <UnreadResultDot
+        v-if="menuUnread"
+        id="platform-mobile-menu-unread"
+        class="platform-topbar__unread"
+      />
     </button>
     <div class="platform-topbar__context">
       <span class="sr-only">{{ title }}</span>
@@ -40,6 +50,7 @@ defineExpose({ focusMenu: () => menuButtonRef.value?.focus() })
   background: var(--bg-container);
 }
 .platform-topbar__menu {
+  position: relative;
   display: grid;
   place-items: center;
   width: 32px;
@@ -50,6 +61,11 @@ defineExpose({ focusMenu: () => menuButtonRef.value?.focus() })
   color: var(--color-text-secondary);
   background: transparent;
   cursor: pointer;
+}
+.platform-topbar__unread {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 .platform-topbar__context {
   flex: 1;

@@ -1,14 +1,60 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from daip.api.common.dependencies import COOKIE_NAME, ContainerDependency, PrincipalDependency, SessionDependency
 from daip.api.common.platform_access import console_access
 from daip.api.common.run_polling import console_run_events
 from daip.runtime.contracts import RunSnapshot
+from daip.runtime.runs import CHAT_RESULT_TYPES, WORK_RESULT_TYPES
+from daip.shared.platform_permissions import has_capability
 
 router = APIRouter(prefix='/api/runs', tags=['runs'])
+
+
+class UnreadRunResult(BaseModel):
+    resource_id: UUID
+    run_id: UUID
+
+
+class UnreadRunResults(BaseModel):
+    chat: list[UnreadRunResult]
+    work: list[UnreadRunResult]
+
+
+class RunReadReceipt(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    run_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+@router.get('/unread')
+@console_access()
+async def unread_results(
+    container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
+) -> UnreadRunResults:
+    chat = await container.chat.unread_results(session, principal.id) if has_capability(principal, 'chat') else []
+    work = await container.work.unread_results(session, principal.id) if has_capability(principal, 'work') else []
+    return UnreadRunResults(
+        chat=[UnreadRunResult(resource_id=resource, run_id=run) for resource, run in chat],
+        work=[UnreadRunResult(resource_id=resource, run_id=run) for resource, run in work],
+    )
+
+
+@router.post('/unread/read', status_code=204)
+@console_access()
+async def mark_results_read(
+    body: RunReadReceipt, container: ContainerDependency, principal: PrincipalDependency, session: SessionDependency
+) -> Response:
+    resource_types = (
+        *(CHAT_RESULT_TYPES if has_capability(principal, 'chat') else ()),
+        *(WORK_RESULT_TYPES if has_capability(principal, 'work') else ()),
+    )
+    async with session.begin():
+        await container.runs.mark_results_read(session, principal.id, body.run_ids, resource_types)
+    return Response(status_code=204)
 
 
 @router.get('/{run_id}')
