@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from playwright.async_api import expect
 from assistant_conversation_regressions import AssistantConversationRegressions
+from attachment_events import transfer
 
 
 class AssistantAttachmentRegressions(AssistantConversationRegressions):
@@ -65,6 +66,24 @@ class AssistantAttachmentRegressions(AssistantConversationRegressions):
     async def attach(self,name='table.csv',content=b'Name,Value\nRevenue,42'):
         await self.page.locator('input[type=file]').set_input_files({'name':name,'mimeType':'text/csv','buffer':content})
         await expect(self.page.locator('.assistant-file-queue .queued-file-status')).to_contain_text(name.rsplit('.', 1)[-1].upper())
+
+    async def test_drop_on_history_or_composer_and_paste_upload_once(self):
+        await self.open_chat()
+        draft = self.page.get_by_role('textbox', name='发送给助手的消息')
+        await draft.fill('核对三份资料')
+        history = self.page.get_by_label('助手消息', exact=True)
+        self.assertTrue(await transfer(history, 'dragenter', 'first.txt'))
+        self.assertTrue(await transfer(history, 'drop', 'first.txt'))
+        await expect(self.page.get_by_text('松开即可添加文件', exact=True)).to_be_hidden()
+        self.assertTrue(await transfer(draft, 'drop', 'second.csv'))
+        self.assertTrue(await transfer(draft, 'paste', 'third.txt'))
+        await expect(self.page.locator('.assistant-file-queue .queued-file')).to_have_count(3)
+        await expect(draft).to_have_value('核对三份资料')
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.get_by_role('button', name='查看附件：third.txt')).to_be_visible()
+        self.assertEqual(len(self.upload_requests), 3)
+        self.assertEqual(len(self.submissions), 1)
+        self.assertCountEqual(self.submissions[0]['file_ids'], self.uploads.keys())
 
     async def test_file_only_send_and_history_preview(self):
         await self.open_chat();await self.attach()

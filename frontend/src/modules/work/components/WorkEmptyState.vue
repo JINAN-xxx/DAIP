@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Alert as AAlert, Button as AButton, Select as ASelect } from 'ant-design-vue'
 import { FileTextOutlined, BarChartOutlined, EditOutlined } from '@ant-design/icons-vue'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import ConversationFileZone from '../../../shared/components/ConversationFileZone.vue'
 import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
 import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
 import { ChatEmptyState } from '../../chat/public.ts'
@@ -41,7 +42,9 @@ const hasModel = computed(
   () =>
     !!draft.value.modelId && props.options?.models.some((model) => model.id === draft.value.modelId)
 )
-const canAddFiles = computed(() => !blocked.value && !!hasModel.value)
+const canAddFiles = computed(
+  () => props.canCreate && canUseCapability('work', 'use') && !blocked.value && !!hasModel.value
+)
 const canStart = computed(
   () => !props.creating && !!hasModel.value && validateWorkGoal(draft.value.goal).valid
 )
@@ -88,12 +91,16 @@ function chooseFiles(): void {
   skillsOpen.value = false
   fileInput.value?.click()
 }
+function attachFiles(files: File[]): void {
+  if (!canAddFiles.value || !files.length) return
+  skillsOpen.value = false
+  emit('upload', { ...draft.value, skillSlugs: [...draft.value.skillSlugs] }, files)
+}
 function picked(event: Event): void {
   const input = event.target as HTMLInputElement
   const files = [...(input.files ?? [])]
   input.value = ''
-  if (files.length && !blocked.value)
-    emit('upload', { ...draft.value, skillSlugs: [...draft.value.skillSlugs] }, files)
+  attachFiles(files)
 }
 function selectModel(value: unknown): void {
   if (typeof value === 'string') draft.value.modelId = value
@@ -101,7 +108,12 @@ function selectModel(value: unknown): void {
 </script>
 
 <template>
-  <section class="work-empty-state">
+  <ConversationFileZone
+    as="section"
+    class="work-empty-state"
+    :enabled="canAddFiles"
+    @files="attachFiles"
+  >
     <div class="work-empty-state__welcome" :class="{ 'is-panel-open': skillsOpen }">
       <ChatEmptyState
         title="今天要完成什么工作？"
@@ -220,7 +232,7 @@ function selectModel(value: unknown): void {
       message="当前账号可查看已有任务"
       description="请从工作记录中打开任务。"
     />
-  </section>
+  </ConversationFileZone>
 </template>
 
 <style scoped>

@@ -23,6 +23,7 @@ import ChatHistoryDialog from '../components/ChatHistoryDialog.vue'
 import ChatGenerationSettingsDialog from '../components/ChatGenerationSettingsDialog.vue'
 import MessageActions from '../../../shared/components/MessageActions.vue'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import ConversationFileZone from '../../../shared/components/ConversationFileZone.vue'
 import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
 import { SkillIdentityIcon, SkillPicker } from '../../skills/public.ts'
 import { formatFileSize } from '../../files/public.ts'
@@ -158,9 +159,14 @@ function openFilePicker(): void {
   skillPickerOpen.value = false
   fileInput.value?.click()
 }
+function attachFiles(files: File[]): void {
+  if (!canAddFiles.value || !files.length) return
+  skillPickerOpen.value = false
+  addFiles(files)
+}
 function chooseFiles(event: Event): void {
   const input = event.target as HTMLInputElement
-  if (input.files) addFiles(Array.from(input.files))
+  if (input.files) attachFiles(Array.from(input.files))
   input.value = ''
 }
 onBeforeUnmount(() => {
@@ -181,7 +187,12 @@ onBeforeUnmount(() => {
       :disabled="!canUseChat || running || sending || loading || listLoading || readOnly"
       @save="applyGenerationSettings"
     />
-    <main class="chat-workspace">
+    <ConversationFileZone
+      as="main"
+      class="chat-workspace"
+      :enabled="canAddFiles"
+      @files="attachFiles"
+    >
       <header class="chat-toolbar">
         <button
           type="button"
@@ -579,7 +590,7 @@ onBeforeUnmount(() => {
             @update:value="setModelId"
         /></template>
       </ConversationComposer>
-    </main>
+    </ConversationFileZone>
     <MessageShareDialog
       v-if="shareMessageId"
       :message-id="shareMessageId"
