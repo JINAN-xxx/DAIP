@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { AiMessage } from '../../chat/public.ts'
 import { CHAT_FILE_ACCEPT } from '../../../shared/attachmentQueue.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import ConversationFileZone from '../../../shared/components/ConversationFileZone.vue'
 import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
 import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
 import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
@@ -83,8 +84,9 @@ const {
 const fileInput = ref<HTMLInputElement | null>(null)
 const composerSurface = ref<InstanceType<typeof ConversationComposer> | null>(null)
 const addPanelOpen = ref(false)
+const canAddFiles = computed(() => canSend.value && !confirmationNeeded.value)
 function openFilePicker(): void {
-  if (!canSend.value || confirmationNeeded.value) return
+  if (!canAddFiles.value) return
   addPanelOpen.value = false
   fileInput.value?.click()
 }
@@ -94,19 +96,15 @@ watch([agentId, () => selected.value?.id], () => {
 const queuedFileBytes = computed(() =>
   queuedFiles.value.reduce((total, file) => total + file.sizeBytes, 0)
 )
+function attachFiles(files: File[]): void {
+  if (!canAddFiles.value || !files.length) return
+  addPanelOpen.value = false
+  addFiles(files)
+}
 function chooseFiles(event: Event): void {
   const input = event.target as HTMLInputElement
-  if (input.files) addFiles(input.files)
+  if (input.files) attachFiles(Array.from(input.files))
   input.value = ''
-}
-function pasteFiles(event: ClipboardEvent): void {
-  if (event.clipboardData?.files.length) {
-    event.preventDefault()
-    addFiles(event.clipboardData.files)
-  }
-}
-function dropFiles(event: DragEvent): void {
-  if (event.dataTransfer?.files.length) addFiles(event.dataTransfer.files)
 }
 function composerKeydown(event: KeyboardEvent): void {
   if (
@@ -124,7 +122,12 @@ function composerKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <section class="assistant-chat workspace-chat-page">
+  <ConversationFileZone
+    as="section"
+    class="assistant-chat workspace-chat-page"
+    :enabled="canAddFiles"
+    @files="attachFiles"
+  >
     <AssistantHistoryDialog
       v-if="identity"
       :key="identity.id"
@@ -335,9 +338,6 @@ function composerKeydown(event: KeyboardEvent): void {
       :stopping="stopping"
       :stop-disabled="stopAcknowledged"
       submit-label="发送"
-      @dragover.prevent
-      @drop.prevent="dropFiles"
-      @paste="pasteFiles"
       @keydown="composerKeydown"
       @send="send()"
       @stop="stop"
@@ -400,27 +400,24 @@ function composerKeydown(event: KeyboardEvent): void {
           v-model:open="addPanelOpen"
           :show-skills="false"
           composer-panel
-          :disabled="!canSend || confirmationNeeded"
+          :disabled="!canAddFiles"
           @dismiss="composerSurface?.focus()"
         >
           <template #actions>
-            <ConversationAddActions
-              :disabled="!canSend || confirmationNeeded"
-              @attach="openFilePicker"
-            />
+            <ConversationAddActions :disabled="!canAddFiles" @attach="openFilePicker" />
           </template>
         </SkillPicker>
       </template>
       <template #tools>
         <ConversationAddButton
           label="添加助手资料"
-          :disabled="!canSend || confirmationNeeded"
+          :disabled="!canAddFiles"
           :open="addPanelOpen"
           @toggle="addPanelOpen = !addPanelOpen"
         />
       </template>
     </ConversationComposer>
-  </section>
+  </ConversationFileZone>
 </template>
 
 <style scoped lang="scss">

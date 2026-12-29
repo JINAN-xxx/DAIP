@@ -43,6 +43,7 @@ import {
   workExecutionLabel
 } from '../presentation.ts'
 import ConversationComposer from '../../../shared/components/ConversationComposer.vue'
+import ConversationFileZone from '../../../shared/components/ConversationFileZone.vue'
 import PendingSubmissionNotice from '../../../shared/components/PendingSubmissionNotice.vue'
 import ConversationAddButton from '../../../shared/components/ConversationAddButton.vue'
 import ConversationAddActions from '../../../shared/components/ConversationAddActions.vue'
@@ -175,7 +176,9 @@ const canRemoveInputs = computed(
 const showComposer = computed(
   () => isAgent.value && props.task.status === 'active' && (props.canRun || props.stoppable)
 )
-const canAddFiles = computed(() => props.canRun && !props.locked && !waitingInteraction.value)
+const canAddFiles = computed(
+  () => showComposer.value && props.canRun && !props.locked && !waitingInteraction.value
+)
 const canUseSkills = computed(() => props.canRun && canUseCapability('skills', 'use'))
 const canConfigureSkills = computed(() => props.canEdit && canUseCapability('skills', 'use'))
 const skillSlugs = computed(() => props.task.configuration?.skillSlugs ?? [])
@@ -358,11 +361,16 @@ function chooseFiles(): void {
   skillsOpen.value = false
   fileInput.value?.click()
 }
+function attachFiles(files: File[]): void {
+  if (!canAddFiles.value || !files.length) return
+  skillsOpen.value = false
+  emit('upload', files)
+}
 function picked(event: Event): void {
   const input = event.target as HTMLInputElement,
     files = [...(input.files ?? [])]
   input.value = ''
-  if (files.length && props.canRun && !props.locked) emit('upload', files)
+  attachFiles(files)
 }
 async function removeInput(file: WorkInput): Promise<void> {
   if (!canRemoveInputs.value || props.locked || removingInputId.value) return
@@ -384,7 +392,12 @@ async function removeInput(file: WorkInput): Promise<void> {
 }
 </script>
 <template>
-  <section class="work-task-page">
+  <ConversationFileZone
+    as="section"
+    class="work-task-page"
+    :enabled="canAddFiles"
+    @files="attachFiles"
+  >
     <header class="work-task-header">
       <div class="work-task-header__copy">
         <h1>{{ task.title || '新任务' }}</h1>
@@ -747,7 +760,7 @@ async function removeInput(file: WorkInput): Promise<void> {
         <p>{{ legacyMembers.join('、') }}</p>
       </div></AModal
     >
-  </section>
+  </ConversationFileZone>
 </template>
 <style scoped>
 .work-task-page {

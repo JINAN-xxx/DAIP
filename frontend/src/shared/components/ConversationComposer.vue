@@ -45,9 +45,6 @@ const emit = defineEmits<{
   keydown: [event: KeyboardEvent]
   'select-skill': []
   'add-attachment': []
-  dragover: [event: DragEvent]
-  drop: [event: DragEvent]
-  paste: [event: ClipboardEvent]
   send: []
   stop: []
 }>()
@@ -98,14 +95,7 @@ defineExpose({
 </script>
 
 <template>
-  <footer
-    ref="composer"
-    class="composer"
-    :class="{ 'has-expanded-panel': expandedPanel }"
-    @dragover="emit('dragover', $event)"
-    @drop="emit('drop', $event)"
-    @paste="emit('paste', $event)"
-  >
+  <footer ref="composer" class="composer" :class="{ 'has-expanded-panel': expandedPanel }">
     <slot name="notice" />
     <slot name="context" />
     <slot name="before-surface" />

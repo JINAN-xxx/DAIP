@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import expect
 from developer_regressions import DeveloperBoundary
 from files_regressions import FILE
+from attachment_events import transfer
 
 class ChatFilesUIRegressions(DeveloperBoundary):
     async def test_partial_pdf_history_displays_unread_page_warning(self):
@@ -60,6 +61,36 @@ class ChatFilesUIRegressions(DeveloperBoundary):
             await route.fulfill(status=201,json={**FILE,'id':'upload-1','original_filename':'note.txt'})
         else:
             await super().respond(route)
+
+    async def test_file_drop_and_paste_share_queue_and_leave_text_alone(self):
+        uploads = []
+
+        async def upload(route):
+            name = parse_qs(urlparse(route.request.url).query)['filename'][0]
+            uploads.append(name)
+            await route.fulfill(status=201, json={**FILE, 'id': f'upload-{len(uploads)}', 'original_filename': name})
+
+        await self.page.route(self.origin + '/api/chat/attachments?filename=*', upload)
+        await self.page.goto(self.origin + '/chat')
+        await self.select_conversation('附件会话')
+        draft = self.page.get_by_role('textbox', name='消息内容', exact=True)
+        await draft.fill('保留草稿')
+        history = self.page.get_by_label('聊天消息', exact=True)
+        hint = self.page.get_by_text('松开即可添加文件', exact=True)
+        self.assertFalse(await transfer(draft, 'paste'))
+        self.assertFalse(await transfer(draft, 'drop'))
+        self.assertTrue(await transfer(history, 'dragenter', 'a.txt'))
+        await expect(hint).to_be_visible()
+        await transfer(history, 'dragleave', 'a.txt')
+        await expect(hint).to_be_hidden()
+        self.assertTrue(await transfer(history, 'dragover', 'a.txt'))
+        self.assertTrue(await transfer(history, 'drop', 'a.txt', 'b.csv'))
+        self.assertTrue(await transfer(draft, 'paste', 'c.txt'))
+        await expect(self.page.locator('.queued-file')).to_have_count(3)
+        await expect(self.page.get_by_role('button', name='发送消息', exact=True)).to_be_enabled()
+        await expect(draft).to_have_value('保留草稿')
+        self.assertCountEqual(uploads, ['a.txt', 'b.csv', 'c.txt'])
+        self.assertEqual(self.changes, [])
 
     async def test_pdf_binary_download_is_typed_for_inline_preview(self):
         message={'id':'pdf-message','role':'user','content':'请阅读附件',
@@ -300,6 +331,10 @@ class ChatFilesUIRegressions(DeveloperBoundary):
         await self.close_history()
         await expect(self.page.get_by_text('会话已归档，取消归档后可继续对话。',exact=True)).to_be_visible()
         await expect(retry).to_be_disabled()
+        history = self.page.get_by_label('聊天消息', exact=True)
+        self.assertTrue(await transfer(history, 'dragover', 'archived.txt'))
+        self.assertTrue(await transfer(history, 'drop', 'archived.txt'))
+        await expect(self.page.locator('.queued-file')).to_have_count(1)
         await retry.dispatch_event('click')
         await self.page.wait_for_timeout(150)
         self.assertEqual(len(uploads),1)

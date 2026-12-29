@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import expect
 from developer_regressions import DeveloperBoundary
 from permission_fixture import granted_permissions
+from attachment_events import transfer
 
 STAMP = '2026-11-17T12:00:00Z'
 
@@ -266,6 +267,44 @@ class WorkUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
         self.assertEqual(len(self.posts), 1)
         self.assertEqual(attempts, [attempts[0], attempts[0]])
+
+    async def test_drop_creates_one_draft_and_paste_appends_to_same_task(self):
+        await self.page.goto(self.origin + '/work')
+        goal = self.page.get_by_role('textbox', name='工作目标', exact=True)
+        await expect(self.page.get_by_role('button', name='添加附件或技能')).to_be_enabled()
+        await goal.press('/')
+        picker = self.page.locator('.skill-picker-panel')
+        await picker.get_by_role('option', name='文档制作', exact=True).click()
+        await picker.get_by_role('button', name='收起技能选择', exact=True).click()
+        await goal.fill('核对金额')
+        welcome = self.page.locator('.work-empty-state__welcome')
+        self.assertTrue(await transfer(welcome, 'drop', 'a.csv', 'b.csv'))
+        composer = self.page.locator('.work-composer')
+        await expect(composer.get_by_role('button', name='查看附件：b.csv')).to_be_visible()
+        message = self.page.get_by_role('textbox', name='工作消息', exact=True)
+        await expect(message).to_have_value('核对金额')
+        await expect(composer.get_by_role('button', name='移除技能：文档制作')).to_be_visible()
+        self.assertTrue(await transfer(message, 'paste', 'c.txt'))
+        await expect(composer.get_by_role('button', name='查看附件：c.txt')).to_be_visible()
+        self.assertTrue(await transfer(self.page.locator('.work-timeline'), 'drop', 'd.txt'))
+        await expect(composer.get_by_role('button', name='查看附件：d.txt')).to_be_visible()
+        self.assertEqual([name for name, _ in self.uploads], ['a.csv', 'b.csv', 'c.txt', 'd.txt'])
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.runs, [])
+        await self.page.get_by_role('button', name='发送', exact=True).click()
+        await expect(self.page.get_by_text('核实后的结论', exact=True)).to_be_visible()
+        self.assertEqual(self.runs[0]['message'], '核对金额')
+        self.assertEqual(self.runs[0]['skill_slugs'], ['documents'])
+
+    async def test_waiting_question_blocks_file_drop_and_paste(self):
+        await self.open_question({'kind': 'input', 'question': '选择哪个月份？'})
+        message = self.page.get_by_role('textbox', name='工作消息', exact=True)
+        await message.fill('本月')
+        self.assertTrue(await transfer(message, 'drop', 'a.csv'))
+        self.assertTrue(await transfer(message, 'paste', 'b.csv'))
+        await expect(message).to_have_value('本月')
+        self.assertEqual(self.uploads, [])
+        self.assertEqual(self.runs, [])
 
     async def test_upload_first_creates_draft_then_uses_refreshed_version(self):
         admitted, release = asyncio.Event(), asyncio.Event()
