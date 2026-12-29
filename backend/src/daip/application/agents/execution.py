@@ -588,6 +588,8 @@ class AssistantAgentService:
             if uses_script
             else AppError('assistant_tool_reply_failed', '已查询时间，模型整理结果时失败', 502)
         )
+        if step == 0:
+            error = AppError('assistant_tool_reply_failed', '未能重新生成有效的工具请求，请重试', 502)
         executor = self.model_executor
         assert executor is not None
         estimate = sum(len(message.model_dump_json().encode()) for message in messages)
@@ -609,7 +611,7 @@ class AssistantAgentService:
                     parent.attempt_id,
                     snapshot.text,
                     snapshot.reasoning,
-                    result={**(snapshot.result or {}), 'used_time_tool': True},
+                    result={**(snapshot.result or {}), 'used_tool_followup': True},
                 )
             key_id = await self._invocation_key(session, parent)
             child = await self.admission.reserve(

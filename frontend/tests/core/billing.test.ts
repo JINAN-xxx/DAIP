@@ -2,15 +2,22 @@ import { parsePoints } from '../../src/modules/billing/contracts.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-void test('points preserve exact decimal precision and reject numeric API amounts', async () => {
+void test('points display two decimal places while API amounts keep full precision', async () => {
   const rules = await import('../../src/modules/billing/presentation.ts').catch(() => null)
   assert.ok(rules, 'billing decimal rules must exist')
   assert.equal(
     rules.formatPoints('9007199254740993.000000000000000001'),
-    '9,007,199,254,740,993.000000000000000001'
+    '9,007,199,254,740,993.00'
   )
-  assert.equal(rules.formatPoints('-0.000000000000000001'), '-0.000000000000000001')
-  assert.equal(rules.formatPoints('100.000000000000000000'), '100')
+  assert.equal(rules.formatPoints('-0.000000000000000001'), '0.00')
+  assert.equal(rules.formatPoints('0E-18'), '0.00')
+  assert.equal(rules.formatPoints('0.004999999999999999'), '0.00')
+  assert.equal(rules.formatPoints('1.005'), '1.01')
+  assert.equal(rules.formatPoints('-1.005'), '-1.01')
+  assert.equal(rules.formatPoints('999.999'), '1,000.00')
+  assert.equal(rules.formatPoints('9007199254740993.995'), '9,007,199,254,740,994.00')
+  assert.equal(rules.formatCurrencyAmount('0.123456789012'), '0.123456789012')
+  assert.equal(rules.formatPoints('100.000000000000000000'), '100.00')
   assert.equal(parsePoints('1.000000000000000001'), '1.000000000000000001')
   assert.throws(() => parsePoints(1))
   assert.throws(() => parsePoints('NaN'))

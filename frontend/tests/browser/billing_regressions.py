@@ -106,7 +106,7 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
     async def test_personal_balance_and_unknown_usage_keep_original_units(self):
         await self.page.goto(self.origin + '/usage')
         await expect(self.page.get_by_text('积分计费已停用', exact=True)).to_be_visible()
-        await expect(self.page.locator('.available-points')).to_have_text('99.2')
+        await expect(self.page.locator('.available-points')).to_have_text('99.20')
         await expect(self.page.get_by_role('button', name='计费设置', exact=True)).to_have_count(0)
         await expect(self.page.get_by_role('cell', name='待核对', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('cell', name='待核对，预占保留', exact=True)).to_be_visible()
@@ -206,9 +206,11 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
         await self.page.get_by_text('调用明细', exact=True).click()
         await expect(self.page.get_by_role('cell', name='制度问答模型', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('cell', name='成员甲', exact=True)).to_be_visible()
+        await expect(self.page.get_by_role('cell', name='0.20', exact=True)).to_be_visible()
         await self.page.get_by_role('button', name='调用详情', exact=True).click()
         details = self.page.get_by_role('dialog', name='部门调用详情', exact=True)
         await expect(details.get_by_text('成员甲', exact=True)).to_be_visible()
+        await expect(details.get_by_text('0.20', exact=True)).to_be_visible()
         await details.locator('.ant-modal-close').click()
         await expect(details).to_be_hidden()
         model = self.page.get_by_role('textbox', name='模型名称', exact=True)
@@ -350,7 +352,7 @@ class BillingRegressions(unittest.IsolatedAsyncioTestCase):
         self.user['permissions'] = ['platform:usage:enabled', 'platform:usage:read']
         self.state['enabled'] = True
         await self.page.goto(self.origin + '/usage')
-        await expect(self.page.locator('.available-points')).to_have_text('99.2')
+        await expect(self.page.locator('.available-points')).to_have_text('99.20')
         await expect(self.page.get_by_role('tab', name='用户积分', exact=True)).to_have_count(0)
         for action in ['计费设置', '发放', '回收', '暂停', '核对']:
             await expect(self.page.get_by_role('button', name=action, exact=True)).to_have_count(0)

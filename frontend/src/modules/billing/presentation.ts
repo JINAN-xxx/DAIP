@@ -1,15 +1,28 @@
+/// <reference lib="es2023.intl" />
 import { hasPermission } from '../../shared/platformAccess.ts'
 import type { CreditRateInput } from './api/types.ts'
-import { parsePoints } from './contracts.ts'
+
 export function validPoints(value: string, positive = false): boolean {
   return /^(0|[1-9]\d*)(\.\d{1,18})?$/.test(value) && (!positive || /[1-9]/.test(value))
 }
+
+const pointsFormatter = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+})
+
 export function formatPoints(value: string): string {
-  parsePoints(value)
+  // Preserve the decimal string through rounding, even above Number.MAX_SAFE_INTEGER.
+  const amount = pointsFormatter.format(value as `${number}`)
+  return amount === '-0.00' ? '0.00' : amount
+}
+
+export function formatCurrencyAmount(value: string): string {
   const [integer = '0', fraction = ''] = value.split('.')
   const trimmed = fraction.replace(/0+$/, '')
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${trimmed ? `.${trimmed}` : ''}`
 }
+
 export function creditAccess(user: { is_admin: boolean; permissions?: readonly string[] } | null) {
   return {
     read: hasPermission(user, 'ai:credits:read'),

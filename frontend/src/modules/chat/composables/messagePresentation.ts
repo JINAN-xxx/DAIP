@@ -71,6 +71,11 @@ export function useChatMessagePresentation({
     return isActive(message) ? activeRun.value!.text : message.content
   }
   function messageStatus(message: ChatMessage): string {
+    if (message.role === 'user') {
+      if (message.run_id === activeRun.value?.id) return ''
+      if (message.incomplete_reason === 'failed') return '生成失败'
+      return message.incomplete_reason === 'interrupted' ? '生成中断' : ''
+    }
     if (message.incomplete_reason === 'length') return '达到输出长度上限'
     if (message.incomplete_reason === 'cancelled') return '已停止生成'
     if (message.incomplete_reason === 'interrupted') return '生成中断'

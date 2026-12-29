@@ -186,7 +186,7 @@ class WorkbenchRegressions(DeveloperBoundary):
             "246万"
         )
         await expect(self.page.get_by_role("region", name="运行指标")).to_contain_text(
-            "328.6"
+            "328.60"
         )
         await expect(self.page.locator(".workbench-chart svg")).to_be_visible()
         self.assertNotIn("¥", await self.page.locator(".workbench").inner_text())

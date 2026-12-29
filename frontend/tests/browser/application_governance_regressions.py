@@ -41,9 +41,9 @@ class ApplicationGovernanceRegressions(AdminRegressions):
                 'usable_keys': 1, 'expired_keys': 0, 'revoked_keys': 0,
                 'requests': {'recorded_requests': 4, 'failed_requests': 1, 'limit_rejections': 1, 'points_rejections': 0},
                 'usage': {'executions': 4, 'completed': 3, 'failed': 1, 'unconfirmed_usage': 0,
-                          'input_tokens': 120, 'output_tokens': 240, 'charged_points': '8.25'},
+                          'input_tokens': 120, 'output_tokens': 240, 'charged_points': '8.246'},
                 'limits': {'resource_rpm': limit, 'rpm': None, 'tpm': None, 'concurrency': None,
-                           'monthly_points': None, 'monthly_budgets': {}},
+                           'monthly_points': {'minimum': '1.2', 'maximum': '1.2', 'configured_keys': 1}, 'monthly_budgets': {}},
                 'authorizations': {
                     name: {'configured': 1, 'unavailable': 1, 'items': items}
                     for name, items in authorization.items()
@@ -83,6 +83,7 @@ class ApplicationGovernanceRegressions(AdminRegressions):
         await expect(detail).to_contain_text('25%')
         await expect(detail).to_contain_text('120 / 240')
         await expect(detail).to_contain_text('8.25')
+        await expect(detail).to_contain_text('1.20 · 1 把')
         await expect(detail.get_by_role('region', name='授权概况')).to_contain_text('1 项不可用')
         await expect(detail.get_by_text('example-chat-v2', exact=True)).to_be_visible()
         await expect(detail.get_by_text('内部支持助手', exact=True)).to_be_visible()

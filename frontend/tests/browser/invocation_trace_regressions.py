@@ -40,7 +40,7 @@ class InvocationTraceRegressions(unittest.IsolatedAsyncioTestCase):
         self.trace_overrides['/api/billing/usage/run-unknown'] = trace
         dialog = await self.open_trace()
         await expect(dialog).to_contain_text('0.123456789012 USD')
-        await expect(dialog).to_contain_text('0.000000000000000001 积分')
+        await expect(dialog).to_contain_text('0.00 积分')
         await expect(dialog).to_contain_text('距受理时长')
         await expect(dialog).to_contain_text('非首次待核对时间')
         await expect(dialog).to_contain_text('initiator-1')

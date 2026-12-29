@@ -19,6 +19,8 @@ import WorkHistoryDialog from '../components/WorkHistoryDialog.vue'
 import WorkEmptyState from '../components/WorkEmptyState.vue'
 import WorkTaskPage from '../components/WorkTaskPage.vue'
 import WorkSchedulesPanel from '../components/WorkSchedulesPanel.vue'
+import UnreadResultDot from '../../../shared/components/UnreadResultDot.vue'
+import { useReadDisplayedResults, useRunResults } from '../../../shared/runResults.ts'
 import type { ScheduleDraft } from '../api/schedules.ts'
 
 const route = useRoute(),
@@ -41,6 +43,20 @@ const canEdit = computed(
 const canRun = computed(
   () => canUseCapability('work', 'use') && ownsTask.value && workStore.currentTask?.mode === 'agent'
 )
+const { hasUnread } = useRunResults()
+useReadDisplayedResults('work', () => ({
+  resourceId: taskId.value,
+  runIds: (workStore.currentTask?.taskId === taskId.value
+    ? workStore.currentTask.messages
+    : []
+  ).flatMap((message) =>
+    message.role === 'assistant' &&
+    message.runId &&
+    ['completed', 'failed', 'interrupted'].includes(message.runStatus)
+      ? [message.runId]
+      : []
+  )
+}))
 let createdNavigationTaskId = ''
 function display(reason: unknown): void {
   if (!isAborted(reason)) error.value = errorMessage(reason)
@@ -195,15 +211,19 @@ onBeforeUnmount(() => workStore.stopLocalActivity())
           type="button"
           class="chat-toolbar-action"
           aria-label="工作记录"
+          :aria-describedby="hasUnread('work') ? 'work-toolbar-unread' : undefined"
           title="工作记录"
           aria-haspopup="dialog"
           aria-controls="work-history-dialog"
           :aria-expanded="historyOpen"
           @click="historyOpen = true"
         >
-          <HistoryOutlined aria-hidden="true" /><span class="chat-toolbar__label"
-            >工作记录</span
-          ></button
+          <HistoryOutlined aria-hidden="true" /><span class="chat-toolbar__label">工作记录</span
+          ><UnreadResultDot
+            v-if="hasUnread('work')"
+            id="work-toolbar-unread"
+            class="chat-toolbar__unread"
+          /></button
         ><AButton
           v-if="canUseCapability('work', 'create')"
           type="text"

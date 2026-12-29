@@ -17,6 +17,8 @@ import {
 } from '@ant-design/icons-vue'
 import PlatformAccountMenu from './PlatformAccountMenu.vue'
 import BrandMark from '../../shared/components/BrandMark.vue'
+import UnreadResultDot from '../../shared/components/UnreadResultDot.vue'
+import { useRunResults } from '../../shared/runResults.ts'
 import { navigationGroups, primaryNavigation } from '../navigation.ts'
 import type { NavigationGroup } from '../navigation.ts'
 import { identity, canUseModule } from '../../modules/identity/public.ts'
@@ -26,6 +28,8 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'toggle-collapse': []; navigate: []; logout: [] }>()
 const route = useRoute()
+const { hasUnread } = useRunResults()
+const hasUnreadItem = (id: string) => (id === 'chat' || id === 'work') && hasUnread(id)
 const navigationId = useId()
 const moduleIcons = {
   overview: HomeOutlined,
@@ -77,6 +81,9 @@ function active(path: string): boolean {
 }
 function isGroupActive(group: NavigationGroup): boolean {
   return group.items.some((item) => active(item.path))
+}
+function hasUnreadGroup(group: NavigationGroup): boolean {
+  return !isGroupExpanded(group) && group.items.some((item) => hasUnreadItem(item.id))
 }
 const activeGroupId = computed(() => groups.value.find(isGroupActive)?.id ?? null)
 watch(
@@ -147,16 +154,25 @@ function toggleGroup(group: NavigationGroup): void {
           class="platform-nav-group-title"
           :class="{ 'has-active-page': isGroupActive(group) && !isGroupExpanded(group) }"
           :aria-label="group.title"
+          :aria-describedby="
+            hasUnreadGroup(group) ? `${navigationId}-${group.id}-unread` : undefined
+          "
           :aria-expanded="isGroupExpanded(group)"
           :aria-controls="`${navigationId}-${group.id}`"
           @click="toggleGroup(group)"
         >
           <span>{{ group.title }}</span>
-          <RightOutlined
-            aria-hidden="true"
-            class="platform-nav-group-chevron"
-            :class="{ 'is-expanded': isGroupExpanded(group) }"
-          />
+          <span class="platform-nav-group-indicators">
+            <UnreadResultDot
+              v-if="hasUnreadGroup(group)"
+              :id="`${navigationId}-${group.id}-unread`"
+            />
+            <RightOutlined
+              aria-hidden="true"
+              class="platform-nav-group-chevron"
+              :class="{ 'is-expanded': isGroupExpanded(group) }"
+            />
+          </span>
         </button>
         <div
           v-show="isGroupExpanded(group)"
@@ -172,10 +188,18 @@ function toggleGroup(group: NavigationGroup): void {
             :class="{ 'is-active': active(item.path) }"
             :aria-current="active(item.path) ? 'page' : undefined"
             :aria-label="item.label"
+            :aria-describedby="
+              hasUnreadItem(item.id) ? `${navigationId}-${item.id}-unread` : undefined
+            "
             :title="collapsed ? item.label : undefined"
             @click="emit('navigate')"
           >
             <component :is="moduleIcons[item.id]" /><span v-if="!collapsed">{{ item.label }}</span>
+            <UnreadResultDot
+              v-if="hasUnreadItem(item.id)"
+              :id="`${navigationId}-${item.id}-unread`"
+              class="platform-nav-link__unread"
+            />
           </RouterLink>
         </div>
       </div>
@@ -268,6 +292,11 @@ function toggleGroup(group: NavigationGroup): void {
   color: var(--main-color);
   font-weight: 500;
 }
+.platform-nav-group-indicators {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .platform-nav-group-chevron {
   font-size: 10px;
 }
@@ -275,6 +304,7 @@ function toggleGroup(group: NavigationGroup): void {
   transform: rotate(90deg);
 }
 .platform-nav-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -286,6 +316,12 @@ function toggleGroup(group: NavigationGroup): void {
   font-size: 14px;
   font-weight: 400;
   text-decoration: none;
+}
+.platform-nav-link__unread {
+  position: absolute;
+  inset-inline-end: 14px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
 }
 .platform-nav-link :deep(.anticon) {
   font-size: 18px;
@@ -320,6 +356,11 @@ function toggleGroup(group: NavigationGroup): void {
   justify-content: center;
   padding: 0;
   margin: 6px 0;
+}
+.collapsed .platform-nav-link__unread {
+  inset-block-start: 8px;
+  inset-inline-end: calc(50% - 12px);
+  transform: none;
 }
 .collapsed .platform-nav-group {
   margin-top: 0;

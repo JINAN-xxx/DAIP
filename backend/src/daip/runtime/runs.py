@@ -23,6 +23,10 @@ from daip.shared.text import storage_text
 from daip.shared.time import utcnow
 
 ACTIVE_STATUSES = ('running', 'cancel_requested')
+CHAT_RESULT_TYPES = ('chat',)
+WORK_RESULT_TYPES = ('work_agent', 'work_turn')
+RESULT_TYPES = (*CHAT_RESULT_TYPES, *WORK_RESULT_TYPES)
+UNREAD_RESULT_STATUSES = frozenset({'completed', 'failed', 'interrupted'})
 PARENT_USAGE_REPAIR_LIMIT = 100
 SNAPSHOT_COLUMNS = (
     Run.id,
@@ -47,6 +51,21 @@ SNAPSHOT_COLUMNS = (
 
 
 class RunStore:
+    async def mark_results_read(
+        self, session: AsyncSession, owner_id: UUID, run_ids: list[UUID], resource_types: tuple[str, ...]
+    ) -> None:
+        if run_ids and resource_types:
+            await session.execute(
+                update(Run)
+                .where(
+                    Run.owner_id == owner_id,
+                    Run.id.in_(run_ids),
+                    Run.resource_type.in_(resource_types),
+                    Run.unread_result.is_(True),
+                )
+                .values(unread_result=False)
+            )
+
     async def has_active_work(self, session: AsyncSession) -> bool:
         """Global quiescence check for an explicit platform billing mode switch."""
         return (
@@ -406,6 +425,7 @@ class RunStore:
             raise AppError('execution_lost', '执行权已失效', 409)
         frozen_chat = row.resource_type == 'chat' and row.status == 'cancel_requested'
         row.status = 'cancelled' if row.status == 'cancel_requested' else status
+        row.unread_result = row.resource_type in RESULT_TYPES and row.status in UNREAD_RESULT_STATUSES
         if row.status == 'cancelled':
             error = None
         # A stopped chat keeps only the text already published when the user stopped it.
@@ -461,6 +481,7 @@ class RunStore:
         if row is None:
             return None
         row.status = 'interrupted'
+        row.unread_result = row.resource_type in RESULT_TYPES
         row.usage_status = 'unknown' if row.provider_started else 'known'
         row.input_tokens = None if row.provider_started else 0
         row.output_tokens = None if row.provider_started else 0

@@ -68,8 +68,12 @@
 .history-record__open {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title unread'
+    'meta unread';
   flex: 1;
-  gap: 3px;
+  row-gap: 3px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -85,14 +89,33 @@
   outline-offset: 2px;
   border-radius: var(--workspace-radius-sm);
 }
-.history-record__open strong {
+.history-record__title {
+  grid-area: title;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   font-weight: 500;
 }
+.history-record__unread {
+  grid-area: unread;
+  justify-self: end;
+  align-self: center;
+  margin-inline: 8px 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--main-50);
+  color: var(--main-700);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.history-record.active .history-record__unread {
+  background: var(--main-100);
+}
 .history-record__meta {
+  grid-area: meta;
   display: flex;
   min-width: 0;
   flex-wrap: wrap;

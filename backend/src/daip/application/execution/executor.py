@@ -604,8 +604,14 @@ class InferenceExecutor:
             )
             if claim.resource_type in {'agent_chat', 'agent_preview', 'agent_invocation'}:
                 current = await self._runs.projection(session, claim.id)
-                if current.result and ('skill_execution' in current.result or current.result.get('used_time_tool')):
-                    result = {key: value for key, value in current.result.items() if key != 'used_time_tool'} or result
+                # Include metered retries as well as time queries, including runs started before the rename.
+                internal_flags = {'used_time_tool', 'used_tool_followup'}
+                if current.result and (
+                    'skill_execution' in current.result or internal_flags.intersection(current.result)
+                ):
+                    result = {
+                        key: value for key, value in current.result.items() if key not in internal_flags
+                    } or result
                     if (
                         result
                         and status != 'completed'

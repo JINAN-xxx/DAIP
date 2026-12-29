@@ -1,7 +1,19 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +25,7 @@ class Run(Base):
     __tablename__ = 'runtime_runs'
     __table_args__ = (
         UniqueConstraint('owner_id', 'client_request_id', name='uq_run_client_request'),
+        Index('ix_runtime_runs_unread', 'owner_id', 'resource_type', postgresql_where=text('unread_result IS TRUE')),
         CheckConstraint(
             "status IN ('pending','running','cancel_requested','completed','failed','cancelled','interrupted')"
         ),
@@ -32,6 +45,7 @@ class Run(Base):
     revision: Mapped[int] = mapped_column(Integer, default=0)
     projection_seq: Mapped[int] = mapped_column(Integer, default=0)
     provider_started: Mapped[bool] = mapped_column(Boolean, default=False)
+    unread_result: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false')
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     text: Mapped[str] = mapped_column(Text, default='')
     reasoning: Mapped[str] = mapped_column(Text, default='', server_default='')

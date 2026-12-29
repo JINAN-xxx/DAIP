@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from http import HTTPStatus
@@ -53,6 +54,53 @@ _SCRIPT_SCHEMA: dict[str, object] = {
         },
     },
 }
+
+
+_DSML = re.compile(r'</?\|{1,2}DSML\|{1,2}', re.IGNORECASE)
+_DSML_STARTS = ('<|DSML|', '<||DSML|', '</|DSML|', '</||DSML|')
+_RETRY_INSTRUCTION = (
+    '上一次模型把工具请求写成了正文，工具尚未执行。请依据用户原话通过原生 tool_calls 重新请求工具。'
+    '只使用用户明确提出的条件，勿把工具标记、参数或调试信息写入正文。'
+)
+_INVALID_CALL = '模型未能发出有效的工具请求，本次未执行工具。请重试。'
+
+
+class _ToolText:
+    """Withhold possible marker prefixes across deltas. Text never authorizes a tool."""
+
+    def __init__(self) -> None:
+        self.pending = ''
+        self.blocked = False
+
+    def feed(self, text: str, *, final: bool = False) -> str:
+        if self.blocked:
+            return ''
+        value = self.pending + text
+        self.pending = ''
+        normalized = value.replace('｜', '|')
+        match = _DSML.search(normalized)
+        if match:
+            self.blocked = True
+            return value[: match.start()]
+        start = normalized.rfind('<')
+        if not final and start >= 0 and any(marker.startswith(normalized[start:].upper()) for marker in _DSML_STARTS):
+            self.pending = value[start:]
+            return value[:start]
+        return value
+
+
+def _native_calls(terminal: ModelDelta) -> tuple[ModelToolCall, ...]:
+    raw_calls = (terminal.result or {}).get('tool_calls', [])
+    if not isinstance(raw_calls, list):
+        raise ProviderError(reason='invalid_response')
+    return tuple(ModelToolCall.model_validate(row) for row in raw_calls)
+
+
+def _followup_content(message: AgentModelMessage) -> AgentModelMessage:
+    # An invalid final response should fall back to the completed tools, not re-run them.
+    if _DSML.search(message.content.replace('｜', '|')):
+        return message.model_copy(update={'content': ''})
+    return message
 
 
 async def _activity(operation: Awaitable[T], result: list[T]) -> AsyncIterator[ModelDelta]:
@@ -150,16 +198,25 @@ class AssistantToolProvider:
         terminal: ModelDelta | None = None
         emitted = False
         text, reasoning = '', ''
+        content_filter, reasoning_filter = _ToolText(), _ToolText()
         try:
             async for delta in provider.stream_agent(wire, self._tools(0, False)):
                 emitted = True
-                text += delta.text
+                final = delta.finish_reason is not None
+                visible = content_filter.feed(delta.text, final=final)
+                thought = reasoning_filter.feed(delta.reasoning, final=final)
+                text += visible
                 reasoning += delta.reasoning
-                if delta.finish_reason is not None:
+                if final:
                     terminal = delta
-                    yield replace(delta, finish_reason=None, result=None)
-                else:
-                    yield delta
+                yield replace(
+                    delta,
+                    text=visible,
+                    reasoning=thought,
+                    activity=delta.activity or bool((delta.text or delta.reasoning) and not (visible or thought)),
+                    finish_reason=None,
+                    result=None if final else delta.result,
+                )
         except ProviderError as error:
             if (
                 self.script is not None
@@ -175,13 +232,22 @@ class AssistantToolProvider:
             return
         if terminal is None:
             return
-        raw_calls = (terminal.result or {}).get('tool_calls', [])
-        if not isinstance(raw_calls, list):
-            raise ProviderError(reason='invalid_response')
-        calls = tuple(ModelToolCall.model_validate(row) for row in raw_calls)
-        if not calls:
+        calls = _native_calls(terminal)
+        if not calls and not content_filter.blocked:
             yield ModelDelta(finish_reason=terminal.finish_reason)
             return
+        if not calls:
+            # Only retry before any tool ran. Step zero uses the normal metered child-run path.
+            retry = (AgentModelMessage(role='system', content=_RETRY_INSTRUCTION), *wire)
+            recovered: list[tuple[AgentModelMessage, str]] = []
+            async for activity in _activity(self.followup(retry, 0, self._tools(0, False), False), recovered):
+                yield activity
+            message, _ = recovered[0]
+            calls = message.tool_calls
+            if not calls:
+                yield ModelDelta(text=('\n\n' if text.strip() else '') + _INVALID_CALL, finish_reason='stop')
+                return
+            reasoning = message.reasoning_content
         first = AgentModelMessage(role='assistant', content=text, reasoning_content=reasoning, tool_calls=calls)
         async for delta in self._follow_calls(wire, first):
             yield delta
@@ -231,10 +297,14 @@ class AssistantToolProvider:
                     raise
                 completions.append((AgentModelMessage(role='assistant'), 'stop'))
             message, finish = completions[0]
+            message = _followup_content(message)
             calls = message.tool_calls if tools else ()
+            visible_reasoning = _ToolText().feed(message.reasoning_content, final=True)
             if calls:
                 reply.append(message)
-                if message.reasoning_content:
-                    yield ModelDelta(reasoning=message.reasoning_content)
+                if visible_reasoning:
+                    yield ModelDelta(reasoning=visible_reasoning)
                 continue
+            message = message.model_copy(update={'reasoning_content': visible_reasoning})
             yield _final_delta(message, finish, first, results, skipped_scripts)
+            return

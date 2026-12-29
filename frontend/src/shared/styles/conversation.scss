@@ -37,6 +37,7 @@
     flex-shrink: 0;
   }
   button.chat-toolbar-action {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -49,6 +50,11 @@
     color: var(--color-text);
     font: inherit;
     cursor: pointer;
+  }
+  .chat-toolbar__unread {
+    position: absolute;
+    inset-block-start: 5px;
+    inset-inline-end: 5px;
   }
   button.chat-toolbar-action:hover {
     background: var(--gray-50);
