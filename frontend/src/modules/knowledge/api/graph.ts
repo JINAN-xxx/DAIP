@@ -237,7 +237,21 @@ export const saveGraphConfig = (
   signal: AbortSignal
 ) => http.request(endpoint(baseId) + '/config', { method: 'PATCH', body, signal, decode: state })
 export const listGraphJobs = (baseId: string, signal: AbortSignal) =>
-  http.request(endpoint(baseId) + '/jobs', { signal, decode: list(parseGraphJob) })
+  http.request(endpoint(baseId) + '/jobs', {
+    signal,
+    decode(value) {
+      const rows = list(object)(value)
+      const jobs: GraphJob[] = []
+      for (const row of rows) {
+        try {
+          jobs.push(parseGraphJob(row))
+        } catch {
+          // One undecodable historical record must not invalidate the whole list.
+        }
+      }
+      return jobs
+    }
+  })
 export const getGraphJob = (baseId: string, jobId: string, signal: AbortSignal) =>
   http.request(endpoint(baseId) + '/jobs/' + encodeURIComponent(jobId), {
     signal,
@@ -282,12 +296,12 @@ export const getGraphData = (
 ) =>
   http.request(
     endpoint(baseId) +
-      '/subgraph?' +
-      new URLSearchParams({
-        node_label: options.node_label,
-        max_depth: String(options.max_depth),
-        max_nodes: String(options.max_nodes)
-      }).toString(),
+    '/subgraph?' +
+    new URLSearchParams({
+      node_label: options.node_label,
+      max_depth: String(options.max_depth),
+      max_nodes: String(options.max_nodes)
+    }).toString(),
     {
       signal,
       decode: parseGraphData

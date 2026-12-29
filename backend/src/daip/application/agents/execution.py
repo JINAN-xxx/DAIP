@@ -306,6 +306,9 @@ class AssistantAgentService:
                     session, parent.id, claim.owner_id, link.conversation_id, ModelRequest.model_validate(payload)
                 )
                 return
+            if claim.resource_type == 'agent_query_rewrite':
+                await self._guard_query_rewrite(session, claim)
+                return
             request = ModelRequest.model_validate(claim.payload)
             await self._guard(
                 session,
@@ -315,6 +318,12 @@ class AssistantAgentService:
                 request,
                 require_enabled=claim.resource_type != 'agent_preview',
             )
+
+    async def _guard_query_rewrite(self, session: AsyncSession, claim: ClaimedRun) -> None:
+        principal = await self.identity.principal_for_user(session, claim.owner_id)
+        request = ModelRequest.model_validate(claim.payload)
+        await self.store.authorize(session, principal, claim.resource_id)
+        await self.models.bindings.resolve(session, request.binding.model_id)
 
     async def _guard_tool_followup(self, session: AsyncSession, claim: ClaimedRun) -> None:
         child = ModelRequest.model_validate(claim.payload)

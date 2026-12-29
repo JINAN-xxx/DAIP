@@ -30,6 +30,8 @@ import { folderTrail as getTrail, formatSize, formatTime, documentStatus } from 
 const props = defineProps<{
   database: KnowledgeBase
   graphAvailable?: boolean
+  graphBuilt?: boolean
+  graphRequiresRebuild?: boolean
   folders: KnowledgeFolder[]
   documents: KnowledgeDocument[]
   folderId: string | null
@@ -66,6 +68,9 @@ const emit = defineEmits<{
 }>()
 const search = ref('')
 const owner = computed(() => props.database.can_manage)
+const graphStale = computed(
+  () => props.graphBuilt === true && props.graphRequiresRebuild === true
+)
 const folderTrail = computed(() => getTrail(props.folders, props.folderId))
 const visibleFolders = computed(() =>
   props.folders.filter(
@@ -139,6 +144,17 @@ watch(search, (value) => emit('search', value))
       >
         <template v-if="owner && canUseCapability('knowledge', 'update')" #action
           ><a-button :disabled="busy" @click="emit('settings')">修复索引</a-button></template
+        >
+      </a-alert>
+      <a-alert
+        v-if="graphStale"
+        type="warning"
+        show-icon
+        message="知识图谱已经过期，如需要图谱检索能力，需重新构建图谱。"
+        class="document-alert"
+      >
+        <template #action
+          ><a-button type="link" @click="emit('navigate', 'graph')">前往重建</a-button></template
         >
       </a-alert>
       <div class="document-controls">

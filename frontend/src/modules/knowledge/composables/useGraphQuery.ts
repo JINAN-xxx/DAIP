@@ -117,8 +117,8 @@ export function useGraphQuery(baseId: Readonly<Ref<string>>) {
       }
     }
   }
-  async function submit(query: string, mode: GraphQueryMode): Promise<void> {
-    if (busy.value || recoverable.value || !query.trim()) return
+  async function submit(query: string, mode: GraphQueryMode): Promise<boolean> {
+    if (busy.value || recoverable.value || !query.trim()) return false
     current = null
     knownJobId = null
     selectedMode.value = mode
@@ -128,9 +128,10 @@ export function useGraphQuery(baseId: Readonly<Ref<string>>) {
     if (!persist()) {
       error.value = '无法保存请求标识，请恢复浏览器存储后重试'
       intent = null
-      return
+      return false
     }
     await send()
+    return result.value != null
   }
   async function recover(): Promise<void> {
     const id = baseId.value,

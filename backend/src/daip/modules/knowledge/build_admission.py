@@ -16,6 +16,7 @@ from daip.modules.knowledge.contracts import (
     KnowledgeSettings,
 )
 from daip.modules.knowledge.graph.lifecycle import retire_base_graph
+from daip.modules.knowledge.graph.orm import GraphConfiguration
 from daip.modules.knowledge.orm import (
     IndexGeneration,
     KnowledgeBase,
@@ -89,6 +90,10 @@ class KnowledgeBuildAdmission:
         base = await self.catalog.require(session, principal, base_id, manage=True, lock=True)
         self.catalog.version(base.version, body.expected_version)
         self.catalog.idle(base)
+        if body.retrieval_mode in {'graph', 'mixed'}:
+            graph_config = await session.get(GraphConfiguration, base_id)
+            if graph_config is None:
+                raise AppError('knowledge_graph_required', '未创建知识图谱，无法选择图谱检索方式', 409)
         ids = await self.materials.all_document_ids(session, base_id)
         structural = (base.embed_model_id, base.chunk_size, base.chunk_overlap) != (
             body.embed_model_id,
@@ -107,6 +112,7 @@ class KnowledgeBuildAdmission:
         base.rerank_model_id = body.rerank_model_id if not body.use_default_rerank else None
         base.use_default_rerank = body.use_default_rerank
         base.chunk_size, base.chunk_overlap = body.chunk_size, body.chunk_overlap
+        base.retrieval_mode = body.retrieval_mode
         base.version, base.updated_at = base.version + 1, utcnow()
         job = None
         if rebuild:

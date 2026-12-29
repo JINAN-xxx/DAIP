@@ -9,13 +9,7 @@
         >
       </div>
 
-      <div
-        class="query-controls"
-        :class="{
-          'query-controls--advanced': canDiagnose && advanced,
-          'query-controls--graph': queryTarget === 'graph'
-        }"
-      >
+      <div class="query-controls">
         <a-input
           v-model:value="queryText"
           :disabled="loading"
@@ -25,21 +19,18 @@
           @press-enter="submit"
         />
         <a-select
-          v-if="canDiagnose && advanced"
-          :value="queryTarget"
           :disabled="loading || recoverable"
-          aria-label="检索目标"
-          :options="targetOptions"
-          @update:value="queryTarget = typeof $event === 'string' ? $event : 'kb'"
-        />
-        <a-select
-          v-if="canDiagnose && advanced && queryTarget === 'graph'"
-          :value="queryMode"
-          :disabled="loading || recoverable"
-          aria-label="检索模式"
-          :options="modeOptions"
-          @update:value="setMode"
-        />
+          aria-label="检索方式"
+          :value="retrievalValue"
+          :options="retrievalOptions"
+          @update:value="setRetrieval"
+        >
+          <template #option="{ value }">
+            <a-tooltip :title="retrievalReasons[value as RetrievalPath]">
+              <span>{{ retrievalLabels[value as RetrievalPath] }}</span>
+            </a-tooltip>
+          </template>
+        </a-select>
         <a-button
           type="primary"
           :disabled="!queryText.trim() || loading || recoverable"
@@ -64,15 +55,22 @@
       <div v-if="canDiagnose && advanced && diagnostics" class="query-diagnostics">
         <p>
           召回：{{
-            graphResult
-              ? '图谱检索'
-              : Object.values(diagnostics.retrieval_modes).includes('hybrid')
-                ? '向量与关键词混合检索'
-                : '基础向量检索'
+            retrieval === 'mixed'
+              ? '全域知识混合检索（向量 + 图谱结果合并）'
+              : retrieval === 'graph'
+                ? '知识库图谱检索'
+                : Object.values(diagnostics.retrieval_modes).includes('hybrid')
+                  ? '向量与关键词混合检索'
+                  : '基础向量检索'
           }}
           <template v-if="diagnostics.candidate_count != null">
             · 候选 {{ diagnostics.candidate_count }} 条</template
           ><template v-else> · 候选数未记录</template>
+        </p>
+        <p v-if="retrieval === 'mixed' && mixedSummary">
+          文档找到 {{ mixedSummary.vectorCount }} 段，图谱找到 {{ mixedSummary.graphCount }} 段，
+          其中 {{ mixedSummary.overlap }} 段相同。合并后 {{ mixedSummary.merged }} 段，
+          图谱补充 {{ mixedSummary.graphOnly }} 段。
         </p>
         <p>
           重排：{{
@@ -90,20 +88,99 @@
         </p>
         <p v-if="diagnostics.rerank_reason">{{ diagnostics.rerank_reason }}</p>
       </div>
+      <a-alert
+        v-if="retrieval !== 'vector' && graphUnavailableReason"
+        class="query-alert"
+        type="warning"
+        :message="graphUnavailableReason"
+        show-icon
+      />
       <a-space v-if="loading" class="query-alert"
         ><span>正在准备知识检索</span><a-button @click="emit('cancel')">取消检索</a-button></a-space
       >
       <a-button v-if="recoverable" class="query-alert" @click="emit('recover')">恢复查看</a-button>
       <a-alert v-if="error" class="query-alert" type="error" :message="error" show-icon />
-      <template v-if="graphResult">
-        <pre class="query-answer">{{ graphResult.context }}</pre>
-        <article v-for="source in graphResult.sources" :key="source.chunk_id" class="query-passage">
-          <a-button
-            type="link"
-            :aria-label="'查看图谱来源：' + source.document_id"
-            @click="emit('graph-source', source)"
-            >查看来源</a-button
-          >
+      <template v-if="mixedResult">
+        <div class="query-metrics">
+          <span>{{ mixedResult.passages.length + ' 条结果' }}</span>
+          <span>向量/图谱合并</span>
+        </div>
+        <article
+          v-for="(item, index) in mixedResult.passages"
+          :key="item.chunk_id"
+          class="query-passage"
+          :class="{
+            'query-passage--graph-only': item.origin === 'graph',
+            'query-passage--both': item.origin === 'both'
+          }"
+        >
+          <div class="query-source">
+            <span
+              >#{{ index + 1 }} ·
+              <a-button
+                type="link"
+                size="small"
+                :aria-label="'查看来源：' + item.title"
+                @click="emitMixedSource(item)"
+                >{{ item.title }}</a-button
+              >
+              <span
+                class="query-origin"
+                :class="{
+                  'query-origin--graph': item.origin === 'graph',
+                  'query-origin--both': item.origin === 'both'
+                }"
+              >{{ { vector: '向量', graph: '◉ 图谱', both: '◉ 向量+图谱' }[item.origin] }}</span
+              ></span
+            >
+          </div>
+          <p>{{ item.content }}</p>
+          <details v-if="canDiagnose && advanced" class="query-source-details">
+            <summary>完整来源标识</summary>
+            <dl>
+              <dt>知识库</dt>
+              <dd>{{ item.knowledge_base_id }}</dd>
+              <dt>文档</dt>
+              <dd>{{ item.document_id }}</dd>
+              <dt>原文文件</dt>
+              <dd>{{ item.file_id }}</dd>
+              <dt>切片</dt>
+              <dd>{{ item.chunk_id }}</dd>
+              <dt>命中来源</dt>
+              <dd>{{ item.origin }}</dd>
+            </dl>
+          </details>
+        </article>
+        <WorkspaceState
+          v-if="!mixedResult.passages.length"
+          kind="empty"
+          title="没有检索到相关内容"
+        />
+      </template>
+      <template v-else-if="graphResult">
+        <div class="query-metrics">
+          <span>{{ graphResult.sources.length + ' 条结果' }}</span>
+          <span class="query-metrics--graph">◉ 图谱召回 · 原文切片</span>
+        </div>
+        <article
+          v-for="(source, index) in graphResult.sources"
+          :key="source.chunk_id"
+          class="query-passage query-passage--graph"
+        >
+          <div class="query-source">
+            <span
+              >#{{ index + 1 }} ·
+              <a-button
+                type="link"
+                size="small"
+                :aria-label="'查看图谱来源：' + source.document_id"
+                @click="emit('graph-source', source)"
+                >查看来源</a-button
+              >
+              <span class="query-origin query-origin--graph">◉ 图谱</span></span
+            >
+            <span>切片 {{ source.chunk_id.slice(0, 8) }}</span>
+          </div>
           <p>{{ source.content }}</p>
           <details v-if="canDiagnose && advanced" class="query-source-details">
             <summary>完整来源标识</summary>
@@ -121,6 +198,16 @@
             </dl>
           </details>
         </article>
+        <details v-if="canDiagnose && advanced" class="query-source-details graph-recall-trail">
+          <summary>召回实体与关系（诊断）</summary>
+          <pre class="query-answer">{{ graphResult.context }}</pre>
+        </details>
+        <WorkspaceState
+          v-if="!graphResult.sources.length"
+          kind="empty"
+          title="没有检索到相关内容"
+          message="图谱召回结果的语义相关度均低于阈值，可尝试换一种表述重新检索。"
+        />
       </template>
       <template v-else-if="result">
         <div class="query-metrics">
@@ -190,19 +277,22 @@ import {
   Button as AButton,
   Input as AInput,
   Select as ASelect,
-  Space as ASpace
+  Space as ASpace,
+  Tooltip as ATooltip
 } from 'ant-design-vue'
 import { computed, ref, watch } from 'vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import type { KnowledgeBase, KnowledgeHit, RetrievalDiagnostics } from '../api/index.ts'
 import type { GraphQueryResult, GraphSource } from '../api/graph.ts'
-import type { GraphQueryMode } from '../composables/useGraphQuery.ts'
+import type { MixedPassage, MixedResult, RetrievalPath } from '../composables/useKnowledgeQuery.ts'
 const props = defineProps<{
   database: KnowledgeBase
+  retrieval: RetrievalPath
   graphResult?: GraphQueryResult | null
-  restoredGraph?: boolean
-  restoredMode?: GraphQueryMode
+  mixedResult?: MixedResult | null
   graphAvailable: boolean
+  graphReady: boolean
+  graphStateReady: boolean
   result: { items: KnowledgeHit[]; diagnostics?: RetrievalDiagnostics | null | undefined } | null
   loading: boolean
   error: string
@@ -213,7 +303,8 @@ const emit = defineEmits<{
   back: []
   refresh: []
   navigate: [view: string]
-  query: [text: string, target: 'kb' | 'graph', mode: GraphQueryMode]
+  query: [text: string, target: RetrievalPath]
+  'select-retrieval': [value: RetrievalPath]
   'graph-source': [source: GraphSource]
   cancel: []
   recover: []
@@ -221,66 +312,82 @@ const emit = defineEmits<{
 }>()
 const canDiagnose = computed(() => props.database.can_manage)
 const diagnostics = computed(
-  () => props.graphResult?.diagnostics ?? props.result?.diagnostics ?? null
+  () =>
+    props.mixedResult?.diagnostics ??
+    props.graphResult?.diagnostics ??
+    props.result?.diagnostics ??
+    null
 )
-const advanced = ref(false)
-const queryText = ref(''),
-  queryTarget = ref('kb'),
-  queryMode = ref<GraphQueryMode>('mix')
-watch(
-  () => [props.restoredGraph, props.restoredMode],
-  () => {
-    if (props.restoredGraph) {
-      queryTarget.value = 'graph'
-      queryMode.value = props.restoredMode ?? 'mix'
-    }
-  },
-  { immediate: true }
-)
-const modeOptions = [
-  { value: 'mix', label: '混合检索' },
-  { value: 'local', label: '段落检索' },
-  { value: 'global', label: '关联检索' },
-  { value: 'hybrid', label: '综合检索' },
-  { value: 'naive', label: '基础检索' }
-]
-const targetOptions = computed(() => [
-  { value: 'kb', label: '知识库' },
-  {
-    value: 'graph',
-    label: '知识图谱',
-    disabled: !props.graphAvailable || !props.database.enable_knowledge_graph
+const mixedSummary = computed(() => {
+  if (props.retrieval !== 'mixed' || !props.mixedResult) return null
+  const passages = props.mixedResult.passages
+  const overlap = passages.filter((p) => p.origin === 'both').length
+  const vectorOnly = passages.filter((p) => p.origin === 'vector').length
+  const graphOnly = passages.filter((p) => p.origin === 'graph').length
+  return {
+    vectorCount: vectorOnly + overlap,
+    graphCount: graphOnly + overlap,
+    overlap,
+    merged: passages.length,
+    graphOnly
   }
-])
+})
+const advanced = ref(false)
+const queryText = ref('')
+const retrievalValue = computed(() => props.retrieval)
+const graphUnavailableReason = computed(() => graphUnavailableReasonFor(props.retrieval))
+const retrievalLabels: Record<RetrievalPath, string> = {
+  vector: '向量和关键词检索',
+  graph: '知识库图谱检索',
+  mixed: '全域知识混合检索'
+}
+const retrievalReasons = computed<Record<RetrievalPath, string>>(() => ({
+  vector: '',
+  graph: graphUnavailableReasonFor('graph'),
+  mixed: graphUnavailableReasonFor('mixed')
+}))
+const retrievalOptions = computed(() =>
+  (['vector', 'graph', 'mixed'] as const).map((value) => ({
+    value,
+    label: retrievalLabels[value],
+    disabled: retrievalReasons.value[value] !== ''
+  }))
+)
+function graphUnavailableReasonFor(path: RetrievalPath): string {
+  if (path === 'vector') return ''
+  if (!props.graphAvailable) return '未接入图谱运行服务'
+  if (!props.database.enable_knowledge_graph) return '未启用知识图谱'
+  if (!props.graphStateReady) return '正在读取图谱配置，请稍候重试'
+  if (!props.graphReady) return '图谱尚未构建完成，请先到知识图谱页执行构建'
+  return ''
+}
 const queryChars = computed(() =>
   (props.result?.items ?? []).reduce((count, item) => count + item.content.length, 0)
 )
-
-function setMode(value: unknown): void {
-  if (
-    value === 'mix' ||
-    value === 'local' ||
-    value === 'global' ||
-    value === 'hybrid' ||
-    value === 'naive'
-  )
-    queryMode.value = value
+function setRetrieval(value: unknown): void {
+  if (value === 'vector' || value === 'graph' || value === 'mixed') emit('select-retrieval', value)
+}
+function emitMixedSource(item: MixedPassage): void {
+  emit('source', {
+    chunk_id: item.chunk_id,
+    document_id: item.document_id,
+    file_id: item.file_id,
+    source_id: item.source_id,
+    knowledge_base_id: item.knowledge_base_id,
+    index_revision: item.index_revision,
+    title: item.title,
+    content: item.content,
+    score: 0
+  })
 }
 function submit(): void {
   if (queryText.value.trim() && !props.loading)
-    emit(
-      'query',
-      queryText.value.trim(),
-      queryTarget.value === 'graph' ? 'graph' : 'kb',
-      queryMode.value
-    )
+    emit('query', queryText.value.trim(), retrievalValue.value)
 }
 watch(
   () => props.database.id,
   () => {
     queryText.value = ''
-    queryTarget.value = 'kb'
-    queryMode.value = 'mix'
   }
 )
 </script>
@@ -318,22 +425,24 @@ watch(
   font-size: 12px;
 }
 .query-controls {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto;
+  display: flex;
+  align-items: center;
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--gray-150);
   border-radius: 8px;
   background: var(--bg-container);
 }
-
-.query-controls--advanced {
-  grid-template-columns: minmax(240px, 1fr) 150px auto;
+.query-controls > :deep(.ant-input) {
+  flex: 1;
+  min-width: 0;
 }
-.query-controls--graph {
-  grid-template-columns: minmax(240px, 1fr) 150px 150px auto;
+.query-controls > :deep(.ant-select) {
+  width: 180px;
+  flex: none;
 }
 .query-controls > :deep(.ant-btn) {
+  flex: none;
   align-self: stretch;
 }
 
@@ -393,6 +502,11 @@ watch(
   color: var(--color-text-secondary);
   font-size: 12px;
 }
+
+.graph-recall-trail .query-answer {
+  max-height: 320px;
+  overflow: auto;
+}
 .query-source-details summary {
   cursor: pointer;
 }
@@ -413,9 +527,12 @@ watch(
 }
 
 @media (max-width: 860px) {
-  .query-controls,
-  .query-controls--graph {
-    grid-template-columns: minmax(0, 1fr) 150px;
+  .query-controls {
+    flex-wrap: wrap;
+  }
+  .query-controls > :deep(.ant-select) {
+    flex: 1;
+    width: auto;
   }
 }
 
@@ -424,9 +541,13 @@ watch(
     padding: 16px 0;
   }
 
-  .query-controls,
-  .query-controls--graph {
-    grid-template-columns: minmax(0, 1fr);
+  .query-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .query-controls > :deep(.ant-select) {
+    width: 100%;
   }
 
   .query-controls :deep(.ant-btn) {

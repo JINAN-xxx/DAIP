@@ -1,5 +1,6 @@
 """Published private assistants with durable, isolated conversation histories."""
 
+import asyncio
 import hashlib
 import json
 from collections.abc import Sequence
@@ -33,6 +34,16 @@ from daip.shared.principal import Principal
 
 CONVERSATION_PAGE_SIZE = 50
 PLAZA_SOURCE_EXCERPT_LENGTH = 500
+QUERY_REWRITE_HISTORY_TURNS = 2
+QUERY_REWRITE_HISTORY_EXCERPT = 300
+QUERY_REWRITE_OUTPUT_TOKENS = 1024
+QUERY_REWRITE_TIMEOUT_SECONDS = 20.0
+QUERY_REWRITE_SYSTEM = (
+    '你是检索查询改写助手。请结合对话历史，把用户的当前消息改写为一条完整、明确、可独立检索的查询语句。'
+    '当当前消息含指代（如“它”“这个”“住宿呢”）需结合上文才能明确时，请补全具体对象或主题。'
+    '若当前消息已完整明确，则原样返回。'
+    '只输出改写后的查询语句本身，不要输出任何解释、引号或额外文字。'
+)
 
 
 def message_fingerprint(conversation_id: UUID, message: str, file_ids: Sequence[UUID] | None = None) -> str:
@@ -300,7 +311,84 @@ class AssistantConversationService:
                     raise AppError('assistant_conversation_archived', '会话已归档，请取消归档后再发送', 409)
                 await self._validate(session, principal, conversation)
             attachments = await self.attachments.prepare(principal, file_ids)
-        return await self._send(principal, agent_id, conversation_id, message, request_id, value_hash, attachments)
+        query = await self._rewrite_query(principal, agent_id, conversation_id, message, value_hash)
+        return await self._send(
+            principal, agent_id, conversation_id, message, query, request_id, value_hash, attachments
+        )
+
+    async def _rewrite_query(
+        self,
+        principal: Principal,
+        agent_id: UUID,
+        conversation_id: UUID,
+        message: str,
+        value_hash: str,
+    ) -> str:
+        """结合最近几轮对话把当前消息改写为完整检索查询；任何失败均回退原文。"""
+        try:
+            async with self.database.sessions.begin() as session:
+                conversation = await self.store.require(session, principal, agent_id, conversation_id)
+                if not conversation.config.knowledge_base_ids:
+                    return message
+                turns = await self.store.turns(session, conversation_id, limit=QUERY_REWRITE_HISTORY_TURNS)
+                if not turns:
+                    return message
+                binding = await self.models.bindings.resolve(session, conversation.config.model_id)
+                if binding.model_type != 'chat':
+                    return message
+                history: list[ModelMessage] = []
+                for turn in turns:
+                    history.append(ModelMessage('user', turn.content))
+                    run = await self.runs.resource_snapshot(session, turn.run_id, 'agent_chat', conversation_id)
+                    assistant = run.text.strip()
+                    if assistant:
+                        history.append(ModelMessage('assistant', assistant[:QUERY_REWRITE_HISTORY_EXCERPT]))
+                rewrite_binding = binding.model_copy(
+                    update={
+                        'max_output_tokens': min(QUERY_REWRITE_OUTPUT_TOKENS, binding.max_output_tokens),
+                        'options': binding.options.model_copy(update={'temperature': 0.0}),
+                    }
+                )
+                request = ModelRequest(
+                    binding=rewrite_binding,
+                    messages=(
+                        ModelMessage('system', QUERY_REWRITE_SYSTEM),
+                        *history,
+                        ModelMessage('user', message),
+                    ),
+                    execution_timeout_seconds=QUERY_REWRITE_TIMEOUT_SECONDS,
+                )
+                rewrite_request_id = uuid5(conversation_id, f'query-rewrite:{value_hash}')
+                await lock_billing_admission(session)
+                existing = await self.runs.existing_request(session, principal.id, rewrite_request_id, value_hash)
+                if existing is None:
+                    child = await self.admission.reserve(
+                        session,
+                        identity=AdmissionIdentity(owner_id=principal.id, billing_owner_id=principal.id),
+                        resource_type='agent_query_rewrite',
+                        resource_id=conversation_id,
+                        client_request_id=rewrite_request_id,
+                        fingerprint=value_hash,
+                        request=request,
+                    )
+                    child_id = child.id
+                else:
+                    child_id = existing.id
+
+            async def wait_result() -> RunSnapshot:
+                while True:
+                    async with self.database.sessions() as session:
+                        result = await self.runs.projection(session, child_id)
+                    if result.status in TERMINAL_STATUSES:
+                        return result
+                    await asyncio.sleep(0.05)
+
+            result = await asyncio.wait_for(wait_result(), timeout=QUERY_REWRITE_TIMEOUT_SECONDS + 5)
+            if result.status == 'completed' and result.text.strip():
+                return result.text.strip()
+        except Exception:
+            pass
+        return message
 
     async def _send(
         self,
@@ -308,6 +396,7 @@ class AssistantConversationService:
         agent_id: UUID,
         conversation_id: UUID,
         message: str,
+        query: str,
         request_id: UUID,
         value_hash: str,
         attachments: tuple[PreparedAttachment, ...],
@@ -343,7 +432,7 @@ class AssistantConversationService:
                     request_id=request_id,
                     value=value_hash,
                     request={
-                        'query': message,
+                        'query': query,
                         'top_k': conversation.config.knowledge_top_k,
                         'message': message,
                         'attachment_inputs': [item.model_dump(mode='json') for item in attachments],

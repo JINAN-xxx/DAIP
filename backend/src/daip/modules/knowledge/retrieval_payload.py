@@ -21,11 +21,15 @@ class _RetrievalInput(BaseModel):
 
     query: str = Field(min_length=1, max_length=8000)
     top_k: int = Field(default=8, strict=True, ge=1, le=15)
+    mode: Literal['mix', 'local', 'global', 'hybrid', 'naive'] = 'mix'
+    graph_mode: Literal['mix', 'local', 'global', 'hybrid', 'naive'] = 'hybrid'
 
 
 class _StandaloneInput(_RetrievalInput):
     client_request_id: UUID | None = None
     similarity_threshold: float = Field(default=0, ge=-1, le=1, allow_inf_nan=False)
+    rerank_score_floor: float = Field(default=0.5, ge=0, le=1, allow_inf_nan=False)
+    use_graph: bool = Field(default=True, strict=True)
 
 
 class _AssistantTurnInput(_RetrievalInput):
@@ -125,7 +129,7 @@ def validate_pending_payload(resource_type: str, request: dict[str, object], dep
                     {
                         key: value
                         for key, value in dependencies.items()
-                        if key not in {'retrieval_candidates', 'retrieval_diagnostics'}
+                        if key not in {'retrieval_candidates', 'retrieval_diagnostics', 'retrieval_graph_jobs', 'retrieval_graph_candidates'}
                     }
                 )
             except ValidationError:

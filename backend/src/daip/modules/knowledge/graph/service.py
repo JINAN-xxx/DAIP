@@ -340,6 +340,14 @@ class GraphService:
             raise AppError('graph_stale', '图谱活动版本已变化，请重新读取', 409)
         return current_generation
 
+    async def ready(self, session: AsyncSession, principal: Principal, base_id: UUID) -> bool:
+        await self.knowledge.require(session, principal, base_id)
+        config = await session.get(GraphConfiguration, base_id)
+        generation = (
+            await session.get(GraphGeneration, config.active_revision) if config and config.active_revision else None
+        )
+        return generation is not None and generation.status == 'active'
+
     async def replay(
         self,
         session: AsyncSession,
@@ -601,6 +609,16 @@ class GraphService:
             artifact = await self.knowledge.files.require(session, principal, source.artifact_file_id, active=True)
             if artifact.sha256 != source.artifact_sha256 or artifact.parser_version != source.parser_version:
                 raise AppError('graph_source_changed', '历史图谱解析来源已变化', 409)
+
+    async def query_status(
+        self, session: AsyncSession, principal: Principal, base_id: UUID, job_id: UUID
+    ) -> GraphJobInfo:
+        """Poll a query job cheaply; retrieval revalidates provenance against its own frozen snapshot."""
+        await self.knowledge.require(session, principal, base_id)
+        row = await session.get(GraphJob, job_id)
+        if row is None or row.base_id != base_id or row.operation != 'query' or row.actor_id != principal.id:
+            raise AppError('graph_job_not_found', '图谱作业不存在', 404)
+        return self._info(row)
 
     async def job(self, session: AsyncSession, principal: Principal, base_id: UUID, job_id: UUID) -> GraphJobInfo:
         base = await self.knowledge.require(session, principal, base_id)

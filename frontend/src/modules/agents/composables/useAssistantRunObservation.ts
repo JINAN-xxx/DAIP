@@ -42,7 +42,7 @@ export function useAssistantRunObservation(options: AssistantRunObservationOptio
   const running = computed(() =>
     Boolean(
       (activeRun.value && !isTerminal(activeRun.value)) ||
-        (preparation.value && !preparationFinished(preparation.value))
+      (preparation.value && !preparationFinished(preparation.value))
     )
   )
   const preparationLabel = computed(() => {

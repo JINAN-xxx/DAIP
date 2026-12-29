@@ -579,7 +579,7 @@ const rules = {
     { required: true, type: 'integer' as const, min: 1, max: 15, message: '请输入 1–15 的整数' }
   ],
   skillSlugs: [{ type: 'array' as const, max: 5, message: '最多选择 5 个技能' }],
-  knowledgeBaseIds: [{ type: 'array' as const, max: 20, message: '最多绑定 20 个知识库' }]
+  knowledgeBaseIds: [{ type: 'array' as const, max: 8, message: '最多绑定 8 个知识库' }]
 }
 const applicationRules = {
   applicationName: [

@@ -27,7 +27,7 @@ interface PendingBuild {
     document_id?: string | null
   }
 }
-export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
+export function useKnowledgeGraph(baseId: Ref<string>) {
   const state = ref<GraphConfigState | null>(null),
     graph = ref<GraphData | null>(null),
     labels = ref<string[]>([])
@@ -40,7 +40,8 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
     observationError = ref(''),
     uncertain = ref(false),
     configUncertain = ref(false),
-    recoverable = ref(false)
+    recoverable = ref(false),
+    configError = ref('')
   const pending = ref<PendingBuild | null>(null),
     cancelId = ref<string | null>(null)
   const readScope = new RequestScope(),
@@ -162,6 +163,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
     ticket: ContextTicket,
     graphTicket: ContextTicket
   ): Promise<void> {
+    configError.value = ''
     const config = await api.getGraphConfig(id, ticket.signal)
     const rows = config.can_manage ? await api.listGraphJobs(id, ticket.signal) : []
     if (!ticket.isCurrent() || id !== baseId.value) return
@@ -181,7 +183,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
       ticket = readScope.replace(),
       graphTicket = graphScope.replace()
     pollScope.replace()
-    if (!id || !enabled.value) return
+    if (!id) return
     loading.value = state.value === null
     error.value = ''
     observationError.value = ''
@@ -189,7 +191,8 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
       await synchronize(id, ticket, graphTicket)
     } catch (reason) {
       if (ticket.isCurrent() && !isAborted(reason)) {
-        error.value = errorMessage(reason)
+        configError.value = errorMessage(reason)
+        if (state.value === null || denied(reason)) error.value = errorMessage(reason)
         if (denied(reason)) state.value = null
         if (rejectedRead(reason)) hideProtectedResults()
       }
@@ -403,7 +406,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
     await load()
   }
   watch(
-    [baseId, enabled],
+    baseId,
     () => {
       for (const scope of [readScope, graphScope, writeScope, pollScope]) scope.replace()
       state.value = null
@@ -412,6 +415,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
       jobs.value = []
       error.value = ''
       observationError.value = ''
+      configError.value = ''
       pending.value = null
       cancelId.value = null
       uncertain.value = false
@@ -421,7 +425,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
       starting.value = false
       stopping.value = false
       recoverable.value = false
-      if (baseId.value && enabled.value) {
+      if (baseId.value) {
         try {
           const raw = sessionStorage.getItem(storageKey())
           if (raw) {
@@ -501,6 +505,7 @@ export function useKnowledgeGraph(baseId: Ref<string>, enabled: Ref<boolean>) {
     uncertain,
     configUncertain,
     recoverable,
+    configError,
     busy,
     load,
     loadGraph,

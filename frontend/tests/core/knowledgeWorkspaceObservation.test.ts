@@ -50,6 +50,7 @@ const base = (id = 'base-1'): KnowledgeBase => ({
   enable_knowledge_graph: false,
   llm_model_id: null,
   graph_status: 'disabled',
+  retrieval_mode: 'vector',
   created_at: stamp,
   updated_at: stamp,
   can_manage: true
@@ -117,9 +118,9 @@ class Fixture {
         const status = this.count(path) > 1 ? this.overviewErrors.shift() : undefined
         return status
           ? response(
-              { error: { code: 'overview_unavailable', message: 'Overview unavailable' } },
-              status
-            )
+            { error: { code: 'overview_unavailable', message: 'Overview unavailable' } },
+            status
+          )
           : response([this.base, this.otherBase])
       }
       if (path === '/api/knowledge/bases/base-1') return response(this.base)
@@ -158,14 +159,14 @@ class Fixture {
     })
     await router.push('/knowledge/base-1/documents')
     const renderer = createRenderer({
-      patchProp() {},
-      insert() {},
-      remove() {},
+      patchProp() { },
+      insert() { },
+      remove() { },
       createElement: () => ({}),
       createText: () => ({}),
       createComment: () => ({}),
-      setText() {},
-      setElementText() {},
+      setText() { },
+      setElementText() { },
       parentNode: () => null,
       nextSibling: () => null
     })
@@ -243,9 +244,9 @@ void test('changing base aborts a pending terminal overview read and rejects its
   fixture.override = (path, init) =>
     path === '/api/knowledge/bases'
       ? new Promise<Response>((resolve) => {
-          release = resolve
-          signal = init?.signal ?? undefined
-        })
+        release = resolve
+        signal = init?.signal ?? undefined
+      })
       : undefined
   fixture.complete()
   t.mock.timers.tick(1500)
@@ -296,8 +297,8 @@ for (const destination of ['base-1', 'base-2']) {
     fixture.override = (path) =>
       path === '/api/knowledge/bases/base-1/graph/jobs/old-query'
         ? new Promise<Response>((resolve) => {
-            release = resolve
-          })
+          release = resolve
+        })
         : path === `/api/knowledge/bases/${destination}/graph/query`
           ? response(graphJob(destination), 202)
           : undefined

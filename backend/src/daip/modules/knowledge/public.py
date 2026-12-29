@@ -38,6 +38,7 @@ from daip.modules.knowledge.control import VectorIOControl
 from daip.modules.knowledge.defaults import KnowledgeDefaultsInfo, KnowledgeDefaultsPatch, KnowledgeDefaultsService
 from daip.modules.knowledge.generations import GenerationStore
 from daip.modules.knowledge.graph.contracts import (
+    GRAPH_TERMINAL,
     GraphBuildRequest,
     GraphConfigInfo,
     GraphConfigPatch,
@@ -101,6 +102,7 @@ from daip.modules.knowledge.workbench import WorkbenchKnowledge
 
 __all__ = [
     'FINAL_HITS',
+    'GRAPH_TERMINAL',
     'JOB_TERMINAL',
     'MAX_FINAL_HITS',
     'NATIVE_FORMATS',

@@ -28,7 +28,7 @@ class AgentConfig(BaseModel):
     system_prompt: str = Field(default='', max_length=32000)
     welcome_message: str = Field(default='', max_length=2000)
     skill_slugs: list[SkillSlug] = Field(default_factory=list, max_length=5)
-    knowledge_base_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    knowledge_base_ids: list[UUID] = Field(default_factory=list, max_length=8)
     knowledge_top_k: int = Field(default=8, strict=True, ge=1, le=15)
     application_id: UUID | None = None
     temperature: float = Field(default=0.7, strict=True, ge=0, le=2, allow_inf_nan=False)
@@ -59,7 +59,7 @@ class AgentCreate(AgentConfig):
 
 class AgentKnowledgeRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    knowledge_base_ids: list[UUID] = Field(min_length=1, max_length=20)
+    knowledge_base_ids: list[UUID] = Field(min_length=1, max_length=8)
 
     @field_validator('knowledge_base_ids')
     @classmethod

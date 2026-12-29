@@ -39,6 +39,7 @@ _POLICIES: dict[RunResourceType, RunPolicy] = {
     'assistant_skill_model': RunPolicy('assistant', 'none', 'short', check_platform=True),
     'assistant_tool_model': RunPolicy('assistant', 'none', 'short'),
     'agent_summary': RunPolicy('assistant', 'none', 'short', check_platform=True),
+    'agent_query_rewrite': RunPolicy('assistant', 'none', 'short', check_platform=True),
     'agent_invocation': RunPolicy(
         'assistant_key', 'none', 'by_model', check_platform=True, check_prepared_knowledge=True
     ),

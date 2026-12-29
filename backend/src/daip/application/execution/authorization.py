@@ -138,7 +138,8 @@ class ModelExecutionAuthorization:
                 if claim.resource_type == 'knowledge_rerank':
                     expected = rerank_binding(state)
                     request = ModelRequest.model_validate(claim.payload)
-                    top_n = final_hit_limit(state)
+                    candidates = await self.knowledge_preparation.rerank_candidates_for_run(session, state, claim.id)
+                    top_n = max(final_hit_limit(state), len(candidates))
                     expected = (
                         expected.model_copy(
                             update={
@@ -153,7 +154,6 @@ class ModelExecutionAuthorization:
                         if expected is not None
                         else None
                     )
-                    candidates = await self.knowledge_preparation.rerank_candidates_for_run(session, state, claim.id)
                     if (
                         expected is None
                         or request.binding != expected

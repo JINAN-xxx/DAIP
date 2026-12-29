@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from daip.modules.files.public import SourceSnapshot
 from daip.modules.knowledge.chunks import same_vector
 from daip.modules.knowledge.contracts import PREPARATION_TERMINAL, Hit, PreparationInfo
+from daip.modules.knowledge.graph.contracts import GraphSource
 from daip.modules.knowledge.orm import (
     GenerationPin,
     IndexGeneration,
@@ -72,6 +73,7 @@ class RetrievalBase(BaseModel):
     spec: VectorSpec
     binding: ModelBinding
     sources: list[RetrievalSource]
+    retrieval_mode: str = 'vector'
 
 
 class RetrievalState(BaseModel):
@@ -124,11 +126,10 @@ class PreparedKnowledge(BaseModel):
     def context(self) -> str:
         if not self.hits:
             return '知识检索未找到相关资料。'
-        numbers: dict[tuple[UUID, UUID], int] = {}
+        numbers: dict[UUID, int] = {}
         passages = []
         for hit in self.hits:
-            key = (hit.knowledge_base_id, hit.document_id)
-            number = numbers.setdefault(key, len(numbers) + 1)
+            number = numbers.setdefault(hit.file_id, len(numbers) + 1)
             passages.append(f'[{number}] {hit.title}\n{hit.content}')
         return '\n'.join(passages)
 
@@ -262,6 +263,7 @@ class RetrievalStore:
                     ),
                     binding=ModelBinding.model_validate(generation.binding),
                     sources=sources,
+                    retrieval_mode=base.retrieval_mode,
                 )
             )
         return result
@@ -540,12 +542,67 @@ class RetrievalStore:
                     index_revision=base.spec.revision,
                     title=allowed[chunk.document_id].title,
                     content=chunk.content,
+                    content_hash=chunk.content_hash,
                     score=score,
                     vector_score=score if base.spec.retrieval_version == 1 else None,
                     fusion_score=score if base.spec.hybrid else None,
                 )
             )
         return result
+
+    async def graph_provenance(
+        self, session: AsyncSession, base: RetrievalBase, sources: list[GraphSource]
+    ) -> list[Hit]:
+        allowed = {item.document_id: item for item in base.sources}
+        result: list[Hit] = []
+        seen: set[UUID] = set()
+        for source in sources:
+            chunk = await session.get(KnowledgeChunk, (base.spec.revision, source.chunk_id))
+            if (
+                chunk is None
+                or chunk.document_id not in allowed
+                or chunk.document_id != source.document_id
+                or chunk.file_id != source.file_id
+                or chunk.content_hash != source.content_hash
+                or hashlib.sha256(chunk.content.encode()).hexdigest() != chunk.content_hash
+                or chunk.content != source.content
+                or chunk.document_revision != allowed[chunk.document_id].document_revision
+                or chunk.file_id != allowed[chunk.document_id].source.file_id
+            ):
+                raise AppError('invalid_knowledge_provenance', '知识检索来源验证失败', 503)
+            if chunk.id in seen:
+                continue
+            seen.add(chunk.id)
+            result.append(
+                Hit(
+                    chunk_id=chunk.id,
+                    document_id=chunk.document_id,
+                    file_id=chunk.file_id,
+                    source_id=chunk.document_id,
+                    knowledge_base_id=base.base_id,
+                    index_revision=base.spec.revision,
+                    title=allowed[chunk.document_id].title,
+                    content=chunk.content,
+                    content_hash=chunk.content_hash,
+                    score=1.0 / (len(result) + 1),
+                )
+            )
+        return result
+
+    async def freeze_graph_jobs(
+        self, session: AsyncSession, intent_id: UUID, token: UUID, jobs: dict[str, str]
+    ) -> None:
+        row = await self._owned_row(session, intent_id, token)
+        row.dependencies = {**row.dependencies, 'retrieval_graph_jobs': jobs}
+
+    async def freeze_graph_candidates(
+        self, session: AsyncSession, intent_id: UUID, token: UUID, hits: list[Hit]
+    ) -> None:
+        row = await self._owned_row(session, intent_id, token)
+        row.dependencies = {
+            **row.dependencies,
+            'retrieval_graph_candidates': [hit.model_dump(mode='json') for hit in hits],
+        }
 
     async def freeze_candidates(
         self, session: AsyncSession, intent_id: UUID, token: UUID, hits: list[Hit], diagnostics: dict[str, object]

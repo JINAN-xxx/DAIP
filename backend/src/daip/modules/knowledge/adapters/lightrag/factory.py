@@ -124,12 +124,15 @@ async def run_operation(
     elif operation == 'query':
         if request.get('_rerank_binding') is None:
             raise AppError('knowledge_rerank_required', '图谱检索必须配置重排模型', 409)
+        graph_mode = request.get('mode', 'hybrid')
+        if graph_mode not in {'mix', 'local', 'global', 'hybrid', 'naive'}:
+            graph_mode = 'hybrid'
         response = await rag.aquery_data(
             str(request['query']),
             param=QueryParam(
-                mode=request.get('mode', 'mix'),
+                mode=graph_mode,
                 top_k=40,
-                chunk_top_k=request.get('top_k', 8),
+                chunk_top_k=40,
                 only_need_context=True,
                 enable_rerank=True,
             ),
@@ -137,7 +140,8 @@ async def run_operation(
         state = rerank_state or {}
         diagnostics = {key: value for key, value in state.items() if key != 'selected_contents'}
         diagnostics.setdefault('candidate_count', 0)
-        diagnostics['retrieval_modes'] = {str(frozen.base_id): 'graph'}
+        diagnostics['retrieval_channel'] = 'graph'
+        diagnostics['retrieval_modes'] = {str(frozen.base_id): graph_mode}
         diagnostics.setdefault('rerank_status', 'no_candidates')
         result = query_result(
             response,

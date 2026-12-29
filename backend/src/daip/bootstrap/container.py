@@ -35,6 +35,7 @@ from daip.application.knowledge.commands import KnowledgeCommands
 from daip.application.knowledge.dependencies import KnowledgeDependencies
 from daip.application.knowledge.documents import KnowledgeDocuments
 from daip.application.knowledge.graph.jobs import GraphJobs
+from daip.application.knowledge.graph.retrieval import GraphRetrieval
 from daip.application.knowledge.graph.runs import GraphRuns
 from daip.application.knowledge.jobs import KnowledgeJobs
 from daip.application.knowledge.origin import KnowledgeOriginGuard
@@ -378,6 +379,9 @@ class Container:
         self.run_content = RunContentAccess(self.agents, self.work, self.graph_runs, self.knowledge_preparation)
         self.graph_sdk = create_graph(settings)
         self.graph_jobs = GraphJobs(self.database, self.graph_store, self.graph_runs, self.graph_sdk)
+        self.knowledge_preparation.execution.attach_graph(
+            GraphRetrieval(self.database, self.graph_jobs, self.graph, self.graph_sdk)
+        )
         self.outbox = OutboxStore()
         self.public_runs = PublicRunService(self.keys, self.models, self.usage, self.runs, admission=self.run_admission)
         self.sandbox = create_sandbox_factory(settings)

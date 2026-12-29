@@ -60,10 +60,7 @@ export function useKnowledgeWorkspace(onJobCompleted?: (job: KnowledgeJob) => vo
     documentSearchError = ref(''),
     actionError = ref('')
   const capabilities = ref<Awaited<ReturnType<typeof api.getCapabilities>> | null>(null)
-  const graphEnabled = computed(
-    () => capabilities.value?.graph_available === true && view.value === 'graph'
-  )
-  const graphWorkspace = useKnowledgeGraph(baseId, graphEnabled)
+  const graphWorkspace = useKnowledgeGraph(baseId)
   const actionBusy = ref(false),
     uncertain = ref(false)
   const query = useKnowledgeQuery(baseId, selected)

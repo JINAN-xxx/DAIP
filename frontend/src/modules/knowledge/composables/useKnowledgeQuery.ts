@@ -13,7 +13,27 @@ import type {
   RetrievalDiagnostics
 } from '../api/index.ts'
 import { useGraphQuery } from './useGraphQuery.ts'
-import type { GraphQueryMode } from './useGraphQuery.ts'
+import type { GraphSource } from '../api/graph.ts'
+
+export type RetrievalPath = 'vector' | 'graph' | 'mixed'
+
+export interface MixedPassage {
+  chunk_id: string
+  document_id: string
+  file_id: string
+  source_id: string
+  knowledge_base_id: string
+  index_revision: string
+  title: string
+  content: string
+  origin: 'vector' | 'graph' | 'both'
+}
+
+export interface MixedResult {
+  passages: MixedPassage[]
+  diagnostics: RetrievalDiagnostics | null
+  graph_diagnostics: RetrievalDiagnostics | null
+}
 
 interface QueryIntent {
   baseId: string
@@ -27,41 +47,124 @@ export function useKnowledgeQuery(
 ) {
   const graphQuery = useGraphQuery(baseId)
   const graphTarget = ref(false)
+  const retrieval = ref<RetrievalPath>('vector')
+  const mixedResult = ref<MixedResult | null>(null)
+  const mixedBusy = ref(false)
+  const mixedError = ref('')
+  const mixedScope = new RequestScope()
   const selectionScope = new RequestScope()
   async function submitSelectedQuery(
     text: string,
-    target: 'kb' | 'graph' = 'kb',
-    mode: GraphQueryMode = 'mix'
+    target: RetrievalPath = 'vector'
   ): Promise<void> {
     if (target === 'graph') {
       if (queryBusy.value || queryRecoverable.value) return
       selectionScope.replace()
+      mixedScope.replace()
+      mixedResult.value = null
+      retrieval.value = 'graph'
       graphTarget.value = true
-      await graphQuery.submit(text, mode)
+      await graphQuery.submit(text, 'hybrid')
+    } else if (target === 'mixed') {
+      if (queryBusy.value || queryRecoverable.value) return
+      if (graphQuery.busy.value || graphQuery.recoverable.value) return
+      const ticket = selectionScope.replace()
+      const id = baseId.value
+      retrieval.value = 'mixed'
+      graphTarget.value = false
+      mixedResult.value = null
+      mixedError.value = ''
+      mixedBusy.value = true
+      graphQuery.clear()
+      const [kbDone, graphDone] = await Promise.all([
+        submitQuery(text),
+        graphQuery.submit(text, 'hybrid')
+      ])
+      if (!ticket.isCurrent() || id !== baseId.value) return
+      mixedBusy.value = false
+      if (kbDone || graphDone) buildMixedResult()
+      else mixedError.value = queryError.value || graphQuery.error.value || '检索未完成'
     } else {
       if (graphQuery.busy.value || graphQuery.recoverable.value) return
       selectionScope.replace()
+      mixedScope.replace()
+      mixedResult.value = null
+      retrieval.value = 'vector'
       graphTarget.value = false
       graphQuery.clear()
       await submitQuery(text)
     }
   }
+  function buildMixedResult(): void {
+    const kbItems = queryResult.value?.items ?? []
+    const graphSources = graphQuery.result.value?.sources ?? []
+    const passages: MixedPassage[] = []
+    const seen = new Map<string, number>()
+    for (const item of kbItems) {
+      const index = passages.length
+      seen.set(item.chunk_id, index)
+      passages.push({
+        chunk_id: item.chunk_id,
+        document_id: item.document_id,
+        file_id: item.file_id,
+        source_id: item.source_id,
+        knowledge_base_id: item.knowledge_base_id,
+        index_revision: item.index_revision,
+        title: item.title,
+        content: item.content,
+        origin: 'vector'
+      })
+    }
+    for (const source of graphSources as GraphSource[]) {
+      const existing = seen.get(source.chunk_id)
+      if (existing !== undefined) {
+        passages[existing] = { ...passages[existing]!, origin: 'both' }
+        continue
+      }
+      seen.set(source.chunk_id, passages.length)
+      passages.push({
+        chunk_id: source.chunk_id,
+        document_id: source.document_id,
+        file_id: source.file_id,
+        source_id: source.document_id,
+        knowledge_base_id: baseId.value,
+        index_revision: '',
+        title: '图谱来源',
+        content: source.content,
+        origin: 'graph'
+      })
+    }
+    mixedResult.value = {
+      passages,
+      diagnostics: queryResult.value?.diagnostics ?? null,
+      graph_diagnostics: graphQuery.result.value?.diagnostics ?? null
+    }
+  }
+  function selectRetrieval(path: RetrievalPath): void {
+    if (mixedBusy.value || queryBusy.value) return
+    retrieval.value = path
+  }
   async function restoreSelectedQuery(id: string): Promise<void> {
     if (id !== baseId.value) return
     const ticket = selectionScope.replace()
+    mixedScope.replace()
+    mixedResult.value = null
+    mixedBusy.value = false
+    mixedError.value = ''
     graphTarget.value = graphQuery.hasSaved()
     const restored = await graphQuery.restore()
     if (!ticket.isCurrent() || id !== baseId.value) return
     graphTarget.value = restored
+    retrieval.value = restored ? 'graph' : 'vector'
     if (!graphTarget.value) await restoreQuery(id)
   }
   const queryBusy = ref(false),
     queryRecoverable = ref(false),
     queryError = ref('')
   const queryResult = ref<{
-      items: KnowledgeHit[]
-      diagnostics?: RetrievalDiagnostics | null
-    } | null>(null),
+    items: KnowledgeHit[]
+    diagnostics?: RetrievalDiagnostics | null
+  } | null>(null),
     preparation = ref<KnowledgePreparation | null>(null),
     elapsed = ref(0)
   const queryScope = new RequestScope()
@@ -118,8 +221,8 @@ export function useKnowledgeQuery(
       }
     }
   }
-  async function submitQuery(text: string, confirming = false): Promise<void> {
-    if (queryBusy.value || queryRecoverable.value || !selected.value || !text.trim()) return
+  async function submitQuery(text: string, confirming = false, useGraph = false): Promise<boolean> {
+    if (queryBusy.value || queryRecoverable.value || !selected.value || !text.trim()) return false
     const id = baseId.value,
       ticket = queryScope.replace()
     if (!queryIntent || queryIntent.baseId !== id || queryIntent.query !== text)
@@ -137,14 +240,16 @@ export function useKnowledgeQuery(
           query: queryIntent.query,
           top_k: 8,
           similarity_threshold: 0,
+          use_graph: useGraph,
           client_request_id: queryIntent.client_request_id
         },
         ticket.signal
       )
-      if (!ticket.isCurrent() || id !== baseId.value) return
+      if (!ticket.isCurrent() || id !== baseId.value) return false
       preparation.value = initial
       storePreparation(initial, id)
       await followPreparation(initial, id)
+      return queryResult.value != null
     } catch (error) {
       if (ticket.isCurrent() && !isAborted(error)) {
         queryError.value = errorMessage(error)
@@ -159,6 +264,7 @@ export function useKnowledgeQuery(
           }
         }
       }
+      return false
     }
   }
   async function recoverQuery(): Promise<void> {
@@ -202,8 +308,11 @@ export function useKnowledgeQuery(
     }
   }
   function clearQuery(): void {
-    if (queryBusy.value || queryRecoverable.value) return
+    if (queryBusy.value || queryRecoverable.value || mixedBusy.value) return
     queryScope.replace()
+    mixedScope.replace()
+    mixedResult.value = null
+    mixedError.value = ''
     queryError.value = ''
     queryResult.value = null
     preparation.value = null
@@ -221,6 +330,11 @@ export function useKnowledgeQuery(
     selectionScope.replace()
     graphQuery.reset()
     graphTarget.value = false
+    mixedScope.replace()
+    mixedResult.value = null
+    mixedBusy.value = false
+    mixedError.value = ''
+    retrieval.value = 'vector'
     queryScope.replace()
     queryBusy.value = false
     queryRecoverable.value = false
@@ -279,10 +393,16 @@ export function useKnowledgeQuery(
   onBeforeUnmount(() => {
     selectionScope.dispose()
     queryScope.dispose()
+    mixedScope.dispose()
   })
   return {
     graphQuery,
     graphTarget,
+    retrieval,
+    mixedResult,
+    mixedBusy,
+    mixedError,
+    selectRetrieval,
     submitSelectedQuery,
     restoreSelectedQuery,
     queryBusy,

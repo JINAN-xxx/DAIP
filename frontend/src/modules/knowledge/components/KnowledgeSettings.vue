@@ -9,6 +9,8 @@ import {
   Form as AForm,
   FormItem as AFormItem,
   Modal as AModal,
+  Radio as ARadio,
+  RadioGroup as ARadioGroup,
   Select as ASelect,
   Spin as ASpin
 } from 'ant-design-vue'
@@ -18,7 +20,7 @@ import type { ChatModel } from '../../models/public.ts'
 import { isDefiniteRejection, errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
 import { boolean, number, object, string } from '../../../shared/validation.ts'
 import { configureKnowledge, getBase, getCapabilities } from '../api/index.ts'
-import type { KnowledgeBase, KnowledgeJob, KnowledgeSettingsInput } from '../api/index.ts'
+import type { KnowledgeBase, KnowledgeJob, KnowledgeSettingsInput, RetrievalModeSetting } from '../api/index.ts'
 import { validChunks } from '../presentation.ts'
 import ChunkFields from './ChunkFields.vue'
 
@@ -39,14 +41,24 @@ const form = reactive<{
   ranker: string
   size: number | null
   overlap: number | null
+  retrieval_mode: RetrievalModeSetting
 }>({
   name: '',
   description: '',
   embed: '',
   ranker: 'default',
   size: 1000,
-  overlap: 200
+  overlap: 200,
+  retrieval_mode: 'vector'
 })
+const graphReady = computed(
+  () => current.value?.enable_knowledge_graph === true && current.value?.graph_status === 'ready'
+)
+const retrievalModeOptions = computed(() => [
+  { value: 'vector' as const, label: '向量和关键词检索', disabled: false },
+  { value: 'graph' as const, label: '知识库图谱检索', disabled: !graphReady.value },
+  { value: 'mixed' as const, label: '全域知识库混合检索', disabled: !graphReady.value }
+])
 const confirmed = ref(false)
 const read = new RequestScope(),
   write = new RequestScope()
@@ -80,6 +92,9 @@ function modelOptions(kind: string, selected: string) {
     rows.push({ value: selected, label: '当前模型不可用，请重新选择', disabled: true })
   return rows
 }
+function onRetrievalModeChange(value: unknown) {
+  form.retrieval_mode = value === 'graph' || value === 'mixed' ? value : 'vector'
+}
 function apply(body: KnowledgeSettingsInput) {
   if (body.name !== undefined) form.name = body.name
   if (body.description !== undefined) form.description = body.description
@@ -87,6 +102,7 @@ function apply(body: KnowledgeSettingsInput) {
   form.ranker = body.use_default_rerank ? 'default' : (body.rerank_model_id ?? 'default')
   form.size = body.chunk_size
   form.overlap = body.chunk_overlap
+  if (body.retrieval_mode) form.retrieval_mode = body.retrieval_mode
 }
 function restore(value: unknown): KnowledgeSettingsInput {
   const d = object(value)
@@ -99,6 +115,7 @@ function restore(value: unknown): KnowledgeSettingsInput {
     use_default_rerank: boolean(d.use_default_rerank),
     chunk_size: number(d.chunk_size),
     chunk_overlap: number(d.chunk_overlap),
+    retrieval_mode: d.retrieval_mode === 'graph' || d.retrieval_mode === 'mixed' ? d.retrieval_mode : 'vector',
     confirm_rebuild: boolean(d.confirm_rebuild),
     client_request_id: string(d.client_request_id)
   }
@@ -137,6 +154,7 @@ async function open(base: KnowledgeBase) {
       fresh.use_default_rerank !== false ? 'default' : (fresh.rerank_model_id ?? 'default')
     form.size = fresh.chunk_size
     form.overlap = fresh.chunk_overlap
+    form.retrieval_mode = fresh.retrieval_mode
     const saved = sessionStorage.getItem(key())
     if (saved) {
       pending = restore(JSON.parse(saved))
@@ -170,6 +188,8 @@ async function save() {
     error.value = '请确认重新处理现有资料；处理将产生模型用量'
     return
   }
+  const effectiveMode: RetrievalModeSetting =
+    form.retrieval_mode !== 'vector' && !graphReady.value ? 'vector' : form.retrieval_mode
   const body: KnowledgeSettingsInput = pending ?? {
     name: form.name.trim(),
     description: form.description.trim(),
@@ -179,6 +199,7 @@ async function save() {
     rerank_model_id: form.ranker === 'default' ? null : form.ranker,
     chunk_size: form.size!,
     chunk_overlap: form.overlap!,
+    retrieval_mode: effectiveMode,
     confirm_rebuild: confirmed.value,
     client_request_id: createRequestId()
   }
@@ -281,6 +302,25 @@ defineExpose({ open })
           重排为必需步骤。联合查询的知识库设置不同时，使用默认重排模型；重排配置变化无需重新处理资料。
         </p>
         <ChunkFields v-model:size="form.size" v-model:overlap="form.overlap" />
+        <AFormItem label="检索方式">
+          <ARadioGroup
+            :value="form.retrieval_mode"
+            aria-label="知识库检索方式"
+            @update:value="onRetrievalModeChange"
+          >
+            <ARadio
+              v-for="option in retrievalModeOptions"
+              :key="option.value"
+              :value="option.value"
+              :disabled="option.disabled"
+            >
+              {{ option.label }}
+            </ARadio>
+          </ARadioGroup>
+        </AFormItem>
+        <p class="settings-help">
+          未创建可用知识图谱时，图谱检索与全域混合检索不可选；切换检索方式无需重新处理资料。
+        </p>
       </AForm>
       <AAlert
         v-if="current?.active_job_id"

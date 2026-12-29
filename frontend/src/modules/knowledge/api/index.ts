@@ -40,10 +40,12 @@ export interface KnowledgeBase {
   enable_knowledge_graph: boolean
   llm_model_id: string | null
   graph_status: 'disabled' | 'pending' | 'ready' | 'building' | 'stale' | 'failed'
+  retrieval_mode: RetrievalModeSetting
   created_at: string
   updated_at: string
   can_manage: boolean
 }
+export type RetrievalModeSetting = 'vector' | 'graph' | 'mixed'
 export interface UnavailableKnowledgeBase {
   id: string
   name: string
@@ -87,25 +89,25 @@ export interface KnowledgeJob {
   id: string
   base_id: string
   operation:
-    | 'import'
-    | 'rechunk'
-    | 'rebuild'
-    | 'delete_document'
-    | 'delete_folder'
-    | 'delete_base'
-    | 'gc'
+  | 'import'
+  | 'rechunk'
+  | 'rebuild'
+  | 'delete_document'
+  | 'delete_folder'
+  | 'delete_base'
+  | 'gc'
   status:
-    | 'pending'
-    | 'running'
-    | 'waiting_model'
-    | 'waiting_parse'
-    | 'publishing'
-    | 'completed'
-    | 'partial'
-    | 'failed'
-    | 'cancel_requested'
-    | 'cancelled'
-    | 'interrupted'
+  | 'pending'
+  | 'running'
+  | 'waiting_model'
+  | 'waiting_parse'
+  | 'publishing'
+  | 'completed'
+  | 'partial'
+  | 'failed'
+  | 'cancel_requested'
+  | 'cancelled'
+  | 'interrupted'
   phase: string
   version: number
   attempt_id: string
@@ -142,29 +144,53 @@ export interface KnowledgeHit {
   fusion_score?: number | null | undefined
   rerank_score?: number | null | undefined
 }
+export type RetrievalMode =
+  | 'hybrid'
+  | 'vector'
+  | 'mix'
+  | 'mixed'
+  | 'local'
+  | 'global'
+  | 'naive'
+  | 'graph'
 export interface RetrievalDiagnostics {
   candidate_count: number | null
-  retrieval_modes: Record<string, 'hybrid' | 'vector'>
+  retrieval_channel?: 'vector' | 'graph' | 'mixed' | undefined
+  retrieval_modes: Record<string, RetrievalMode>
   rerank_status:
-    | 'not_configured'
-    | 'pending'
-    | 'completed'
-    | 'fallback'
-    | 'no_candidates'
-    | 'failed'
+  | 'not_configured'
+  | 'pending'
+  | 'completed'
+  | 'fallback'
+  | 'no_candidates'
+  | 'failed'
   rerank_run_id?: string | undefined
   rerank_milliseconds?: number | undefined
   rerank_reason?: string | undefined
 }
+export const retrievalModes = [
+  'hybrid',
+  'vector',
+  'mix',
+  'mixed',
+  'local',
+  'global',
+  'naive',
+  'graph'
+] as const satisfies readonly RetrievalMode[]
 export function parseDiagnostics(value: unknown, partial = false): RetrievalDiagnostics | null {
   if (value == null) return null
   const d = object(value)
   if (!Object.keys(d).length) return null
-  const modes = partial && d.retrieval_modes == null ? {} : object(d.retrieval_modes)
+  const modes = d.retrieval_modes == null ? {} : object(d.retrieval_modes)
   return {
     candidate_count: partial && d.candidate_count == null ? null : number(d.candidate_count),
+    retrieval_channel:
+      d.retrieval_channel === 'vector' || d.retrieval_channel === 'graph' || d.retrieval_channel === 'mixed'
+        ? d.retrieval_channel
+        : undefined,
     retrieval_modes: Object.fromEntries(
-      Object.entries(modes).map(([id, mode]) => [id, choice(mode, ['hybrid', 'vector'])])
+      Object.entries(modes).map(([id, mode]) => [id, choice(mode, retrievalModes)])
     ),
     rerank_status: choice(d.rerank_status, [
       'not_configured',
@@ -186,16 +212,16 @@ export interface KnowledgePreparation {
   resource_type: string
   resource_id: string
   status:
-    | 'queued'
-    | 'waiting_models'
-    | 'searching'
-    | 'ready'
-    | 'admitted'
-    | 'completed'
-    | 'failed'
-    | 'cancel_requested'
-    | 'cancelled'
-    | 'interrupted'
+  | 'queued'
+  | 'waiting_models'
+  | 'searching'
+  | 'ready'
+  | 'admitted'
+  | 'completed'
+  | 'failed'
+  | 'cancel_requested'
+  | 'cancelled'
+  | 'interrupted'
   phase: string
   run: RunSnapshot | null
   hits: KnowledgeHit[]
@@ -286,6 +312,8 @@ export function parseBase(value: unknown): KnowledgeBase {
       'stale',
       'failed'
     ]),
+    retrieval_mode:
+      d.retrieval_mode === 'graph' || d.retrieval_mode === 'mixed' ? d.retrieval_mode : 'vector',
     created_at: string(d.created_at),
     updated_at: string(d.updated_at),
     can_manage: boolean(d.can_manage)
@@ -672,7 +700,13 @@ export const cancelJob = (id: string, signal: AbortSignal) =>
   })
 export const queryBase = (
   id: string,
-  body: { query: string; top_k: number; similarity_threshold: number; client_request_id: string },
+  body: {
+    query: string
+    top_k: number
+    similarity_threshold: number
+    use_graph: boolean
+    client_request_id: string
+  },
   signal: AbortSignal
 ) =>
   http.request(`${basePath(id)}/query`, { method: 'POST', body, signal, decode: parsePreparation })
@@ -883,6 +917,7 @@ export interface KnowledgeSettingsInput {
   use_default_rerank: boolean
   chunk_size: number
   chunk_overlap: number
+  retrieval_mode: RetrievalModeSetting
   confirm_rebuild: boolean
   client_request_id: string
 }

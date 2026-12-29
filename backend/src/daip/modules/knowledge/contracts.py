@@ -51,6 +51,7 @@ class BaseCreate(ChunkParameters):
     access: Literal['private'] = 'private'
     enable_knowledge_graph: bool = Field(default=False, strict=True)
     llm_model_id: UUID | None = None
+    retrieval_mode: Literal['vector', 'graph', 'mixed'] = 'vector'
 
     @field_validator('name', 'description')
     @classmethod
@@ -89,6 +90,7 @@ class KnowledgeSettings(BasePatch, ChunkParameters):
     use_default_rerank: bool = True
     confirm_rebuild: bool = False
     client_request_id: UUID
+    retrieval_mode: Literal['vector', 'graph', 'mixed'] = 'vector'
 
     @model_validator(mode='after')
     def required_reranker(self) -> 'KnowledgeSettings':
@@ -279,6 +281,8 @@ class QueryRequest(Input):
     query: str = Field(min_length=1, max_length=8000)
     top_k: int = Field(default=8, strict=True, ge=1, le=8)
     similarity_threshold: float = Field(default=0, ge=-1, le=1, allow_inf_nan=False)
+    mode: Literal['mix', 'local', 'global', 'hybrid', 'naive'] = 'mix'
+    use_graph: bool = Field(default=True, strict=True)
     client_request_id: UUID
 
     @field_validator('query')
@@ -300,6 +304,7 @@ class Hit(BaseModel):
     index_revision: UUID
     title: str
     content: str
+    content_hash: str | None = None
     score: float = Field(allow_inf_nan=False)
     vector_score: float | None = Field(default=None, allow_inf_nan=False)
     fusion_score: float | None = Field(default=None, allow_inf_nan=False)

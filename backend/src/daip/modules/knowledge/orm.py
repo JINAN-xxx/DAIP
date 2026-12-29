@@ -26,6 +26,9 @@ class KnowledgeBase(Base):
     __table_args__ = (
         CheckConstraint("access = 'private'", name='ck_knowledge_bases_link_only'),
         CheckConstraint('use_default_rerank OR rerank_model_id IS NOT NULL', name='ck_knowledge_bases_rerank_required'),
+        CheckConstraint(
+            "retrieval_mode IN ('vector', 'graph', 'mixed')", name='ck_knowledge_bases_retrieval_mode'
+        ),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'), index=True)
@@ -35,6 +38,7 @@ class KnowledgeBase(Base):
     rerank_model_id: Mapped[UUID | None] = mapped_column(ForeignKey('models.id'))
     use_default_rerank: Mapped[bool] = mapped_column(Boolean, default=True, server_default='true')
     document_policy: Mapped[str] = mapped_column(String(16), default='legacy', server_default='legacy')
+    retrieval_mode: Mapped[str] = mapped_column(String(16), default='vector', server_default='vector')
     version: Mapped[int] = mapped_column(Integer, default=1)
     acl_version: Mapped[int] = mapped_column(Integer, default=1)
     invite_epoch: Mapped[int] = mapped_column(Integer, default=1, server_default='1')

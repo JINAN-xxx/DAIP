@@ -362,6 +362,7 @@ class KnowledgeService:
             use_default_rerank=base.use_default_rerank,
             chunk_size=base.chunk_size,
             chunk_overlap=base.chunk_overlap,
+            retrieval_mode=cast("Literal['vector', 'graph', 'mixed']", base.retrieval_mode),
             active_revision=base.active_revision,
             active_job_id=base.active_job_id,
             index_status=status,

@@ -22,8 +22,10 @@ export function groupKnowledgeSources(sources: readonly KnowledgeHit[]): Knowled
 }
 
 // Preserve code, explicit Markdown links and reference definitions while formatting prose.
+// `(?!\d+\])` keeps consecutive numeric citations like `[1][2]` out of the reference-link
+// branch, so each marker still becomes its own clickable citation.
 const protectedMarkdown =
-  /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)[\s\S]*?(?:^ {0,3}\1[ \t]*(?:\n|$)|(?![\s\S]))|(`+)[\s\S]*?(?:\2|(?![\s\S]))|!?\[(?:\\.|[^\]\\\n])*\](?:\([^\n)]*\)|\[[^\]\n]*\])|^ {0,3}\[[^\]\n]+\]:[^\n]*/gm
+  /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)[\s\S]*?(?:^ {0,3}\1[ \t]*(?:\n|$)|(?![\s\S]))|(`+)[\s\S]*?(?:\2|(?![\s\S]))|!?\[(?!\d+\])(?:\\.|[^\]\\\n])*\](?:\([^\n)]*\)|\[[^\]\n]*\])|^ {0,3}\[[^\]\n]+\]:[^\n]*/gm
 
 export function formatKnowledgeCitations(
   content: string,

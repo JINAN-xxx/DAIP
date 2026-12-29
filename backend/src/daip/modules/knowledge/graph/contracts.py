@@ -71,7 +71,7 @@ class GraphPreviewRequest(GraphValue):
 class GraphQueryRequest(GraphValue):
     client_request_id: UUID
     query: str = Field(min_length=1, max_length=8000)
-    mode: Literal['mix', 'local', 'global', 'hybrid', 'naive'] = 'mix'
+    mode: Literal['mix', 'local', 'global', 'hybrid', 'naive'] = 'hybrid'
     top_k: int = Field(default=8, strict=True, ge=1, le=8)
 
     @field_validator('query')

@@ -42,8 +42,8 @@ function toggle(base: KnowledgeBase): void {
       'update:modelValue',
       props.modelValue.filter((item) => item.id !== base.id)
     )
-  else if (props.modelValue.length < 20) emit('update:modelValue', [...props.modelValue, base])
-  else error.value = '每条消息最多选择 20 个知识库'
+  else if (props.modelValue.length < 8) emit('update:modelValue', [...props.modelValue, base])
+  else error.value = '每条消息最多选择 8 个知识库'
 }
 watch(open, (value) => {
   if (value && !props.disabled) void load()
@@ -68,7 +68,7 @@ onBeforeUnmount(() => scope.dispose())
     <template #content
       ><div class="knowledge-picker-panel">
         <div class="knowledge-picker-header">
-          <strong>选择知识库</strong><span>最多选择 20 个</span>
+          <strong>选择知识库</strong><span>最多选择 8 个</span>
         </div>
         <a-input
           v-model:value="keyword"

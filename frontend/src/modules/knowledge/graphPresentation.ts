@@ -16,7 +16,7 @@ const entityTypeLabels = new Map([
   ['unknown', '未分类']
 ])
 
-export function graphIsActive(job: GraphJob | null): boolean {
+export function graphIsActive(job: GraphJob | null | undefined): boolean {
   return !!job && !['completed', 'failed', 'cancelled', 'interrupted'].includes(job.status)
 }
 export function graphStatusLabel(job: GraphJob | null, preview = false): string {

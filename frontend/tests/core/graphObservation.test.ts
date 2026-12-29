@@ -158,7 +158,7 @@ class Fixture {
     const enabled = ref(true),
       scope = effectScope()
     const warnings = t.mock.method(console, 'warn', () => undefined)
-    const workspace = scope.run(() => useKnowledgeGraph(ref('base-1'), enabled))!
+    const workspace = scope.run(() => useKnowledgeGraph(ref('base-1')))!
     warnings.mock.restore()
     t.after(async () => {
       enabled.value = false
@@ -244,8 +244,8 @@ void test('refresh invalidates a delayed observer before accepting a filtered ca
   fixture.handle = (path) =>
     path === '/jobs/preview-1'
       ? new Promise((resolve) => {
-          release = resolve
-        })
+        release = resolve
+      })
       : undefined
   t.mock.timers.tick(1500)
   await flush()
@@ -297,8 +297,8 @@ void test('a manual graph selection during a refresh preserves background job ob
   fixture.handle = (path) =>
     path === '/subgraph' && fixture.count(path) === 2
       ? new Promise((resolve) => {
-          release = resolve
-        })
+        release = resolve
+      })
       : undefined
   const refreshing = workspace.load()
   await flush()
@@ -384,8 +384,8 @@ void test('a write completing after protected results were invalidated reauthori
   fixture.handle = (path) =>
     path === '/preview'
       ? new Promise((resolve) => {
-          release = resolve
-        })
+        release = resolve
+      })
       : undefined
   const starting = workspace.start({ ...fixture.config.config! }, 'preview')
   await flush()
@@ -410,9 +410,9 @@ void test('an authoritative source change clears the previously rendered graph a
   fixture.handle = (path) =>
     path === '/subgraph'
       ? response(
-          { error: { code: 'graph_source_changed', message: 'Source content changed' } },
-          409
-        )
+        { error: { code: 'graph_source_changed', message: 'Source content changed' } },
+        409
+      )
       : undefined
   await workspace.loadGraph()
   assert.equal(workspace.graph.value, null)
@@ -433,8 +433,8 @@ void test('an aborted older query restore cannot clear the result of a newer que
   fixture.handle = (path) =>
     path === '/jobs/older-query'
       ? new Promise((resolve) => {
-          release = resolve
-        })
+        release = resolve
+      })
       : undefined
   const restoring = query.restore()
   await flush()

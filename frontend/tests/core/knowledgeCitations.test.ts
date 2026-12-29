@@ -30,6 +30,8 @@ const second = hit({
   file_id: 'file-2',
   chunk_id: 'chunk-2'
 })
+const third = hit({ document_id: 'third-doc', source_id: 'third-doc', file_id: 'file-3' })
+const fourth = hit({ document_id: 'fourth-doc', source_id: 'fourth-doc', file_id: 'file-4' })
 
 void test('document numbers follow first retrieval rank and group interleaved fragments', () => {
   const later = hit({ chunk_id: 'chunk-3' })
@@ -59,6 +61,28 @@ void test('clickable citations use only the requested local target', () => {
       linkPrefix: '#source-message-'
     }),
     '[\\[1\\]](#source-message-1 "查看来源 1：接口说明.pdf") [\\[2\\]](#source-message-2 "查看来源 2：接口说明.pdf")'
+  )
+})
+
+void test('consecutive numeric citations each become their own clickable target', () => {
+  const links = (numbers: number[]) =>
+    numbers
+      .map(
+        (number) =>
+          `[\\[${number}\\]](#source-message-${number} "查看来源 ${number}：接口说明.pdf")`
+      )
+      .join('')
+  assert.equal(
+    formatKnowledgeCitations('依据[1][2]，另见[1][2][3][4]。', [first, second], {
+      linkPrefix: '#source-message-'
+    }),
+    `依据${links([1, 2])}，另见${links([1, 2])}[3][4]。`
+  )
+  assert.equal(
+    formatKnowledgeCitations('依据[1][2][3][4]', [first, second, third, fourth], {
+      linkPrefix: '#source-message-'
+    }),
+    `依据${links([1, 2, 3, 4])}`
   )
 })
 

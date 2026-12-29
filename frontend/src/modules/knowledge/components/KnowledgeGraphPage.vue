@@ -15,7 +15,7 @@
         show-icon
       />
       <a-alert
-        v-if="!available && !buildLoading"
+        v-if="serviceUnavailable"
         class="graph-service-alert"
         type="warning"
         message="知识图谱服务尚未就绪，请联系管理员完成配置。"
@@ -52,7 +52,7 @@
               <a-radio-button value="published">正式图谱</a-radio-button>
               <a-radio-button value="preview">抽取预览</a-radio-button>
             </a-radio-group>
-            <a-button v-if="canEdit" aria-label="构建管理" @click="managementOpen = true">
+            <a-button aria-label="构建管理" @click="managementOpen = true">
               <template #icon><SettingOutlined /></template>
               构建管理
             </a-button>
@@ -337,14 +337,18 @@
               :message="job.error.message"
               show-icon
             />
-            <div v-if="canEdit" class="graph-actions">
+            <div class="graph-actions">
               <a-button
+                v-if="canEdit"
                 type="primary"
                 :loading="starting"
                 :disabled="controlsDisabled || !configForm.llm_model_id"
                 @click="startBuild()"
                 >{{ buildAction }}</a-button
               >
+              <span v-if="!canEdit" class="graph-muted">
+                当前账号可查看图谱，但没有维护权限，无法构建。
+              </span>
               <a-button
                 v-if="database.enable_knowledge_graph"
                 :disabled="controlsDisabled || !configForm.llm_model_id"
@@ -451,6 +455,9 @@ const controlsDisabled = computed(
     building.value ||
     previewBuilding.value ||
     props.uncertain
+)
+const serviceUnavailable = computed(
+  () => props.configReady && !props.available && !props.error && !props.buildLoading
 )
 const dirty = computed(
   () =>

@@ -44,6 +44,11 @@ const {
   graphWorkspace,
   graphQuery,
   graphTarget,
+  retrieval,
+  mixedResult,
+  mixedBusy,
+  mixedError,
+  selectRetrieval,
   submitSelectedQuery,
   models,
   baseId,
@@ -129,12 +134,31 @@ const uploadFolderOptions = computed(() => [
   { value: '', label: '根目录' },
   ...folders.value.map((folder) => ({ value: folder.id, label: folderLocation(folder.id) }))
 ])
-const queryLoading = computed(() => (graphTarget.value ? graphQuery.busy.value : queryBusy.value))
-const queryFailure = computed(() => (graphTarget.value ? graphQuery.error.value : queryError.value))
+function runSelectedQuery(text: string, target: 'vector' | 'graph' | 'mixed'): void {
+  if (target !== 'vector' && !graphReady.value) return
+  void submitSelectedQuery(text, target)
+}
+const queryLoading = computed(() =>
+  retrieval.value === 'graph'
+    ? graphQuery.busy.value
+    : retrieval.value === 'mixed'
+      ? mixedBusy.value
+      : queryBusy.value
+)
+const queryFailure = computed(() =>
+  retrieval.value === 'graph'
+    ? graphQuery.error.value
+    : retrieval.value === 'mixed'
+      ? mixedError.value
+      : queryError.value
+)
 const queryRecovery = computed(() =>
-  graphTarget.value ? graphQuery.recoverable.value : queryRecoverable.value
+  retrieval.value === 'graph' ? graphQuery.recoverable.value : queryRecoverable.value
 )
 const graphState = graphWorkspace.state
+const graphReady = computed(
+  () => !!graphState.value?.active_revision && !graphState.value.requires_rebuild
+)
 const chart = computed(() => chartGraph(graphWorkspace.graph.value))
 const chatOptions = computed(() =>
   models.value
@@ -222,7 +246,7 @@ async function downloadOriginal(file = previewFile.value): Promise<void> {
       if (preview.open) preview.error = message
       else notice.error(message)
       if (
-        graphTarget.value &&
+        (graphTarget.value || retrieval.value === 'mixed') &&
         reason instanceof ApiError &&
         [401, 403, 404].includes(reason.status)
       )
@@ -371,6 +395,8 @@ function queueUploadFile(file: File): boolean {
             <KnowledgeDocuments
               :database="selected"
               :graph-available="capabilities?.graph_available === true"
+              :graph-built="!!graphState?.active_revision"
+              :graph-requires-rebuild="graphState?.requires_rebuild === true"
               :folders="folders"
               :documents="documents"
               :folder-id="folderId"
@@ -427,21 +453,42 @@ function queueUploadFile(file: File): boolean {
           >
             <KnowledgeQuery
               :database="selected"
-              :result="graphTarget ? null : queryResult"
-              :graph-result="graphTarget ? graphQuery.result.value : null"
-              :restored-graph="graphTarget"
-              :restored-mode="graphQuery.selectedMode.value"
+              :retrieval="retrieval"
+              :result="retrieval === 'vector' ? queryResult : null"
+              :graph-result="retrieval === 'graph' ? graphQuery.result.value : null"
+              :mixed-result="retrieval === 'mixed' ? mixedResult : null"
               :graph-available="capabilities?.graph_available === true"
+              :graph-ready="graphReady"
+              :graph-state-ready="graphState !== null"
               :loading="queryLoading"
               :error="queryFailure"
               :elapsed="elapsed"
               :recoverable="queryRecovery"
               @back="back"
-              @refresh="graphTarget ? graphQuery.clear() : clearQuery()"
+              @refresh="
+                retrieval === 'graph'
+                  ? graphQuery.clear()
+                  : retrieval === 'mixed'
+                    ? clearQuery()
+                    : clearQuery()
+              "
               @navigate="navigate(selected, $event)"
-              @query="submitSelectedQuery"
-              @cancel="graphTarget ? graphQuery.stop() : stopQuery()"
-              @recover="graphTarget ? graphQuery.recover() : recoverQuery()"
+              @query="runSelectedQuery"
+              @select-retrieval="selectRetrieval"
+              @cancel="
+                retrieval === 'graph'
+                  ? graphQuery.stop()
+                  : retrieval === 'mixed'
+                    ? graphQuery.stop()
+                    : stopQuery()
+              "
+              @recover="
+                retrieval === 'graph'
+                  ? graphQuery.recover()
+                  : retrieval === 'mixed'
+                    ? recoverQuery()
+                    : recoverQuery()
+              "
               @source="showPreview"
               @graph-source="
                 showPreview({
@@ -461,7 +508,7 @@ function queueUploadFile(file: File): boolean {
             :labels="graphWorkspace.labels.value"
             :graph="chart"
             :loading="graphWorkspace.loading.value"
-            :error="graphWorkspace.error.value"
+            :error="graphWorkspace.error.value || graphWorkspace.configError.value"
             :job="graphWorkspace.build.value"
             :jobs="graphWorkspace.jobs.value"
             :available="capabilities?.graph_available === true && graphState?.available === true"

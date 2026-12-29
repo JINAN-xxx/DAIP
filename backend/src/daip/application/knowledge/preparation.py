@@ -538,7 +538,9 @@ class KnowledgePreparation:
             await self.finalize(state.id, token)
 
     async def rerank_candidates_for_run(self, session: AsyncSession, state: RetrievalState, run_id: UUID) -> list[Hit]:
-        candidates = [Hit.model_validate(hit) for hit in state.dependencies.get('retrieval_candidates', [])]
+        vector_hits = [Hit.model_validate(hit) for hit in state.dependencies.get('retrieval_candidates', [])]
+        graph_hits = [Hit.model_validate(hit) for hit in state.dependencies.get('retrieval_graph_candidates', [])]
+        candidates = RetrievalExecution._merge_candidates(vector_hits, graph_hits)
         for index, batch in enumerate(rerank_batches(state, candidates)):
             key = 'query_rerank' if index == 0 else f'query_rerank:{index}'
             if await self.steps.step(session, state.id, key) == run_id:
@@ -656,6 +658,8 @@ class KnowledgePreparation:
                 row.resource_type, 'knowledge'
             ),
         )
+        jobs = row.dependencies.get('retrieval_graph_jobs')
+        await self._cancel_graph_jobs(self.store.state(row), jobs)
         result = await self._cancel_authorized(session, intent_id, '知识准备已取消')
         require_preview_script_access(principal, result.run)
         result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
@@ -672,6 +676,7 @@ class KnowledgePreparation:
         ):
             raise AppError('preparation_not_found', 'Preparation is unavailable', 404)
         await self.public_info(session, identity, agent_id, intent_id)
+        await self._cancel_graph_jobs(self.store.state(row), row.dependencies.get('retrieval_graph_jobs'))
         return await self._cancel_authorized(
             session, intent_id, 'Knowledge preparation cancelled', include_details=False
         )
@@ -702,6 +707,20 @@ class KnowledgePreparation:
             result.hits = await self.owner_visible_hits(session, row.owner_id, result.hits)
         return result
 
+    async def _cancel_graph_jobs(self, state: RetrievalState, jobs: object) -> None:
+        graph = self.execution.graph
+        if graph is None or not isinstance(jobs, dict) or not jobs:
+            return
+        try:
+            async with self.database.sessions() as session:
+                try:
+                    principal = await self.authorize(session, state)
+                except AppError:
+                    principal = await self.knowledge.identity.principal_for_user(session, state.owner_id)
+            await graph.cancel(principal, jobs)
+        except AppError:
+            return
+
     async def cancel_children_if_terminal(self, intent_id: UUID) -> None:
         async with self.database.sessions() as session:
             row = await self.store.get(session, intent_id)
@@ -709,6 +728,9 @@ class KnowledgePreparation:
                 return
             steps = await self.steps.children(session, intent_id)
             owner_id = row.owner_id
+            state = self.store.state(row)
+            jobs = row.dependencies.get('retrieval_graph_jobs')
+        await self._cancel_graph_jobs(state, jobs)
         for child_id in steps:
             async with self.database.sessions.begin() as session:
                 _, release = await self.runs.cancel(session, child_id, owner_id)
