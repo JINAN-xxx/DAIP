@@ -125,6 +125,11 @@ def test_nginx_http_security_headers_and_host_policy(nginx_probe: str) -> None:
         assert response.count('Referrer-Policy: no-referrer') == 1
 
 
+def test_default_api_docs_do_not_reach_the_app_or_frontend(nginx_probe: str) -> None:
+    for path in ('/openapi.json', '/docs', '/redoc'):
+        assert 'HTTP/1.1 404' in request(nginx_probe, path)
+
+
 def test_guide_redirects_preserve_public_origin_and_cached_pages_revalidate(nginx_probe: str) -> None:
     for path in ('/guide', '/guide/intro'):
         headers = request(nginx_probe, path + '?v=2').lower().splitlines()

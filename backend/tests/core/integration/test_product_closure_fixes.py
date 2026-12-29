@@ -94,7 +94,7 @@ async def test_retired_lifetime_quota_is_absent_and_cannot_change_historical_acc
         assert (await member.get('/api/usage', params={'user_id': str(owner)})).status_code == 403
     assert (await admin.patch(path, json=body)).status_code == 404
     assert (await admin.patch(path, json=body)).status_code == 404
-    schema = (await admin.get('/openapi.json')).json()
+    schema = app.openapi()
     assert '/api/usage/accounts/{user_id}/quota' not in schema['paths']
     assert 'TokenQuotaPatch' not in schema['components']['schemas']
     response = await admin.get('/api/usage')

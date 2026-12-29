@@ -48,7 +48,7 @@ Chat Completions 和 Responses 均使用 `models:invoke`。可用模型 ID 由�
 ## 智能体会话和 MCP 工具
 
 - 智能体会话列表和详情需要 `agents:invoke` 与 `agents:history_read`，删除需要 `agents:invoke` 与 `agents:history_delete`。签发时同时选择对应智能体。已有调用密钥可以继续调用已获准的智能体，管理会话需要另行签发含相应权限的密钥。 [智能体会话接口](assistant-conversations.md#api-会话管理)
-- 对外调用 MCP 工具时，在应用的「MCP 工具」中发布已同步的工具，签发时选择 `mcp:invoke` 和对应发布项。使用 `POST /v1/mcp` 初始化会话协议并列出工具，再按工具的 `name` 与 `inputSchema` 调用。方法失败可能返回 HTTP 200，调用方须检查 JSON-RPC 的 `error` 及工具结果的 `isError`。MCP 请求使用资源每分钟请求额度，`tools/call` 另应用 Key 的并发上限。推理与 MCP 分别计并发，轮换前后的 Key 共享同一类额度。超过频率或工具并发上限时返回 HTTP 429 和 `Retry-After`。 [MCP 接口规范](http://127.0.0.1:19080/docs/inference)
+- 对外调用 MCP 工具时，在应用的「MCP 工具」中发布已同步的工具，签发时选择 `mcp:invoke` 和对应发布项。使用 `POST /v1/mcp` 初始化会话协议并列出工具，再按工具的 `name` 与 `inputSchema` 调用。方法失败可能返回 HTTP 200，调用方须检查 JSON-RPC 的 `error` 及工具结果的 `isError`。MCP 请求使用资源每分钟请求额度，`tools/call` 另应用 Key 的并发上限。推理与 MCP 分别计并发，轮换前后的 Key 共享同一类额度。超过频率或工具并发上限时返回 HTTP 429 和 `Retry-After`。 [MCP 接口规范](http://127.0.0.1:19080/api/developer/docs/inference)
 
 ## 已有客户端迁移
 

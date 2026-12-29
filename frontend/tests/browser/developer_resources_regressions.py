@@ -19,7 +19,7 @@ class DeveloperResourceRegressions(DeveloperBoundary):
         self.sources = {'source_count': 0, 'source_bytes': 0}
         self.docs_fail = False
         await super().asyncSetUp()
-        await self.page.route(self.origin + '/openapi/**', self.schema)
+        await self.page.route(self.origin + '/api/developer/openapi/**', self.schema)
 
     async def schema(self, route):
         if self.docs_fail:

@@ -19,8 +19,8 @@ from tests.core.provider import ProviderServer
         '/api/v1/knowledge-bases/{base_id}/documents/{document_id}/rechunk',
     ],
 )
-async def test_reprocessing_documents_files_read_capability(client: httpx.AsyncClient, path: str) -> None:
-    response = await client.get('/openapi/resources-v1.json')
+async def test_reprocessing_documents_files_read_capability(admin: httpx.AsyncClient, path: str) -> None:
+    response = await admin.get('/api/developer/openapi/resources-v1.json')
     assert response.status_code == 200
     operation = response.json()['paths'][path]['post']
     assert operation['x-required-scopes'] == ['knowledge:write']

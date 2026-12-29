@@ -20,7 +20,7 @@
 - [模型 API 接入](api/model-inference.md) · Chat Completions、Responses、工具调用和结构化输出。
 - [资源 API](api/resources-v1.md)：文件、知识库、技能和异步操作。
 - [访问密钥](api/developer-keys.md)及[应用治理](api/application-governance.md)。
-- 实例内 /docs/inference、/docs/resources 提供推理和资源 Swagger。
+- 登录后，具有开发应用查看权限的用户可通过“API 说明”查看推理与资源接口文档并在线调试。
 
 ## 部署与维护
 

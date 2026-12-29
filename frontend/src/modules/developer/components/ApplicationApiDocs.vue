@@ -277,7 +277,8 @@ import { feedback as message } from '../../../shared/feedback.ts'
 import WorkspaceToolbar from '../../../shared/components/WorkspaceToolbar.vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import { errorMessage, isAborted, RequestScope } from '../../../shared/http.ts'
-import { copyText, loadApiDocuments, parseApiDocAnchor } from '../apiDocs.ts'
+import { copyText, parseApiDocAnchor } from '../apiDocs.ts'
+import { loadApiDocuments } from '../api/index.ts'
 import type { ApiDocument } from '../apiDocs.ts'
 import { apiDocAncestorIds, buildApiDocNavigation } from '../apiDocsNavigation.ts'
 import ApiDocsNavigation from './ApiDocsNavigation.vue'
@@ -300,7 +301,7 @@ const content = ref<HTMLElement | null>(null)
 const apiBase = computed(
   () => `${window.location.origin}${group.value === 'resources' ? '/api/v1' : '/v1'}`
 )
-const docsUrl = computed(() => `/docs/${group.value}`)
+const docsUrl = computed(() => `/api/developer/docs/${group.value}`)
 const navigation = computed(() => buildApiDocNavigation(documents.value, group.value))
 const anchors = computed(() => [
   'api-overview',

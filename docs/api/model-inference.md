@@ -83,4 +83,4 @@ Responses 当前采用客户端管理历史的方式。使用 `store: false` 和
 | `413 request_too_large` | 检查完整 JSON 请求的字节数，包括 Base64 数据。 |
 | `429` | 按响应头的 `Retry-After` 等待后再发起请求。 |
 
-运行实例的「开发接入 → API 说明 → 推理 API → 模型调用」及 `/docs/inference` 提供实际字段定义和 curl 示例。
+运行实例的「开发接入 → API 说明 → 推理 API → 模型调用」及 `/api/developer/docs/inference` 提供实际字段定义和 curl 示例。

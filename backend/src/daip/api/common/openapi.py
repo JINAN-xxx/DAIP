@@ -2,17 +2,19 @@
 
 from copy import deepcopy
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse
 from fastapi.routing import APIRoute, iter_route_contexts
 from pydantic import BaseModel
 
+from daip.api.common.dependencies import PrincipalDependency
 from daip.api.common.examples import add_examples
 from daip.api.common.openapi_descriptions import describe_public_documentation
+from daip.api.common.platform_access import console_access
 from daip.api.common.transport import FILE_LIMIT, MULTIPART_LIMIT
 
 
@@ -260,50 +262,54 @@ def describe_protocols(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
-def install_openapi(app: FastAPI) -> None:
-    def generate(prefix: str | None = None) -> dict[str, Any]:
-        routes = [
-            context
-            for context in iter_route_contexts(app.routes)
-            if isinstance(context.original_route, APIRoute)
-            and (prefix is None or (context.path_format or '').startswith(prefix))
-        ]
-        result = get_openapi(
-            title='DAIP 资源 API v1' if prefix == '/api/v1/' else 'DAIP',
-            version='1.0.0',
-            openapi_version='3.1.0',
-            description=(
-                '异步接纳不代表执行完成，须核对 operation 或运行终态。资源任务使用所属 Bearer Key 查询返回的 operation 地址。'
-                '执行错误 execution_conflict / execution_unavailable 表示数据库问题，execution_failed 表示模型调用前的内部准备异常，'
-                'inference_failed 表示模型调用开始后未正常完成；权限、资源和供应商错误也可能使用具体错误码。'
-                '请结合错误消息与运行／用量状态判断是否重试。用量为 unknown 时保留预占等待核对，避免直接重发模型请求。'
-            ),
-            routes=routes,
-        )
-        result = describe_protocols(result)
-        add_examples(result, routes)
-        describe_public_documentation(result)
-        return result
+def generate_schema(app: FastAPI, prefix: str | None = None) -> dict[str, Any]:
+    routes = [
+        context
+        for context in iter_route_contexts(app.routes)
+        if isinstance(context.original_route, APIRoute)
+        and (prefix is None or (context.path_format or '').startswith(prefix))
+    ]
+    result = get_openapi(
+        title='DAIP 资源 API v1' if prefix == '/api/v1/' else 'DAIP',
+        version='1.0.0',
+        openapi_version='3.1.0',
+        description=(
+            '异步接纳不代表执行完成，须核对 operation 或运行终态。资源任务使用所属 Bearer Key 查询返回的 operation 地址。'
+            '执行错误 execution_conflict / execution_unavailable 表示数据库问题，execution_failed 表示模型调用前的内部准备异常，'
+            'inference_failed 表示模型调用开始后未正常完成；权限、资源和供应商错误也可能使用具体错误码。'
+            '请结合错误消息与运行／用量状态判断是否重试。用量为 unknown 时保留预占等待核对，避免直接重发模型请求。'
+        ),
+        routes=routes,
+    )
+    result = describe_protocols(result)
+    add_examples(result, routes)
+    describe_public_documentation(result)
+    return result
 
+
+def install_openapi(app: FastAPI) -> None:
     def global_schema() -> dict[str, Any]:
         if app.openapi_schema is None:
-            app.openapi_schema = generate()
+            app.openapi_schema = generate_schema(app)
         return app.openapi_schema
 
     app.openapi = global_schema  # type: ignore[method-assign]
 
-    @app.get('/openapi/resources-v1.json', include_in_schema=False)
-    async def resource_schema() -> dict[str, Any]:
-        return generate('/api/v1/')
+    @app.get('/api/developer/openapi/{group}-v1.json', include_in_schema=False)
+    @console_access('developer:read')
+    async def developer_schema(
+        group: Literal['resources', 'inference'], response: Response, _principal: PrincipalDependency
+    ) -> dict[str, Any]:
+        response.headers['Cache-Control'] = 'private, no-store'
+        return generate_schema(app, '/api/v1/' if group == 'resources' else '/v1/')
 
-    @app.get('/openapi/inference-v1.json', include_in_schema=False)
-    async def inference_schema() -> dict[str, Any]:
-        return generate('/v1/')
-
-    @app.get('/docs/resources', include_in_schema=False)
-    async def resource_docs() -> HTMLResponse:
-        return get_swagger_ui_html(openapi_url='/openapi/resources-v1.json', title='DAIP 资源 API v1')
-
-    @app.get('/docs/inference', include_in_schema=False)
-    async def inference_docs() -> HTMLResponse:
-        return get_swagger_ui_html(openapi_url='/openapi/inference-v1.json', title='DAIP 推理 API')
+    @app.get('/api/developer/docs/{group}', include_in_schema=False)
+    @console_access('developer:read')
+    async def developer_docs(group: Literal['resources', 'inference'], _principal: PrincipalDependency) -> HTMLResponse:
+        response = get_swagger_ui_html(
+            openapi_url=f'/api/developer/openapi/{group}-v1.json',
+            title='DAIP 资源 API v1' if group == 'resources' else 'DAIP 推理 API',
+            swagger_ui_parameters={'validatorUrl': None},
+        )
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response

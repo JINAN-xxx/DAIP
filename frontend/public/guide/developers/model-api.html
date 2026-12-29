@@ -103,7 +103,7 @@ EOF</span></div>
       <p>成功时返回 HTTP 200，正文在 <code>choices[0].message.content</code>。检查 <code>usage</code>，再打开「开发接入 → 对应应用 → 调用记录」，按时间和模型核对本次请求。未返回有效计量时保留待核对状态。</p>
       <p>列表为空时检查模型是否启用、密钥是否选中该模型。遇到 401 或 403，请核对应用密钥和授权。遇到 404，请检查地址是否重复拼接了 <code>/v1</code>，以及模型 ID 是否正确。</p>
       <h2 id="reference">继续接入</h2>
-      <p>在同一终端可沿用上述环境变量，查看<a href="model-inference.html?v=2#调用示例">流式调用与 Python SDK 示例</a>。结束测试后执行 <code>unset DAIP_API_KEY</code>。当前部署支持的字段和示例见「开发接入 → API 说明 → 推理 API」或平台的 <code>/docs/inference</code>。</p>
+      <p>在同一终端可沿用上述环境变量，查看<a href="model-inference.html?v=2#调用示例">流式调用与 Python SDK 示例</a>。结束测试后执行 <code>unset DAIP_API_KEY</code>。当前部署支持的字段和示例见「开发接入 → API 说明 → 推理 API」或平台的 <code>/api/developer/docs/inference</code>。</p>
       <p id="sources">如需定位失败请求，查看<a href="application-governance.html?v=2">监控、限流与密钥轮换</a>。</p>
       <nav class="page-nav" aria-label="本章翻页">
         <a rel="prev" href="../developers/index.html?v=2">← 创建应用与授权</a>

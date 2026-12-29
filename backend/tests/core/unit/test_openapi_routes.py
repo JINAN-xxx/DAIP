@@ -1,12 +1,11 @@
 import json
 
-import httpx
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 
-from daip.api.common.openapi import install_openapi
+from daip.api.common.openapi import generate_schema
 from daip.api.inference.responses import AgentCompletionResponse
 from daip.api.main import create_app
 from daip.bootstrap.settings import Settings
@@ -65,11 +64,8 @@ def test_regenerating_schema_preserves_registered_routes_and_operation_ids(platf
     assert len(ids) == len(set(ids))
 
 
-@pytest.mark.parametrize(
-    ('prefix', 'document'),
-    [('/api/v1', '/openapi/resources-v1.json'), ('/v1', '/openapi/inference-v1.json')],
-)
-async def test_grouped_schema_and_curl_samples_keep_nested_router_prefix(prefix: str, document: str) -> None:
+@pytest.mark.parametrize('prefix', ['/api/v1', '/v1'])
+def test_grouped_schema_and_curl_samples_keep_nested_router_prefix(prefix: str) -> None:
     child = APIRouter()
 
     @child.get('/models')
@@ -80,11 +76,7 @@ async def test_grouped_schema_and_curl_samples_keep_nested_router_prefix(prefix:
     parent.include_router(child)
     app = FastAPI()
     app.include_router(parent)
-    install_openapi(app)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
-        response = await client.get(document)
-    assert response.status_code == 200
-    schema = response.json()
+    schema = generate_schema(app, prefix + '/')
     expected_path = prefix + '/models'
     assert documented_operations(schema) == {('get', expected_path)}
     assert '{{ORIGIN}}' + expected_path in schema['paths'][expected_path]['get']['x-codeSamples'][0]['source']

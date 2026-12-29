@@ -198,19 +198,6 @@ export function parseOpenApiDocuments(value: unknown): ApiDocument[] {
     }
   return result
 }
-export async function loadApiDocuments(
-  group: 'resources' | 'inference',
-  signal: AbortSignal
-): Promise<ApiDocument[]> {
-  const response = await fetch(`/openapi/${group}-v1.json`, {
-    signal,
-    credentials: 'omit',
-    headers: { Accept: 'application/json' }
-  })
-  if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
-    throw new Error('接口规范暂时无法加载，请重试')
-  return parseOpenApiDocuments(await response.json())
-}
 export function parseApiDocAnchor(hash: string, anchors: string[]): string {
   let anchor = hash.replace(/^#/, '')
   try {

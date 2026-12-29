@@ -149,7 +149,9 @@ curl --fail http://127.0.0.1:19080/health/ready
 )
 ~~~
 
-平台支持 OpenAI 兼容的 Chat Completions 和 Responses。多轮直调由客户端携带历史。向量接口支持 Base64 和浮点数组返回，重排接口按相关性返回候选结果。[模型 API 接入指南](docs/api/model-inference.md) · [推理 API 文档](http://127.0.0.1:19080/docs/inference)
+登录平台后，具有开发应用查看权限的用户可在「API 说明」中查看分组文档和在线调试。平台关闭了 FastAPI 默认的全量文档入口。
+
+平台支持 OpenAI 兼容的 Chat Completions 和 Responses。多轮直调由客户端携带历史。向量接口支持 Base64 和浮点数组返回，重排接口按相关性返回候选结果。[模型 API 接入指南](docs/api/model-inference.md) · [推理 API 文档](http://127.0.0.1:19080/api/developer/docs/inference)
 
 ### 调用智能体
 
@@ -166,7 +168,7 @@ curl --fail http://127.0.0.1:19080/health/ready
 
 ### 接入资源
 
-操作已有文件、知识库或个人技能时，先在应用的「资源授权」中关联对象，再为密钥选择具体操作。创建新资源需授予对应的创建权限。[资源 API 接入说明](docs/api/resources-v1.md) · [资源 API 文档](http://127.0.0.1:19080/docs/resources)
+操作已有文件、知识库或个人技能时，先在应用的「资源授权」中关联对象，再为密钥选择具体操作。创建新资源需授予对应的创建权限。[资源 API 接入说明](docs/api/resources-v1.md) · [资源 API 文档](http://127.0.0.1:19080/api/developer/docs/resources)
 
 文件入库时，先上传文件，再指定目标知识库。收到 HTTP 202 后，按 `Location` 查询任务状态，成功后再检索。资源变更按接口要求发送 `If-Match`。需要可靠重试的提交应复用原 `Idempotency-Key` 和业务参数。
 

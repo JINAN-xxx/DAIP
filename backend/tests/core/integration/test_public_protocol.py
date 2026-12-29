@@ -310,8 +310,8 @@ async def test_public_unknown_routes_and_malformed_transport_use_openai_errors(a
 
 
 @pytest.mark.asyncio
-async def test_public_openapi_describes_actual_payload_and_bearer(client: httpx.AsyncClient) -> None:
-    document = (await client.get('/openapi.json')).json()
+async def test_public_openapi_describes_actual_payload_and_bearer(admin: httpx.AsyncClient) -> None:
+    document = (await admin.get('/api/developer/openapi/inference-v1.json')).json()
     operation = document['paths']['/v1/chat/completions']['post']
     assert operation['requestBody']['content']['application/json']['schema']['$ref'].endswith('/ChatBody')
     assert operation['security'] == [{'HTTPBearer': []}]

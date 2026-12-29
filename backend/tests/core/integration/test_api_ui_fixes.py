@@ -56,7 +56,7 @@ async def test_download_example_returns_the_complete_file(admin: httpx.AsyncClie
     original = b'Complete audit file\n' * 400
     uploaded = await post(admin, key, files={'file': ('whole.txt', original, 'text/plain')})
     assert uploaded.status_code == 201, uploaded.text
-    schema = (await admin.get('/openapi/resources-v1.json')).json()
+    schema = (await admin.get('/api/developer/openapi/resources-v1.json')).json()
     operation = schema['paths']['/api/v1/files/{file_id}/content']['get']
     example = operation['x-codeSamples'][0]['source']
     assert 'Range:' not in example and '--output' in example
@@ -70,7 +70,7 @@ async def test_download_example_returns_the_complete_file(admin: httpx.AsyncClie
 
 
 async def test_inference_success_schemas_keep_json_sse_and_preparation_contracts(admin: httpx.AsyncClient) -> None:
-    schema = (await admin.get('/openapi/inference-v1.json')).json()
+    schema = (await admin.get('/api/developer/openapi/inference-v1.json')).json()
     for path in ['/v1/chat/completions', '/v1/embeddings', '/v1/rerank', '/v1/agents/{agent_id}/chat/completions']:
         operation = schema['paths'][path]['post']
         response = operation['responses']['200']['content']['application/json']['schema']

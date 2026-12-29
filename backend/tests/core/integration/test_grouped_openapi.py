@@ -10,9 +10,45 @@ import httpx
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 
+from tests.core.permission_support import account, grants
+
+
+async def test_console_contract_has_no_http_document_and_grouped_docs_require_developer_read(
+    app: FastAPI, admin: httpx.AsyncClient
+) -> None:
+    assert app.docs_url is None and app.redoc_url is None and app.openapi_url is None
+    schemas = ['/api/developer/openapi/resources-v1.json', '/api/developer/openapi/inference-v1.json']
+    pages = ['/api/developer/docs/resources', '/api/developer/docs/inference']
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as anonymous:
+        for path in (
+            '/docs',
+            '/redoc',
+            '/openapi.json',
+            '/docs/oauth2-redirect',
+            '/docs/resources',
+            '/docs/inference',
+            '/openapi/resources-v1.json',
+            '/openapi/inference-v1.json',
+        ):
+            assert (await anonymous.get(path)).status_code == 404
+        for path in schemas + pages:
+            assert (await anonymous.get(path)).status_code == 401
+    async with account(admin, app, *grants('platform:work')) as (member, _, _):
+        for path in schemas + pages:
+            assert (await member.get(path)).status_code == 403
+    async with account(admin, app, *grants('platform:developer')) as (developer, _, _):
+        for page, schema, prefix in zip(pages, schemas, ('/api/v1/', '/v1/'), strict=True):
+            html = await developer.get(page)
+            assert html.status_code == 200 and schema in html.text
+            response = await developer.get(schema)
+            assert response.status_code == 200
+            assert 'no-store' in html.headers['cache-control'] and 'no-store' in response.headers['cache-control']
+            paths = response.json()['paths']
+            assert paths and all(path.startswith(prefix) for path in paths)
+
 
 async def test_grouped_resources_contract_matches_registered_routes(admin: httpx.AsyncClient, app: FastAPI) -> None:
-    result = await admin.get('/openapi/resources-v1.json')
+    result = await admin.get('/api/developer/openapi/resources-v1.json')
     assert result.status_code == 200, result.text
     assert result.headers['content-type'].startswith('application/json')
     schema = result.json()
@@ -80,8 +116,8 @@ async def test_grouped_resources_contract_matches_registered_routes(admin: httpx
     assert (
         'Location' in schema['paths']['/api/v1/knowledge-bases/{base_id}/query']['post']['responses']['202']['headers']
     )
-    assert (await admin.get('/docs/resources')).status_code == 200
-    global_schema = (await admin.get('/openapi.json')).json()
+    assert (await admin.get('/api/developer/docs/resources')).status_code == 200
+    global_schema = app.openapi()
     assert global_schema['paths']['/api/developer/applications']['get']['security'] == [{'ConsoleCookie': []}]
     assert not global_schema['paths']['/health/live']['get'].get('security')
     assert not global_schema['paths']['/api/auth/login']['post'].get('security')
@@ -89,7 +125,7 @@ async def test_grouped_resources_contract_matches_registered_routes(admin: httpx
     evidence = os.environ.get('ZHIHENG_TEST_EVIDENCE_DIR')
     if evidence:
         await asyncio.to_thread(save_schema, Path(evidence), 'resources-v1.json', schema)
-        inference = await admin.get('/openapi/inference-v1.json')
+        inference = await admin.get('/api/developer/openapi/inference-v1.json')
         assert inference.status_code == 200, inference.text
         await asyncio.to_thread(save_schema, Path(evidence), 'inference-v1.json', inference.json())
 
@@ -104,7 +140,7 @@ async def test_inference_group_documents_actual_early_body_errors(admin: httpx.A
         '/v1/chat/completions', content=b'x' * (8 * 1024 * 1024 + 1), headers={'Content-Type': 'application/json'}
     )
     assert response.status_code == 413
-    schema = (await admin.get('/openapi/inference-v1.json')).json()
+    schema = (await admin.get('/api/developer/openapi/inference-v1.json')).json()
     errors = schema['paths']['/v1/chat/completions']['post']['responses']
     assert (
         errors['413']['content']['application/json']['schema']['$ref'] == '#/components/schemas/InferenceErrorEnvelope'
@@ -113,7 +149,7 @@ async def test_inference_group_documents_actual_early_body_errors(admin: httpx.A
 
 
 async def test_immutable_skill_content_documents_original_binary_and_markdown(admin: httpx.AsyncClient) -> None:
-    schema = (await admin.get('/openapi/resources-v1.json')).json()
+    schema = (await admin.get('/api/developer/openapi/resources-v1.json')).json()
     response = schema['paths']['/api/v1/skills/{skill_id}/versions/{revision_id}/content']['get']['responses']['200']
     assert response['content']['application/zip']['schema']['format'] == 'binary'
     assert response['content']['text/markdown']['schema']['type'] == 'string'
@@ -134,7 +170,7 @@ async def test_console_download_cookie_contract_preserves_denied_audit(
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as anonymous:
         denied = await anonymous.get(endpoint + '/download')
         assert denied.status_code == 401, denied.text
-        schema = (await anonymous.get('/openapi.json')).json()
+    schema = app.openapi()
     records = (await admin.get(endpoint + '/audit')).json()
     denied_records = [row for row in records if row['action'] == 'download' and row['details']['outcome'] == 'denied']
     assert len(denied_records) == 1
@@ -169,7 +205,7 @@ async def test_resource_file_range_version_etag_contract_is_distinct_from_skill_
     assert (
         full.headers['etag'] == partial.headers['etag'] == metadata.headers['etag'] == f'"file-{resource["version"]}"'
     )
-    schema = (await admin.get('/openapi/resources-v1.json')).json()
+    schema = (await admin.get('/api/developer/openapi/resources-v1.json')).json()
     responses = schema['paths']['/api/v1/files/{file_id}/content']['get']['responses']
     for status in ('200', '206'):
         tag = responses[status]['headers']['ETag']

@@ -106,8 +106,10 @@ async def test_key_delete_checks_current_application_authority_and_parent(
         assert (await remove(owner, owned['id'], key['id'])).status_code == 204
 
 
-async def test_delete_contract_uses_console_cookie_and_rejects_authority_fields(admin: httpx.AsyncClient) -> None:
-    schema = (await admin.get('/openapi.json')).json()
+async def test_delete_contract_uses_console_cookie_and_rejects_authority_fields(
+    admin: httpx.AsyncClient, app: FastAPI
+) -> None:
+    schema = app.openapi()
     path = '/api/developer/applications/{application_id}/keys/{key_id}'
     operation = schema['paths'][path]['delete']
     assert operation['security'] == [{'ConsoleCookie': []}]

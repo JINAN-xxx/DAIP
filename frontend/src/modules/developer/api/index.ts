@@ -1,5 +1,6 @@
 import { parsePoints } from '../../billing/public.ts'
-import { decodeVoid, http, isDefiniteRejection } from '../../../shared/http.ts'
+import { ApiError, decodeVoid, http, isDefiniteRejection } from '../../../shared/http.ts'
+import { parseOpenApiDocuments, type ApiDocument } from '../apiDocs.ts'
 import { createRequestId } from '../../../shared/requestId.ts'
 import {
   boolean,
@@ -9,6 +10,22 @@ import {
   object,
   string
 } from '../../../shared/validation.ts'
+
+export async function loadApiDocuments(
+  group: 'resources' | 'inference',
+  signal: AbortSignal
+): Promise<ApiDocument[]> {
+  try {
+    return await http.request(`/developer/openapi/${group}-v1.json`, {
+      signal,
+      decode: parseOpenApiDocuments
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.status >= 500)
+      throw new Error('接口规范暂时无法加载，请重试')
+    throw error
+  }
+}
 
 export interface Application {
   ownerId: string

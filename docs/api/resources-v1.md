@@ -2,9 +2,9 @@
 
 资源协议基址为当前服务入口的 `/api/v1`。本机源码入口为 `http://127.0.0.1:19080`，示例使用同一入口；直接运行 API 时默认端口为 `19090`。控制台前端仍使用 Cookie 调用 `/api`，模型、智能体与 MCP 工具使用 `/v1`。一个 FastAPI 应用和一个 Container 统一装配三组协议。
 
-本文件说明平台资源 API v1 的唯一现行标准。接口清单、DTO 与调用示例统一从 [OpenAPI 3.1](http://127.0.0.1:19080/openapi/resources-v1.json) 生成，可通过 [资源 Swagger](http://127.0.0.1:19080/docs/resources) 查看；[推理 Swagger](http://127.0.0.1:19080/docs/inference) 与 [推理规范](http://127.0.0.1:19080/openapi/inference-v1.json) 单独分组。开发接入的“API 说明”使用同一规范，每个操作提供一份完整 curl，示例 JSON 通过相同请求 DTO 校验。前端不根据路径拼接缺失示例，缺少标准元数据时明确报错。对话、向量、重排及助手对话的成功 JSON 响应具有明确 DTO；流式 SSE 与助手知识准备的 202 响应分别描述。文档链接通过 `apiGroup` 保存分组，刷新后恢复目标接口位置。
+本文件说明平台资源 API v1 的唯一现行标准。接口清单、DTO 与调用示例统一从 [OpenAPI 3.1](http://127.0.0.1:19080/api/developer/openapi/resources-v1.json) 生成，可通过 [资源 Swagger](http://127.0.0.1:19080/api/developer/docs/resources) 查看；[推理 Swagger](http://127.0.0.1:19080/api/developer/docs/inference) 与 [推理规范](http://127.0.0.1:19080/api/developer/openapi/inference-v1.json) 单独分组。开发接入的“API 说明”使用同一规范，每个操作提供一份完整 curl，示例 JSON 通过相同请求 DTO 校验。前端不根据路径拼接缺失示例，缺少标准元数据时明确报错。对话、向量、重排及助手对话的成功 JSON 响应具有明确 DTO；流式 SSE 与助手知识准备的 202 响应分别描述。文档链接通过 `apiGroup` 保存分组，刷新后恢复目标接口位置。
 
-以上链接指向本机实例；远程部署时将入口地址替换为实际服务器域名或 IP。
+查看分组规范和在线调试页面需要先登录平台并具有开发应用查看权限。应用密钥只用于业务接口。以上链接指向本机实例，远程部署时将入口地址替换为实际服务器域名或 IP。
 
 ## 唯一标准与职责
 
@@ -77,6 +77,6 @@ curl --fail-with-body "$ORIGIN/api/v1/files" \
 
 ## 部署与升级
 
-源码代理需转发 /api、/v1、/openapi/ 和相应文档入口；dev.sh 从模板生成代理配置。镜像或源码升级均应先备份，再执行完整数据库迁移并检查服务健康。步骤见[部署指南](../deployment.md)。
+源码代理需转发 /api 和 /v1。dev.sh 从模板生成代理配置。镜像或源码升级均应先备份，再执行完整数据库迁移并检查服务健康。步骤见[部署指南](../deployment.md)。
 
 知识检索要求有效重排模型，见[检索策略](knowledge-retrieval-policy.md)；知识共享使用[邀请链接](knowledge-sharing.md)。已有数据的迁移行为以迁移脚本和当前源码为准，不根据旧验收记录跳过版本。

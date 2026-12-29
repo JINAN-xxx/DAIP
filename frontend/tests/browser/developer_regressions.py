@@ -64,6 +64,9 @@ class DeveloperBoundary(ChatHistoryInteractions, unittest.IsolatedAsyncioTestCas
         path = urlparse(route.request.url).path
         method = route.request.method
         status = 200
+        if path in ('/api/developer/openapi/resources-v1.json', '/api/developer/openapi/inference-v1.json'):
+            # The fixture server only serves the exported schemas, never a live API.
+            return await route.continue_(url=self.origin + path.removeprefix('/api/developer'))
         if path == '/api/auth/me':
             body = {'id': 'user-1', 'username': 'admin', 'is_admin': True}
         elif path == '/api/developer/applications/scope-catalog':
@@ -530,7 +533,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
             title = f'对话生成（{protocol}）'
             await nav.get_by_role('link', name=f'POST {title}', exact=True).click()
             await expect(self.page.get_by_role('heading', name=title, exact=True)).to_be_in_viewport()
-        swagger = self.page.locator('a[href="/docs/inference"]')
+        swagger = self.page.locator('a[href="/api/developer/docs/inference"]')
         await expect(swagger).to_have_text('在线调试')
         await expect(self.page.get_by_text('upstream-private', exact=True)).to_have_count(0)
 
@@ -554,7 +557,7 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await self.page.goto(self.origin + '/developer?view=docs')
         # The browser uses the same DNS mapping and origin as the documentation UI.
         response = await self.page.evaluate('''async () => {
-            const response = await fetch('/openapi/resources-v1.json')
+            const response = await fetch('/api/developer/openapi/resources-v1.json')
             return {status: response.status, schema: await response.json()}
         }''')
         self.assertEqual(response['status'], 200)
