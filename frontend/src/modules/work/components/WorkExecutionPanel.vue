@@ -20,23 +20,37 @@ import {
 } from '@ant-design/icons-vue'
 import type { WorkExecutionState, WorkPlanItem, WorkStep } from '../api/index.ts'
 import { workExecutionLabel } from '../presentation.ts'
+import { recoveredSummary, type ExecutionTurn } from '../executionHistory.ts'
+import { useExecutionHistory } from '../useExecutionHistory.ts'
 
 const props = defineProps<{
   plan: WorkPlanItem[]
-  steps: WorkStep[]
+  taskId: string
+  turn: ExecutionTurn
   state: WorkExecutionState
   busy: boolean
 }>()
 const expanded = ref(false)
 const onlyIssues = ref(false)
 const list = ref<HTMLOListElement | null>(null)
-const toolsUsed = computed(() => props.steps.filter((step) => step.kind === 'tool').length)
-const issueCount = computed(() => props.steps.filter(isIssue).length)
+const { steps, missing, failed, loading, loadEarlier } = useExecutionHistory(props, expanded)
+const recovered = computed(
+  () =>
+    new Set(steps.value.filter((_, i) => recoveredSummary(steps.value, i)).map((step) => step.id))
+)
+const issueCount = computed(() => steps.value.filter(isIssue).length)
+const elapsed = computed(() => {
+  const first = steps.value[0],
+    last = steps.value.at(-1)
+  if (!first || !last || missing.value || props.busy || waiting.value) return ''
+  const seconds = (Date.parse(last.updatedAt) - Date.parse(first.createdAt)) / 1000
+  return seconds >= 1 ? Math.round(seconds) + 's' : ''
+})
 const recordsId = useId()
-const hasRecords = computed(() => props.steps.length > 0 || props.plan.length > 0)
+const hasRecords = computed(() => props.turn.stepCount > 0 || props.plan.length > 0)
 const completed = computed(() => props.plan.filter((item) => item.status === 'completed').length)
 const currentStep = computed(() =>
-  [...props.steps].reverse().find((step) => step.status === 'running' || step.status === 'pending')
+  [...steps.value].reverse().find((step) => step.status === 'running' || step.status === 'pending')
 )
 const labels: Record<string, string> = {
   pending: '等待执行',
@@ -74,7 +88,7 @@ const names: Record<string, string> = {
   web_search: '搜索公开网页'
 }
 function isIssue(step: WorkStep) {
-  return step.status === 'failed' || step.status === 'unknown'
+  return (step.status === 'failed' || step.status === 'unknown') && !recovered.value.has(step.id)
 }
 function icon(step: WorkStep) {
   if (step.kind === 'question') return CommentOutlined
@@ -91,13 +105,13 @@ function icon(step: WorkStep) {
 }
 function stepTitle(step: WorkStep, index: number) {
   if (step.kind === 'model' && step.name === 'agent') {
-    const previous = props.steps[index - 1]
+    const previous = steps.value[index - 1]
     if (previous && isIssue(previous)) return '分析异常原因'
     if (previous?.kind === 'question') return '结合你的回复继续分析'
     if (previous?.name === 'web_search') return '整理搜索结果'
     if (previous?.name === 'read_document' || previous?.name === 'read_sheet') return '分析资料内容'
     if (previous?.name === 'run_python' || previous?.name === 'execute') return '核对执行结果'
-    if (previous && index === props.steps.length - 1 && props.state === 'completed')
+    if (previous && index === steps.value.length - 1 && props.state === 'completed')
       return '组织答复'
   }
   if (step.kind === 'tool' && step.summary && !isIssue(step) && step.status !== 'cancelled')
@@ -110,13 +124,14 @@ const waiting = computed(() =>
 const progress = computed(() => {
   if (waiting.value) return workExecutionLabel[props.state]
   if (currentStep.value) {
-    const action = stepTitle(currentStep.value, props.steps.indexOf(currentStep.value))
+    const action = stepTitle(currentStep.value, steps.value.indexOf(currentStep.value))
     return /^(正在|等待|即将)/.test(action) ? action : '正在' + action
   }
   if (props.busy) return props.state === 'queued' ? '正在排队' : '正在处理任务'
   return ['completed', 'idle'].includes(props.state) ? '执行记录' : workExecutionLabel[props.state]
 })
 function status(step: WorkStep) {
+  if (recovered.value.has(step.id)) return '已自动恢复'
   if (step.status === 'pending' && step.kind === 'question') return '待回复'
   if (step.status === 'pending' && step.kind === 'approval') return '待确认'
   return labels[step.status] ?? '已记录'
@@ -130,6 +145,7 @@ function duration(step: WorkStep) {
   return wait ? '等待 ' + elapsed : elapsed
 }
 function note(step: WorkStep, title: string, result: string) {
+  if (recovered.value.has(step.id)) return '首次摘要未完整生成，系统已自动重试成功。'
   if (!step.summary || step.summary === title || result.includes(step.summary)) return ''
   if (
     step.kind === 'model' &&
@@ -208,7 +224,7 @@ function code(step: WorkStep): string {
   return typeof value === 'string' ? value.slice(0, 40000) : ''
 }
 const rows = computed(() =>
-  props.steps
+  steps.value
     .map((step, index) => {
       const output = detail(step)
       const title = stepTitle(step, index)
@@ -232,7 +248,7 @@ watch(issueCount, (count) => {
   if (!count) onlyIssues.value = false
 })
 watch(
-  [expanded, onlyIssues, () => props.steps.length, () => currentStep.value?.id],
+  [expanded, onlyIssues, () => steps.value.length, () => currentStep.value?.id],
   async ([open, filtered], [wasOpen, wasFiltered]) => {
     if (!open) {
       onlyIssues.value = false
@@ -272,14 +288,21 @@ watch(
           <HistoryOutlined v-else />
         </span>
         <span class="work-progress__heading">{{ expanded ? '执行记录' : progress }}</span>
-        <span v-if="steps.length" class="work-progress__count">{{ steps.length }} 步</span>
-        <span v-if="toolsUsed && !busy" class="work-progress__tools"
-          >{{ toolsUsed }} 次工具调用</span
+        <span v-if="turn.stepCount" class="work-progress__count">{{ turn.stepCount }} 步</span>
+        <span v-if="turn.toolCount && !busy" class="work-progress__tools"
+          >{{ turn.toolCount }} 次工具调用</span
         >
         <span v-if="plan.length && !expanded" class="work-progress__count work-progress__plan-count"
           >计划 {{ completed }}/{{ plan.length }}</span
         >
         <span v-if="issueCount" class="work-progress__issues">{{ issueCount }} 项异常</span>
+        <span v-else-if="recovered.size" class="work-progress__recovered">已自动恢复</span>
+        <span
+          v-if="elapsed && !expanded"
+          class="work-progress__total"
+          title="从首步到末步，含等待确认时间"
+          >{{ elapsed }}</span
+        >
         <RightOutlined v-if="hasRecords" class="work-progress__arrow" aria-hidden="true" />
       </button>
       <button
@@ -316,6 +339,15 @@ watch(
             </li>
           </ol>
         </details>
+        <button
+          v-if="missing"
+          type="button"
+          class="work-progress__earlier"
+          :disabled="loading"
+          @click="loadEarlier"
+        >
+          {{ loading ? '正在加载执行记录…' : failed ? '加载失败，点击重试' : '加载更早的步骤' }}
+        </button>
         <ol v-if="steps.length" ref="list" class="work-progress__steps" aria-label="执行步骤">
           <li
             v-for="row in rows"
@@ -368,6 +400,20 @@ watch(
   line-height: 1.6;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+.work-progress__total,
+.work-progress__recovered {
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+.work-progress__recovered {
+  color: var(--main-700);
+}
+.work-progress .work-progress__earlier {
+  width: 100%;
+  justify-content: center;
+  padding: 8px;
+  color: var(--main-700);
 }
 .work-progress.is-open {
   width: min(100%, 720px);
@@ -651,7 +697,8 @@ watch(
   .is-open .work-progress__toggle {
     padding-inline: 8px;
   }
-  .work-progress__tools {
+  .work-progress__tools,
+  .work-progress__total {
     display: none;
   }
   .work-progress__steps {

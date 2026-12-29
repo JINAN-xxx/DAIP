@@ -70,9 +70,12 @@
 | --- | --- |
 | `POST /api/work/tasks/{task_id}/runs` | 使用权限；提交 `client_request_id`、`expected_version`、`message`，可附 `file_ids` |
 | `GET /api/work/tasks/{task_id}/runs/{run_id}` | 查看权限；读取原生 `RunSnapshot` |
+| `GET /api/work/tasks/{task_id}/runs/{run_id}/steps` | 查看本人的任务历史。每次最多返回 50 步，按执行顺序排列。传入 `before`（本次运行中已加载的最早步骤 ID）可读取更早的步骤，不重复返回该步骤。 |
 | `GET /api/work/tasks/{task_id}/runs/{run_id}/progress` | 查看权限；返回当前任务的执行状态、步骤、成果和计划。运行已离开当前任务时返回 `null` |
 | `GET /api/work/tasks/{task_id}/runs/{run_id}/events` | 查看权限；SSE `snapshot` 事件及心跳，直到终态 |
 | `POST /api/work/tasks/{task_id}/runs/{run_id}/cancel` | Agent 任务所有者有查看权限即可停止已有运行；旧版任务要求使用权限。持久记录取消意图并通知子调用与沙盒 |
+
+任务详情默认返回最近 200 步。助手消息的 `step_count` 和 `tool_count` 分别统计这次运行的步骤数和工具调用数，`resumed=true` 表示继续上一轮。客户端把同一轮的确认、补充和后续执行合并展示，展开时再按运行编号补取缺失的步骤。任务、运行或游标不匹配时返回 404。
 
 创建时填写目标的首轮请求可复用创建任务时的 `client_request_id`，`message` 与目标一致，避免重复写入首条消息。网络响应未知时使用原请求编号和相同内容确认，不另建请求。编号相同但内容不同返回 `idempotency_conflict`。
 
@@ -130,6 +133,8 @@
 Agent 使用官方 LangChain `create_agent`、`TodoListMiddleware`、`SummarizationMiddleware` 与 PostgreSQL `work_checkpoints`。工具通过标准 OpenAI 兼容 `tool_calls` / JSON Schema 协议调用，模型服务必须支持这一协议。摘要依据所选模型的有效输入预算自适应计算；任务消息、审计和文件快照独立保留。
 
 历史整理使用平台计算出的摘要输入、输出预算，并关闭 SDK 默认的 4000 Token 二次裁剪。系统前缀和当前问题使用统一的 Token 估算口径；模型窗口未知时保留保守策略，不从模型名称推测容量。无法在摘要输入预算内处理时明确暂停，原始资料和执行记录保留。
+
+当模型窗口和平台输入预算均未设置，且未指定摘要输出上限时，首次整理历史先尝试最多 2,048 Token。达到上限且仍有调用余量时，自动重试一次，最多使用 4,096 Token。近期已有摘要的后续轮次直接使用完整摘要预算。实际输出仍受模型配置限制。同一次运行内，`result.limit=work_summary_output_limit` 后紧接的 `result.summary_retry=true` 步骤成功时，前端显示“已自动恢复”，原始尝试与用量照常保存。
 
 空摘要、SDK 的“对话过长无法摘要”等占位语不能替换历史，摘要调用失败也不推进可信检查点。用户明确继续任务时可以重新尝试失败摘要；同一轮的重复投递仍复用已确认调用。旧检查点若含已知失败占位语，仅沿当前任务可信检查点的父链恢复消息，保留原消息和工具结果的标识，随后重新整理上下文；不重放已经确认的工具操作，也不改写旧运行。缺少可信祖先时暂停并明确提示，不借用其他任务的历史。
 

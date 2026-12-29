@@ -21,6 +21,7 @@ from daip.modules.work.public import (
     UpdateAgentTask,
     UpgradeMember,
     WorkOptions,
+    WorkStepInfo,
 )
 from daip.runtime.contracts import RunSnapshot
 from daip.shared.errors import AppError
@@ -261,6 +262,19 @@ async def cancel(
     session: SessionDependency,
 ) -> RunSnapshot:
     return await container.work_tasks.cancel(session, principal, task_id, run_id)
+
+
+@router.get('/tasks/{task_id}/runs/{run_id}/steps')
+@console_access('work:read')
+async def history_steps(
+    task_id: UUID,
+    run_id: UUID,
+    container: ContainerDependency,
+    principal: PrincipalDependency,
+    session: SessionDependency,
+    before: UUID | None = None,
+) -> list[WorkStepInfo]:
+    return await container.work_agent.history_steps(session, principal, task_id, run_id, before)
 
 
 @router.get('/tasks/{task_id}/runs/{run_id}/progress')

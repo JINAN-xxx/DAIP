@@ -676,6 +676,81 @@ class WorkUIRegressions(DeveloperBoundary):
         await progress.get_by_role('button').click()
         await expect(progress.locator('.work-progress__steps')).to_have_count(0)
 
+    async def test_history_groups_continuations_and_recovers_only_summary_retries(self):
+        self.task['execution_state'] = 'completed'
+        for index, run_id in enumerate(['first', 'review', 'resume', 'work-run']):
+            body = {'client_request_id': run_id, 'message': f'需求 {index + 1}'}
+            if run_id != 'resume':
+                self.task['messages'].append(self.message('user', body))
+            reply = self.message('assistant', body, dict(self.run, id=run_id, text=f'结果 {index + 1}'))
+            reply['resumed'] = run_id == 'resume'
+            self.task['messages'].append(reply)
+        for i, (rid, kind, name, status, summary, result) in enumerate([
+            ('first', 'model', 'summary', 'failed', '历史摘要达到输出上限，原文已保留', {}),
+            ('first', 'model', 'summary', 'succeeded', '', {}),
+            ('first', 'model', 'agent', 'succeeded', '', {}),
+            ('review', 'approval', 'tool_approval', 'completed', '', {'resume_run_id': 'resume'}),
+            ('resume', 'tool', 'run_python', 'succeeded', '处理汇总数据', {}),
+            ('work-run', 'model', 'agent', 'failed', '模型调用未完成', {}),
+        ]):
+            self.task['steps'].append(dict(
+                id=str(i), run_id=rid, action_id=str(i), kind=kind, name=name, status=status,
+                summary=summary, details={}, result=result, created_at=STAMP, updated_at='2026-11-17T12:00:02Z'))
+        await self.open_task()
+        panels = self.page.get_by_role('region', name='任务进度', exact=True)
+        await expect(panels).to_have_count(3)
+        await expect(panels.locator('li')).to_have_count(0)
+        await expect(panels.first).to_contain_text('3 步')
+        await expect(panels.first).to_contain_text('已自动恢复')
+        await expect(panels.first).not_to_contain_text('项异常')
+        await expect(panels.last).to_contain_text('1 项异常')
+        middle = panels.nth(1)
+        await middle.get_by_role('button', name=re.compile('2 步')).click()
+        await expect(middle).to_contain_text('1 次工具调用')
+        await expect(middle.get_by_text('处理汇总数据')).to_be_visible()
+        await expect(middle.get_by_text('操作确认')).to_be_visible()
+        await panels.first.locator('button').first.click()
+        await expect(panels.first).not_to_contain_text('达到输出上限')
+        await expect(panels.first.locator('li')).to_have_count(3)
+        await expect(panels.last.locator('li')).to_have_count(0)
+        await self.page.reload()
+        await expect(panels).to_have_count(3)
+        await expect(panels.locator('li')).to_have_count(0)
+
+    async def test_old_run_history_loads_only_on_demand_and_can_retry(self):
+        self.task['execution_state'] = 'completed'
+        for rid in ('older', 'work-run'):
+            data = {'client_request_id': rid, 'message': '查询'}
+            self.task['messages'].append(self.message('user', data))
+            reply = self.message('assistant', data, dict(self.run, id=rid))
+            reply.update(step_count=2 if rid == 'older' else 1, tool_count=1)
+            self.task['messages'].append(reply)
+        def step(rid, identifier):
+            return dict(id=identifier, run_id=rid, action_id=identifier, kind='tool', name='list_inputs',
+                        status='succeeded', summary=identifier, details={}, result={}, created_at=STAMP, updated_at=STAMP)
+        self.task['steps'] = [step('older', 'second'), step('work-run', 'third')]
+        reads = []
+        async def history(route):
+            reads.append(parse_qs(urlparse(route.request.url).query))
+            if len(reads) == 1:
+                return await route.fulfill(status=503, json={})
+            return await route.fulfill(json=[dict(step('older', 'first'), kind='model', name='agent')])
+        await self.page.route(self.origin + '/api/work/tasks/task-1/runs/older/steps*', history)
+        await self.open_task()
+        panels = self.page.get_by_role('region', name='任务进度', exact=True)
+        await expect(panels).to_have_count(2)
+        self.assertEqual(reads, [])
+        toggle = panels.first.get_by_role('button', name=re.compile('2 步'))
+        await toggle.click()
+        await panels.first.get_by_text('加载失败，点击重试').click()
+        await expect(panels.first.locator('li')).to_have_count(2)
+        await expect(panels.first.locator('li').first).to_contain_text('分析与规划')
+        await expect(panels.first).not_to_contain_text('third')
+        await toggle.click()
+        await toggle.click()
+        await expect(panels.first.locator('li')).to_have_count(2)
+        self.assertEqual(reads, [{'before': ['second']}] * 2)
+
     async def test_interaction_timeline_includes_linked_runs_only(self):
         self.task['execution_state'] = 'completed'
         body = {'client_request_id':'resume-request','message':'十一月'}

@@ -115,7 +115,9 @@ async def report_task(admin: httpx.AsyncClient, model_id: str, *, paragraphs_cou
     return uploaded.json()
 
 
+@pytest.mark.parametrize('window', [None, 1_000_000])
 async def test_paginated_report_preserves_head_middle_tail_through_real_summaries(
+    window: int | None,
     admin: httpx.AsyncClient,
     app: FastAPI,
     workspace_provider: WorkspaceProvider,
@@ -123,17 +125,53 @@ async def test_paginated_report_preserves_head_middle_tail_through_real_summarie
 ) -> None:
     responder = ReportResponder()
     monkeypatch.setattr(workspace_provider, 'response', responder)
-    model_id = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-greeting', window=window)
     task = await report_task(admin, model_id)
     run = await turn(admin, task, '阅读完整报告')
     await consume(app, seconds=60)
     final = (await admin.get(f'/api/work/tasks/{task["id"]}/runs/{run["id"]}')).json()
     assert final['status'] == 'completed' and all(marker in final['text'] for marker in MARKERS), final
-    assert responder.summary_requests and responder.final_contexts and responder.poisoned_requests == 0
+    assert responder.final_contexts and responder.poisoned_requests == 0
+    if window:
+        assert not responder.summary_requests
+        return
+    assert responder.summary_requests
     assert any(estimate_messages((ModelMessage('user', prompt),)) > 4000 for prompt in responder.summary_requests)
     detail = (await admin.get(f'/api/work/tasks/{task["id"]}')).json()
     summaries = [step for step in detail['steps'] if step['name'] == 'summary']
     assert summaries and all(step['status'] == 'succeeded' for step in summaries)
+
+
+async def test_followup_with_compressed_history_uses_full_summary_budget(
+    admin: httpx.AsyncClient,
+    app: FastAPI,
+    workspace_provider: WorkspaceProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context = app.state.container.work_agent.context
+    monkeypatch.setattr(
+        context,
+        'policy',
+        replace(context.policy, summary=replace(context.policy.summary, trigger_tokens=1000, keep_tokens=100)),
+    )
+    caps: list[object] = []
+
+    def respond(body: dict[str, object]) -> dict[str, object]:
+        if not body.get('tools') and body['messages'][0]['content'].startswith('用中文压缩历史'):
+            caps.append(body.get('max_completion_tokens'))
+            return {'role': 'assistant', 'content': '已核对第一批数据，继续处理新一批。'}
+        return {'role': 'assistant', 'content': '已核对' * 200}
+
+    monkeypatch.setattr(workspace_provider, 'response', respond)
+    model_id = await workspace_model(admin, workspace_provider, 'workspace-greeting')
+    task = await report_task(admin, model_id, paragraphs_count=3)
+    url = f'/api/work/tasks/{task["id"]}'
+    for index in range(3):
+        await turn(admin, task, f'核对第{index + 1}批数据')
+        await consume(app)
+        task = (await admin.get(url)).json()
+        assert task['execution_state'] == 'completed'
+    assert caps == [2048, 4096]
 
 
 async def test_empty_summary_pauses_without_discarding_report_and_explicit_continue_can_retry(
@@ -215,6 +253,9 @@ async def test_truncated_summary_retries_without_replaying_reads(
     steps = detail['steps']
     summary_steps = [step for step in steps if step['name'] == 'summary']
     assert [step['status'] for step in summary_steps][:2] == ['failed', 'succeeded']
+    assert summary_steps[0]['result']['limit'] == 'work_summary_output_limit'
+    assert bool(summary_steps[1]['result'].get('summary_retry')) is not fixed_cap
+    assert detail['messages'][-1]['resumed'] is fixed_cap
     starts = [step['details']['arguments'].get('start') for step in steps if step['name'] == 'read_document']
     assert starts and len(starts) == len(set(starts)), starts
 

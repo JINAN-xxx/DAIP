@@ -28,6 +28,7 @@ from daip.modules.work.public import (
     WorkModelOption,
     WorkOptions,
     WorkSkillOption,
+    WorkStepInfo,
 )
 from daip.runtime.contracts import ClaimedRun, RunSnapshot
 from daip.shared.errors import AppError
@@ -153,6 +154,12 @@ class WorkAgentService:
     async def detail(self, session: AsyncSession, principal: Principal, task_id: UUID) -> TaskDetail:
         principal = await self.current(session, principal, 'read')
         return await self.context.tasks.detail(session, principal, task_id)
+
+    async def history_steps(
+        self, session: AsyncSession, principal: Principal, task_id: UUID, run_id: UUID, before: UUID | None
+    ) -> list[WorkStepInfo]:
+        principal = await self.current(session, principal, 'read')
+        return await self.context.tasks.history_steps(session, principal, task_id, run_id, before)
 
     async def progress(
         self, session: AsyncSession, principal: Principal, task_id: UUID, run_id: UUID

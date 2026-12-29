@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from daip.modules.search.public import WebSearchSource
@@ -38,15 +38,27 @@ async def assign_message_metadata(session: AsyncSession, detail: TaskDetail) -> 
     run_ids = {message.run_id for message in detail.messages if message.run_id is not None}
     if not run_ids:
         return
-    skills = await session.execute(
-        select(Run.id, Run.payload['skills']).where(
+    counts = (
+        select(
+            WorkStep.run_id,
+            func.count().label('steps'),
+            func.count().filter(WorkStep.kind == 'tool').label('tools'),
+        )
+        .where(WorkStep.task_id == detail.id)
+        .group_by(WorkStep.run_id)
+        .subquery()
+    )
+    metadata = await session.execute(
+        select(Run.id, Run.payload['skills'], Run.payload['resume'], counts.c.steps, counts.c.tools)
+        .outerjoin(counts, counts.c.run_id == Run.id)
+        .where(
             Run.id.in_(run_ids),
             Run.owner_id == detail.owner_id,
             Run.resource_id == detail.id,
             Run.resource_type == 'work_agent',
         )
     )
-    by_run = dict(skills.tuples().all())
+    by_run = {key: (skills, resume, steps, tools) for key, skills, resume, steps, tools in metadata.tuples()}
     tool_results = await session.execute(
         select(WorkStep.run_id, WorkStep.name, WorkStep.result['data'])
         .where(
@@ -77,11 +89,17 @@ async def assign_message_metadata(session: AsyncSession, detail: TaskDetail) -> 
             web_sources[run_id].setdefault(
                 source.url, WorkWebSource(title=source.title, url=source.url, site_name=source.site_name)
             )
+    attributed: set[UUID] = set()
     for message in detail.messages:
         if message.run_id is None:
             continue
-        # Sequence places the user message first. A continuation has only its assistant message.
-        frozen = by_run.pop(message.run_id, None)
-        message.skill_snapshots = _skill_snapshots(frozen, loaded_skills[message.run_id])
+        frozen, resume, steps, tools = by_run.get(message.run_id, (None, False, 0, 0))
+        # A continuation can have just an assistant message or include a user's answer.
         if message.role == 'assistant':
+            message.resumed = resume is True
+            message.step_count = steps or 0
+            message.tool_count = tools or 0
             message.web_sources = list(web_sources[message.run_id].values())
+        if message.run_id not in attributed:
+            message.skill_snapshots = _skill_snapshots(frozen, loaded_skills[message.run_id])
+            attributed.add(message.run_id)

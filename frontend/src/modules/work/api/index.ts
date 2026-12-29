@@ -120,6 +120,9 @@ export interface WorkWebSource {
   siteName: string
 }
 export interface WorkMessage {
+  resumed?: boolean
+  stepCount?: number
+  toolCount?: number
   skillSnapshots?: WorkSkillSnapshot[]
   webSources?: WorkWebSource[]
   knowledgeSources: KnowledgeHit[]
@@ -287,6 +290,9 @@ function parseMessage(value: unknown): WorkMessage {
     content: string(data.content),
     reasoningContent: typeof data.reasoning === 'string' ? data.reasoning : '',
     runId: nullableString(data.run_id),
+    resumed: boolean(data.resumed ?? false),
+    stepCount: number(data.step_count ?? 0),
+    toolCount: number(data.tool_count ?? 0),
     runStatus: status as RunStatus,
     usage:
       usage === null
@@ -520,6 +526,19 @@ export async function downloadArtifact(
 }
 export const getWorkRun = (taskId: string, runId: string, signal: AbortSignal) =>
   http.request(runPath(taskId, runId), { signal, decode: parseRunSnapshot })
+export const getWorkSteps = (
+  taskId: string,
+  runId: string,
+  before: string | undefined,
+  signal: AbortSignal
+) =>
+  http.request(
+    `${runPath(taskId, runId)}/steps${before ? '?before=' + encodeURIComponent(before) : ''}`,
+    {
+      signal,
+      decode: list(parseStep)
+    }
+  )
 export const getWorkProgress = (taskId: string, runId: string, signal: AbortSignal) =>
   http.request(`${runPath(taskId, runId)}/progress`, {
     signal,

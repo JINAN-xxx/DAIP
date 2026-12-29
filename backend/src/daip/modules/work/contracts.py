@@ -135,6 +135,9 @@ class MessageInfo(Input):
     input_file_ids: list[UUID] = Field(default_factory=list)
     skill_snapshots: list[WorkSkillSnapshot] = Field(default_factory=list)
     web_sources: list[WorkWebSource] = Field(default_factory=list)
+    resumed: bool = False
+    step_count: int = 0
+    tool_count: int = 0
     reasoning: str
     run_id: UUID | None
     status: str

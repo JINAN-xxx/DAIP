@@ -9,7 +9,7 @@ from typing import TypeVar, cast, get_args
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import BigInteger, case, func, select, update
+from sqlalchemy import BigInteger, case, func, select, tuple_, update
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -678,13 +678,37 @@ class WorkAgentStore:
         await self._task(session, principal, task_id)
         return await self._steps(session, task_id)
 
-    async def _steps(self, session: AsyncSession, task_id: UUID, run_id: UUID | None = None) -> list[WorkStepInfo]:
+    async def history_steps(
+        self, session: AsyncSession, principal: Principal, task_id: UUID, run_id: UUID, before: UUID | None
+    ) -> list[WorkStepInfo]:
+        await self._task(session, principal, task_id)
+        run = await session.scalar(
+            select(WorkMessage.id).where(
+                WorkMessage.task_id == task_id, WorkMessage.run_id == run_id, WorkMessage.role == 'assistant'
+            )
+        )
+        if run is None:
+            raise AppError('work_run_not_found', '任务执行记录不存在', 404)
+        return await self._steps(session, task_id, run_id, before=before, limit=50)
+
+    async def _steps(
+        self,
+        session: AsyncSession,
+        task_id: UUID,
+        run_id: UUID | None = None,
+        *,
+        before: UUID | None = None,
+        limit: int = MAX_STEP_PAGE,
+    ) -> list[WorkStepInfo]:
         query = select(WorkStep).where(WorkStep.task_id == task_id)
         if run_id is not None:
             query = query.where(WorkStep.run_id == run_id)
-        rows = list(
-            await session.scalars(query.order_by(WorkStep.created_at.desc(), WorkStep.id.desc()).limit(MAX_STEP_PAGE))
-        )
+        if before is not None:
+            cursor = await session.scalar(query.where(WorkStep.id == before))
+            if cursor is None:
+                raise AppError('work_step_not_found', '该步骤不属于本次执行', 404)
+            query = query.where(tuple_(WorkStep.created_at, WorkStep.id) < (cursor.created_at, cursor.id))
+        rows = list(await session.scalars(query.order_by(WorkStep.created_at.desc(), WorkStep.id.desc()).limit(limit)))
         return [self._value(WorkStepInfo, row) for row in reversed(rows)]
 
     async def progress(

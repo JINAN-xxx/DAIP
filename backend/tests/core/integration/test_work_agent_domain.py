@@ -1,7 +1,7 @@
 import asyncio
 import hashlib
 from datetime import timedelta
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 from fastapi import FastAPI
@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from daip.application.execution.sandbox_slots import reserve_sandbox_slot
 from daip.modules.files.public import FileInfo
-from daip.modules.work.orm import WorkSandboxLease, WorkTask
+from daip.modules.work.orm import WorkSandboxLease, WorkStep, WorkTask
 from daip.modules.work.public import (
     AgentTurn,
     CreateAgentTask,
@@ -183,6 +183,48 @@ async def test_work_owner_can_stop_after_losing_use_permission(app: FastAPI, adm
         assert stopped.status_code == 200 and stopped.json()['status'] == 'cancelled'
         assert (await owner.post(path, json={**body, 'client_request_id': str(uuid4())})).status_code == 403
         assert (await owner.get(run_path)).json()['status'] == 'cancelled'
+
+
+async def test_execution_history_pages_are_ordered_and_owned(app: FastAPI, admin: AsyncClient) -> None:
+    store, principal, task = await owned_task(app)
+    run_id, claimed = await admitted_run(app, store, principal, task)
+    assert claimed
+    instant = utcnow()
+    ids = [uuid5(run_id, str(index)) for index in range(206)]
+    async with app.state.container.database.sessions.begin() as session:
+        session.add_all(
+            [
+                WorkStep(
+                    id=key,
+                    task_id=task.id,
+                    run_id=run_id,
+                    attempt_id=claimed.attempt_id,
+                    action_id=str(index),
+                    kind='tool' if index % 2 else 'model',
+                    name='list_inputs' if index % 2 else 'agent',
+                    status='succeeded',
+                    created_at=instant,
+                )
+                for index, key in enumerate(ids)
+            ]
+        )
+    url = f'/api/work/tasks/{task.id}'
+    detail = (await admin.get(url)).json()
+    assert len(detail['steps']) == 200
+    assert detail['messages'][-1]['step_count'] == 206
+    assert detail['messages'][-1]['tool_count'] == 103
+    assert not detail['messages'][-1]['resumed']
+    path = f'{url}/runs/{run_id}/steps'
+    latest = (await admin.get(path)).json()
+    assert len(latest) == 50
+    earlier = (await admin.get(path, params={'before': latest[0]['id']})).json()
+    assert [UUID(step['id']) for step in earlier + latest] == sorted(ids)[-100:]
+    prefix = (await admin.get(path, params={'before': detail['steps'][0]['id']})).json()
+    assert [UUID(step['id']) for step in prefix + detail['steps']] == sorted(ids)
+    assert (await admin.get(path, params={'before': uuid4()})).status_code == 404
+    assert (await admin.get(f'{url}/runs/{uuid4()}/steps')).status_code == 404
+    async with account(admin, app, *grants('platform:work')) as (other, _, _):
+        assert (await other.get(path)).status_code == 404
 
 
 async def test_step_facts_reject_stale_attempts_and_expired_leases(app: FastAPI) -> None:

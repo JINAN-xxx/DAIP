@@ -52,6 +52,7 @@ import { formatFileSize } from '../../files/public.ts'
 import WorkMessageTimeline from './WorkMessageTimeline.vue'
 import type { ScheduleDraft } from '../api/schedules.ts'
 import WorkExecutionPanel from './WorkExecutionPanel.vue'
+import { executionTurns, type ExecutionTurn } from '../executionHistory.ts'
 import WorkPauseSummary from './WorkPauseSummary.vue'
 import WorkFilesPanel from './WorkFilesPanel.vue'
 import WorkUploadList from './WorkUploadList.vue'
@@ -216,22 +217,19 @@ const latestRunId = computed(
     [...props.task.messages].reverse().find((item) => item.role === 'assistant' && item.runId)
       ?.runId
 )
-const runSteps = computed(() => {
-  if (!latestRunId.value) return props.task.steps
-  // A reply or approval creates a new run. Follow only explicit links within this turn.
-  const runs = new Set([latestRunId.value])
-  for (let index = props.task.steps.length - 1; index >= 0; index--) {
-    const step = props.task.steps[index]
-    const next = step?.result?.resume_run_id
-    if (
-      step &&
-      ['approval', 'question'].includes(step.kind) &&
-      typeof next === 'string' &&
-      runs.has(next)
-    )
-      runs.add(step.runId)
-  }
-  return props.task.steps.filter((step) => runs.has(step.runId))
+const turns = computed(() =>
+  executionTurns(props.task.messages, props.task.steps, props.task.currentRunId)
+)
+const latestTurn = computed<ExecutionTurn>(() => {
+  const run = latestRunId.value
+  return (
+    (run && turns.value.get(run)) || {
+      runs: new Map(),
+      steps: props.task.steps,
+      stepCount: props.task.steps.length,
+      toolCount: props.task.steps.filter((step) => step.kind === 'tool').length
+    }
+  )
 })
 const modelId = computed(() => props.task.configuration?.modelId ?? props.task.modelId ?? undefined)
 const modelOptions = computed(() => {
@@ -254,7 +252,7 @@ const artifactCount = computed(
   () => new Set(props.task.artifacts.map((item) => item.logicalPath)).size
 )
 const showProgress = computed(
-  () => isAgent.value && !!(props.task.plan.length || runSteps.value.length || props.stoppable)
+  () => isAgent.value && !!(props.task.plan.length || latestTurn.value.stepCount || props.stoppable)
 )
 function selectModel(value: unknown): void {
   if (
@@ -513,17 +511,31 @@ async function removeInput(file: WorkInput): Promise<void> {
           @open-input="filesOpen = true"
           @save-schedule="emit('save-schedule', $event)"
         >
-          <template #progress
-            ><WorkExecutionPanel
+          <template #progress>
+            <WorkExecutionPanel
+              :key="latestRunId ?? task.taskId"
+              :task-id="task.taskId"
               :plan="task.plan"
-              :steps="runSteps"
+              :turn="latestTurn"
               :state="task.executionState"
               :busy="stoppable"
-          /></template>
+            />
+          </template>
+          <template #history="{ reply }">
+            <WorkExecutionPanel
+              v-if="isAgent && reply.runId && turns.get(reply.runId)?.stepCount"
+              :key="reply.runId"
+              :task-id="task.taskId"
+              :plan="[]"
+              :turn="turns.get(reply.runId)!"
+              :state="reply.runStatus === 'failed' ? 'failed' : 'completed'"
+              :busy="false"
+            />
+          </template>
           <template #pause>
             <WorkPauseSummary
               :task="task"
-              :steps="runSteps"
+              :steps="latestTurn.steps"
               :can-run="canRun"
               :disabled="locked || canRecover || mutating || !!uploads.length"
               @preview="previewArtifact = $event"

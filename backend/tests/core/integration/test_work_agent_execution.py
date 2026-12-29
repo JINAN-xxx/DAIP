@@ -62,7 +62,9 @@ def workspace_provider() -> Iterator[WorkspaceProvider]:
         thread.join(timeout=2)
 
 
-async def workspace_model(admin: httpx.AsyncClient, provider: WorkspaceProvider, upstream: str) -> str:
+async def workspace_model(
+    admin: httpx.AsyncClient, provider: WorkspaceProvider, upstream: str, *, window: int | None = None
+) -> str:
     connection = await admin.post(
         '/api/models/connections',
         json={
@@ -79,6 +81,7 @@ async def workspace_model(admin: httpx.AsyncClient, provider: WorkspaceProvider,
             'connection_id': connection.json()['id'],
             'upstream_model': upstream,
             'max_output_tokens': 4096,
+            'context_window_tokens': window,
         },
     )
     assert model.status_code == 201, model.text

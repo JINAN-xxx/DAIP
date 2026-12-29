@@ -342,11 +342,18 @@ class WorkAgentExecutor:
             prefix_tokens=estimate_messages((ModelMessage('system', system),)),
             current_tokens=estimate_messages((ModelMessage('user', str(claim.payload.get('message', ''))),)),
         )
-        progress.summary_output_tokens = (
-            min(summary.output_tokens, SUMMARY_INITIAL_OUTPUT_TOKENS)
-            if policy.output_tokens is None and input_budget is None and not claim.payload.get('resume')
-            else summary.output_tokens
-        )
+        # A follow-up to an already compressed history can need the full allowance.
+        # Ignore this run's own steps so that redelivery uses the original request key.
+        progress.summary_output_tokens = summary.output_tokens
+        if (
+            policy.output_tokens is None
+            and input_budget is None
+            and not claim.payload.get('resume')
+            and not any(
+                step.run_id != claim.id and step.kind == 'model' and step.name == 'summary' for step in task.steps
+            )
+        ):
+            progress.summary_output_tokens = min(summary.output_tokens, SUMMARY_INITIAL_OUTPUT_TOKENS)
         progress.summary_input_tokens = summary.input_tokens
 
         async def progress_writer(plan: tuple[dict[str, object], ...]) -> None:
@@ -382,7 +389,7 @@ class WorkAgentExecutor:
                 ):
                     raise
             progress.summary_output_tokens = summary.output_tokens
-            return await self.model_call(claim, progress, messages, schemas, key, purpose)
+            return await self.model_call(claim, progress, messages, schemas, key, purpose, summary_retry=True)
 
         def tool_context(
             identity: str,
@@ -648,6 +655,7 @@ class WorkAgentExecutor:
         purpose: str,
         *,
         project_text: bool = False,
+        summary_retry: bool = False,
     ) -> ModelTurn:
         await self.service.guard(claim)
         request = self._model_request(claim, progress, messages, schemas, purpose)
@@ -683,6 +691,8 @@ class WorkAgentExecutor:
                 details={'run_id': str(child.id)},
                 result={
                     'usage': result.usage.model_dump(mode='json'),
+                    **({'limit': SUMMARY_OUTPUT_LIMIT} if truncated_summary else {}),
+                    **({'summary_retry': True} if summary_retry else {}),
                     **({'closing_reason': closing, 'delivery': progress.delivery} if closing else {}),
                 },
             )

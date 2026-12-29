@@ -143,7 +143,8 @@ watch(
           />
         </div>
         <template v-if="message.role === 'assistant'">
-          <slot v-if="showProgress && index === lastAssistant" name="progress" />
+          <slot v-if="index !== lastAssistant && !legacy" name="history" :reply="message" />
+          <slot v-else-if="showProgress && index === lastAssistant" name="progress" />
           <div
             v-if="
               !(paused && index === lastAssistant) &&
