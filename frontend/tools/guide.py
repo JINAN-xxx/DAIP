@@ -78,6 +78,7 @@ CHAPTERS = [
     ),
 ]
 HOME_TITLE = '平台使用指南'
+DOCUMENT_VERSION = '1.1'
 TITLES = {START: HOME_TITLE, **{p: t for _, _, pages in CHAPTERS for p, t in pages.items()}}
 PRIMARY = [
     ('使用指南', START, ('start', 'daily', 'resources')),
@@ -266,7 +267,7 @@ def render(key, body):
       </details>
     </aside>
     <main class="docs-article{' walkthrough' if marked else ''}">
-      <div class="breadcrumb">{home}{place}<a class="docs-version" href="../versions/index.html">文档版本 1.0</a></div>
+      <div class="breadcrumb">{home}{place}<a class="docs-version" href="../versions/index.html">文档版本 {DOCUMENT_VERSION}</a></div>
       {body}
 {pageturn(key, group)}    </main>
     <aside class="toc">
@@ -326,9 +327,9 @@ def redirect(targets, bodies):
 
 # A step count is read from the actual screenshot tutorial, not maintained separately.
 EXAMPLES = {
-    'intro/quick-start': '上传周会记录，整理待办表',
+    'intro/quick-start': '拖入周会记录，整理待办表',
     'guide/assistant-conversations': '问差旅报销制度，核对来源',
-    'guide/workspace-agent': '比较两份月报，下载差异清单',
+    'guide/workspace-agent': '比较月报，回看步骤并下载清单',
     'intro/models': '从凭据到成员实际调用',
     'intro/knowledge': '上传制度，验证检索与共享',
     'guide/agent-configuration': '搭建报销助手，调试后按需开放',
@@ -360,7 +361,7 @@ def landing(bodies):
         result.append('<div class="chapter-links">' + ''.join(more) + '</div></section>')
     result += [
         '</div>',
-        '<details class="tour-detail" id="capabilities"><summary>DAIP 能做什么？</summary><p>团队可以接入模型、维护知识库，使用对话、智能助手和工作空间处理资料，也可以把能力接到现有业务系统。菜单和可用资源取决于账号授权。</p></details>',
+        '<details class="tour-detail" id="capabilities"><summary>DAIP 能做什么？</summary><p>你可以用对话整理会议记录，让智能助手查找团队制度，或在工作空间核对报表、确认处理方案并下载结果。开发人员还可以通过 API 接入业务系统。菜单和可用资源取决于账号授权。</p></details>',
         '<p id="sources" class="tour-note">截图使用演示数据，实际界面会根据账号权限显示可用功能。</p>',
     ]
     return ('\n      ').join(result)
@@ -429,6 +430,9 @@ def main():
         home,
         count=1,
         flags=re.S,
+    )
+    output['index.html'] = re.sub(
+        r'>文档版本 [0-9.]+</a>', f'>文档版本 {DOCUMENT_VERSION}</a>', output['index.html'], count=1
     )
     output = {name: current_links(text) for name, text in output.items()}
     validate(output)

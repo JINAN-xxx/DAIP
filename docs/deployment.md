@@ -29,6 +29,12 @@ PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redi
 
 升级前完成备份；更改配置文件中的数据库密码不会自动修改已初始化 PostgreSQL 用户的密码。恢复时使用匹配的应用版本、完整数据和密钥，在独立实例上验证迁移与健康状态后再开放访问。
 
+## 从 DAIP 1.0 升级到 1.1
+
+沿用原实例的配置和数据卷，备份后同步更新 Web、API 与 Worker。确认迁移服务已执行 `0062_unread_run_results`，该迁移不会把已有对话和任务批量标记为未读。
+
+原有推理和资源 API 地址不变。默认全量文档入口已关闭。登录后从「开发接入 → API 说明」打开分组文档与在线调试。若已收藏旧链接，请更新为 `/api/developer/docs/inference` 或 `/api/developer/docs/resources`。查看文档需要开发接入查看权限。
+
 ## 容器名称与既有数据
 
 Compose 默认项目名为 `daip-core`，`./deploy.sh init` 会将该值写入新实例的环境文件。Compose 创建 `daip-core-web-1`、`daip-core-api-1` 等容器，并使用 `daip-core_postgres-data` 等数据卷。可用 `docker compose ls -a` 核对已有项目。

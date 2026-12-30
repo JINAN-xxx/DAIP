@@ -70,7 +70,7 @@
       </details>
     </aside>
     <main class="docs-article">
-      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#ops">部署运维</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#ops">部署运维</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.1</a></div>
       <h1>安装、升级与恢复</h1>
       <p class="lead">首次部署从<a href="#首次安装">创建配置</a>开始。已有数据的实例先<a href="#升级既有实例">核对项目并备份</a>。故障恢复请在<a href="#恢复备份">独立实例</a>验证备份。下列命令从仓库根目录运行。</p>
       <h2 id="部署前检查">部署前检查</h2>
@@ -121,6 +121,8 @@ curl --fail http://127.0.0.1:19080/health/ready
       <p>旧实例的配置未设置项目名时，<code>./deploy.sh</code> 默认沿用 <code>zhiheng-core</code>。直接组合多个 Compose 文件前，先在原环境文件中明确填写旧项目名，或沿用原来的 <code>-p zhiheng-core</code>。自定义实例用其实际名称。只改名称再启动，会创建另一套容器和卷。</p>
       <p>请保留原数据库账号、凭据、业务桶、队列和项目名。如需更换前缀，安排停机并迁移数据库、Redis、MinIO 和向量数据。配置校验使用 <code>./deploy.sh config --quiet</code>，避免将展开的密钥写进终端记录或日志。</p>
       <h2 id="升级既有实例">升级既有实例</h2>
+      <p>从 1.0 升级到 1.1 时，请按下列流程备份并更新前端、API 和 Worker，确认数据库迁移成功。新结果提醒依赖 <code>0062_unread_run_results</code>，升级前的历史记录不会被批量标为未读。</p>
+      <p>原有推理和资源接口的调用地址不变。默认的 <code>/docs</code>、<code>/redoc</code> 和 <code>/openapi.json</code> 已关闭。请将旧文档书签换成登录后的<a href="../developers/index.html?v=2#api-docs">「开发接入 → API 说明」</a>。</p>
       <ol>
         <li>记录当前代码版本、镜像标识、环境文件和 Compose 组合。先阅读<a href="#迁移影响">迁移影响</a>，确认服务窗口、密钥替换计划和备份位置。升级现有实例无需执行 <code>init</code> 或再次创建管理员。</li>
         <li>暂停新请求，等待在途任务完成，停止旧网页、API 和 Worker。按下节完成一致性备份并确认备份可用。若备份时停止了数据服务，按原配置恢复依赖，业务入口仍保持关闭。</li>

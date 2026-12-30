@@ -273,7 +273,7 @@
       <div class="wrap hero-inner">
         <div class="hero-copy">
           <h1 id="page-title">团队自己的<br><span>AI 应用平台</span></h1>
-          <p>在同一个平台接入模型、管理知识库和发布智能助手。支持私有化部署，也可通过 API 接入现有业务系统。</p>
+          <p>用团队知识库回答问题，让智能助手处理日常工作。在工作空间确认关键选择、查看进度并下载成果。支持私有化部署和 API 接入。</p>
           <div class="hero-actions">
             <a class="button primary" href="intro/quick-start.html?v=2">快速开始 <span aria-hidden="true">→</span></a>
             <a class="button" href="#product">查看产品界面</a>
@@ -286,7 +286,7 @@
             <figcaption class="window-bar"><img src="assets/daip-symbol.png" alt="" width="15" height="15"><span class="hero-caption">DAIP 工作台</span></figcaption>
             <div class="hero-frames">
               <img class="window-shot is-current" src="assets/workbench.webp" alt="DAIP 工作台演示，展示模型调用、用量趋势和运行提醒" width="1440" height="1050" fetchpriority="high">
-              <img class="window-shot" src="assets/chat.webp" alt="DAIP 对话体验，展示 CSV 附件和分区域销售额对比表" width="1440" height="960" loading="lazy" aria-hidden="true">
+              <img class="window-shot" src="assets/chat.webp" alt="DAIP 对话体验将周会记录整理为包含负责人和截止日期的待办表" width="1440" height="960" loading="lazy" aria-hidden="true">
               <img class="window-shot" src="assets/agents.webp" alt="DAIP 助手广场，展示已上架的团队助手" width="1440" height="960" loading="lazy" aria-hidden="true">
             </div>
           </figure>
@@ -306,16 +306,16 @@
       <div class="paths-heading"><h2 id="paths-title">从你要做的事开始</h2><a class="text-link" href="intro/index.html?v=2">按任务查看指南 <span aria-hidden="true">→</span></a></div>
       <div class="doc-grid">
         <a class="doc-card" href="intro/quick-start.html?v=2">
-          <h3>发起第一次对话</h3><p>下载示例会议记录，跟图整理待办表。</p><span class="arrow" aria-hidden="true">→</span>
+          <h3>发起第一次对话</h3><p>把会议记录拖进对话，整理成待办表。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
         <a class="doc-card" href="intro/knowledge.html?v=2">
           <h3>搭建知识问答</h3><p>上传示例制度，验证检索并核对原文。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
+        <a class="doc-card" href="guide/workspace-agent.html?v=2">
+          <h3>对比销售月报</h3><p>核对两个月的销售变化，下载差异清单。</p><span class="arrow" aria-hidden="true">→</span>
+        </a>
         <a class="doc-card" href="developers/index.html?v=2">
           <h3>接入业务系统</h3><p>先创建应用，再选择模型、智能体或资源授权。</p><span class="arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="doc-card" href="operations/deployment.html?v=2">
-          <h3>部署与验收</h3><p>启动平台，检查服务状态并验证成员可用。</p><span class="arrow" aria-hidden="true">→</span>
         </a>
       </div>
     </section>
@@ -323,14 +323,14 @@
 
     <section class="wrap product" id="product" aria-labelledby="product-title">
       <h2 id="product-title">从团队知识到任务成果</h2>
-      <p class="section-intro">查找制度时可以核对原文，处理一组资料时可以交付文件。管理员也可以查看团队的使用情况。</p>
+      <p class="section-intro">看看团队如何核对销售报表、查阅报销制度，以及跟踪模型用量。</p>
 
       <div class="showcase">
         <nav class="tour-tabs" aria-label="产品界面">
           <span class="tour-marker" aria-hidden="true"></span>
           <a class="tour-tab" id="tab-workspace" href="#scene-workspace" aria-current="location">
             <strong>工作空间与成果</strong>
-            <span>上传资料、说明目标，查看任务进展并下载生成的文件。</span>
+            <span>遇到关键选择时，用卡片确认处理方案。每轮的步骤和结果都能回看。</span>
           </a>
           <a class="tour-tab" id="tab-knowledge" href="#scene-knowledge">
             <strong>知识问答与引用</strong>
@@ -338,7 +338,7 @@
           </a>
           <a class="tour-tab" id="tab-assistants" href="#scene-assistants">
             <strong>智能助手与技能</strong>
-            <span>组合模型、提示词、知识库与技能，创建可以反复使用的助手。</span>
+            <span>给助手绑定知识库和技能，调试通过后再分享给团队。</span>
           </a>
           <a class="tour-tab" id="tab-workbench" href="#scene-workbench">
             <strong>运行总览与用量</strong>
@@ -349,10 +349,10 @@
           <div class="scene" id="scene-workspace" role="region" aria-labelledby="tab-workspace" data-scene="workspace">
             <figure class="tour-figure">
               <div class="tour-image">
-                <img src="assets/workspace-tour.webp" alt="DAIP 工作空间示例，展示跟进清单和可下载的门店周会纪要文件" width="1440" height="900" loading="lazy">
+                <img src="assets/workspace-tour.webp" alt="DAIP 工作空间对比两份月报，展示执行记录和可下载的销售差异清单" width="1440" height="900" loading="lazy">
               </div>
               <figcaption class="tour-caption">
-                <span>工作空间 · 门店周会纪要</span>
+                <span>工作空间 · 销售月报对比</span>
                 <a href="guide/workspace-agent.html?v=2">了解工作空间 <span aria-hidden="true">→</span></a>
               </figcaption>
             </figure>
@@ -482,7 +482,7 @@
     <a href="#intro" aria-label="返回 DAIP 页首"><img class="wordmark" src="assets/daip-wordmark.png" alt="DAIP" width="1200" height="360"></a>
     <nav class="footer-nav" aria-label="项目资源">
       <a href="operations/deployment.html?v=2">部署与升级</a>
-      <a href="versions/index.html?v=2">文档版本 1.0</a>
+      <a href="versions/index.html?v=2">文档版本 1.1</a>
 
 
     </nav>

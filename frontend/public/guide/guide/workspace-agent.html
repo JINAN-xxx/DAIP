@@ -71,20 +71,20 @@
       </details>
     </aside>
     <main class="docs-article walkthrough">
-      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#daily">日常使用</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#daily">日常使用</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.1</a></div>
       <div class="tour-heading"><h1>工作空间与文件成果</h1><div class="tour-downloads"><a href="../assets/tutorials/10月销售报表.csv" download>10 月报表</a><a href="../assets/tutorials/11月销售报表.csv" download>11 月报表</a></div></div>
       <p class="lead">下载两份示例月报，比较各区域销售额，再导出一份差异清单。请准备可用的对话模型。生成文件还需要代码执行权限和可用的沙盒。</p>
       <div class="tour" id="建立任务" data-finish="#查看进度和成果" data-cta="核对成果">
         <section class="tour-step" id="work-upload">
           <h3>添加报表</h3>
-          <p>打开<strong>应用 → 工作空间</strong>，点击「新建工作」并选择模型。点击输入框左下角「＋」，选择「添加附件」，同时选中「10月销售报表.csv」和「11月销售报表.csv」。</p>
+          <p>打开<strong>应用 → 工作空间</strong>，点击「新建工作」并选择模型。把两份 CSV 月报一起拖进工作空间，也可以点击「＋ → 添加附件」选择文件，或在输入框粘贴文件。</p>
           <a class="tour-image" href="../assets/tutorials/work-upload.webp" target="_blank" rel="noopener" aria-label="放大截图，添加报表">
-            <img src="../assets/tutorials/work-upload.webp" width="1996" height="880" data-focus="0.088,0.898" alt="工作空间新任务界面，输入框左下角为添加入口。" decoding="async">
+            <img src="../assets/tutorials/work-upload.webp" width="1996" height="880" data-focus="0.056,0.898" alt="工作空间新任务界面，输入框左下角为添加入口。" decoding="async">
           </a>
         </section>
         <section class="tour-step" id="work-send">
           <h3>提交任务</h3>
-          <p>确认两份报表都已列出。输入比较范围、汇总方式和要交付的文件，点击<strong>发送</strong>。如有团队规定的处理方法，可在发送前选择相应<a href="skills.html?v=2">技能</a>。</p>
+          <p>确认两份报表都已列出。输入比较范围、汇总方式和要交付的文件，点击<strong>发送</strong>。如有团队规定的处理方法，可在发送前选择相应<a href="skills.html?v=2">技能</a>。出现「需要操作沙盒」时，先查看详情，确认后点「允许本轮」。</p>
           <div class="tour-prompt"><span>对比 10 月和 11 月的销售报表，按区域汇总变化，导出差异清单。</span></div>
           <a class="tour-image" href="../assets/tutorials/work-send.webp" target="_blank" rel="noopener" aria-label="放大截图，提交任务">
             <img src="../assets/tutorials/work-send.webp" width="1996" height="482" data-focus="0.942,0.813" alt="两份月报均已上传，任务目标下方的发送箭头已可用。" loading="lazy" decoding="async">
@@ -94,19 +94,23 @@
           <h3>下载成果</h3>
           <p>任务完成后，点击成果卡片右侧的<strong>下载</strong>。打开清单，核对 10 月合计 91,000 元、11 月合计 95,000 元，合计增加 4,000 元。华东增加 6,000 元，华北减少 2,000 元，华西持平。</p>
           <a class="tour-image" href="../assets/tutorials/work-result.webp" target="_blank" rel="noopener" aria-label="放大截图，下载成果">
-            <img src="../assets/tutorials/work-result.webp" width="1956" height="926" data-focus="0.469,0.808" alt="任务回复下方的销售差异清单 CSV 文件及下载按钮。" loading="lazy" decoding="async">
+            <img src="../assets/tutorials/work-result.webp" width="1956" height="1454" data-focus="0.469,0.578" alt="展开本轮执行记录可核对处理步骤，点击销售差异清单右侧的按钮下载 CSV 文件。" loading="lazy" decoding="async">
           </a>
         </section>
       </div>
       <section class="tour-follow">
         <h2 id="查看进度和成果">查看进度和成果</h2>
-        <p>点击回复上方的进度行，查看每一步的状态、耗时和工具结果。需要中止时点「停止」。暂停时，回复下方会列出原因、已有进度和下一步。点击文件名核对已保存的成果，选择「继续执行」从保存处接着做。任务结束后，可在「资料与成果」预览或下载文件。</p>
+        <p>每轮回复上方都有独立的「执行记录」。展开后可以查看步骤、耗时和工具结果。补充信息、授权或点击「继续执行」后产生的步骤会合并到原轮次。较早的步骤可按需加载。</p>
+        <p>如果整理历史时出现「已自动恢复」，表示系统重试成功，无需重新提交。任务暂停时，先看暂停原因、已完成的工作和下一步，再选择「继续执行」。已生成的文件可在「资料与成果」中查看或下载。</p>
       </section>
       <h2 id="collaboration">处理工作空间提问</h2>
       <p>当不同处理方法会影响结论时，输入框上方可能出现提问。例如，某区域缺少三天销售记录，助手可以请你选择按完整日期比较，或同时展示两种计算结果。在提问框中选择方案或填写自己的处理方法，点击「提交回复」。下方的消息输入框也可以直接回复，两处输入会同步。</p>
-      <p>遇到「确认计划」时，可以点「按计划继续」，或输入修改意见。点「稍后处理」或在输入时按 Esc 收起提问框。在当前页面重新展开可继续编辑，刷新后仍可查看待回复的问题。确认计划后如需运行代码，平台会单独请求沙盒授权。</p>
+      <p>遇到「确认计划」时，可以点「按计划继续」，或输入修改意见。点「稍后处理」或在输入时按 Esc 收起提问框。在当前页面重新展开可继续编辑，刷新后仍可查看待回复的问题。确认计划只表示同意处理方案，运行代码还需沙盒授权。</p>
+      <h2 id="sandbox-approval">选择执行模式</h2>
+      <p>在输入框下方选择「按需确认」或「授权内自动」。前者在本轮第一次运行代码或写入沙盒文件时请你确认。后者可以直接写入沙盒文件，首次运行代码前仍会请你确认。</p>
+      <p>点击「允许本轮」后，同一轮后续沙盒操作无需重复确认。选择「拒绝本轮」会阻止本轮沙盒操作。新一轮需要重新授权。</p>
       <h2 id="继续任务与处理文件">继续任务与处理文件</h2>
-      <p>离开页面后，从「工作记录」重新打开原任务。要调整清单，可继续输入「按销售额变化从高到低排序，重新导出 CSV」，再下载新版本核对。</p>
+      <p>离开页面后，看到「工作空间」旁有提示时，打开「工作记录」查找标有「新结果」的任务。要调整清单，可继续输入「按销售额变化从高到低排序，重新导出 CSV」，再下载新版本核对。</p>
       <h2 id="schedules">安排定时任务</h2>
       <p>打开「自动化任务 → 新建计划」，填写名称、指令和模型，按北京时间选择每天或每周的执行时间，点击「保存」。也可以在对话中提出「每周一上午 9 点生成一份周会提纲」，收到草稿后点击「打开计划」，核对并保存。</p>
       <p>每次运行都会新建独立任务。可先点「立即运行」，再从「运行记录 → 查看任务」核对结果。要停止后续定时执行，请暂停计划。</p>
@@ -126,6 +130,7 @@
         <a href="#work-result">下载成果</a>
         <a href="#查看进度和成果">查看进度和成果</a>
         <a href="#collaboration">处理工作空间提问</a>
+        <a href="#sandbox-approval">选择执行模式</a>
         <a href="#继续任务与处理文件">继续任务与处理文件</a>
         <a href="#schedules">安排定时任务</a>
         <a href="#no-file">只有文字，没有文件</a>

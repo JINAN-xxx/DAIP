@@ -1,6 +1,7 @@
 """Capture the work and plaza chat tutorials with the isolated browser fixtures."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from assistant_conversation_regressions import AssistantConversationRegressions
@@ -36,6 +37,34 @@ class SalesDemo(WorkUIRegressions):
             result = self.artifact('sales', OUTPUT_NAME, 1)
             result.update(mime='text/csv', size=len(OUTPUT_CSV.encode()), preview_file_id=None)
             self.task['artifacts'] = [result]
+            # Use the same run as the reply so its execution history is visible in the guide.
+            start = datetime(2026, 11, 17, 12, tzinfo=timezone.utc)
+            steps = [
+                ('model', 'agent', '分析与规划'),
+                ('tool', 'read_document', '读取 10 月销售报表'),
+                ('tool', 'read_document', '读取 11 月销售报表'),
+                ('model', 'agent', '分析与规划'),
+                ('approval', 'tool_approval', '操作确认'),
+                ('tool', 'run_python', '按区域汇总销售额'),
+                ('tool', 'publish_outputs', '生成销售差异清单'),
+                ('model', 'agent', '组织答复'),
+            ]
+            self.task['steps'] = [
+                {
+                    'id': f'sales-{index}',
+                    'run_id': self.run['id'],
+                    'action_id': f'step-{index}',
+                    'kind': kind,
+                    'name': name,
+                    'status': 'completed' if kind == 'approval' else 'succeeded',
+                    'summary': summary,
+                    'details': {},
+                    'result': {'scope': 'sandbox_turn', 'decisions': {'demo': 'approve'}} if kind == 'approval' else {},
+                    'created_at': (start + timedelta(seconds=index)).isoformat(),
+                    'updated_at': (start + timedelta(seconds=index + 1)).isoformat(),
+                }
+                for index, (kind, name, summary) in enumerate(steps)
+            ]
             self.run['text'] = (
                 '11 月销售额合计 **95,000 元**，比 10 月增加 **4,000 元**。\n\n'
                 '华东增加 6,000 元，华北减少 2,000 元，华西持平。'
@@ -162,6 +191,7 @@ async def work_steps(demo):
     await send.click()
     download = page.get_by_role('button', name='下载 ' + OUTPUT_NAME, exact=True)
     await expect(download).to_be_enabled()
+    await expect(page.locator('.work-progress__toggle')).to_contain_text('8 步')
     await page.mouse.move(0, 0)
     cards = page.locator('.work-message.user .attachment-card')
     await expect(cards).to_have_count(2)

@@ -71,7 +71,7 @@
       </details>
     </aside>
     <main class="docs-article walkthrough">
-      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#developer">开发接入</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.0</a></div>
+      <div class="breadcrumb"><a href="../intro/index.html?v=2">使用指南</a><span aria-hidden="true">/</span><a href="../intro/index.html?v=2#developer">开发接入</a><a class="docs-version" href="../versions/index.html?v=2">文档版本 1.1</a></div>
       <div class="tour-heading"><h1>创建应用与授权</h1></div>
       <p class="lead">先为业务系统建一个应用，再决定它能调用哪些对象。下面以「差旅问答服务」为例。已有应用时，可从<a href="#endpoints">选择调用方式</a>开始。</p>
       <p>在本人账号下操作。创建应用和签发密钥分别需要「开发接入」的「新增」与「签发 Key」权限，实际请求还需要「API 调用」及相应业务权限。</p>
@@ -115,6 +115,8 @@
       <h2 id="credentials">保存密钥，确认调用地址</h2>
       <p>外部应用使用 DAIP 签发的访问密钥，请求头为 <code>Authorization: Bearer &lt;应用访问密钥&gt;</code>。「凭据管理」保存的是上游服务商密钥，请勿交给业务系统。</p>
       <p>使用浏览器中访问平台的协议、主机和端口作为 <code>DAIP_ORIGIN</code>，不带页面路径。模型 SDK 的 <code>DAIP_BASE_URL</code> 需在它后面加 <code>/v1</code>。在其他机器运行客户端时，请使用服务器的可达地址。生产环境使用 HTTPS。</p>
+      <h2 id="api-docs">查看接口文档与在线调试</h2>
+      <p>登录后进入「开发接入 → API 说明」，选择「推理 API」或「资源 API」，展开接口查看参数、返回示例和错误说明。需要试调时点击「在线调试」。查看文档需要「开发接入」的查看权限，实际调用仍需相应的应用密钥和授权。</p>
       <h2 id="使用与维护">核对授权</h2>
       <p>在应用的「访问密钥」中展开「授权与限额」，确认目标对象、操作能力和有效期。只勾选「模型调用」的密钥不能调用智能体。需要更改授权时重新签发，轮换会继承原权限。</p>
       <p id="sources">按上表选择下一篇。完成第一次请求后，查看<a href="application-governance.html?v=2">调用记录、限流与密钥轮换</a>。</p>
@@ -131,6 +133,7 @@
         <a href="#dev-grants">设置授权</a>
         <a href="#endpoints">选择调用方式</a>
         <a href="#credentials">保存密钥，确认调用地址</a>
+        <a href="#api-docs">查看接口文档与在线调试</a>
         <a href="#使用与维护">核对授权</a>
       </nav>
     </aside>
