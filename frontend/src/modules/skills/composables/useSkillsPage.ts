@@ -89,7 +89,13 @@ export function useSkillsPage() {
   async function load(): Promise<void> {
     keywordSearch.stop()
     const context = listScope.replace()
-    requestedQuery = queryKey()
+    const nextQuery = queryKey()
+    // Keep a same-query refresh usable. Never offer actions on another filter or page.
+    if (requestedQuery !== nextQuery) {
+      skills.value = []
+      total.value = 0
+    }
+    requestedQuery = nextQuery
     loading.value = true
     error.value = ''
     try {
@@ -121,8 +127,6 @@ export function useSkillsPage() {
     query.source = next === 'market' ? 'platform' : 'upload'
     Object.assign(query, tabFilters[next])
     query.pageNum = 1
-    skills.value = []
-    total.value = 0
     void load()
     if (updateRoute) void router.replace({ query: { ...route.query, tab: next } })
   }
@@ -157,14 +161,24 @@ export function useSkillsPage() {
     }
   }
 
+  function removeFromPage(id: string): void {
+    const remaining = skills.value.filter((skill) => skill.skillId !== id)
+    if (remaining.length === skills.value.length) return
+    skills.value = remaining
+    total.value = Math.max(0, total.value - 1)
+    // A newer search or a refresh scheduled by afterMutation already owns the next list.
+    if (loading.value || keywordSearch.isPending.value) return
+    // Removing a row shifts the next page's first item onto this page, even when
+    // the total now fits exactly and the pagination control disappears.
+    if (total.value >= query.pageNum * query.pageSize) void load()
+    else ensureVisiblePage()
+  }
+
   function syncSkill(item: Skill): void {
     const previous = skills.value.find((skill) => skill.skillId === item.skillId)
     if (previous && previous.lockVersion <= item.lockVersion) {
-      if (query.status && query.status !== item.status) {
-        skills.value = skills.value.filter((skill) => skill.skillId !== item.skillId)
-        total.value = Math.max(0, total.value - 1)
-        ensureVisiblePage()
-      } else
+      if (query.status && query.status !== item.status) removeFromPage(item.skillId)
+      else
         skills.value = skills.value.map((skill) => (skill.skillId === item.skillId ? item : skill))
     }
     if (detail.value?.skillId === item.skillId && detail.value.lockVersion <= item.lockVersion)
@@ -175,7 +189,8 @@ export function useSkillsPage() {
     const interrupted = loading.value
     listScope.replace()
     loading.value = false
-    if (interrupted || requestedQuery !== startedQuery) void load()
+    if (!keywordSearch.isPending.value && (interrupted || requestedQuery !== startedQuery))
+      void load()
   }
 
   function showActionBlock(
@@ -448,12 +463,8 @@ export function useSkillsPage() {
       await deleteSkill(item.skillId, context.signal)
       if (context.isCurrent()) {
         afterMutation(startedQuery)
-        if (skills.value.some((skill) => skill.skillId === item.skillId)) {
-          skills.value = skills.value.filter((skill) => skill.skillId !== item.skillId)
-          total.value = Math.max(0, total.value - 1)
-        }
+        removeFromPage(item.skillId)
         if (detail.value?.skillId === item.skillId) setDetailOpen(false)
-        ensureVisiblePage()
       }
     } catch (reason) {
       if (context.isCurrent() && !isAborted(reason)) {

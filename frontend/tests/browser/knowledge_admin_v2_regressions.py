@@ -120,6 +120,8 @@ class KnowledgeAdminV2Regressions(DeveloperBoundary):
             result = []
         elif path in ['/api/chat/conversations', '/api/knowledge/available']:
             result = []
+        elif path == '/api/runs/unread' and request.method == 'GET' and self.user['is_admin']:
+            result = {'chat': [], 'work': []}
         elif path == '/api/admin/notices/published':
             result = {'items': [], 'total': 0, 'page': 1, 'page_size': 20}
         else:

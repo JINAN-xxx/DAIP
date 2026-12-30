@@ -102,11 +102,10 @@ watch(
   },
   { immediate: true }
 )
-watch([source, status], () => {
-  page.value = 1
-  void load()
-})
+watch([source, status], () => changePage(1))
 function changePage(value: number) {
+  // A new page or filter must never display another query's rows while loading or on failure.
+  summary.value = null
   page.value = value
   void load()
 }
@@ -147,7 +146,7 @@ onBeforeUnmount(() => {
         :options="statusOptions"
         aria-label="调用状态"
         @update:value="status = typeof $event === 'string' ? $event : ''"
-      /><span>共 {{ summary?.total ?? 0 }} 条</span>
+      /><span v-if="summary">共 {{ summary.total }} 条</span>
     </div>
     <AAlert v-if="error && summary" :message="error" type="warning" show-icon />
     <WorkspaceState v-if="loading && !summary" kind="loading" />

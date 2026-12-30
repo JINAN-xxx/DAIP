@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Drawer as ADrawer, Spin as ASpin } from 'ant-design-vue'
 import { onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
-import { identity, logout } from '../modules/identity/public.ts'
+import { canUseModule, identity, logout } from '../modules/identity/public.ts'
 import { ChatWorkspaceProvider } from '../modules/chat/public.ts'
 import { WorkWorkspaceProvider } from '../modules/work/public.ts'
 import { errorMessage } from '../shared/http.ts'
@@ -14,7 +14,10 @@ import AiResourceShell from './components/AiResourceShell.vue'
 import PlatformTopbar from './components/PlatformTopbar.vue'
 import AssistantFloat from './components/AssistantFloat.vue'
 const route = useRoute()
-provideRunResults(() => (route.meta.public ? null : (identity.value?.id ?? null)))
+provideRunResults(() => {
+  if (route.meta.public || (!canUseModule('chat') && !canUseModule('work'))) return null
+  return identity.value?.id ?? null
+})
 const conversationLayout = computed(() => route.meta.conversationLayout === true)
 const router = useRouter()
 const routeViewKey = computed(() => {

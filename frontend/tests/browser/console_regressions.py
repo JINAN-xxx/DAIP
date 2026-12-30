@@ -22,6 +22,7 @@ class ConsoleUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTest
         self.writes = []
         self.errors = []
         self.unexpected = []
+        self.unread_reads = 0
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
         await self.page.route(self.origin + '/api/**', self.respond)
 
@@ -42,6 +43,9 @@ class ConsoleUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTest
         kb = {'id': 'k1', 'name': '核对知识库', 'description': '', 'owner_id': 'u1', 'access': 'private', 'version': 1, 'acl_version': 1, 'embed_model_id': 'e1', 'chunk_size': 800, 'chunk_overlap': 100, 'active_revision': None, 'active_job_id': None, 'index_status': 'empty', 'document_count': 0, 'last_error': None, 'enable_knowledge_graph': False, 'llm_model_id': None, 'graph_status': 'disabled', 'created_at': '2026-10-28T01:00:00Z', 'updated_at': '2026-10-28T01:00:00Z', 'can_manage': True}
         if path == '/api/auth/me':
             body = {'id': 'u1', 'username': 'admin' if self.admin else 'member', 'is_admin': self.admin, 'permissions': granted_permissions('platform:overview:read', 'platform:models:read', 'platform:agents:read', 'platform:knowledge:read', 'platform:skills:read')}
+        elif path == '/api/runs/unread':
+            self.unread_reads += 1
+            body = {'chat': [], 'work': []}
         elif path == '/api/admin/notices/published':
             body = []
         elif path == '/api/overview':
@@ -99,6 +103,7 @@ class ConsoleUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTest
         self.assertEqual(self.writes,[])
         self.assertEqual(self.errors,[])
         self.assertEqual(self.unexpected,[])
+        self.assertEqual(self.unread_reads, 0)
 
     async def test_chat_messages_keep_both_roles_and_copy_raw_text(self):
         self.chat_history = True
@@ -127,6 +132,7 @@ class ConsoleUIRegressions(ChatHistoryInteractions, unittest.IsolatedAsyncioTest
         self.assertEqual(self.writes, [])
         self.assertEqual(self.errors, [])
         self.assertEqual(self.unexpected, [])
+        self.assertGreaterEqual(self.unread_reads, 1)
 
     async def test_work_records_use_modal_without_a_persistent_sidebar(self):
         await self.page.set_viewport_size({'width': 375, 'height': 844})

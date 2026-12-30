@@ -54,7 +54,9 @@
           allow-clear
           @change="changeStatus"
         />
-        <span class="skill-total">共 {{ total }} 个</span>
+        <span v-if="skills.length || (!loading && !error)" class="skill-total"
+          >共 {{ total }} 个</span
+        >
       </div>
 
       <WorkspaceState v-if="loading && !skills.length" kind="loading" />

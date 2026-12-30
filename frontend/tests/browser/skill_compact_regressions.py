@@ -230,6 +230,55 @@ class CompactSkills(DeveloperBoundary):
         finally:
             release.set()
 
+    async def test_failed_filter_does_not_offer_actions_on_stale_skills(self):
+        await self.open_skills()
+
+        async def unavailable(route):
+            await route.fulfill(status=503, json={'error': {'message': '技能列表读取失败'}})
+
+        await self.page.route('**/api/skills?*', unavailable, times=1)
+        await self.page.locator('.skill-controls .ant-select-selector').click()
+        await self.page.locator('.ant-select-dropdown').get_by_text('已停用', exact=True).click()
+        await expect(self.page.get_by_text('技能列表读取失败', exact=True)).to_be_visible()
+        await expect(self.page.locator('.skill-item')).to_have_count(0)
+        await expect(self.page.locator('.skill-total')).to_have_count(0)
+        await self.page.get_by_role('button', name='重试', exact=True).click()
+        await expect(self.row('第二技能')).to_be_visible()
+        await expect(self.page.locator('.skill-total')).to_have_text('共 1 个')
+
+    async def test_filtered_toggle_refills_first_page_before_pager_disappears(self):
+        self.items = [{**self.skill, 'id': f'skill-{i}', 'slug': f'example-{i}', 'name': f'技能{i}'} for i in range(1, 27)]
+        self.items[-1]['status'] = 'disabled'
+        await self.open_skills()
+        await self.page.locator('.skill-controls .ant-select-selector').click()
+        await self.page.locator('.ant-select-dropdown').get_by_text('已启用', exact=True).click()
+        await expect(self.page.locator('.skill-total')).to_have_text('共 25 个')
+        reads = self.list_reads
+        await self.row('技能1').get_by_role('switch').click()
+        await expect(self.row('技能25')).to_be_visible()
+        await expect(self.page.locator('.skill-item')).to_have_count(24)
+        await expect(self.page.locator('.skill-total')).to_have_text('共 24 个')
+        await expect(self.page.locator('.ant-pagination-item-2')).to_have_count(0)
+        self.assertEqual(self.list_reads, reads + 1)
+
+    async def test_deleting_from_first_page_keeps_all_remaining_skills_reachable(self):
+        self.items = [{**self.skill, 'id': f'skill-{i}', 'slug': f'example-{i}', 'name': f'技能{i}'} for i in range(1, 27)]
+        await self.open_skills()
+        reads = self.list_reads
+        dialog = await self.detail('技能1')
+        await dialog.get_by_role('button', name='更多技能操作', exact=True).click()
+        await self.page.get_by_role('menuitem', name='删除技能', exact=True).click()
+        await self.page.get_by_role('button', name=re.compile(r'^确\s*定$')).click()
+        await expect(dialog).not_to_be_visible()
+        await expect(self.row('技能25')).to_be_visible()
+        await expect(self.row('技能1')).to_have_count(0)
+        await expect(self.page.locator('.skill-item')).to_have_count(24)
+        await expect(self.page.locator('.skill-total')).to_have_text('共 25 个')
+        self.assertEqual(self.list_reads, reads + 1)
+        await self.page.locator('.ant-pagination-item-2').click()
+        await expect(self.row('技能26')).to_be_visible()
+        await expect(self.page.locator('.skill-item')).to_have_count(1)
+
     async def test_filtering_out_last_item_on_last_page_returns_to_existing_items(self):
         self.items = [{**self.skill, 'id': f'skill-{i}', 'slug': f'example-{i}', 'name': f'技能{i}'} for i in range(1, 26)]
         await self.open_skills()
