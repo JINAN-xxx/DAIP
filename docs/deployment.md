@@ -29,6 +29,26 @@ PostgreSQL 的本地套接字和 TCP 连接均使用 SCRAM-SHA-256 认证。Redi
 
 升级前完成备份；更改配置文件中的数据库密码不会自动修改已初始化 PostgreSQL 用户的密码。恢复时使用匹配的应用版本、完整数据和密钥，在独立实例上验证迁移与健康状态后再开放访问。
 
+## 核对和补齐实例配置
+
+Git 跟踪 [配置模板](../deploy/core/.env.core.example)。每台服务器的 `.env.core` 单独保存，拉取代码后需要主动核对新增字段。在仓库根目录执行以下命令。自定义配置请为每条命令指定同一个 `--env-file`。
+
+```bash
+./deploy.sh check-env
+./deploy.sh sync-env
+./deploy.sh config --quiet
+```
+
+`check-env` 只读检查文件，列出缺失的字段名，并提示哪些可选服务尚未填写配置。它不会输出密钥，也不会调用外部服务。按需执行 `sync-env`，只追加模板中缺少的常规配置，保留原有值、空值和自定义字段。项目名、数据库名和账号、文件桶、队列、Web 绑定地址、应用镜像及需生成的凭据由运维人员按原实例核对。已有实例使用原密钥，避免重新初始化。
+
+| 可选功能 | 配置与启用条件 |
+| --- | --- |
+| 工作空间联网搜索 | 在 `CORE_BOCHA_API_KEY` 填入博查密钥。留空时模型无法调用 `web_search`。超时 `CORE_WEB_SEARCH_TIMEOUT_SECONDS` 默认为 15 秒。 |
+| MCP 工具 | 在 `CORE_MCP_ALLOWED_ENDPOINTS` 填入受信任的完整端点地址数组，默认 `[]`。 |
+| 知识图谱 | 按下文的图谱运行连接说明创建专用数据库角色，填入 `CORE_GRAPH_DATABASE_URL`。 |
+
+修改上述运行配置后，等待在途任务结束，沿用原部署参数重建 API 和 Worker。使用阿里云镜像的实例运行 `./deploy.sh --acr up --no-deps --no-build --force-recreate api worker`。其他实例使用原来的 Compose 组合。验证搜索时发送一条新消息，在工作空间执行记录中查看「搜索公开网页」。
+
 ## 从 DAIP 1.0.0 升级到 1.1.0
 
 沿用原实例的配置和数据卷，备份后同步更新 Web、API 与 Worker。确认迁移服务已执行 `0062_unread_run_results`，该迁移不会把已有对话和任务批量标记为未读。
