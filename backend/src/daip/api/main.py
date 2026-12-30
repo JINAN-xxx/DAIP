@@ -36,7 +36,7 @@ def create_app(settings: Settings) -> FastAPI:
             del app.state.container
 
     # Keep the full console contract in process only. The developer UI uses scoped documents.
-    app = FastAPI(title='DAIP', version='1.0.0', lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)
+    app = FastAPI(title='DAIP', version='1.1.0', lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)
     install_error_handlers(app)
     app.include_router(console_router)
     app.include_router(resources_router)

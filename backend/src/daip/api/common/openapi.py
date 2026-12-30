@@ -271,7 +271,7 @@ def generate_schema(app: FastAPI, prefix: str | None = None) -> dict[str, Any]:
     ]
     result = get_openapi(
         title='DAIP 资源 API v1' if prefix == '/api/v1/' else 'DAIP',
-        version='1.0.0',
+        version='1.1.0',
         openapi_version='3.1.0',
         description=(
             '异步接纳不代表执行完成，须核对 operation 或运行终态。资源任务使用所属 Bearer Key 查询返回的 operation 地址。'

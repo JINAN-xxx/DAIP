@@ -45,7 +45,7 @@ x-core-environment: &core-environment
   ZHIHENG_SANDBOX_PIP_INDEX_URL: ${CORE_SANDBOX_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
 
 x-core-backend: &core-backend
-  image: ${CORE_BACKEND_IMAGE:-daip-core-api:1.0.0}
+  image: ${CORE_BACKEND_IMAGE:-daip-core-api:1.1.0}
   build:
     context: ../../backend
     dockerfile: Dockerfile.core
@@ -325,7 +325,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${CORE_FRONTEND_IMAGE:-daip-core-web:1.0.0}
+    image: ${CORE_FRONTEND_IMAGE:-daip-core-web:1.1.0}
     build:
       context: ../../frontend
       dockerfile: Dockerfile.core

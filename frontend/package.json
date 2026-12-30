@@ -1,6 +1,6 @@
 {
   "name": "daip-core-platform",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.9.0",

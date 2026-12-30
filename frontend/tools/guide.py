@@ -78,7 +78,7 @@ CHAPTERS = [
     ),
 ]
 HOME_TITLE = '平台使用指南'
-DOCUMENT_VERSION = '1.1'
+DOCUMENT_VERSION = '1.1.0'
 TITLES = {START: HOME_TITLE, **{p: t for _, _, pages in CHAPTERS for p, t in pages.items()}}
 PRIMARY = [
     ('使用指南', START, ('start', 'daily', 'resources')),
