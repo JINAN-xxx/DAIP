@@ -167,6 +167,11 @@ export interface RetrievalDiagnostics {
   rerank_run_id?: string | undefined
   rerank_milliseconds?: number | undefined
   rerank_reason?: string | undefined
+  vector_hit_count?: number | undefined
+  graph_hit_count?: number | undefined
+  duplicate_count?: number | undefined
+  merged_count?: number | undefined
+  graph_contribution?: number | undefined
 }
 export const retrievalModes = [
   'hybrid',
@@ -186,7 +191,9 @@ export function parseDiagnostics(value: unknown, partial = false): RetrievalDiag
   return {
     candidate_count: partial && d.candidate_count == null ? null : number(d.candidate_count),
     retrieval_channel:
-      d.retrieval_channel === 'vector' || d.retrieval_channel === 'graph' || d.retrieval_channel === 'mixed'
+      d.retrieval_channel === 'vector' ||
+        d.retrieval_channel === 'graph' ||
+        d.retrieval_channel === 'mixed'
         ? d.retrieval_channel
         : undefined,
     retrieval_modes: Object.fromEntries(
@@ -203,7 +210,12 @@ export function parseDiagnostics(value: unknown, partial = false): RetrievalDiag
     rerank_run_id: typeof d.rerank_run_id === 'string' ? d.rerank_run_id : undefined,
     rerank_milliseconds:
       typeof d.rerank_milliseconds === 'number' ? d.rerank_milliseconds : undefined,
-    rerank_reason: typeof d.rerank_reason === 'string' ? d.rerank_reason : undefined
+    rerank_reason: typeof d.rerank_reason === 'string' ? d.rerank_reason : undefined,
+    vector_hit_count: typeof d.vector_hit_count === 'number' ? d.vector_hit_count : undefined,
+    graph_hit_count: typeof d.graph_hit_count === 'number' ? d.graph_hit_count : undefined,
+    duplicate_count: typeof d.duplicate_count === 'number' ? d.duplicate_count : undefined,
+    merged_count: typeof d.merged_count === 'number' ? d.merged_count : undefined,
+    graph_contribution: typeof d.graph_contribution === 'number' ? d.graph_contribution : undefined
   }
 }
 export interface KnowledgePreparation {
@@ -947,6 +959,9 @@ export interface KnowledgeDefaults {
   default_rerank_model_id: string | null
   chunk_size: number
   chunk_overlap: number
+  retrieval_top_k: number
+  similarity_threshold: number
+  rerank_score_floor: number
   version: number
   updated_at: string
 }
@@ -957,6 +972,9 @@ const parseDefaults = (value: unknown): KnowledgeDefaults => {
     default_rerank_model_id: nullableString(d.default_rerank_model_id),
     chunk_size: number(d.chunk_size),
     chunk_overlap: number(d.chunk_overlap),
+    retrieval_top_k: number(d.retrieval_top_k),
+    similarity_threshold: number(d.similarity_threshold),
+    rerank_score_floor: number(d.rerank_score_floor),
     version: number(d.version),
     updated_at: string(d.updated_at)
   }

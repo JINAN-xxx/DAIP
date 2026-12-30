@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from daip.shared.errors import AppError
 
-SCHEMA_REVISION = '0063_knowledge_retrieval_mode'
+SCHEMA_REVISION = '0064_retrieval_defaults'
 
 
 class Base(DeclarativeBase):

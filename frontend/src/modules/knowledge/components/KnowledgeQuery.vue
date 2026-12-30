@@ -56,7 +56,7 @@
         <p>
           召回：{{
             retrieval === 'mixed'
-              ? '全域知识混合检索（向量 + 图谱结果合并）'
+              ? '全域知识混合检索（向量 + 图谱统一召回）'
               : retrieval === 'graph'
                 ? '知识库图谱检索'
                 : Object.values(diagnostics.retrieval_modes).includes('hybrid')
@@ -67,10 +67,12 @@
             · 候选 {{ diagnostics.candidate_count }} 条</template
           ><template v-else> · 候选数未记录</template>
         </p>
-        <p v-if="retrieval === 'mixed' && mixedSummary">
-          文档找到 {{ mixedSummary.vectorCount }} 段，图谱找到 {{ mixedSummary.graphCount }} 段，
-          其中 {{ mixedSummary.overlap }} 段相同。合并后 {{ mixedSummary.merged }} 段，
-          图谱补充 {{ mixedSummary.graphOnly }} 段。
+        <p v-if="retrieval === 'mixed' && diagnostics.merged_count != null">
+          合并：文档 {{ diagnostics.vector_hit_count ?? 0 }} 段，图谱
+          {{ diagnostics.graph_hit_count ?? 0 }} 段，重复
+          {{ diagnostics.duplicate_count ?? 0 }} 段；合并后
+          {{ diagnostics.merged_count }} 段，图谱补充
+          {{ diagnostics.graph_contribution ?? 0 }} 段
         </p>
         <p>
           重排：{{
@@ -100,64 +102,7 @@
       >
       <a-button v-if="recoverable" class="query-alert" @click="emit('recover')">恢复查看</a-button>
       <a-alert v-if="error" class="query-alert" type="error" :message="error" show-icon />
-      <template v-if="mixedResult">
-        <div class="query-metrics">
-          <span>{{ mixedResult.passages.length + ' 条结果' }}</span>
-          <span>向量/图谱合并</span>
-        </div>
-        <article
-          v-for="(item, index) in mixedResult.passages"
-          :key="item.chunk_id"
-          class="query-passage"
-          :class="{
-            'query-passage--graph-only': item.origin === 'graph',
-            'query-passage--both': item.origin === 'both'
-          }"
-        >
-          <div class="query-source">
-            <span
-              >#{{ index + 1 }} ·
-              <a-button
-                type="link"
-                size="small"
-                :aria-label="'查看来源：' + item.title"
-                @click="emitMixedSource(item)"
-                >{{ item.title }}</a-button
-              >
-              <span
-                class="query-origin"
-                :class="{
-                  'query-origin--graph': item.origin === 'graph',
-                  'query-origin--both': item.origin === 'both'
-                }"
-              >{{ { vector: '向量', graph: '◉ 图谱', both: '◉ 向量+图谱' }[item.origin] }}</span
-              ></span
-            >
-          </div>
-          <p>{{ item.content }}</p>
-          <details v-if="canDiagnose && advanced" class="query-source-details">
-            <summary>完整来源标识</summary>
-            <dl>
-              <dt>知识库</dt>
-              <dd>{{ item.knowledge_base_id }}</dd>
-              <dt>文档</dt>
-              <dd>{{ item.document_id }}</dd>
-              <dt>原文文件</dt>
-              <dd>{{ item.file_id }}</dd>
-              <dt>切片</dt>
-              <dd>{{ item.chunk_id }}</dd>
-              <dt>命中来源</dt>
-              <dd>{{ item.origin }}</dd>
-            </dl>
-          </details>
-        </article>
-        <WorkspaceState
-          v-if="!mixedResult.passages.length"
-          kind="empty"
-          title="没有检索到相关内容"
-        />
-      </template>
-      <template v-else-if="graphResult">
+      <template v-if="graphResult">
         <div class="query-metrics">
           <span>{{ graphResult.sources.length + ' 条结果' }}</span>
           <span class="query-metrics--graph">◉ 图谱召回 · 原文切片</span>
@@ -284,12 +229,11 @@ import { computed, ref, watch } from 'vue'
 import WorkspaceState from '../../../shared/components/WorkspaceState.vue'
 import type { KnowledgeBase, KnowledgeHit, RetrievalDiagnostics } from '../api/index.ts'
 import type { GraphQueryResult, GraphSource } from '../api/graph.ts'
-import type { MixedPassage, MixedResult, RetrievalPath } from '../composables/useKnowledgeQuery.ts'
+import type { RetrievalPath } from '../composables/useKnowledgeQuery.ts'
 const props = defineProps<{
   database: KnowledgeBase
   retrieval: RetrievalPath
   graphResult?: GraphQueryResult | null
-  mixedResult?: MixedResult | null
   graphAvailable: boolean
   graphReady: boolean
   graphStateReady: boolean
@@ -312,26 +256,8 @@ const emit = defineEmits<{
 }>()
 const canDiagnose = computed(() => props.database.can_manage)
 const diagnostics = computed(
-  () =>
-    props.mixedResult?.diagnostics ??
-    props.graphResult?.diagnostics ??
-    props.result?.diagnostics ??
-    null
+  () => props.graphResult?.diagnostics ?? props.result?.diagnostics ?? null
 )
-const mixedSummary = computed(() => {
-  if (props.retrieval !== 'mixed' || !props.mixedResult) return null
-  const passages = props.mixedResult.passages
-  const overlap = passages.filter((p) => p.origin === 'both').length
-  const vectorOnly = passages.filter((p) => p.origin === 'vector').length
-  const graphOnly = passages.filter((p) => p.origin === 'graph').length
-  return {
-    vectorCount: vectorOnly + overlap,
-    graphCount: graphOnly + overlap,
-    overlap,
-    merged: passages.length,
-    graphOnly
-  }
-})
 const advanced = ref(false)
 const queryText = ref('')
 const retrievalValue = computed(() => props.retrieval)
@@ -366,19 +292,6 @@ const queryChars = computed(() =>
 )
 function setRetrieval(value: unknown): void {
   if (value === 'vector' || value === 'graph' || value === 'mixed') emit('select-retrieval', value)
-}
-function emitMixedSource(item: MixedPassage): void {
-  emit('source', {
-    chunk_id: item.chunk_id,
-    document_id: item.document_id,
-    file_id: item.file_id,
-    source_id: item.source_id,
-    knowledge_base_id: item.knowledge_base_id,
-    index_revision: item.index_revision,
-    title: item.title,
-    content: item.content,
-    score: 0
-  })
 }
 function submit(): void {
   if (queryText.value.trim() && !props.loading)

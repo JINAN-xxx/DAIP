@@ -126,10 +126,10 @@ class PreparedKnowledge(BaseModel):
     def context(self) -> str:
         if not self.hits:
             return '知识检索未找到相关资料。'
-        numbers: dict[UUID, int] = {}
+        numbers: dict[tuple[UUID, UUID], int] = {}
         passages = []
         for hit in self.hits:
-            number = numbers.setdefault(hit.file_id, len(numbers) + 1)
+            number = numbers.setdefault((hit.knowledge_base_id, hit.document_id), len(numbers) + 1)
             passages.append(f'[{number}] {hit.title}\n{hit.content}')
         return '\n'.join(passages)
 

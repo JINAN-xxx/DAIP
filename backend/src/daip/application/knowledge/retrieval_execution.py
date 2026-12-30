@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING, Protocol
 from uuid import UUID, uuid5
 
 from daip.application.execution.admission import AdmissionIdentity
-from daip.application.knowledge.graph.retrieval import GraphRetrieval
+from daip.application.knowledge.graph.retrieval import UNBUILT_GRAPH_ERRORS, GraphRetrieval
 from daip.modules.billing.public import lock_billing_admission
+from daip.modules.knowledge.orm import KnowledgeDefaults
 from daip.modules.knowledge.public import (
     FINAL_HITS,
     MAX_FINAL_HITS,
@@ -45,7 +46,21 @@ class RetrievalAccessCheck(Protocol):
 
 
 def final_hit_limit(state: RetrievalState) -> int:
-    return min(MAX_FINAL_HITS, int(state.request.get('top_k', FINAL_HITS)))
+    defaults = dict(state.dependencies.get('retrieval_defaults', {}))
+    fallback = int(defaults.get('retrieval_top_k', FINAL_HITS))
+    return min(MAX_FINAL_HITS, int(state.request.get('top_k', fallback)))
+
+
+def similarity_threshold(state: RetrievalState) -> float:
+    defaults = dict(state.dependencies.get('retrieval_defaults', {}))
+    fallback = float(defaults.get('similarity_threshold', 0.0))
+    return float(state.request.get('similarity_threshold', fallback))
+
+
+def rerank_score_floor(state: RetrievalState) -> float:
+    defaults = dict(state.dependencies.get('retrieval_defaults', {}))
+    fallback = float(defaults.get('rerank_score_floor', RERANK_SCORE_FLOOR))
+    return float(state.request.get('rerank_score_floor', fallback))
 
 
 def rerank_binding(state: RetrievalState) -> ModelBinding | None:
@@ -94,8 +109,6 @@ class RetrievalExecution:
         self.rerank_batch_tokens = rerank_batch_tokens
         self.check_access = check_access
         self.graph: GraphRetrieval | None = None
-        self.graph_degrade_seconds = 40.0
-        self.graph_post_degrade_seconds = 20.0
 
     def attach_graph(self, graph: GraphRetrieval) -> None:
         self.graph = graph
@@ -107,37 +120,24 @@ class RetrievalExecution:
             principal = await self.check_access(session, state)
             await self.store.revalidate(session, principal, bases)
             await self.store.owned(session, state.id, token)
+            defaults_row = await session.get(KnowledgeDefaults, 1)
+        state.dependencies['retrieval_defaults'] = {
+            'retrieval_top_k': defaults_row.retrieval_top_k if defaults_row is not None else FINAL_HITS,
+            'similarity_threshold': float(defaults_row.similarity_threshold) if defaults_row is not None else 0.0,
+            'rerank_score_floor': float(defaults_row.rerank_score_floor)
+            if defaults_row is not None
+            else RERANK_SCORE_FLOOR,
+        }
 
         mixed_bases = [base for base in bases if base.retrieval_mode == 'mixed' and base.sources]
         graph_only_bases = [base for base in bases if base.retrieval_mode == 'graph' and base.sources]
         vector_bases = [base for base in bases if base.retrieval_mode in {'vector', 'mixed'} and base.sources]
         graph_bases = mixed_bases + graph_only_bases
+        if state.request.get('use_graph', True) is False:
+            graph_bases = []
 
         # ---- Graph channel: submit jobs and poll (multi-tick) ----
-        if graph_bases and state.dependencies.get('retrieval_graph_candidates') is None:
-            jobs = state.dependencies.get('retrieval_graph_jobs')
-            if jobs is None:
-                submitted = await self._submit_graph(state, token, graph_bases, principal, 'hybrid')
-                if not submitted:
-                    state.dependencies['retrieval_graph_jobs'] = {}
-                    mixed_bases = []
-                    graph_only_bases = []
-                    graph_bases = []
-                else:
-                    jobs = state.dependencies.get('retrieval_graph_jobs') or {}
-            if jobs:
-                outcome, graph_hits = await self._collect_graph(state, token, graph_bases, principal, jobs)
-                if outcome == 'degraded':
-                    state.dependencies['retrieval_graph_jobs'] = {}
-                    mixed_bases = []
-                    graph_only_bases = []
-                    graph_bases = []
-                elif outcome == 'ready':
-                    state.dependencies['retrieval_graph_candidates'] = [
-                        hit.model_dump(mode='json') for hit in graph_hits
-                    ]
-                    async with self.database.sessions.begin() as session:
-                        await self.store.freeze_graph_candidates(session, state.id, token, graph_hits)
+        await self._advance_graph(state, token, graph_bases, vector_bases, principal)
 
         # ---- Vector channel: embed, recall, freeze (multi-tick) ----
         frozen = state.dependencies.get('retrieval_candidates')
@@ -150,6 +150,8 @@ class RetrievalExecution:
                 'candidate_count': len(hits),
                 'rerank_batch_budget': self.rerank_batch_tokens,
                 'retrieval_channel': 'vector',
+                'retrieval_top_k': final_hit_limit(state),
+                'similarity_threshold': similarity_threshold(state),
                 'retrieval_modes': {
                     str(base.base_id): 'hybrid' if base.spec.hybrid else 'vector' for base in vector_bases
                 },
@@ -165,66 +167,88 @@ class RetrievalExecution:
             )
             frozen = state.dependencies['retrieval_candidates']
 
-        # ---- Still waiting on the graph channel? Degrade to vector-only once the wait budget expires ----
+        # ---- Still waiting on the graph channel? Keep polling until the total deadline expires ----
         if graph_bases and state.dependencies.get('retrieval_graph_candidates') is None:
-            started = state.dependencies.get('retrieval_graph_started_at')
-            if started is None:
-                started = utcnow().timestamp()
-                state.dependencies['retrieval_graph_started_at'] = started
-            elapsed = utcnow().timestamp() - float(started)
-            remaining = (state.deadline - utcnow()).total_seconds()
-            budget = min(self.graph_degrade_seconds, remaining - self.graph_post_degrade_seconds)
-            if elapsed >= budget:
-                async with self.database.sessions.begin() as session:
-                    principal = await self.check_access(session, state, lock=True)
-                    await self.store.revalidate(session, principal, bases, lock=True)
-                    await self.store.freeze_graph_candidates(session, state.id, token, [])
-                    await self.store.freeze_graph_jobs(session, state.id, token, {})
-                state.dependencies['retrieval_graph_jobs'] = {}
-                state.dependencies['retrieval_graph_candidates'] = []
-                diagnostics = dict(state.dependencies.get('retrieval_diagnostics', {}))
-                diagnostics['retrieval_channel'] = 'vector_degraded'
-                diagnostics['graph_degraded'] = True
-                diagnostics['graph_wait_seconds'] = round(elapsed, 2)
-                state.dependencies['retrieval_diagnostics'] = diagnostics
-            else:
-                return False
+            return False
 
         # ---- Merge vector + graph candidates, then rerank and complete ----
         vector_hits = [Hit.model_validate(hit) for hit in (frozen or [])]
-        graph_hits = [
-            Hit.model_validate(hit) for hit in (state.dependencies.get('retrieval_graph_candidates') or [])
-        ]
-        merged = self._merge_candidates(vector_hits, graph_hits)
+        graph_hits = [Hit.model_validate(hit) for hit in (state.dependencies.get('retrieval_graph_candidates') or [])]
+        merged, merge_stats = self._merge_candidates(vector_hits, graph_hits)
         ranked = await self._rerank(state, token, bases, merged)
         if ranked is None:
             return False
+        merge_diagnostics: dict[str, object] | None = None
         if graph_hits:
             channel = 'mixed' if vector_hits else 'graph'
-            diagnostics = dict(state.dependencies.get('retrieval_diagnostics', {}))
-            diagnostics['retrieval_channel'] = channel
-        else:
-            diagnostics = None
-        await self._complete(state, token, bases, ranked, diagnostics)
+            merge_diagnostics = dict(state.dependencies.get('retrieval_diagnostics', {}))
+            merge_diagnostics['retrieval_channel'] = channel
+            merge_diagnostics.update(merge_stats)
+        await self._complete(state, token, bases, ranked, merge_diagnostics)
         return True
 
+    async def _advance_graph(
+        self,
+        state: RetrievalState,
+        token: UUID,
+        graph_bases: list[RetrievalBase],
+        vector_bases: list[RetrievalBase],
+        principal: 'Principal',
+    ) -> None:
+        if not graph_bases or state.dependencies.get('retrieval_graph_candidates') is not None:
+            return
+        jobs = state.dependencies.get('retrieval_graph_jobs')
+        if jobs is None:
+            jobs = await self._submit_graph(state, token, graph_bases, principal)
+        if not jobs:
+            if not vector_bases:
+                raise AppError('graph_not_ready', '知识图谱尚未构建完成，请先构建图谱后再检索', 409)
+            async with self.database.sessions.begin() as session:
+                await self.store.freeze_graph_candidates(session, state.id, token, [])
+            state.dependencies['retrieval_graph_candidates'] = []
+            return
+        outcome, graph_hits = await self._collect_graph(state, token, graph_bases, principal, jobs)
+        if outcome == 'ready':
+            state.dependencies['retrieval_graph_candidates'] = [hit.model_dump(mode='json') for hit in graph_hits]
+            async with self.database.sessions.begin() as session:
+                await self.store.freeze_graph_candidates(session, state.id, token, graph_hits)
+
     @staticmethod
-    def _merge_candidates(vector_hits: list[Hit], graph_hits: list[Hit]) -> list[Hit]:
+    def _merge_candidates(vector_hits: list[Hit], graph_hits: list[Hit]) -> tuple[list[Hit], dict[str, object]]:
         """Union vector and graph hits, deduplicating by (knowledge_base_id, chunk_id) then by (file_id, content_hash)."""
         merged: list[Hit] = []
         seen_chunk: set[tuple[UUID, UUID]] = set()
         seen_source: set[tuple[UUID, str]] = set()
-        for hit in [*vector_hits, *graph_hits]:
+        duplicate_count = 0
+        graph_contribution = 0
+
+        def absorb(hit: Hit, from_graph: bool) -> None:
+            nonlocal duplicate_count, graph_contribution
             if (hit.knowledge_base_id, hit.chunk_id) in seen_chunk:
-                continue
+                duplicate_count += 1
+                return
             seen_chunk.add((hit.knowledge_base_id, hit.chunk_id))
             if hit.content_hash is not None:
                 source_key = (hit.file_id, hit.content_hash)
                 if source_key in seen_source:
-                    continue
+                    duplicate_count += 1
+                    return
                 seen_source.add(source_key)
             merged.append(hit)
-        return merged
+            if from_graph:
+                graph_contribution += 1
+
+        for hit in vector_hits:
+            absorb(hit, False)
+        for hit in graph_hits:
+            absorb(hit, True)
+        return merged, {
+            'vector_hit_count': len(vector_hits),
+            'graph_hit_count': len(graph_hits),
+            'duplicate_count': duplicate_count,
+            'merged_count': len(merged),
+            'graph_contribution': graph_contribution,
+        }
 
     async def _submit_graph(
         self,
@@ -233,28 +257,29 @@ class RetrievalExecution:
         bases: list[RetrievalBase],
         principal: 'Principal',
         graph_mode: str | None = None,
-    ) -> dict[str, str] | None:
+    ) -> dict[str, str]:
         graph = self.graph
         if graph is None:
-            return None
+            raise AppError('graph_not_configured', '图谱通道未配置，无法进行图谱检索', 503)
+        if not await graph.available():
+            raise AppError('graph_unavailable', '图谱运行服务不可用，请稍后重试', 503)
         jobs: dict[str, str] = {}
-        targets = [base for base in bases if base.sources]
-        base_ids = [base.base_id for base in targets]
+        skipped: list[str] = []
         try:
-            if targets and await graph.available() and await graph.ready(principal, base_ids):
-                for base in targets:
-                    body = GraphQueryRequest(
-                        client_request_id=uuid5(state.id, 'graph_query:' + str(base.base_id)),
-                        query=str(state.request['query']),
-                        mode=graph_mode or self._graph_mode(state),
-                        top_k=min(8, final_hit_limit(state)),
-                    )
-                    info = await graph.submit(principal, base.base_id, body)
-                    if info is None:
-                        await graph.cancel(principal, jobs)
-                        jobs = {}
-                        break
-                    jobs[str(base.base_id)] = str(info.id)
+            for base in bases:
+                if not base.sources:
+                    continue
+                body = GraphQueryRequest(
+                    client_request_id=uuid5(state.id, 'graph_query:' + str(base.base_id)),
+                    query=str(state.request['query']),
+                    mode=graph_mode or self._graph_mode(state),
+                    top_k=min(8, final_hit_limit(state)),
+                )
+                info = await graph.submit(principal, base.base_id, body)
+                if info is None:
+                    skipped.append(str(base.base_id))
+                    continue
+                jobs[str(base.base_id)] = str(info.id)
             async with self.database.sessions.begin() as session:
                 principal = await self.check_access(session, state, lock=True)
                 await self.store.revalidate(session, principal, bases, lock=True)
@@ -262,8 +287,12 @@ class RetrievalExecution:
         except Exception:
             await graph.cancel(principal, jobs)
             raise
+        if skipped:
+            diagnostics = dict(state.dependencies.get('retrieval_diagnostics', {}))
+            diagnostics['graph_skipped_bases'] = skipped
+            state.dependencies['retrieval_diagnostics'] = diagnostics
         state.dependencies['retrieval_graph_jobs'] = jobs
-        return jobs or None
+        return jobs
 
     async def _collect_graph(
         self,
@@ -275,9 +304,9 @@ class RetrievalExecution:
     ) -> tuple[str, list[Hit]]:
         graph = self.graph
         if graph is None:
-            return 'degraded', []
+            raise AppError('graph_not_configured', '图谱通道未配置，无法进行图谱检索', 503)
         groups: list[list[Hit]] = []
-        pending = degraded = False
+        pending = False
         for base in bases:
             job_id = jobs.get(str(base.base_id))
             if job_id is None:
@@ -285,9 +314,11 @@ class RetrievalExecution:
             try:
                 info = await graph.status(principal, base.base_id, UUID(job_id))
                 result = graph.result(info)
-            except AppError:
-                degraded = True
-                break
+            except AppError as error:
+                if error.code in UNBUILT_GRAPH_ERRORS:
+                    continue
+                await graph.cancel(principal, jobs)
+                raise
             if result is None:
                 pending = True
                 continue
@@ -295,16 +326,8 @@ class RetrievalExecution:
                 async with self.database.sessions() as session:
                     groups.append(await self.store.graph_provenance(session, base, result.sources))
             except AppError:
-                degraded = True
-                break
-        if degraded:
-            await graph.cancel(principal, jobs)
-            async with self.database.sessions.begin() as session:
-                principal = await self.check_access(session, state, lock=True)
-                await self.store.revalidate(session, principal, bases, hits=[], lock=True)
-                await self.store.freeze_graph_jobs(session, state.id, token, {})
-            state.dependencies['retrieval_graph_jobs'] = {}
-            return 'degraded', []
+                await graph.cancel(principal, jobs)
+                raise
         if pending:
             diagnostics = dict(state.dependencies.get('retrieval_diagnostics', {}))
             modes = dict(diagnostics.get('retrieval_modes', {}))
@@ -379,8 +402,8 @@ class RetrievalExecution:
 
     @staticmethod
     def _graph_mode(state: RetrievalState) -> str:
-        """图谱通道固定使用 hybrid：仅实体与关系两路，不含 naive 分块支。"""
-        mode = state.request.get('graph_mode')
+        """解析请求级图谱查询模式：公开查询使用 mode，内部兼容 graph_mode，缺省回退 hybrid。"""
+        mode = state.request.get('mode') or state.request.get('graph_mode')
         return mode if mode in {'mix', 'local', 'global', 'hybrid', 'naive'} else 'hybrid'
 
     async def _recall(
@@ -416,9 +439,8 @@ class RetrievalExecution:
                 candidates = await self.store.provenance(session, base, rows)
             # COSINE thresholds apply only to the legacy dense channel.
             if base.spec.retrieval_version == 1:
-                candidates = [
-                    hit for hit in candidates if hit.score >= float(state.request.get('similarity_threshold', 0))
-                ]
+                threshold = similarity_threshold(state)
+                candidates = [hit for hit in candidates if hit.score >= threshold]
             groups.append(candidates[:PER_BASE_CANDIDATES])
         return balance_candidates(groups)
 
@@ -438,7 +460,7 @@ class RetrievalExecution:
             ranked.extend(result)
         order = {hit.chunk_id: index for index, hit in enumerate(candidates)}
         ranked.sort(key=lambda hit: (-(hit.rerank_score or 0), order[hit.chunk_id]))
-        floor = float(state.request.get('rerank_score_floor', RERANK_SCORE_FLOOR))
+        floor = rerank_score_floor(state)
         kept = [hit for hit in ranked if (hit.rerank_score or 0) >= floor]
         if not kept and ranked:
             best_rerank = max((hit.rerank_score or 0) for hit in ranked)

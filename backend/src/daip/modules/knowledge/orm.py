@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -26,9 +27,7 @@ class KnowledgeBase(Base):
     __table_args__ = (
         CheckConstraint("access = 'private'", name='ck_knowledge_bases_link_only'),
         CheckConstraint('use_default_rerank OR rerank_model_id IS NOT NULL', name='ck_knowledge_bases_rerank_required'),
-        CheckConstraint(
-            "retrieval_mode IN ('vector', 'graph', 'mixed')", name='ck_knowledge_bases_retrieval_mode'
-        ),
+        CheckConstraint("retrieval_mode IN ('vector', 'graph', 'mixed')", name='ck_knowledge_bases_retrieval_mode'),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(ForeignKey('identity_users.id'), index=True)
@@ -60,6 +59,9 @@ class KnowledgeDefaults(Base):
     default_rerank_model_id: Mapped[UUID | None] = mapped_column(ForeignKey('models.id'))
     chunk_size: Mapped[int] = mapped_column(Integer, default=1000, server_default='1000')
     chunk_overlap: Mapped[int] = mapped_column(Integer, default=200, server_default='200')
+    retrieval_top_k: Mapped[int] = mapped_column(Integer, default=8, server_default='8')
+    similarity_threshold: Mapped[float] = mapped_column(Float, default=0.0, server_default=text('0'))
+    rerank_score_floor: Mapped[float] = mapped_column(Float, default=0.5, server_default=text('0.5'))
     version: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

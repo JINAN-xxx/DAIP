@@ -90,7 +90,7 @@ async def test_graph_diagnostics_share_complete_shape_even_without_candidates() 
         RAG(), 'query', frozen, None, {'query': 'no results', '_rerank_binding': binding.model_dump(mode='json')}
     )
     assert result['diagnostics']['candidate_count'] == 0
-    assert result['diagnostics']['retrieval_modes'] == {str(base): 'graph'}
+    assert result['diagnostics']['retrieval_modes'] == {str(base): 'hybrid'}
     assert result['diagnostics']['rerank_status'] == 'no_candidates'
 
 

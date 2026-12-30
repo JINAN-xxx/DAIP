@@ -45,9 +45,6 @@ const {
   graphQuery,
   graphTarget,
   retrieval,
-  mixedResult,
-  mixedBusy,
-  mixedError,
   selectRetrieval,
   submitSelectedQuery,
   models,
@@ -139,18 +136,10 @@ function runSelectedQuery(text: string, target: 'vector' | 'graph' | 'mixed'): v
   void submitSelectedQuery(text, target)
 }
 const queryLoading = computed(() =>
-  retrieval.value === 'graph'
-    ? graphQuery.busy.value
-    : retrieval.value === 'mixed'
-      ? mixedBusy.value
-      : queryBusy.value
+  retrieval.value === 'graph' ? graphQuery.busy.value : queryBusy.value
 )
 const queryFailure = computed(() =>
-  retrieval.value === 'graph'
-    ? graphQuery.error.value
-    : retrieval.value === 'mixed'
-      ? mixedError.value
-      : queryError.value
+  retrieval.value === 'graph' ? graphQuery.error.value : queryError.value
 )
 const queryRecovery = computed(() =>
   retrieval.value === 'graph' ? graphQuery.recoverable.value : queryRecoverable.value
@@ -246,7 +235,7 @@ async function downloadOriginal(file = previewFile.value): Promise<void> {
       if (preview.open) preview.error = message
       else notice.error(message)
       if (
-        (graphTarget.value || retrieval.value === 'mixed') &&
+        graphTarget.value &&
         reason instanceof ApiError &&
         [401, 403, 404].includes(reason.status)
       )
@@ -454,9 +443,8 @@ function queueUploadFile(file: File): boolean {
             <KnowledgeQuery
               :database="selected"
               :retrieval="retrieval"
-              :result="retrieval === 'vector' ? queryResult : null"
+              :result="retrieval === 'graph' ? null : queryResult"
               :graph-result="retrieval === 'graph' ? graphQuery.result.value : null"
-              :mixed-result="retrieval === 'mixed' ? mixedResult : null"
               :graph-available="capabilities?.graph_available === true"
               :graph-ready="graphReady"
               :graph-state-ready="graphState !== null"
@@ -465,30 +453,12 @@ function queueUploadFile(file: File): boolean {
               :elapsed="elapsed"
               :recoverable="queryRecovery"
               @back="back"
-              @refresh="
-                retrieval === 'graph'
-                  ? graphQuery.clear()
-                  : retrieval === 'mixed'
-                    ? clearQuery()
-                    : clearQuery()
-              "
+              @refresh="retrieval === 'graph' ? graphQuery.clear() : clearQuery()"
               @navigate="navigate(selected, $event)"
               @query="runSelectedQuery"
               @select-retrieval="selectRetrieval"
-              @cancel="
-                retrieval === 'graph'
-                  ? graphQuery.stop()
-                  : retrieval === 'mixed'
-                    ? graphQuery.stop()
-                    : stopQuery()
-              "
-              @recover="
-                retrieval === 'graph'
-                  ? graphQuery.recover()
-                  : retrieval === 'mixed'
-                    ? recoverQuery()
-                    : recoverQuery()
-              "
+              @cancel="retrieval === 'graph' ? graphQuery.stop() : stopQuery()"
+              @recover="retrieval === 'graph' ? graphQuery.recover() : recoverQuery()"
               @source="showPreview"
               @graph-source="
                 showPreview({

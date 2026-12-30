@@ -540,7 +540,7 @@ class KnowledgePreparation:
     async def rerank_candidates_for_run(self, session: AsyncSession, state: RetrievalState, run_id: UUID) -> list[Hit]:
         vector_hits = [Hit.model_validate(hit) for hit in state.dependencies.get('retrieval_candidates', [])]
         graph_hits = [Hit.model_validate(hit) for hit in state.dependencies.get('retrieval_graph_candidates', [])]
-        candidates = RetrievalExecution._merge_candidates(vector_hits, graph_hits)
+        candidates, _ = RetrievalExecution._merge_candidates(vector_hits, graph_hits)
         for index, batch in enumerate(rerank_batches(state, candidates)):
             key = 'query_rerank' if index == 0 else f'query_rerank:{index}'
             if await self.steps.step(session, state.id, key) == run_id:

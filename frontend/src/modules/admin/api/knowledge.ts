@@ -6,6 +6,9 @@ export interface KnowledgeDefaults {
   default_rerank_model_id: string | null
   chunk_size: number
   chunk_overlap: number
+  retrieval_top_k: number
+  similarity_threshold: number
+  rerank_score_floor: number
   version: number
   updated_at: string
 }
@@ -21,6 +24,9 @@ function decode(value: unknown): KnowledgeDefaults {
       data.default_rerank_model_id == null ? null : string(data.default_rerank_model_id),
     chunk_size: number(data.chunk_size),
     chunk_overlap: number(data.chunk_overlap),
+    retrieval_top_k: number(data.retrieval_top_k),
+    similarity_threshold: number(data.similarity_threshold),
+    rerank_score_floor: number(data.rerank_score_floor),
     version: number(data.version),
     updated_at: string(data.updated_at)
   }

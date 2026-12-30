@@ -20,6 +20,9 @@ class KnowledgeDefaultsInfo(BaseModel):
     default_rerank_model_id: UUID | None
     chunk_size: int
     chunk_overlap: int
+    retrieval_top_k: int
+    similarity_threshold: float
+    rerank_score_floor: float
     version: int
     updated_at: datetime
 
@@ -31,13 +34,23 @@ class KnowledgeDefaultsPatch(BaseModel):
     default_rerank_model_id: UUID | None = None
     chunk_size: int | None = Field(default=None, strict=True, ge=100, le=4000)
     chunk_overlap: int | None = Field(default=None, strict=True, ge=0, le=1000)
+    retrieval_top_k: int | None = Field(default=None, strict=True, ge=1, le=15)
+    similarity_threshold: float | None = Field(default=None, ge=-1, le=1, allow_inf_nan=False)
+    rerank_score_floor: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
 
     @model_validator(mode='after')
     def nonnull_parameters(self) -> 'KnowledgeDefaultsPatch':
         if any(
-            name in self.model_fields_set and getattr(self, name) is None for name in ('chunk_size', 'chunk_overlap')
+            name in self.model_fields_set and getattr(self, name) is None
+            for name in (
+                'chunk_size',
+                'chunk_overlap',
+                'retrieval_top_k',
+                'similarity_threshold',
+                'rerank_score_floor',
+            )
         ):
-            raise ValueError('Chunk parameters cannot be null')
+            raise ValueError('检索与切片参数不能为空')
         return self
 
 

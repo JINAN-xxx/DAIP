@@ -34,22 +34,29 @@ from daip.shared.principal import Principal
 
 CONVERSATION_PAGE_SIZE = 50
 PLAZA_SOURCE_EXCERPT_LENGTH = 500
-QUERY_REWRITE_HISTORY_TURNS = 2
+QUERY_REWRITE_HISTORY_USER_TURNS = 20
 QUERY_REWRITE_HISTORY_EXCERPT = 300
 QUERY_REWRITE_OUTPUT_TOKENS = 1024
 QUERY_REWRITE_TIMEOUT_SECONDS = 20.0
 QUERY_REWRITE_SYSTEM = (
-    '你是检索查询改写助手。请结合对话历史，把用户的当前消息改写为一条完整、明确、可独立检索的查询语句。'
-    '当当前消息含指代（如“它”“这个”）需结合上文才能明确时，请补全具体对象或主题。'
+    '你是检索查询改写助手。请仅依据本会话内用户此前提出的所有问题，与当前消息合并整理为一条完整、明确、可独立检索的查询语句。'
+    '当当前消息含指代（如“它”“这个”）时，请结合用户此前的提问补全具体对象或主题；不要参考或引用模型的历史回答。'
     '若当前消息已完整明确，则原样返回。'
     '只输出改写后的查询语句本身，不要输出任何解释、引号或额外文字。'
 )
 
 
-def message_fingerprint(conversation_id: UUID, message: str, file_ids: Sequence[UUID] | None = None) -> str:
+def message_fingerprint(
+    conversation_id: UUID,
+    message: str,
+    file_ids: Sequence[UUID] | None = None,
+    sequence: int | None = None,
+) -> str:
     values: list[object] = ['agent_chat', str(conversation_id), message]
     if file_ids:
         values.append([str(value) for value in file_ids])
+    if sequence is not None:
+        values.append(sequence)
     return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -295,7 +302,9 @@ class AssistantConversationService:
     ) -> RunSnapshot | PreparationInfo:
         file_ids = tuple(file_ids or ())
         message = message if message.strip() else '请分析附件。'
-        value_hash = message_fingerprint(conversation_id, message, file_ids)
+        async with self.database.sessions() as session:
+            latest = await self.store.turns(session, conversation_id, limit=1)
+        value_hash = message_fingerprint(conversation_id, message, file_ids, (latest[0].sequence + 1) if latest else 1)
         attachments: tuple[PreparedAttachment, ...] = ()
         if file_ids:
             # Authorize and return accepted replays before reading any file bytes.
@@ -324,25 +333,21 @@ class AssistantConversationService:
         message: str,
         value_hash: str,
     ) -> str:
-        """结合最近几轮对话把当前消息改写为完整检索查询；任何失败均回退原文。"""
+        """仅依据本会话内用户历史问题把当前消息改写为完整检索查询；任何失败均回退原文。"""
         try:
             async with self.database.sessions.begin() as session:
                 conversation = await self.store.require(session, principal, agent_id, conversation_id)
                 if not conversation.config.knowledge_base_ids:
                     return message
-                turns = await self.store.turns(session, conversation_id, limit=QUERY_REWRITE_HISTORY_TURNS)
+                turns = await self.store.turns(session, conversation_id, limit=QUERY_REWRITE_HISTORY_USER_TURNS)
                 if not turns:
                     return message
                 binding = await self.models.bindings.resolve(session, conversation.config.model_id)
                 if binding.model_type != 'chat':
                     return message
-                history: list[ModelMessage] = []
-                for turn in turns:
-                    history.append(ModelMessage('user', turn.content))
-                    run = await self.runs.resource_snapshot(session, turn.run_id, 'agent_chat', conversation_id)
-                    assistant = run.text.strip()
-                    if assistant:
-                        history.append(ModelMessage('assistant', assistant[:QUERY_REWRITE_HISTORY_EXCERPT]))
+                history: list[ModelMessage] = [
+                    ModelMessage('user', turn.content[:QUERY_REWRITE_HISTORY_EXCERPT]) for turn in turns
+                ]
                 rewrite_binding = binding.model_copy(
                     update={
                         'max_output_tokens': min(QUERY_REWRITE_OUTPUT_TOKENS, binding.max_output_tokens),

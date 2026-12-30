@@ -31,12 +31,18 @@ const form = reactive<{
   default_rerank_model_id: string | null
   chunk_size: number | null
   chunk_overlap: number | null
+  retrieval_top_k: number | null
+  similarity_threshold: number | null
+  rerank_score_floor: number | null
   version: number
 }>({
   default_embed_model_id: null,
   default_rerank_model_id: null,
   chunk_size: 1000,
   chunk_overlap: 200,
+  retrieval_top_k: 8,
+  similarity_threshold: 0,
+  rerank_score_floor: 0.5,
   version: 1
 })
 function options(kind: 'embedding' | 'rerank', selected: string | null) {
@@ -70,9 +76,16 @@ async function load() {
 async function save() {
   if (loading.value || saving.value || !writable.value) return
   const size = form.chunk_size,
-    overlap = form.chunk_overlap
-  if (size === null || overlap === null || !Number.isInteger(size) || !Number.isInteger(overlap)) {
-    error.value = '请填写有效的切片大小和重叠大小'
+    overlap = form.chunk_overlap,
+    topK = form.retrieval_top_k,
+    similarity = form.similarity_threshold,
+    floor = form.rerank_score_floor
+  if (size === null || overlap === null || topK === null || similarity === null || floor === null) {
+    error.value = '请填写完整的切片与检索配置'
+    return
+  }
+  if (!Number.isInteger(size) || !Number.isInteger(overlap) || !Number.isInteger(topK)) {
+    error.value = '切片大小、重叠大小和检索数量必须为整数'
     return
   }
   if (overlap >= size) {
@@ -89,7 +102,10 @@ async function save() {
         default_embed_model_id: form.default_embed_model_id,
         default_rerank_model_id: form.default_rerank_model_id,
         chunk_size: size,
-        chunk_overlap: overlap
+        chunk_overlap: overlap,
+        retrieval_top_k: topK,
+        similarity_threshold: similarity,
+        rerank_score_floor: floor
       },
       ticket.signal
     )
@@ -181,6 +197,45 @@ onBeforeUnmount(() => {
                   "
               /></AFormItem>
             </div>
+            <div class="knowledge-default-chunks">
+              <AFormItem label="默认检索数量"
+                ><AInputNumber
+                  :value="form.retrieval_top_k ?? ''"
+                  :min="1"
+                  :max="15"
+                  :precision="0"
+                  aria-label="默认检索数量"
+                  @update:value="
+                    (value) => (form.retrieval_top_k = typeof value === 'number' ? value : null)
+                  "
+              /></AFormItem>
+              <AFormItem label="默认相似度阈值"
+                ><AInputNumber
+                  :value="form.similarity_threshold ?? ''"
+                  :min="-1"
+                  :max="1"
+                  :step="0.01"
+                  aria-label="默认相似度阈值"
+                  @update:value="
+                    (value) =>
+                      (form.similarity_threshold = typeof value === 'number' ? value : null)
+                  "
+              /></AFormItem>
+              <AFormItem label="默认重排分数下限"
+                ><AInputNumber
+                  :value="form.rerank_score_floor ?? ''"
+                  :min="0"
+                  :max="1"
+                  :step="0.01"
+                  aria-label="默认重排分数下限"
+                  @update:value="
+                    (value) => (form.rerank_score_floor = typeof value === 'number' ? value : null)
+                  "
+              /></AFormItem>
+            </div>
+            <p>
+              以上检索参数作为会话检索的默认值：检索数量控制最终返回条数上限，相似度阈值过滤低相关候选，重排分数下限过滤精排后的弱相关结果。
+            </p>
           </AForm>
           <AAlert
             v-if="!form.default_embed_model_id"
