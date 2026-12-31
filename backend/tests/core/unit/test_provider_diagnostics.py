@@ -55,8 +55,11 @@ async def test_chat_http_failures_keep_safe_diagnostics_without_retry(
     assert error.upstream_status == status
     assert error.upstream_error_type == 'APIStatusError'
     assert error.definitive_rejection is (status in {400, 429})
-    assert error.code == ('provider_rejected' if status in {400, 429} else 'provider_unavailable')
-    assert error.message == '模型调用失败，请稍后重试。'
+    if status == 429:
+        assert error.code == 'provider_rate_limited' and 'HTTP 429' in error.message
+    else:
+        assert error.code == ('provider_rejected' if status == 400 else 'provider_unavailable')
+        assert error.message == '模型调用失败，请稍后重试。'
     assert PRIVATE_DETAIL not in str(error) and len(requests) == 1
 
 

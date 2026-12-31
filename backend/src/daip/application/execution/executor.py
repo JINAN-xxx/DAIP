@@ -20,6 +20,7 @@ from daip.application.execution.timeouts import ModelExecutionClock, ModelExecut
 from daip.modules.billing.public import UsageService
 from daip.modules.chat.public import ChatService
 from daip.modules.models.public import (
+    PROVIDER_BILLING_CODES,
     AgentModelProvider,
     ModelBinding,
     ModelDelta,
@@ -66,7 +67,7 @@ def retrieval_provider_error(claim: ClaimedRun, error: ProviderError) -> RunErro
         request = ModelRequest.model_validate(claim.payload)
     except ValueError:
         return original
-    transient = error.reason != 'insufficient_balance' and (
+    transient = error.code not in PROVIDER_BILLING_CODES and (
         error.reason in {'timeout', 'transport_error'}
         if error.upstream_status is None
         else error.upstream_status == HTTPStatus.TOO_MANY_REQUESTS

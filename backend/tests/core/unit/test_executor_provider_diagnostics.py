@@ -49,8 +49,11 @@ async def test_provider_failure_is_correlated_without_changing_settlement(
     args = finish.await_args.args
     assert args[0] == claim and args[1].provider_started and args[2] == 'failed'
     assert args[1].input_tokens is None and args[1].output_tokens is None
-    assert args[3].code == ('provider_rejected' if rejected else 'provider_unavailable')
-    assert args[3].message == '模型调用失败，请稍后重试。'
+    assert args[3].code == ('provider_rate_limited' if rejected else 'provider_unavailable')
+    if not rejected:
+        assert args[3].message == '模型调用失败，请稍后重试。'
+    else:
+        assert ('每分钟 Token 数' if metric == 'tpm' else 'HTTP 429') in args[3].message
     assert finish.await_args.kwargs == {'rejected': rejected}
     records = [record for record in caplog.records if getattr(record, 'run_id', None) == str(claim.id)]
     assert len(records) == 1
@@ -127,7 +130,15 @@ async def test_timeout_is_transient_only_for_started_rerank(
     assert 'private-provider-input' not in error.message
 
 
-def test_upstream_balance_exhaustion_is_not_a_transient_rerank_failure() -> None:
+@pytest.mark.parametrize(
+    ('reason', 'code'),
+    [
+        ('insufficient_balance', 'provider_insufficient_balance'),
+        ('quota_exhausted', 'provider_quota_exhausted'),
+        ('monthly_quota_exhausted', 'provider_quota_exhausted'),
+    ],
+)
+def test_upstream_balance_exhaustion_is_not_a_transient_rerank_failure(reason: str, code: str) -> None:
     from daip.application.execution.executor import retrieval_provider_error
     from daip.modules.models.public import ModelBinding, ModelMessage, ModelRequest
 
@@ -138,7 +149,6 @@ def test_upstream_balance_exhaustion_is_not_a_transient_rerank_failure() -> None
         messages=(ModelMessage('user', 'query'),),
     ).model_dump(mode='json')
     claim = ClaimedRun(uuid4(), 'knowledge_rerank', uuid4(), uuid4(), uuid4(), payload)
-    error = ProviderError(definitive_rejection=True, reason='insufficient_balance', upstream_status=429)
+    error = ProviderError(definitive_rejection=True, reason=reason, upstream_status=429)
     result = retrieval_provider_error(claim, error)
-    assert result.code == 'provider_insufficient_balance'
-    assert result.message == '上游模型服务余额不足，请联系管理员处理。'
+    assert result.code == code and result.message == error.message

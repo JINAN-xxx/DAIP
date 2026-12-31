@@ -30,6 +30,21 @@ def platform_app() -> FastAPI:
     )
 
 
+def test_inference_explains_provider_limits_for_models_and_agents(platform_app: FastAPI) -> None:
+    paths = generate_schema(platform_app, '/v1/')['paths']
+    for path in (
+        '/v1/chat/completions',
+        '/v1/responses',
+        '/v1/rerank',
+        '/v1/embeddings',
+        '/v1/agents/{agent_id}/chat/completions',
+    ):
+        responses = paths[path]['post']['responses']
+        assert 'provider_rate_limited' in responses['429']['description']
+        assert 'provider_insufficient_balance' in responses['502']['description']
+        assert 'provider_quota_exhausted' in responses['502']['description']
+
+
 def test_global_schema_uses_effective_paths_for_all_registered_operations(platform_app: FastAPI) -> None:
     expected = {
         (method.lower(), context.path_format)

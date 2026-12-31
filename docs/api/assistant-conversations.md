@@ -91,7 +91,8 @@ curl --fail-with-body --get "$ORIGIN/v1/agents/$AGENT_ID/requests/$REQUEST_ID/fi
 | 400 / 422 | 检查请求格式、稳定 UUID 和模型上下文。客户端传入 `tools`、`tool_choice` 等额外参数会被拒绝。 |
 | 401 / 403 / 404 | 核对密钥有效性、账号权限、应用绑定、助手启用状态、技能可用性和用户归属。 |
 | 409 | 核对同一请求的内容是否一致，以及会话中是否有进行中的回合。 |
-| 429 | 检查请求频率、并发、Token 和预算。按响应里的 Retry-After 等待，并查询原回合。 |
+| 429 | `provider_rate_limited` 表示服务商限制请求。`rate_limit_exceeded` 表示平台限额。先查询原回合，有 Retry-After 时按提示等待。 |
+| 502 且错误码为 `provider_insufficient_balance` 或 `provider_quota_exhausted` | 上游账号欠费、余额不足或配额耗尽。先检查原回合和工具结果，联系管理员恢复上游额度后再调用。 |
 | 502 / 503 / 504 或流中返回 `error` | 第一步查询原回合状态。确认已失败或取消，再使用新编号。脚本可能已经执行，请先核对业务结果。 |
 
 ## 回合查询与停止

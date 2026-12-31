@@ -21,7 +21,7 @@ from daip.application.execution.timeouts import MODEL_TIMEOUT_CODES
 from daip.bootstrap.container import Container
 from daip.modules.agents.public import AgentStreamOptions
 from daip.modules.developer.public import Scope as KeyScope
-from daip.modules.models.public import ModelToolCall
+from daip.modules.models.public import PROVIDER_BILLING_CODES, ModelToolCall
 from daip.runtime.contracts import TERMINAL_STATUSES, RunSnapshot
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
@@ -162,13 +162,13 @@ def terminal_error(snapshot: RunSnapshot) -> AppError:
         return AppError('agent_request_cancelled', '智能体回合已取消', 409)
     if snapshot.error and snapshot.error.code in MODEL_TIMEOUT_CODES:
         return AppError(snapshot.error.code, snapshot.error.message, 504)
-    if snapshot.error and snapshot.error.code == 'rate_limit_exceeded':
+    if snapshot.error and snapshot.error.code in {'rate_limit_exceeded', 'provider_rate_limited'}:
         return AppError(snapshot.error.code, snapshot.error.message, 429)
     if snapshot.error and snapshot.error.code == 'provider_invalid_request':
         return AppError(snapshot.error.code, snapshot.error.message, 400)
     if snapshot.error and snapshot.error.code == 'provider_rejected':
         return AppError(snapshot.error.code, 'Upstream model connection rejected the request', 502)
-    if snapshot.error and snapshot.error.code == 'provider_insufficient_balance':
+    if snapshot.error and snapshot.error.code in PROVIDER_BILLING_CODES:
         return AppError(snapshot.error.code, snapshot.error.message, 502)
     return AppError('provider_unavailable', 'Model request did not complete', 502)
 

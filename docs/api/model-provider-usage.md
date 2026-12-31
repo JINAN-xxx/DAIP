@@ -54,9 +54,19 @@
 
 自定义接口是否可计量，由协议和返回字段决定，与连接名称、厂商标签或域名是否官方无关。
 
-## 智谱账户额度错误
+## 服务商账单、配额与限流
 
-智谱正式 API `open.bigmodel.cn` 返回 HTTP 429 且错误码为 `1113` 时，按[官方错误码定义](https://docs.bigmodel.cn/cn/api/api-code)展示服务商账户余额或资源包不足，保持明确拒绝和零消费处理，不作为重排任务的瞬态限流重试。分类只读取官方域名与固定错误码，不透传厂商原始消息。其他域名或冲突、未知错误码仍保留通用错误分类。
+平台按请求主机、HTTP 状态和明确的错误标识分类。使用第三方代理接入模型时，以代理实际返回的信号为准。厂商原始报文、密钥和请求地址不进入用户提示。
+
+| 服务商信号 | 处理 |
+| --- | --- |
+| 阿里云百炼返回 `Arrearage`，包括 HTTP 400 | 提示服务商账号欠费，保留 `provider_insufficient_balance`，不按参数错误重试 |
+| DeepSeek 官方接口返回 HTTP 402，或智谱 `open.bigmodel.cn` 返回 HTTP 429 且[错误码](https://docs.bigmodel.cn/cn/api/api-code)为 `1113` | 提示上游余额不足 |
+| 移动云 Token Plan 返回 HTTP 429 并明确提示本月 Token 配额已用尽 | 提示月度额度已用尽，返回 `provider_quota_exhausted` |
+| 兼容接口返回 HTTP 429 和 `insufficient_quota`，或百炼返回 HTTP 403 和 `AllocationQuota.FreeTierOnly` | 提示额度已耗尽 |
+| 其他 HTTP 429 | 返回 `provider_rate_limited`。有明确的 RPM、TPM 等标识时说明具体限制，无法确认原因时提示核对限流和配额 |
+
+已识别的欠费及额度耗尽不会触发重排的瞬态降级。明确拒绝的调用释放预占，未确认用量的中断仍按原有规则核对。
 
 ## 官方文档
 

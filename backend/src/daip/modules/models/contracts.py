@@ -275,6 +275,9 @@ ProviderFailureReason = Literal[
     'unknown',
     'http_error',
     'insufficient_balance',
+    'account_overdue',
+    'quota_exhausted',
+    'monthly_quota_exhausted',
     'transport_error',
     'timeout',
     'connect_timeout',
@@ -302,6 +305,20 @@ ProviderExceptionType = Literal[
     'KeyError',
 ]
 ProviderRateLimitMetric = Literal['unknown', 'rpm', 'rph', 'rpd', 'tpm', 'tpd', 'ipm', 'ipd']
+
+
+PROVIDER_BILLING_CODES = frozenset({'provider_insufficient_balance', 'provider_quota_exhausted'})
+PROVIDER_LIMIT_CODES = PROVIDER_BILLING_CODES | {'provider_rate_limited'}
+
+_RATE_METRICS = {
+    'rpm': '每分钟请求数',
+    'rph': '每小时请求数',
+    'rpd': '每日请求数',
+    'tpm': '每分钟 Token 数',
+    'tpd': '每日 Token 数',
+    'ipm': '每分钟图片数',
+    'ipd': '每日图片数',
+}
 
 
 class ProviderError(AppError):
@@ -335,21 +352,31 @@ class ProviderError(AppError):
             and rate_limit_metric in get_args(ProviderRateLimitMetric)
             else 'unknown'
         )
-        super().__init__(
-            'provider_insufficient_balance'
-            if self.reason == 'insufficient_balance'
-            else 'provider_tool_unavailable'
-            if self.reason == 'tool_unavailable'
-            else 'provider_rejected'
-            if definitive_rejection
-            else 'provider_unavailable',
-            '上游模型服务余额不足，请联系管理员处理。'
-            if self.reason == 'insufficient_balance'
-            else '模型请求了当前不可用的工具，请继续任务重试。'
-            if self.reason == 'tool_unavailable'
-            else '模型调用失败，请稍后重试。',
-            502,
-        )
+        code, message = self._public_error()
+        super().__init__(code, message, 429 if code == 'provider_rate_limited' else 502)
+
+    def _public_error(self) -> tuple[str, str]:
+        if self.reason == 'account_overdue':
+            return 'provider_insufficient_balance', '模型服务商账号已欠费，请联系管理员续费或切换模型。'
+        if self.reason == 'insufficient_balance':
+            return 'provider_insufficient_balance', '上游模型服务余额不足，请联系管理员处理。'
+        if self.reason == 'monthly_quota_exhausted':
+            return 'provider_quota_exhausted', '模型服务商本月的 Token 额度已用尽，请切换模型或联系管理员补充额度。'
+        if self.reason == 'quota_exhausted':
+            return 'provider_quota_exhausted', '模型服务商的可用额度已用尽，请切换模型或联系管理员检查配额。'
+        if self.upstream_status == HTTPStatus.TOO_MANY_REQUESTS:
+            metric = _RATE_METRICS.get(self.rate_limit_metric)
+            if metric:
+                return 'provider_rate_limited', f'模型服务商{metric}已达上限，请稍后重试或切换模型。'
+            return (
+                'provider_rate_limited',
+                '模型服务商限制了本次请求（HTTP 429）。请稍后重试，若持续出现，请联系管理员核对限流和配额。',
+            )
+        if self.reason == 'tool_unavailable':
+            return 'provider_tool_unavailable', '模型请求了当前不可用的工具，请继续任务重试。'
+        return (
+            'provider_rejected' if self.definitive_rejection else 'provider_unavailable'
+        ), '模型调用失败，请稍后重试。'
 
 
 class ModelTrialInput(BaseModel):

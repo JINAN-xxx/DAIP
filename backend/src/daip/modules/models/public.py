@@ -4,6 +4,8 @@ from daip.modules.models.capacity import ChatInputBudget, chat_input_budget, inp
 from daip.modules.models.contracts import (
     IMAGE_TOKEN_RESERVATION,
     MAX_CONTEXT_IMAGE_BYTES,
+    PROVIDER_BILLING_CODES,
+    PROVIDER_LIMIT_CODES,
     AgentModelMessage,
     AgentModelProvider,
     ChatContentPart,
@@ -34,6 +36,8 @@ from daip.modules.models.workbench import WorkbenchModels
 __all__ = [
     'IMAGE_TOKEN_RESERVATION',
     'MAX_CONTEXT_IMAGE_BYTES',
+    'PROVIDER_BILLING_CODES',
+    'PROVIDER_LIMIT_CODES',
     'AgentModelMessage',
     'AgentModelProvider',
     'ChatContentPart',

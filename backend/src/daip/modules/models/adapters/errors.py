@@ -26,26 +26,69 @@ _EXCEPTION_CATEGORIES: tuple[tuple[type[Exception], ProviderFailureReason, Provi
     (KeyError, 'invalid_response', 'KeyError'),
 )
 _RATE_LIMIT_DETAIL = re.compile(r'(?:^|\s)Details:(RPM|RPH|RPD|TPM|TPD|IPM|IPD) limit reached\.?\s*\Z')
+_MONTHLY_TOKEN_LIMIT = re.compile(r'该\s*API\s*Key\s*本月\s*Token\s*配额已用尽[。.]?', re.IGNORECASE)
+_ALI_ENDPOINTS = frozenset(
+    {'dashscope.aliyuncs.com', 'dashscope-intl.aliyuncs.com', 'dashscope-us.aliyuncs.com', 'maas.aliyuncs.com'}
+)
 
 
-def _insufficient_balance(error: Exception, body: object) -> bool:
-    """Zhipu documents HTTP 429/code 1113 as an exhausted upstream account.
+def _error_code(parts: list[dict[str, object]]) -> str | None:
+    """Read the SDK's flat or nested form. Conflicting codes cannot identify a billing problem."""
+    codes = [part['code'] for part in parts if part.get('code') is not None]
+    if not codes:
+        codes = [part['type'] for part in parts if part.get('type') is not None]
+    if any(type(code) not in (str, int) for code in codes) or len({str(code) for code in codes}) > 1:
+        return None
+    return str(codes[0]) if codes else ''
 
-    Bind vendor codes to the actual request host. A custom endpoint can assign
-    the same numeric code a different meaning; arbitrary messages are ignored.
-    """
-    if not isinstance(error, (APIStatusError, httpx.HTTPStatusError)) or not isinstance(body, dict):
-        return False
-    try:
-        if error.request.url.host != 'open.bigmodel.cn':
-            return False
-    except (AttributeError, RuntimeError):
-        return False
-    codes = [body['code']] if 'code' in body else []
+
+def _http_reason(host: str, status: int, body: object) -> ProviderFailureReason:
+    """Match billing signals before interpreting a 400 as bad parameters or a 429 as throttling."""
+    if status == HTTPStatus.PAYMENT_REQUIRED and host == 'api.deepseek.com':
+        return 'insufficient_balance'
+    if not isinstance(body, dict):
+        return 'http_error'
+    parts = [body]
     nested = body.get('error')
-    if isinstance(nested, dict) and 'code' in nested:
-        codes.append(nested['code'])
-    return bool(codes) and all(type(code) in (str, int) and str(code) == '1113' for code in codes)
+    if isinstance(nested, dict):
+        parts.append(nested)
+    code = _error_code(parts)
+    if code is None:
+        return 'http_error'
+    if host in _ALI_ENDPOINTS or host.endswith('.maas.aliyuncs.com'):
+        if code == 'Arrearage' and status in {
+            HTTPStatus.BAD_REQUEST,
+            HTTPStatus.FORBIDDEN,
+            HTTPStatus.PAYMENT_REQUIRED,
+        }:
+            return 'account_overdue'
+        if code == 'AllocationQuota.FreeTierOnly' and status == HTTPStatus.FORBIDDEN:
+            return 'quota_exhausted'
+    if status != HTTPStatus.TOO_MANY_REQUESTS:
+        return 'http_error'
+    if host == 'open.bigmodel.cn' and code == '1113' and any('code' in p for p in parts):
+        return 'insufficient_balance'
+    if host == 'zhenze-huhehaote.cmecloud.cn':
+        messages = [part['message'] for part in parts if 'message' in part]
+        if messages and all(isinstance(msg, str) and _MONTHLY_TOKEN_LIMIT.fullmatch(msg.strip()) for msg in messages):
+            return 'monthly_quota_exhausted'
+    if code == 'insufficient_quota':
+        return 'quota_exhausted'
+    return 'http_error'
+
+
+def http_provider_error(host: str, status: int, body: object, error_type: ProviderExceptionType) -> ProviderError:
+    reason = _http_reason(host, status, body)
+    return ProviderError(
+        definitive_rejection=status in {400, 401, 403, 404, 422, 429}
+        or reason in {'insufficient_balance', 'account_overdue'},
+        reason=reason,
+        upstream_status=status,
+        upstream_error_type=error_type,
+        rate_limit_metric=_rate_limit_metric(body)
+        if status == HTTPStatus.TOO_MANY_REQUESTS and reason == 'http_error'
+        else 'unknown',
+    )
 
 
 def _rate_limit_metric(body: object) -> ProviderRateLimitMetric:
@@ -76,30 +119,16 @@ def provider_error(error: Exception) -> ProviderError:
             reason='connect_timeout',
             upstream_error_type='APITimeoutError' if isinstance(error, APITimeoutError) else 'TimeoutException',
         )
-    status: int | None = None
-    error_type: ProviderExceptionType | None = None
-    body: object = None
     if isinstance(error, APIStatusError):
-        status, error_type = error.status_code, 'APIStatusError'
-        body = error.body
-    elif isinstance(error, httpx.HTTPStatusError):
-        status, error_type = error.response.status_code, 'HTTPStatusError'
-        if status == HTTPStatus.TOO_MANY_REQUESTS:
+        return http_provider_error(error.request.url.host, error.status_code, error.body, 'APIStatusError')
+    if isinstance(error, httpx.HTTPStatusError):
+        body: object = None
+        if error.response.status_code in {400, 402, 403, 429}:
             try:
                 body = error.response.json()
             except (ValueError, RecursionError, httpx.ResponseNotRead):
                 pass
-    if error_type is not None:
-        balance_exhausted = status == HTTPStatus.TOO_MANY_REQUESTS and _insufficient_balance(error, body)
-        return ProviderError(
-            definitive_rejection=status in {400, 401, 403, 404, 422, 429},
-            reason='insufficient_balance' if balance_exhausted else 'http_error',
-            upstream_status=status,
-            upstream_error_type=error_type,
-            rate_limit_metric=_rate_limit_metric(body)
-            if status == HTTPStatus.TOO_MANY_REQUESTS and not balance_exhausted
-            else 'unknown',
-        )
+        return http_provider_error(error.request.url.host, error.response.status_code, body, 'HTTPStatusError')
     for exception_class, reason, error_type in _EXCEPTION_CATEGORIES:
         if isinstance(error, exception_class):
             return ProviderError(reason=reason, upstream_error_type=error_type)

@@ -6,7 +6,14 @@ from uuid import UUID
 
 from daip.infrastructure.database import Database
 from daip.modules.identity.public import IdentityService
-from daip.modules.models.public import ModelInfo, ModelMessage, ModelSaveCheck, ModelService, ProviderError
+from daip.modules.models.public import (
+    PROVIDER_BILLING_CODES,
+    ModelInfo,
+    ModelMessage,
+    ModelSaveCheck,
+    ModelService,
+    ProviderError,
+)
 from daip.shared.errors import AppError
 from daip.shared.principal import Principal
 
@@ -39,14 +46,14 @@ class ModelConfigurationService:
             try:
                 await self._probe_chat(actor_id, check)
             except ProviderError as error:
+                if error.code in PROVIDER_BILLING_CODES:
+                    raise AppError(error.code, error.message, error.status_code) from None
                 if error.upstream_status == HTTPStatus.NOT_FOUND:
                     raise missing from None
                 if error.upstream_status in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}:
                     raise AppError('model_validation_auth', '服务商拒绝试调用，请检查密钥和模型权限', 422) from None
-                if error.reason == 'insufficient_balance':
-                    raise AppError(error.code, error.message, error.status_code) from None
-                if error.upstream_status == HTTPStatus.TOO_MANY_REQUESTS:
-                    raise AppError('model_validation_rate_limited', '模型试调用被限流，请稍后重试', 429) from None
+                if error.code == 'provider_rate_limited':
+                    raise AppError('model_validation_rate_limited', error.message, 429) from None
                 if error.reason in {'timeout', 'connect_timeout'}:
                     raise AppError('model_validation_timeout', '模型试调用超时，请稍后重试', 504) from None
                 raise AppError('model_validation_probe_failed', '模型试调用失败，请核对上游模型标识', 502) from None

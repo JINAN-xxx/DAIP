@@ -7,15 +7,25 @@ from urllib.parse import quote
 
 import httpx
 
+from daip.modules.models.adapters.errors import http_provider_error
+from daip.modules.models.contracts import PROVIDER_BILLING_CODES
 from daip.shared.errors import AppError
 
 MAX_CATALOG_BYTES = 2 * 1024 * 1024
+MAX_ERROR_BYTES = 16 * 1024
 CHECK_TIMEOUT_SECONDS = 10
 
 
 async def _read(client: httpx.AsyncClient, url: str) -> tuple[int, object]:
     async with client.stream('GET', url) as response:
         if response.status_code != HTTPStatus.OK:
+            if response.status_code in {400, 402, 403, 429}:
+                body = await _error_body(response)
+                failure = http_provider_error(response.url.host, response.status_code, body, 'HTTPStatusError')
+                if failure.code in PROVIDER_BILLING_CODES:
+                    raise failure
+                if failure.code == 'provider_rate_limited':
+                    raise AppError('model_validation_rate_limited', failure.message, 429)
             return response.status_code, None
         content = bytearray()
         async for chunk in response.aiter_bytes():
@@ -28,11 +38,22 @@ async def _read(client: httpx.AsyncClient, url: str) -> tuple[int, object]:
             raise AppError('model_validation_response', '服务商未返回有效模型目录，请检查 API 地址', 502) from error
 
 
+async def _error_body(response: httpx.Response) -> object:
+    # Some providers report exhausted accounts even when listing models.
+    data = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(data) + len(chunk) > MAX_ERROR_BYTES:
+            return None
+        data.extend(chunk)
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+
+
 def _status(status: int) -> None:
     if status in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}:
         raise AppError('model_validation_auth', '服务商密钥无效或没有访问权限，请检查 API Key', 422)
-    if status == HTTPStatus.TOO_MANY_REQUESTS:
-        raise AppError('model_validation_rate_limited', '服务商校验请求被限流，请稍后重试', 429)
     if status != HTTPStatus.OK:
         raise AppError('model_validation_unavailable', '无法读取服务商模型信息，请检查 API 地址和服务状态', 502)
 

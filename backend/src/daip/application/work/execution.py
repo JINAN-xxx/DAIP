@@ -18,6 +18,7 @@ from daip.application.work.snapshots import fingerprint, skill_selection
 from daip.application.work.tools import READ_TOOLS, WorkspaceTools
 from daip.modules.billing.public import CREDITS_INSUFFICIENT
 from daip.modules.models.public import (
+    PROVIDER_LIMIT_CODES,
     AgentModelMessage,
     ModelBinding,
     ModelMessage,
@@ -711,7 +712,9 @@ class WorkAgentExecutor:
                 progress.text = _delivery(result.text)[1] if closing else result.text
             if result.error and result.error.code in MODEL_TIMEOUT_CODES:
                 raise AppError(result.error.code, result.error.message, 504)
-            if result.error and result.error.code == 'provider_tool_unavailable':
+            if result.error and (
+                result.error.code in PROVIDER_LIMIT_CODES or result.error.code == 'provider_tool_unavailable'
+            ):
                 raise AppError(result.error.code, result.error.message, 502)
             raise AppError(
                 'work_model_failed', result.error.message if result.error else '模型调用未完成，已有步骤保留', 502

@@ -71,7 +71,9 @@ curl --fail-with-body "$ORIGIN/api/v1/files" \
 | `execution_unavailable` | 执行阶段发生其他数据库异常 | 保留请求和运行 ID，核对原结果及用量后再决定是否重试 |
 | `execution_failed` | 模型调用开始前发生其他内部准备异常 | 查看运行记录与具体原因 |
 | `inference_failed` | 模型调用开始后未正常完成 | 核对原运行和用量；供应商拒绝等情况可能返回其他具体错误码 |
-| `provider_insufficient_balance` | 已识别的上游模型服务余额不足 | 联系管理员处理供应商账号额度；平台积分余额不能代替上游额度，避免重复提交 |
+| `provider_insufficient_balance` | 模型服务商欠费或余额不足 | 联系管理员处理服务商账单。平台积分无法代替上游余额 |
+| `provider_quota_exhausted` | 模型服务商配额已用尽 | 联系管理员补充额度或等待配额恢复 |
+| `provider_rate_limited` | 模型服务商限制请求 | 降低请求频率或稍后重试，持续出现时核对服务商限额 |
 
 用量为 `unknown` 时，预占继续保留等待核对，不按零消耗处理，也不要仅因收到错误就直接重发模型请求。`Idempotency-Key` 用于支持它的资源提交去重；不能将它当作任意推理请求的自动重试保证。平台没有因本次并发修复新增模型调用自动重试。
 

@@ -34,7 +34,10 @@ const errorLabels = new Map([
   ['skill_unavailable', '所需技能不可用'],
   ['invalid_api_key', '访问密钥无效'],
   ['insufficient_scope', '密钥权限不足'],
-  ['rate_limit_exceeded', '请求达到限额'],
+  ['rate_limit_exceeded', '平台请求达到限额'],
+  ['provider_insufficient_balance', '模型服务商欠费或余额不足'],
+  ['provider_quota_exhausted', '模型服务商额度已用尽'],
+  ['provider_rate_limited', '模型服务商限制请求'],
   ['provider_unavailable', '模型服务暂不可用'],
   ['request_wait_timeout', '等待结果超时'],
   ['knowledge_preparation_wait_timeout', '知识准备等待超时']

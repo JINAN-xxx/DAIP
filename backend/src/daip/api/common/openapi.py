@@ -217,6 +217,16 @@ def _describe_inference(operation: dict[str, Any], path: str) -> None:
             '使用原密钥、user 和请求 UUID 查询或停止同一回合，路径见智能体回合接口。'
             '请先核实脚本执行结果。确认失败或取消后，新回合使用新 UUID。'
         )
+    if path in {'/v1/chat/completions', '/v1/responses', '/v1/embeddings', '/v1/rerank'} or (
+        path.startswith('/v1/agents/') and path.endswith('/chat/completions')
+    ):
+        descriptions[429] = (
+            descriptions.get(429, '平台限流或额度受限。')
+            + 'provider_rate_limited 表示模型服务商限制请求，请降低频率或稍后重试。'
+        )
+        descriptions[502] = descriptions.get(502, '上游模型调用失败。') + (
+            'provider_insufficient_balance 表示服务商欠费或余额不足，provider_quota_exhausted 表示服务商配额已用尽。请先联系管理员处理。'
+        )
     responses.pop('422', None)
     for status in statuses:
         responses.setdefault(

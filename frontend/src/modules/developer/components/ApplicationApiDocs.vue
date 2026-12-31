@@ -83,8 +83,13 @@
             表示执行阶段的数据库问题，execution_failed
             表示模型调用前的内部准备异常，inference_failed
             表示模型调用开始后未正常完成。请结合具体消息和 运行／用量状态判断是否重试；用量为
-            unknown 时保留预占，先核对原结果，避免直接重发模型请求。 provider_insufficient_balance
-            表示上游服务余额不足，请联系管理员处理，反复重试不能恢复额度。
+            unknown 时保留预占，先核对原结果，避免直接重发模型请求。
+          </p>
+          <p class="api-doc-description">
+            <code>provider_insufficient_balance</code> 表示模型服务商欠费或余额不足，
+            <code>provider_quota_exhausted</code> 表示服务商额度已用尽。请联系管理员处理服务商账号，
+            增加 DAIP 积分无法恢复上游额度。<code>provider_rate_limited</code>
+            表示服务商限制请求，请降低调用频率或稍后重试。
           </p>
           <pre v-if="group === 'resources'">{{ resourceError }}</pre>
         </section>

@@ -10,6 +10,7 @@ from typing import Literal, TypeVar, cast
 
 from daip.application.agents.skill_scripts import MAX_SCRIPT_CALLS
 from daip.modules.models.public import (
+    PROVIDER_BILLING_CODES,
     AgentModelMessage,
     AgentModelProvider,
     ModelDelta,
@@ -221,6 +222,7 @@ class AssistantToolProvider:
             if (
                 self.script is not None
                 or emitted
+                or error.code in PROVIDER_BILLING_CODES
                 or not error.definitive_rejection
                 or error.upstream_status not in {HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY}
             ):

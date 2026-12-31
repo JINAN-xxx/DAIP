@@ -81,6 +81,11 @@ Responses 当前采用客户端管理历史的方式。使用 `store: false` 和
 | `provider_invalid_request` | 上游模型拒绝了请求参数。核对所选模型的能力并调整请求。非流式返回 HTTP 400，已开始的流式请求在流内报告错误。 |
 | `401`、`403` | 核对 Bearer Key、模型调用权限及目标模型授权。 |
 | `413 request_too_large` | 检查完整 JSON 请求的字节数，包括 Base64 数据。 |
-| `429` | 按响应头的 `Retry-After` 等待后再发起请求。 |
+| `429 rate_limit_exceeded` | 检查平台请求频率、并发与预算。有 `Retry-After` 时按提示等待。 |
+| `429 provider_rate_limited` | 模型服务商限制请求。优先按消息中的时间窗口和计量项调整调用频率。若未说明原因且持续出现，请联系管理员检查服务商限额。 |
+| `502 provider_insufficient_balance` | 服务商账号欠费或余额不足。请联系管理员处理服务商账单或更换已授权的模型。 |
+| `502 provider_quota_exhausted` | 服务商额度已用尽。请先补充额度、等待配额恢复或切换模型。增加 DAIP 积分无法恢复服务商额度。 |
+
+已建立的流式响应仍为 HTTP 200。Chat Completions 检查流末尾的 `error.code` 和 `error.message`，Responses 检查 `response.failed` 事件中的 `response.error`。
 
 运行实例的「开发接入 → API 说明 → 推理 API → 模型调用」及 `/api/developer/docs/inference` 提供实际字段定义和 curl 示例。

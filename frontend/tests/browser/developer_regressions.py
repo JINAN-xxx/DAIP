@@ -209,6 +209,26 @@ class DeveloperUIRegressions(DeveloperBoundary):
         await expect(self.page.get_by_text('暂无访问密钥', exact=True)).to_be_visible()
         self.assertEqual(self.key_pages, [1])
 
+    async def test_request_log_shows_upstream_limits_separately(self):
+        cases = [
+            ('rate_limit_exceeded', 429, '平台请求达到限额'),
+            ('provider_rate_limited', 429, '模型服务商限制请求'),
+            ('provider_insufficient_balance', 502, '模型服务商欠费或余额不足'),
+            ('provider_quota_exhausted', 502, '模型服务商额度已用尽'),
+        ]
+        items = [
+            {'id': f'limit-{i}', 'method': 'POST', 'route': '/v1/chat/completions',
+             'status': status, 'error_code': code, 'created_at': '2026-10-23T00:00:00Z'}
+            for i, (code, status, _) in enumerate(cases)
+        ]
+        await self.page.route('**/api/developer/applications/app-1/request-logs?*',
+                              lambda route: route.fulfill(json={'items': items, 'total': len(items)}))
+        await self.open_details()
+        await self.page.get_by_role('tab', name='请求诊断', exact=True).click()
+        for code, _, label in cases:
+            row = self.page.get_by_role('row').filter(has_text=code)
+            await expect(row).to_contain_text(label)
+
     async def test_request_log_refresh_failure_preserves_existing_rows(self):
         loaded = False
 
